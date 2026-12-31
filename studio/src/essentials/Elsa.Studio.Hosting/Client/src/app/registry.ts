@@ -18,7 +18,7 @@ import {
   type StudioFeatureAreaContribution,
   type StudioFeatureAreaNavContribution,
   type StudioFeatureAreaNavParent,
-  type StudioHomeSectionContribution,
+  type StudioHomeActionContribution,
   type StudioDiagnosticsWidgetContribution,
   type StudioModuleDiagnostic,
   type StudioNavigationContribution,
@@ -74,7 +74,7 @@ export function createStudioRegistry(
     routes,
     dashboardWidgets,
     homeWidgets: dashboardWidgets,
-    homeSections: createContributionRegistry<StudioHomeSectionContribution>({ slot: studioSlots.homeSections, hostPolicy }),
+    homeActions: createContributionRegistry<StudioHomeActionContribution>({ slot: studioSlots.homeActions, hostPolicy }),
     dashboardRecordLinks: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["dashboardRecordLinks"]>>>({ slot: studioSlots.dashboardRecordLinks, hostPolicy }),
     diagnosticsWidgets: createContributionRegistry<StudioDiagnosticsWidgetContribution>({ slot: studioSlots.diagnosticsWidgets,hostPolicy }),
     panels: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["panels"]>>>({ slot: studioSlots.panels,hostPolicy }),
@@ -93,8 +93,6 @@ export function createStudioRegistry(
     settingEditors: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["settingEditors"]>>>({ slot: studioSlots.settingEditors,hostPolicy }),
     assistant: assistantRegistry,
     workflowDesigner: {
-      nodeRenderers: createContributionRegistry({ slot: studioSlots.workflowDesignerNodeRenderers,hostPolicy }),
-      toolboxItems: createContributionRegistry({ slot: studioSlots.workflowDesignerToolboxItems,hostPolicy }),
       panels: createContributionRegistry<RegistryItem<ElsaStudioModuleApi["workflowDesigner"]["panels"]>>({ slot: studioSlots.workflowDesignerPanels,hostPolicy }),
       canvasEditors: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["workflowDesigner"]["canvasEditors"]>>>({ slot: studioSlots.workflowDesignerCanvasEditors,hostPolicy }),
       registerActivityIcons

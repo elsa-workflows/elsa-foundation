@@ -8,6 +8,7 @@ using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
@@ -74,7 +75,7 @@ public sealed class ActorRegistrationTests
     [Theory]
     [InlineData("input")]
     [InlineData("output")]
-    public async Task Either_contribution_alone_requires_fallback_from_the_restricted_shared_commit(string kind)
+    public async Task A_start_that_shares_its_commit_stores_the_values_of_its_first_turn(string kind)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = timeout.Token;
@@ -83,32 +84,21 @@ public sealed class ActorRegistrationTests
         var (store, settings) = await fixture.InstallAsync(actor, ScheduleActor.ActorType);
         var access = await store.OpenAsync(token);
         var tenant = EmbeddedActorTenant.Bind("default");
-        var sharedAttempts = 0;
         var inline = new InlineRootRequests(tenant, actor.Type, (_, _) => true, (_, _) => ValueTask.FromResult(true))
         {
-            AtomicPrimaryProtection = (_, _, _, _) =>
-            {
-                Interlocked.Increment(ref sharedAttempts);
-                return ValueTask.FromResult(false);
-            }
+            AtomicPrimaryProtection = CommitAsync
         };
         await using var owner = store.CreateOwner(settings with { InlineStarts = inline });
         await owner.StartAsync(token);
 
-        // A terminal control reaches shared protection. Either contribution must refuse before that callback.
-        await ExpectRefusalAsync(new(actor.Type, "control"));
-        Assert.Equal(1, sharedAttempts);
         var start = new StartSpec(actor.Type, kind);
-        await ExpectRefusalAsync(start);
-        Assert.Equal(1, sharedAttempts);
-
-        using var saves = new ValueSaves(fixture.DatabasePath);
-        var admitted = await AdmitAsync();
-        Assert.Equal(AdmissionOutcome.Accepted, admitted.Outcome);
-        var run = Assert.IsType<ActorRef>(admitted.Actor);
-        while (await access.Reads.GetAsync(tenant, run, token) is not { Header.Status: ActorStatus.Finished })
+        InlineStartOutcome started;
+        while ((started = await inline.StartCommittedMessageAsync(kind, start, new object(), token)).Disposition == InlineStartDisposition.Unavailable)
             await Task.Delay(20, token);
-        var retry = await AdmitAsync();
+        Assert.Equal(InlineStartDisposition.Committed, started.Disposition);
+        var run = Assert.IsType<ActorRef>(started.Actor);
+        Assert.Equal(ActorStatus.Finished, (await access.Reads.GetAsync(tenant, run, token))!.Header.Status);
+        var retry = await access.Ingress.SendAsync(tenant, new Target.Start(start), kind, Kinds.Start, cancellationToken: token);
         Assert.Equal(AdmissionOutcome.Duplicate, retry.Outcome);
         Assert.Equal(run, retry.Actor);
         if (kind == "input")
@@ -125,21 +115,19 @@ public sealed class ActorRegistrationTests
             var ended = (await access.Reads.GetAsync(tenant, run, token))!.Header.EndedAt!.Value;
             var output = await outputs.ReadTerminalOutputAsync(tenant, run, ended, true, token);
             Assert.Equal("""{"count":1}"""u8.ToArray(), output!.Values);
-            Assert.Equal(((EntityState?)EntityState.Added, false), Assert.Single(saves.OutputChanges));
         }
         await owner.StopAsync(token);
 
-        async Task ExpectRefusalAsync(StartSpec spec)
+        async ValueTask<bool> CommitAsync(IReadOnlyList<PendingRootStart> starts, Func<SharedStoreTransaction, CancellationToken, ValueTask<bool>> write,
+            Func<bool> canCommit, CancellationToken ct)
         {
-            InlineStartOutcome result;
-            while ((result = await inline.StartCommittedAsync(spec.TypeData, spec, new object(), token)).Disposition == InlineStartDisposition.Unavailable)
-                await Task.Delay(20, token);
-            Assert.Equal(InlineStartDisposition.Refused, result.Disposition);
-            Assert.Null(result.RefusalReason);
+            await using var connection = new SqliteConnection($"Data Source={fixture.DatabasePath}");
+            await connection.OpenAsync(ct);
+            await using var transaction = await connection.BeginTransactionAsync(ct);
+            if (!await write(new(transaction), ct) || !canCommit()) return false;
+            await transaction.CommitAsync(ct);
+            return true;
         }
-
-        ValueTask<Admission> AdmitAsync() =>
-            access.Ingress.SendAsync(tenant, new Target.Start(start), kind, Kinds.Start, cancellationToken: token);
     }
 
     [Theory]
@@ -249,7 +237,7 @@ public sealed class ActorRegistrationTests
             await store.InstallAsync(Protect, CancellationToken.None);
             return (store, new EngineOwnerSettings(actor, null, (_, _) => throw new InvalidOperationException(),
                 new(tenant, actor.Type, (_, _) => false, Protect), Fail, Logs,
-                new(new NoJobs(), [tenant], [Durable.JobPool.Default], [], 2, 1, _ => { })));
+                new(new NoJobs(), [tenant], [Elsa.Actors.Durable.JobPool.Default], [], 2, 1, _ => { }, TimeSpan.FromSeconds(10))));
         }
 
         public void Dispose()

@@ -45,6 +45,7 @@ internal sealed record InstanceBinding(InstanceField Field) : Binding;
 /// The instance's id, or the correlation id Set Correlation Id last set (null until then). A correlation id given when the
 /// instance starts is K10's start path's to carry.
 /// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<InstanceField>))]
 internal enum InstanceField { Id, CorrelationId }
 
 /// <summary>
@@ -102,8 +103,8 @@ internal sealed record ExpressionBinding(string Text) : Binding;
 // ---- the graph -----------------------------------------------------------------------------------------------------
 
 /// <summary>
-/// What a GraphActivity declares, as the old core's pinned descriptor does for a placed reusable activity: its inputs,
-/// its local variables, its outputs and the outcomes it completes with. The body is the boundary's one child.
+/// What a GraphActivity declares: its inputs, its local variables, its outputs and the outcomes it completes with. The
+/// body is the boundary's one child.
 /// </summary>
 internal sealed record GraphBoundary
 {
@@ -130,7 +131,7 @@ internal sealed record GraphVariable(string Name, Binding? Value = null, NativeV
 
 /// <summary>
 /// An output of a GraphActivity: its mapping, read where its inputs and variables are visible when it completes, or, with
-/// none, what a Set Output in its body assigns it. A required one with neither faults the boundary, as on the old core.
+/// none, what a Set Output in its body assigns it. A required one with neither faults the boundary.
 /// </summary>
 internal sealed record GraphOutput(string Name, Binding? Value = null, bool Required = false, NativeValueStorage? Storage = null);
 
@@ -199,9 +200,12 @@ internal sealed class Node(string id, Type type)
     internal IReadOnlyList<Node> CompositeDirectStarts { get; set; } = [];
     internal IReadOnlyList<Node> CompositeScheduledStartPaths { get; set; } = [];
     internal IReadOnlyDictionary<string, NativeCompositeVariable>? CompositeVariables { get; set; }
-    internal bool RegisteredFirstBurst { get; init; }
-    internal bool CanRunBeforeRecord => !Background && !External && Hosted is not { AccessesWorkflowState: true } && Hosted?.Secrets is not { Count: > 0 } &&
-        RegisteredFirstBurst;
+    /// <summary>
+    /// Whether a turn that reaches this activity can be thrown away and run again, because nothing outside the workflow's own state can tell. A
+    /// background activity only asks for its job, which starts after the commit. An activity that starts another workflow needs a stored parent.
+    /// </summary>
+    internal bool CanRunBeforeRecord => (Background || !External) &&
+        Hosted is null or { AccessesWorkflowState: false, WorkflowReferenceInputs.Count: 0, Secrets: null or { Count: 0 } };
     internal NativeBackgroundPlacement? BackgroundPlacement => Type == typeof(RegisteredLeaf) ? Hosted?.Background : null;
     internal bool Background => BackgroundPlacement is not null;
     internal bool External;
@@ -315,7 +319,8 @@ internal sealed class Workflow
     /// ends the run at once. With one, a faulting activity records an incident. Under <see cref="IncidentStrategy.Fault"/> it
     /// stays faulted, its parent is told as without a strategy, and the run ends faulted once no scheduled work is left. Under
     /// <see cref="IncidentStrategy.ContinueWithIncidents"/> it ends with no outcome, its composite hears outcome
-    /// <c>Faulted</c>, sibling branches carry on, and the run ends Finished with its incidents (ADR 0101 decision 3).
+    /// <c>Faulted</c>, sibling branches carry on, and the run ends Finished with its incidents (ADR 0101 decision 3). Under
+    /// <see cref="IncidentStrategy.WaitForRetry"/> it is held until an operator retries it.
     /// </summary>
     public IncidentStrategy? IncidentStrategy { get; init; }
 
@@ -351,6 +356,22 @@ internal sealed class Workflow
     /// <summary>What a run of this workflow can record, worked out when a run first records; null on a workflow that no publication mapped.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public Lazy<RecordableValues>? Recordable { get; internal set; }
+
+    private bool? _canRunBeforeRecord;
+
+    /// <summary>
+    /// Whether the first turn may run before anything of the run is stored. It can then be thrown away and run again: no activity and no storage
+    /// driver does something that the outside world sees before the turn is committed.
+    /// </summary>
+    internal bool CanRunBeforeRecord => _canRunBeforeRecord ??=
+        Nodes.Values.All(node => node.CanRunBeforeRecord) && Storages.All(storage => storage.Driver is null);
+
+    /// <summary>
+    /// The hash of <see cref="NativeRecoveryMaterial.Describe"/>, worked out when a run first saves a retryable step; null on a
+    /// workflow that no publication mapped, whose steps can't be retried.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Lazy<string>? DescriptionHash { get; internal set; }
 
     public Dictionary<string, Node> Nodes { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, Node> Parents { get; } = new(StringComparer.Ordinal);

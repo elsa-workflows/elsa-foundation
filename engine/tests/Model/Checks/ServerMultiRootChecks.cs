@@ -12,7 +12,7 @@ internal static class ServerMultiRootChecks
     {
         var birth = references.Length == 0;
         var open = Database();
-        var store = new EfStore(open);
+        var store = new ComposedStore(open);
         var ingress = new RootAdmission(open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;
@@ -62,7 +62,7 @@ internal static class ServerMultiRootChecks
         Console.WriteLine($"passed multi-root {(birth ? "birth" : "cold replay and completion")} in process {Environment.ProcessId}");
         return 0;
 
-        async Task<EfStore.RootImage> Read(int i) => await store.ReadFirstRootAsync(tenants[i], actors[i].Id, stop)
+        async Task<StoreProbe.RootSnapshot> Read(int i) => await store.ReadFirstRootAsync(tenants[i], actors[i].Id, stop)
             ?? throw new InvalidOperationException("Expected a persisted root.");
         async Task Send(int i, string id, string name, bool duplicate = false)
         {
@@ -89,7 +89,9 @@ internal static class ServerMultiRootChecks
         async Task Drive(long a, long b, bool together = false)
         {
             await owner.WokenAsync(null, stop);
-            for (var pass = 0; pass < 8; pass++)
+            // A slow server needs more passes, so this waits for a time and not for a number of them.
+            for (var started = System.Diagnostics.Stopwatch.GetTimestamp(); System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(20);
+                await Task.Delay(20, stop))
             {
                 var prior = turns.Count;
                 await owner.RunAsync(stop);
@@ -101,7 +103,7 @@ internal static class ServerMultiRootChecks
         }
         async Task CheckRollback()
         {
-            var fence = ((Worker)owner).Fences.Single();
+            var fence = ((OwnerDriver)owner).Fences.Single();
             var roots = new[] { await Read(0), await Read(1) };
             var batch = new List<TurnCommit>();
             foreach (var (image, i) in roots.Select((image, i) => (image, i)))
@@ -109,7 +111,7 @@ internal static class ServerMultiRootChecks
                 var input = (await ingress.ReadPendingDirectAsync(tenants[i], actors[i].Id, stop)).Single();
                 var row = (await store.LoadAsync([image.Actor.Id], stop)).Single() with
                     { Revision = image.Revision + 1, Status = i == 1 ? InstanceStatus.Finished : InstanceStatus.Running };
-                batch.Add(new(row.Id, row, image.Revision, [], [input.InboxKey], [], [], [], """["probe"]""", Unsubscribe: i == 1));
+                batch.Add(TestTurns.Continue(new(row.Id, row, image.Revision, [], [input.InboxKey], [], [], [], """["probe"]""", Unsubscribe: i == 1), input));
             }
             await using var db = open();
             var stale = batch[1] with { Row = batch[1].Row! with { Revision = 2 }, Expected = 1 };

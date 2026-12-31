@@ -329,9 +329,7 @@ internal sealed class HttpTestRunIngressMiddleware(
         if (!protocolPath.StartsWith(protocolSegment, StringComparison.OrdinalIgnoreCase))
             return false;
         endpointPath = protocolPath[protocolSegment.Length..].Trim('/');
-        // HttpEndpoint currently cannot publish a root route: NormalizeTemplate("/") returns empty, then
-        // HttpEndpointStimulus.Hash rejects that normalized value. Keep this namespace restricted to publishable
-        // non-empty endpoint paths until the trigger identity contract supports a root route.
+        // A Test Run has no request for a start on the root: HttpTestRunDriver refuses an empty route.
         return testRunId.Length > 0 && endpointPath.Length > 0;
     }
 }

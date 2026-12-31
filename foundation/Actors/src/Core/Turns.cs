@@ -15,6 +15,9 @@ public interface IJob
 
     /// <summary>How many earlier attempts ended in a <see cref="RetryableJobFailure"/>. Attempts lost with their host don't count.</summary>
     int FailedAttempts { get; }
+
+    /// <summary>How many earlier attempts started and ended without a result, because their host was lost or gave the job back.</summary>
+    int LostAttempts => AttemptNumber - 1 - FailedAttempts;
     long? Deadline { get; }
 }
 
@@ -89,6 +92,9 @@ public interface IActorTurn
     string Send(ActorRef target, string kind, string? payload = null, long? dueAt = null);
     void Recall(string id);
     ActorRef Start(StartSpec spec, Placement placement = Placement.WithParent, bool detached = false);
+
+    /// <summary>The worker pool that the host has for the jobs of this actor, or null. The actor names it when it starts a job that has no other.</summary>
+    string? JobPool { get; }
     /// <param name="pool">The worker pool that runs the job, spelled exactly as its hosts do, or null for the default pool.</param>
     void StartJob(string key, string? arguments = null, TimeSpan? timeout = null, string? pool = null);
     void CancelJob(string key);

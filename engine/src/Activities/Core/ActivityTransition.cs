@@ -48,6 +48,12 @@ public sealed record ActivityFault
     public bool IsRetryable { get; }
 
     /// <summary>
+    /// Whether the activity faults on purpose, so that it would fault again however often it runs. A workflow that waits for
+    /// a retry when an activity faults doesn't wait for this one.
+    /// </summary>
+    public bool IsFinal { get; init; }
+
+    /// <summary>
     /// Optional author-chosen classification of the fault (Elsa 3's <c>Fault.Category</c>). Carried onto the
     /// durable fault record's metadata under <see cref="CategoryMetadataKey"/>; null when unclassified.
     /// </summary>
@@ -154,7 +160,8 @@ public abstract record Wait
     public static Wait ForRun(RunRequest request) => new Run(request);
     /// <summary>Starts a background job and waits for its result, which <see cref="JobType{TArguments,TResult}.ReadResult"/> reads.</summary>
     /// <param name="timeout">
-    /// The time from now until the job must have finished, five minutes by default. It includes the time in the queue and every retry.
+    /// How long each attempt may run, five minutes by default. The activity faults when it passes. The job waits for a host for any time,
+    /// so add <see cref="For"/> or <see cref="Until"/> as a second wait to limit how long the activity waits. That does not stop the job.
     /// </param>
     /// <param name="opensTrackedWait">See <see cref="Job.OpensTrackedWait"/>.</param>
     public static Wait ForJob<TArguments, TResult>(JobType<TArguments, TResult> type, TArguments arguments, TimeSpan? timeout = null,

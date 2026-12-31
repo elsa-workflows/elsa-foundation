@@ -7,6 +7,7 @@ import { StudioHttpError, reviewStudioNavigation, settleStudioNavigationReview, 
 import { SecretEditorPage } from "../SecretEditorPage";
 import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { SecretsPage } from "../SecretsPage";
+import { encryptedStore } from "./storeDescriptors.json";
 
 const auth = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
 vi.mock("@elsa-workflows/studio-sdk", async original => {
@@ -410,7 +411,11 @@ describe("secrets page", () => {
 
   it("retains the standalone create form across option failure and retries in place", async () => {
     let calls = 0;
-    const descriptors = { types: [{ name: "text", displayName: "Text", supportedStoreNames: ["encrypted"] }], stores: [{ name: "encrypted", displayName: "Encrypted", isReadOnly: false }], scopes: [] };
+    const descriptors = {
+      types: [{ name: "text", displayName: "Text", supportedStoreNames: ["encrypted"] }],
+      stores: [encryptedStore],
+      scopes: []
+    };
     const { container } = render({ getDescriptors: () => { if (++calls === 3) throw new Error("private-options-error"); return descriptors; } });
     await waitForText(container, "Payments API"); clickButton(container, "New secret");
     await waitFor(() => container.querySelector(".secrets-create-form") !== null);
@@ -441,7 +446,7 @@ describe("secrets page", () => {
     await waitFor(() => descriptorRequests === 2);
     finishRetry({
       types: [{ name: "text", displayName: "Text", description: "", editorHint: "text", supportedStoreNames: ["encrypted"] }],
-      stores: [{ name: "encrypted", displayName: "Encrypted", description: "", capabilities: 1, isReadOnly: false }]
+      stores: [encryptedStore]
     });
     await waitFor(() => !container.textContent?.includes("Secret options could not be refreshed."));
   });
@@ -838,7 +843,7 @@ function render(options: {
           if (options.getDescriptors) return await options.getDescriptors() as T;
           return {
             types: [{ name: "text", displayName: "Text", description: "", editorHint: "text", supportedStoreNames: ["encrypted"] }],
-            stores: [{ name: "encrypted", displayName: "Encrypted", description: "", capabilities: 1, isReadOnly: false }]
+            stores: [encryptedStore]
           } as T;
         }
         if (url.startsWith("/secrets/")) {

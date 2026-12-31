@@ -41,7 +41,7 @@ What is unfinished, unratified, unverified, or intentionally deferred right now?
 ## Hard Next-Unit Prompts
 
 ```text
-Help me start the Runtime Execution Seam work unit. Use the existing handoff report and stop at a Speckit-ready plan.
+Help me start the Runtime Execution Seam work unit. Use the existing handoff report and stop at a plan I can review on the issue.
 ```
 
 ```text

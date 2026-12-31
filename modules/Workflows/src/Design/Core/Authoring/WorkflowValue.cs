@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Reflection;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
+using Elsa.Workflows.Design.Core.Models;
 
 namespace Elsa.Workflows;
 
@@ -151,6 +152,23 @@ internal sealed class LiteralWorkflowValue<T>(T? value) : WorkflowValue<T>
 
     internal override ExpressionParameterBinding ToExpressionArgument() =>
         new LiteralExpressionParameterBinding(JsonSerializer.SerializeToElement(value, Elsa.Serialization.Core.JsonBaseline.Options));
+}
+
+internal sealed class SecretWorkflowValue : WorkflowValue<string>
+{
+    private readonly string _name;
+
+    public SecretWorkflowValue(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        _name = name;
+    }
+
+    internal override ArgumentValue Lower(MemberInfo? inputMember = null) => new(
+        JsonSerializer.SerializeToElement(new { name = _name }, Elsa.Serialization.Core.JsonBaseline.Options), CredentialInputBinding.SecretExpressionType);
+
+    internal override ExpressionParameterBinding ToExpressionArgument() =>
+        throw new ArgumentException("An expression cannot take a secret, because its result can be recorded. Pass the secret to an input that is marked as a credential.");
 }
 
 internal static class AuthoringExpressionTypes

@@ -15,6 +15,7 @@ import { GraphEditorWithHistory, inspectorSubject, inspectorAction, inspectorTab
 import { activityGraphDiagnosticFocusEvent } from "../activityGraphDiagnosticFocus";
 import { inputReferenceContribution } from "../../../expressions/inputReferenceContribution";
 import { variableReferenceContribution } from "../../../variables/variableReferenceContribution";
+import { offeredVariables } from "../../../variables/__tests__/pickVariable";
 import { flowchartStructureKind } from "../../../workflow-model/flowchartStartNode";
 import { bpmnStructureKind } from "../../../bpmn/bpmnTypes";
 import { sequenceStructureKind } from "../../../workflow-model/workflowAdapter";
@@ -25,6 +26,7 @@ import { chooseFieldAction } from "../../../__tests__/fieldMenu";
 import { fieldMenuTrigger } from "../../../activity-properties/FieldMenu";
 
 vi.mock("../../activityDesignApi", () => ({
+  getActivityAuthoringCapabilities: async () => ({ types: [], storageDriverKeys: [] }),
   useActivityDefinition: () => ({ data: { definition: { activityTypeKey: "test.own-activity" } } }),
   useWorkflowActivities: () => ({
     data: { activities: catalogItems },
@@ -534,9 +536,8 @@ describe("ActivityGraphImplementationEditor shared designer", () => {
     click(rendered.container.querySelector("[data-graph-node-id='write-line-1']")!);
 
     await vi.waitFor(() => {
-      const picker = rendered.container.querySelector<HTMLSelectElement>("[aria-label='Message property'] select");
-      const option = [...picker!.options].find(candidate => candidate.textContent?.includes("RunningTotal"));
-      expect(option?.value.startsWith("workflow")).toBe(true);
+      const message = rendered.container.querySelector("[aria-label='Message property']")!;
+      expect(offeredVariables(message).map(option => option.id)).toEqual([expect.stringMatching(/-workflow::running-total$/)]);
     });
   });
 

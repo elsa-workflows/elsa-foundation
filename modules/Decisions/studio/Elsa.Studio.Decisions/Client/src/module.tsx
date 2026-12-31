@@ -1,13 +1,13 @@
 import { Scale } from "lucide-react";
-import React, { lazy, Suspense } from "react";
-import { useStudioRouteLocation, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import React, { Suspense } from "react";
+import { lazyComponent, preloadWhenIdle, useStudioRouteLocation, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { decisionsCapability } from "./decisionsApi";
 import { collectEvaluateDecisionValidation } from "./decisionDraftValidation";
 import { createDecisionInputsEditorContribution } from "./DecisionInputsEditor";
 import { DecisionVersionEditor } from "./DecisionVersionEditor";
 import { newDecisionHandoffParameter } from "./newDecisionHandoff";
 import "./styles.css";
-const Page = lazy(() => import("./DecisionsPage").then(module => ({ default: module.DecisionsPage })));
+const Page = lazyComponent(() => import("./DecisionsPage").then(module => ({ default: module.DecisionsPage })));
 function DecisionsRoute({ api, navigate }: { api: ElsaStudioModuleApi; navigate(path: string): void }) {
   const location = useStudioRouteLocation();
   return <Suspense fallback={<p role="status">Loading decisions…</p>}><Page key={`${api.backend.baseUrl}:${api.runtime.identity?.tenantId}:${api.runtime.identity?.subject}`} api={api} navigate={navigate} assetId={location.searchParams.get("decision")} versionId={location.searchParams.get("version")} isNew={location.searchParams.has("new")} handoff={location.searchParams.get(newDecisionHandoffParameter)} /></Suspense>;
@@ -21,4 +21,5 @@ export function register(api: ElsaStudioModuleApi) {
     collectDraftValidation: (activity, context) => collectEvaluateDecisionValidation(api, activity, context),
     supports: descriptor => descriptor.uiHint === "decision-version", component: props => <DecisionVersionEditor {...props} api={api} /> });
   api.expressionEditors.add(createDecisionInputsEditorContribution(api));
+  preloadWhenIdle(Page);
 }

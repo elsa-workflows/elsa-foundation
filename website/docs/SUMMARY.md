@@ -13,6 +13,9 @@
   * [Persistence modes](essentials/persistence-modes.md)
   * [Activation strategies](essentials/activation-strategies.md)
   * [Protect HTTP endpoints](essentials/protect-http-endpoints.md)
+  * [Archive finished runs](essentials/archive-finished-runs.md)
+  * [Back up and restore](essentials/backup-and-restore.md)
+* [Optional modules](extensions/README.md)
 * [Elsa Studio](studio/README.md)
   * [Organizing workflows](studio/organizing-workflows.md)
 
@@ -38,7 +41,6 @@
   * [Test a workflow and stand in for its surroundings](solution/test-and-mock.md)
   * [Operate and recover runs](solution/operate-and-recover.md)
   * [Keep the contracts a workflow depends on stable](solution/keep-contracts-stable.md)
-* [Optional modules](extensions/README.md)
 
 ## Best practices
 

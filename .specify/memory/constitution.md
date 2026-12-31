@@ -1,19 +1,16 @@
 <!--
-SYNC IMPACT REPORT — 7.0.1 -> 8.0.0 (2026-12-28)
-MAJOR: §E2.8, §E2.9.2 and §E2.9.7 now state what the code does (ADR 0104): picker provenance fields, the built-in intrinsics exception, the input-presentation rewrite, derived validation errors, and one draft mutation command without per-change events. No Speckit template restates these rules.
-Approval: Sipke Schoorstra, 2026-12-28, on Sipke Schoorstra's authority alone (ADR 0104).
-
-SYNC IMPACT REPORT — 7.0.0 -> 7.0.1 (2026-12-25)
-PATCH: the pinned root-level domains no longer list `Elsa.Caching`, whose packages were removed (#7351). No rule changed.
-
-SYNC IMPACT REPORT — 6.5.1 -> 7.0.0 (2026-12-24)
-MAJOR: re-pins framework v7.0.0 (ADR 0103: vertical slices inside modules, §2.1, §2.2 and §2.20 redefined). No Elsa specialization restates those sections, and no Elsa rule changed. Reports before 7.0.0 are removed; git keeps them.
-Approval: Sipke Schoorstra, 2026-12-24 (ADR 0103).
+SYNC IMPACT REPORT — 10.0.0 -> 11.0.0 (2026-12-30)
+MAJOR: ADR 0108 removes the mandatory template workflow. Re-pin framework v9.0.0. Apply both gate indexes to issue-linked plans.
+The architecture gates and approval rules are unchanged.
+Sipke Schoorstra ratified ADR 0108 on 30 December 2026 on his authority alone, open to dissent from Joey Barten and Frans van Ek.
+Version 10 applied ADR 0106 after ADR 0107 and recorded the static readonly field rule. In §E2.8, picker visibility remains ratified, activity versioning is draft and Model X is provisional.
+The complete amendment history through 10.0.0 is preserved in #7800.
+https://github.com/elsa-workflows/elsa-foundation/blob/da92fd0a4c2e9df153894798423e80ebbbd62b4d/.specify/memory/constitution.md#L1-L26
 -->
 # Elsa Workflow Engine Constitution
 
 
-**Version:** 8.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-28 | **Derives from:** [framework constitution](constitution-framework.md) **v7.0.0**
+**Version:** 11.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-30 | **Derives from:** [framework constitution](constitution-framework.md) **v9.0.0**
 
 **Status:** Ratified 2026-08-08 by Sipke Schoorstra. Governance calls for consensus among Joey Barten, Sipke Schoorstra and Frans van Ek; this ratification was taken on Sipke Schoorstra's authority alone and is open to revision if the other architects dissent. Sections marked draft or provisional (§E2.8 activity versioning and Model X, §E2.9) are **not** covered by it.
 
@@ -75,7 +72,7 @@ Every activity the design-time picker can show is a persisted `ActivityDefinitio
 
 **Activity versioning** *(draft pending ratification)*: an author-owned SemVer 2.0.0 string from the declaring assembly, overridable by `[Version("…")]`; never an engine-assigned integer.
 
-**Reconciliation — Model X** *(provisional pending architecture review)*: catalogs reconcile from trusted sources at creation time only, with no operational sibling, `LastSeenAt`, `IsStale` or `RemovedAt`. Lookup is by `(DefinitionId, Version)`, ignoring build metadata: absent → create, unless the definition is edited in Studio on this host or its publication is refused; present and the only difference is build metadata → skip (logged); present and the only content difference is input presentation (`tier`, display name, description) → rewrite `Hash` and `InputsSource` in place; present with any other `Hash` difference → throw `ActivityVersionHashMismatchException`; same hash → skip or throw per source configuration. A skipped same-hash candidate or a presentation rewrite also refreshes changed palette hints in place. No other stored content of a version changes. Versions are never deleted and sort by SemVer.
+**Reconciliation — Model X** *(provisional pending architecture review)*: catalogs reconcile from trusted sources at creation time only, with no operational sibling, `LastSeenAt`, `IsStale` or `RemovedAt`. Lookup is by `(DefinitionId, Version)`, ignoring build metadata: absent → create, unless the definition is edited in Studio on this host or its publication is refused; present with another `Hash`, which covers the contract → throw `ActivityVersionHashMismatchException`; same hash with another presentation (labels, help texts, editors, options, order, tier, icon, palette hints) → store that presentation in place, unless it comes from an older build than the stored one; otherwise → skip or throw per source configuration. Nothing else of a stored version changes. Versions are never deleted and sort by SemVer.
 
 ### §E2.9 `WorkflowDefinitionState` scope policy + architectural triplet
 
@@ -90,6 +87,17 @@ Every activity the design-time picker can show is a persisted `ActivityDefinitio
 - **§E2.9.5** Workflow-definition reconciliation follows Model X (§E2.8); no workflow-design entity carries per-pass mutating fields.
 - **§E2.9.7 Draft mutation:** one `IUpdateDraftCommand` takes the complete desired state with its layout beside it, and inside the per-draft lock assigns it, validates it and persists atomically. The last writer wins unless the request names the revision it read, which must then still be current. It publishes `DraftValidated`; it computes no per-change events. Lifecycle commands (`ICreateDraftCommand`, `ICloneDraftFromVersionCommand`, `IDiscardDraftCommand`, `IPromoteDraftToVersionCommand`) stay separate; a clone is a `DraftCreated` carrying `SourceVersionId`. Adding or submitting a definition and applying an activity upgrade write drafts themselves and publish no draft lifecycle event. Read-only commands use the named read ports. `DraftValidating` (Sequential) is published wherever a draft is validated; `DraftValidated` (Background) follows a create, clone or update. Validation needs the host's inline event publisher and `DraftValidated` its deferred publisher.
 
+### §E2.10 Embedded operations and optional HTTP
+
+**framework §§2.1, 2.5 and 2.6.7 — Elsa specialization.** Keep CShells out of Core. Use CShells for feature composition and share the plain DI registrations. An optional integration may depend on `CShells.Abstractions`. Keep the HTTP adapter independently activatable. Preserve [endpoint ownership, binding and security metadata](../../docs/adr/0068-first-party-rest-apis-use-aspnet-core-minimal-apis.md).
+
+For protected application services, declare a partial consumer interface beside the implementation contract. Generate the decorator and diagnostics. Require an explicit authorization declaration on every operation. Register replacements behind the decorator. Resource-dependent policies stay in ordinary C#. Expose no second public route to the unprotected implementation.
+
+- An ordinary method call checks authorization and distinguishes unauthenticated callers from denied callers through shared exceptions. Translate them centrally at the HTTP boundary.
+- Generate an advisory `Can` member by default. An ordinary call still authorizes after a successful preflight.
+- Generate `Try` only by opt-in. Authorize once and invoke at most once. Return only the authorization outcome and the ordinary value on success. Preserve cancellation and domain and infrastructure failures.
+- Verify denial before mutation through both embedded and HTTP entry points. Other modules consume the protected interface unless a distinct integration boundary is justified.
+
 ## §E5 Elsa packaging and versioning
 
 **framework §2.13 — Elsa specialization.** `hosts/src/Elsa.Workbench.Host` is a development and demo host, not the product; it publishes as `elsaworkflows/elsa-workbench`. A clean product host is a product specification, and the `Elsa.Server` name and `elsaworkflows/elsa-server` image are reserved for it.
@@ -98,12 +106,12 @@ Every activity the design-time picker can show is a persisted `ActivityDefinitio
 
 ## §E6 Type-naming rules
 
-**framework §2.2 — Elsa specialization.** R1–R8 govern Elsa-owned type names (D8) and are checked at review whenever a type is introduced or renamed. Names mirroring an external contract are exempt. Persisted and wire identifiers (type discriminators, document-kind strings, `nameof()`-derived names, checkpoint constants, serialized keys) are never renamed to satisfy them: keep the value and comment the divergence. Full text and origins: [docs/reference/elsa-naming.md](../../docs/reference/elsa-naming.md).
+**framework §2.2 — Elsa specialization.** R1–R8 govern Elsa-owned types (D8). Review new and renamed types. External mirrors are exempt. Preserve persisted and wire identities during naming changes, including type discriminators, document kinds, checkpoint constants, `nameof()`-derived names, stored JSON member names, enum values, type aliases, activity identifiers and executable hashes. Make the stable value explicit and explain any divergence. A deliberate change follows the [data transition rules](../../docs/adr/0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md#how-it-is-applied). See [naming examples](../../docs/reference/elsa-naming.md).
 
-- **R1** At most **4** CamelCase components; **5** is a hard cap.
-- **R2** Don't repeat the namespace; a leading `Workflow`/`Runtime`/`Activity` only to disambiguate from a sibling.
+- **R1** Use the shortest unambiguous name that describes the operation and role. A reader must be able to identify it outside the namespace. Avoid standalone `Endpoint`, `Request`, `Response`, `Handler` and `Validator`.
+- **R2** Include domain words when they clarify the action. Prefer `RotateSecretEndpoint` to `Endpoint`. Avoid repeating namespace words that add no meaning.
 - **R3** Banned vague words: `Manager`, `Helper`, `Util(s)`, `Info`, `Data`, `Object`, `Service` (when a specific role fits), `Processor`. External mirrors (`UserManager`, `IApplicationManager`, `IRoleManager`, `ILiquidTemplateManager`) keep their names.
-- **R4** One suffix, one meaning: `…Source` returns on request (reserved for that sense, *pending maintainer consensus*); `…Contributor` pushes into a context (→ `…Extension`, ADR 0080 D5); `…PreProcessor`/`…PostProcessor` phased; `…Validator` returns findings; `…Store` persists one aggregate; `…View` wire projection, `…Response` its envelope, both in one file; `…State` data structure, `…Status` lifecycle enum, sharing a file when a type has both; `…Provider` yields, `…Factory` constructs, `…Resolver` maps key→value, `…Registry` holds registrations; `…Executor`/`…Runner` do the work, `…Router`/`…Dispatcher` select and forward, `…Orchestrator`/`…Coordinator` sequence; `…Handler` only for mediator and sanctioned entity-lifecycle handlers.
+- **R4** One suffix, one meaning: `…Source` returns on request (reserved for that sense, *pending maintainer consensus*); `…Contributor` pushes into a context (→ `…Extension`, ADR 0080 D5); `…PreProcessor`/`…PostProcessor` phased; `…Validator` returns findings; `…Store` persists a cohesive set of records or values (replace `…Repository`); `…View` wire projection, `…Response` its envelope, which may share a file; `…State` data structure, `…Status` lifecycle enum, which may share a file when a type has both; `…Provider` yields, `…Factory` constructs, `…Resolver` maps key→value, `…Registry` holds registrations; `…Executor`/`…Runner` do the work, `…Router`/`…Dispatcher` select and forward, `…Orchestrator`/`…Coordinator` sequence; `…Handler` only for mediator and sanctioned entity-lifecycle handlers.
 - **R5** Concrete domain nouns over borrowed infra metaphors; kept jargon (`Quiesce`, `Passivation`, `ControlPlane`, `Nuplane`) MUST have a `docs/glossary/elsa.md` entry.
 - **R6** One concept, one head noun; the head makes the distinction.
 - **R7** Default-implementation prefixes `Default…`, `InMemory…`, `Noop…` and the provider prefix `Ef…`.
@@ -111,12 +119,18 @@ Every activity the design-time picker can show is a persisted `ActivityDefinitio
 
 **Exceptions:** provenance `Source…` names, OpenTelemetry `ActivitySource` mirrors and the existing origin-value `…Source` types; the serialized single-payload `…Response` types in `Elsa.AI.Api` and `Elsa.Foundation.Identity.Api`; older `…State` enums with serialized values; the scheduler `…WorkHandler` family. New and renamed types conform or record an explicit exception. **Protected names (NM-14):** `Bookmark`, `Trigger`, `Incident`, `Outbox`, `Checkpoint`, `WorkItem`, `Hold`, `PauseGate`, `Envelope` and `Slot` are exempt from shortening pressure.
 
+### §E6.1 Readable implementation and test names
+
+Use PascalCase for constants and `static readonly` fields. Use `_camelCase` for all other private fields. Spell out `cancellationToken`, `context`, `request` and `exception`. Use primary constructor parameters directly unless a field adds a guarantee. Name the file after the main type. Small related types may share it.
+
+Use behavioral test statements with underscores, such as `A_stale_revision_cannot_overwrite_a_newer_secret`. Apply the [backend conventions](../../docs/contributing/backend-conventions.md) to the changed capability and its tests. Keep serialization and operation identifiers independent of source renames.
+
 ## §E7 CI test tiers
 
 Every test project is in `tools/ci/test-tiers.json` in exactly one tier (spec 263). A project that reaches Testcontainers, directly or through a referenced test project, or that launches a child host and takes 2 minutes or more, is **integration** tier; every other project is **PR** tier. A project is wholly one tier: per-test traits never assign one. The two tiers, the draft rule and the quarantine list: [docs/contributing/merging.md](../../docs/contributing/merging.md#ci-tiers).
 
 ## Governance
 
-**Amendment process** (D7): the framework's ADR process. A numbered decision under `docs/adr/` is ratified by consensus of Joey Barten, Sipke Schoorstra and Frans van Ek, folded in with a version bump, and propagated to the Speckit templates in the same change. This file re-pins the framework version on every framework bump and versions itself the same way: PATCH for wording, MINOR for new or expanded Elsa guidance, MAJOR for a removed or redefined Elsa rule.
+**Amendment process** (D7): the framework's ADR process. A numbered decision under `docs/adr/` is ratified by consensus of Joey Barten, Sipke Schoorstra and Frans van Ek, folded in with a version bump, and propagated to affected contributor guidance and checks in the same change. This file re-pins the framework version on every framework bump and versions itself the same way: PATCH for wording, MINOR for new or expanded Elsa guidance, MAJOR for a removed or redefined Elsa rule.
 
-**Constitution Check loads both files.** Speckit's plan and analyze steps read only this file; they MUST also load `constitution-framework.md`, apply both Gate indexes and [docs/contributing/review-checklist.md](../../docs/contributing/review-checklist.md). CI enforces what admits mechanical checking, notably the §E2.2 asymmetry. A rule that cannot be applied cleanly is escalated to the architects.
+**Constitution Check loads both files.** Before research and again after design, check the requirements and plan linked from or recorded in the issue. Load this file and [the framework](constitution-framework.md). Apply both Gate indexes and [docs/contributing/review-checklist.md](../../docs/contributing/review-checklist.md). CI enforces what admits mechanical checking, notably the §E2.2 asymmetry. A rule that cannot be applied cleanly is escalated to the architects.

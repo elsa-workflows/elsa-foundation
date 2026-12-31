@@ -71,6 +71,21 @@ public sealed partial class StandaloneTriggerStoreTests
         Assert.All(await reader.Context.RuntimePostCommitOutbox.ToListAsync(), row => Assert.Equal((int)RuntimePostCommitOutboxStatus.Pending, row.Status));
     }
 
+    [Fact]
+    public async Task A_named_request_is_claimed_while_an_older_one_waits()
+    {
+        await using var database = await Database.CreateAsync();
+        await AcceptAsync(database, "older", Now - Visibility);
+        var named = await AcceptAsync(database, "named");
+        await using var fixture = database.Open();
+        var request = new RuntimePostCommitOutboxClaimRequest("owner", Now, Visibility, 1) { OutboxItemId = named };
+
+        Assert.Equal(named, Assert.Single(await Outbox(fixture).ClaimAsync(request)).OutboxItemId);
+
+        // It is not due again while its claim holds, and the older request is no substitute.
+        Assert.Empty(await Outbox(fixture).ClaimAsync(request));
+    }
+
     private static EfRuntimePostCommitOutboxStore Outbox(Fixture fixture) => new(fixture.Context, new Access(Scope));
 
     private static RuntimePostCommitOutboxDeliveryResult Delivered() => new(RuntimePostCommitOutboxStatus.Delivered, Now + Visibility);
@@ -81,14 +96,14 @@ public sealed partial class StandaloneTriggerStoreTests
         return (RuntimePostCommitOutboxStatus)(await reader.Context.RuntimePostCommitOutbox.SingleAsync()).Status;
     }
 
-    private static async Task AcceptAsync(Database database, string occurrence)
+    private static async Task<string> AcceptAsync(Database database, string occurrence, DateTimeOffset? acceptedAt = null)
     {
         var actor = new WorkflowExecutionAuthoritySnapshot("tests", "trigger");
         var schema = new ValueTypeDescriptor(TypeKey, schemaVersion: 1);
         var empty = JsonSerializer.SerializeToElement(new { });
         var fingerprint = RuntimeStandaloneIngressSource.ComputeRequestFingerprint(Scope.Persistence, Scope.TenantId, "http", "http", occurrence,
             schema, RuntimeIngressAdmission.ComputeSubmittedIntent(empty, empty), actor);
-        var source = new RuntimeStandaloneIngressSource(1, Now, Scope.Persistence, Scope.TenantId, new(Scope.Persistence.Value), "http", 1, 1, "http",
+        var source = new RuntimeStandaloneIngressSource(1, acceptedAt ?? Now, Scope.Persistence, Scope.TenantId, new(Scope.Persistence.Value), "http", 1, 1, "http",
             occurrence, fingerprint, schema, empty, RuntimeIngressAdmissionPolicy.Independent, actor);
         var item = RuntimePostCommitOutboxItem.CreateStandaloneIngress(source,
             new(1, source.OutboxItemId, source.Fingerprint, Scope.Persistence, [], [], []));
@@ -96,6 +111,7 @@ public sealed partial class StandaloneTriggerStoreTests
         fixture.Context.Add(RuntimePostCommitOutboxRow.ToEntity(item, Scope.Persistence.Value,
             RuntimePostCommitOutboxRow.RowId(Scope.Persistence.Value, item.OutboxItemId), 1, RuntimeSchemaWriteVersion.Outbox(fixture.Context)));
         await fixture.Context.SaveChangesAsync();
+        return item.OutboxItemId;
     }
 
     private sealed class LoseAcknowledgement : SaveChangesInterceptor

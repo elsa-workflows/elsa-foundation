@@ -39,7 +39,7 @@ export function withVariableName(
   name: string,
   catalog?: ActivityCatalogLookup
 ): WorkflowDefinitionState {
-  // The variable editors accept the legacy `ReferenceKey` spelling too (WorkflowPropertiesView referenceKeyKeys).
+  // The editor of the variables accepts the legacy `ReferenceKey` spelling too (referenceKeyKeys).
   const rename = (variables: VariableDefinition[]) =>
     variables.map(variable => ((variable.referenceKey ?? variable.ReferenceKey) === referenceKey ? { ...variable, name } : variable));
   if (scopeId === workflowVariableScopeId)

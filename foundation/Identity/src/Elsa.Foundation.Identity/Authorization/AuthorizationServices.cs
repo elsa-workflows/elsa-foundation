@@ -290,7 +290,7 @@ public sealed class RequirePermissionPolicyProvider(
 
         IAuthorizationRequirement permissionRequirement = descriptor.Mode == PermissionRequirementMode.Single
             ? new PermissionAuthorizationRequirement(descriptor.Permissions[0])
-            : new PermissionSetAuthorizationRequirement(descriptor.Mode, descriptor.Permissions);
+            : new PermissionSetAuthorizationRequirement(descriptor);
 
         return new AuthorizationPolicyBuilder()
             .RequireAuthenticatedUser()
@@ -512,7 +512,8 @@ internal sealed class DefaultClaimsNormalizer(IClaimMappingRuleEvaluator evaluat
         string.Equals(claimType, IdentityClaimTypes.SubjectIssuer, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(claimType, IdentityClaimTypes.ExternalSubject, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(claimType, IdentityClaimTypes.TokenSubjectKey, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(claimType, IdentityClaimTypes.SessionId, StringComparison.OrdinalIgnoreCase);
+        string.Equals(claimType, IdentityClaimTypes.SessionId, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(claimType, IdentityClaimTypes.SessionRole, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>

@@ -33,7 +33,9 @@
           "DiagnosticsStructuredLogs": {},
           "Events": {},
           "Expressions": {},
-          "FileSystemDistributedLocking": {},
+          "DatabaseDistributedLocking": {
+            "Provider": "PostgreSql"
+          },
           "Assistant": {},
           "AssistantApi": {},
           "FoundationIdentityAbstractions": {},
@@ -102,6 +104,7 @@
           "Serialization": {},
           "Tasks": {},
           "WorkflowsDesignApi": {},
+          "WorkflowSecretWarnings": {},
           "WorkflowsPublishing": {},
           "WorkflowsPublishingApi": {},
           "ActivitiesHttp": {},

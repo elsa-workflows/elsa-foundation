@@ -23,10 +23,9 @@ public sealed class ServerDirectRequests : IReplyTransport
     private readonly HeldRootRequests edge;
     private readonly string? _startType;
     private readonly ProtectRootStartAsync? _protectRootStart;
-    private ReplyRelay? _liveReplies;
 
     internal ServerDirectRequests(RootAdmission admission, string node, string? startType = null,
-        ProtectRootStartAsync? protectRootStart = null)
+        ProtectRootStartAsync? protectRootStart = null, LocalReplyNodes? local = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(node);
         if (startType is not null) RootAdmission.RequireActorType(startType);
@@ -35,13 +34,14 @@ public sealed class ServerDirectRequests : IReplyTransport
         _protectRootStart = protectRootStart;
         Node = node;
         edge = new(new Admission(admission, protectRootStart), node, startType);
+        Replies = new(node, edge, local ?? new());
     }
 
     /// <summary>The node whose callers these are: a reply addressed to another node is not this edge's.</summary>
     public string Node { get; }
 
     /// <summary>The nodes that run in this process, by name.</summary>
-    internal ConcurrentDictionary<string, NodeSignals> LocalNodes { get; init; } = [];
+    internal ServerReplies Replies { get; }
 
     /// <summary>How long a start or input operation is deduplicated, for the Foundation opened with these requests.</summary>
     public TimeSpan DeduplicationWindow { get; internal init; } = TimeSpan.FromHours(1);
@@ -91,7 +91,6 @@ public sealed class ServerDirectRequests : IReplyTransport
         IReadOnlyList<PreparedWaitDelivery> deliveries, bool allowNew, CancellationToken token) =>
         admission.DeliverPreparedWaitsAsync(scope, operation, sourceDigest, deliveries, allowNew, token);
 
-    internal Requests Pending => edge.Pending;
     internal HeldRootRequests HeldEdge => edge;
     internal RootAdmissionPressure? Pressure => admission.Pressure;
     internal OwnerWake? Wake => admission.Wake;
@@ -114,24 +113,7 @@ public sealed class ServerDirectRequests : IReplyTransport
     internal ValueTask<bool> ReceiveAsync(string destination, Reply reply, CancellationToken stop) =>
         edge.ReceiveAsync(destination, reply, stop);
 
-    void IReplyTransport.Send(string destination, Reply reply)
-    {
-        if (destination == Node) edge.Send(destination, reply);
-        // Only a reset on the receiving node ends its wait. The durable route can follow a remote handoff.
-        else if (reply is not { Key: "lost", Channel: null, Error: "lost" })
-            Volatile.Read(ref _liveReplies)?.Send(destination, reply);
-    }
-
-    internal Task<ReplyRelay> OpenLiveRepliesAsync(Func<EngineDb> create, Action<Exception> onFault, CancellationToken token) =>
-        ReplyRelay.OpenAsync(create, Node, LocalNodes, reply => edge.Send(Node, reply), () => Pending.HasOpen, onFault, token);
-
-    internal void AttachLiveReplies(ReplyRelay relay)
-    {
-        if (Interlocked.CompareExchange(ref _liveReplies, relay, null) is not null)
-            throw new InvalidOperationException("The reply edge already has a listening owner.");
-    }
-
-    internal void DetachLiveReplies(ReplyRelay relay) => Interlocked.CompareExchange(ref _liveReplies, null, relay);
+    void IReplyTransport.Send(string destination, Reply reply) => Replies.Send(destination, reply);
 
     internal Func<CancellationToken, ValueTask<long>> ReplyClock
     {
@@ -156,7 +138,7 @@ public sealed class ServerDirectRequests : IReplyTransport
 
         public ValueTask<long> ReadClockAsync(CancellationToken token) => admission.ReadTimeAsync(token);
 
-        public void RequireRoomForStart(string tenant) => admission.Pressure?.RequireRoomForStart(tenant);
+        public void RequireRoomForStart(string tenant, StartSpec start) => admission.Pressure?.RequireRoomForStart(tenant, start);
 
         public async Task<string?> StartAsync(HeldRootRequest request, StartSpec spec, CancellationToken token)
         {

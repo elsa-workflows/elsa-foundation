@@ -3,7 +3,7 @@
 **Input**: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [data-model.md](data-model.md),
 [contracts/](contracts/), [quickstart.md](quickstart.md).
 
-**Suite root**: `extensions/Elsa3/tests/JTest/` (written `JTest/` below). **Corpus**: the JTest-Nexxbiz repository at
+**Suite root**: `extensions/Elsa3/tests/JTest/` (written `JTest/` below). **Corpus**: the original JTest corpus repository at
 commit `b1cde13`.
 
 **Tests**: The JTest suites are the tests. The one production change (T004, T005) adds a project reference and a
@@ -229,7 +229,7 @@ until their evidence exists. T049 to T051 (value capture) run alongside T039 to 
 - [ ] T045 [P] Add a pointer to the suite and its ledger in `docs/reference/elsa3-migration-readiness.md`.
 - [ ] T046 Review the delivered work to convergence (local review loop), fix verified findings, and keep failed
   runs in the ledger (FR-021).
-- [ ] T047 After T043, prepare the hand-over note for the Nexxbiz-specific workspace: the engine-neutral suites, the
+- [ ] T047 After T043, prepare the hand-over note for the original workspace: the engine-neutral suites, the
   added template parameters and the approved suite fixes to bring back to the original repository (FR-022). Do not
   change that repository from here.
 - [ ] T048 Set the spec status to Implemented in the PR that closes T043, not before.

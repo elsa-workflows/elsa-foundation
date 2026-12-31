@@ -10,14 +10,9 @@ namespace Elsa.Workflows.Runtime.Services.Executables;
 internal sealed partial class PublicationActivationSwitch
 {
     private readonly IReadOnlyDictionary<string, IIngressReservationPolicy> _reservationPolicies;
-    internal IReadOnlyDictionary<string, IIngressReservationPolicy> ReservationPolicies => _reservationPolicies;
     private readonly InMemoryPublicationReservationState? _reservationState;
     private readonly IPersistenceAccessContextAccessor? _reservationAccess;
     private readonly InMemoryWorkflowTriggerBindingStore? _reservationBindings;
-    internal InMemoryPublicationReservationState? ReservationState => _reservationState;
-    internal InMemoryWorkflowActivationAuthority ReservationAuthority => _authority;
-    internal InMemoryWorkflowTriggerBindingStore? ReservationBindings => _reservationBindings;
-    internal IWorkflowExecutableSourceReferenceStore ReservationReferences => _references;
 
     private async ValueTask<WorkflowExecutableSourceReference?> ReadReservationSourceAsync(string activationId, CancellationToken ct) =>
         _reservationState is null ? null : await _references.FindAsync(WorkflowActivationReferenceIdentity.Create(activationId), ct)
@@ -31,9 +26,8 @@ internal sealed partial class PublicationActivationSwitch
         if (source?.ActivationId != slot.ActiveActivationId || source.SlotId != slot.SlotId || _reservationBindings is null)
             throw new InvalidDataException("The publication reservation does not name the exact prepared slot source.");
         var scope = new TriggerScope(persistence, source.TenantId);
-        var bindings = _reservationBindings.ListAllByActivationAsync(slot.ActiveActivationId).AsTask().GetAwaiter().GetResult();
-        var descriptors = bindings.Where(binding => binding.Cardinality is TriggerCardinality.Exclusive or TriggerCardinality.ReservationOnly ||
-                _reservationPolicies.ContainsKey(binding.StimulusType))
+        var bindings = _reservationBindings.ListByActivationAsync(slot.ActiveActivationId).AsTask().GetAwaiter().GetResult();
+        var descriptors = bindings.Where(binding => binding.Cardinality == TriggerCardinality.ReservationOnly)
             .GroupBy(binding => (binding.StimulusType, binding.StimulusHash)).Select(group =>
                 new RuntimeIngressReservationDescriptor(group.Key.StimulusType, group.Key.StimulusHash, group.First().Metadata)).ToArray();
         var claims = RuntimeIngressReservationRules.Prepare(scope, RuntimeIngressReservation.PublicationSlotOwner, slot.SlotId, slot.Revision, slot.Revision, descriptors);
@@ -43,17 +37,9 @@ internal sealed partial class PublicationActivationSwitch
             foreach (var prior in _reservationState.Reservations.Values)
                 RuntimeIngressReservationRules.CheckSemanticOwner(prior, claim, _reservationPolicies);
             if (_reservationState.Reservations.TryGetValue(claim.ReservationId, out var existing)) RuntimeIngressReservationRules.CheckOwner(existing, claim);
-            var active = RuntimeIngressReservationRules.ConflictingBindingsAsync(_reservationBindings, claim, _reservationPolicies,
-                exclude: binding => binding.SlotId == slot.SlotId || KnownOtherScope(binding, persistence)).AsTask().GetAwaiter().GetResult();
-            if (active.Any(binding => binding.SlotId != slot.SlotId && !KnownOtherScope(binding, persistence)))
-                throw new TriggerOperationException("route-conflict", "Another published workflow owns this exclusive endpoint.");
         }
         return claims;
     }
-
-    private bool KnownOtherScope(WorkflowTriggerBinding binding, PersistenceScope current) =>
-        _reservationState!.Reservations.Values.Any(claim => claim.OwnerKind == RuntimeIngressReservation.PublicationSlotOwner &&
-            claim.OwnerId == binding.SlotId && claim.StimulusType == binding.StimulusType && claim.StimulusHash == binding.StimulusHash && claim.Scope.Persistence != current);
 
     private void ApplyReservations(WorkflowActivationSlot slot, IReadOnlyList<RuntimeIngressReservation> claims)
     {

@@ -1,5 +1,5 @@
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Testing;
@@ -41,7 +41,8 @@ internal static class SqliteStartBrakeChecks
         await foundation.InstallAsync(token);
         EngineDb Open() => OpenDatabase(path);
         var pressure = foundation.Requests.Pressure ?? throw new InvalidOperationException("A SQLite host has an admission pressure.");
-        var store = new EfStore(Open) { AdmissionPressure = pressure };
+        var brake = new BrakeProbe(pressure);
+        var store = new ComposedStore(Open) { AdmissionPressure = pressure };
         int[] partitions;
         await using (var db = Open()) partitions = await db.Partitions.Select(row => row.Id).ToArrayAsync(token);
         await store.TakeAsync(partitions, Node, Lease, token);
@@ -56,11 +57,11 @@ internal static class SqliteStartBrakeChecks
             if (await ingress.SendAsync(Tenant, start, "waiting-" + index, ActorCore.Kinds.Start, cancellationToken: token) is { Outcome: ActorCore.AdmissionOutcome.Accepted }) taken++;
             // The owner ends a pass in which it began nothing. Without that word a machine that takes five seconds over these starts
             // makes the host behind, because its owner is silent.
-            pressure.Brake.Worked(Node, TimeSpan.Zero, 0);
+            brake.Worked(Node, TimeSpan.Zero, 0);
         }
-        Check(taken == 70 && !pressure.Brake.IsBehind, "a host that has not measured its pace takes every start");
-        pressure.Brake.Worked(Node, Second, 1);     // the owner ends a pass in which it began one start in a second
-        Check(pressure.Brake.IsBehind, "a SQLite host is behind once a new start would wait too long for its owner");
+        Check(taken == 70 && !brake.IsBehind, "a host that has not measured its pace takes every start");
+        brake.Worked(Node, Second, 1);     // the owner ends a pass in which it began one start in a second
+        Check(brake.IsBehind, "a SQLite host is behind once a new start would wait too long for its owner");
 
         var held = await ingress.RequestAsync(Tenant, start, "held", ActorCore.Kinds.Start, null, null,
             new(null, DateTimeOffset.UtcNow.AddMinutes(1).ToUnixTimeMilliseconds()), token);
@@ -85,6 +86,7 @@ internal static class SqliteStartBrakeChecks
         EngineDb Open() => OpenDatabase(path, eventHost);
         await using (var db = Open()) await ProductStore.PrepareAsync(db, token);
         var pressure = RootAdmissionPressure.CreateDefault(timeProvider: new RootAdmissionPressureChecks.RateClock());
+        var brake = new BrakeProbe(pressure);
         var requests = SqliteEmbeddedHosting.CreateRequests(path, Node, actor.Type, pressure: pressure);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(path, actor.Type, requests, token);
         var loops = new LoopOptions { HeartbeatEvery = TimeSpan.FromMilliseconds(150), PollInterval = TimeSpan.FromMilliseconds(30) };
@@ -116,7 +118,7 @@ internal static class SqliteStartBrakeChecks
         await UntilAsync(async () => await LagAsync(Open, token) > 0, "a wait in the node row");
         Console.WriteLine("ok its heartbeat stores how long a start would wait");
 
-        await UntilAsync(() => Task.FromResult(!pressure.Brake.IsBehind), "the brake to come off");
+        await UntilAsync(() => Task.FromResult(!brake.IsBehind), "the brake to come off");
         Check(await OfferAsync(), "it takes starts again once its owner has caught up");
         await UntilAsync(async () => await LagAsync(Open, token) == 0, "no wait in the node row");
         Console.WriteLine("ok and its heartbeat stores that");
@@ -145,7 +147,7 @@ internal static class SqliteStartBrakeChecks
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
                 throw new TimeoutException(
-                    $"Waited for {awaited} until the check's time was up: {await UndoneAsync()} starts are not finished, the host is {(pressure.Brake.IsBehind ? "behind" : "not behind")}.");
+                    $"Waited for {awaited} until the check's time was up: {await UndoneAsync()} starts are not finished, the host is {(brake.IsBehind ? "behind" : "not behind")}.");
             }
         }
     }
@@ -159,7 +161,7 @@ internal static class SqliteStartBrakeChecks
     private static async Task<int> LagAsync(Func<EngineDb> open, CancellationToken token)
     {
         await using var db = open();
-        return await db.Nodes.Where(row => row.Id == Node).Select(row => row.LagMs).SingleAsync(token);
+        return await BrakeProbe.ReadLagAsync(db, Node, token);
     }
 
     private static ValueTask<bool> Allow(PendingRootStart start, CancellationToken token) => ValueTask.FromResult(true);

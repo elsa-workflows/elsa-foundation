@@ -97,7 +97,7 @@ internal static class SqlitePreparedStartChecks
                 {
                     Console.WriteLine("ok one-way caller cancellation remains cancellation under SQLite contention");
                 }
-                Require(await contended.WaitAsync(ProtectedStartRules.OneWayBudget + TimeSpan.FromSeconds(4), token) is
+                Require(await contended.WaitAsync(InlineStartRules.OneWayBudget + TimeSpan.FromSeconds(4), token) is
                         { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.NodeBusy, RetryAfter: { }, Actor: null } &&
                         Volatile.Read(ref calls) == 1,
                     "the one-way budget bounds contended SQLite BEGIN IMMEDIATE retries before preparation");
@@ -147,7 +147,7 @@ internal static class SqlitePreparedStartChecks
                 "committed preparation can be read while protection runs and publishes no actor before it returns");
 
             release.SetResult();
-            Require(await request is { Channel: Request.Response, Item: "started", Error: null, Actor: { } actor } && actor == first.Actor,
+            Require(await request is { Channel: PendingRequest.Response, Item: "started", Error: null, Actor: { } actor } && actor == first.Actor,
                 "the held caller receives its exact protected birth after the owner commits");
             Require(await foundation.ConfirmPreparedStartAsync(scope, first.Actor, first.Issuance, token) == RootStartProof.Unresolved,
                 "a finished root keeps its protection before terminal retirement");
@@ -231,6 +231,28 @@ internal static class SqlitePreparedStartChecks
             await reopened.InstallAsync(token);
             Require(await reopened.Proofs(scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, token),
                 "a fresh SQLite Foundation can prove the same retired birth after the owner stops");
+            // The same reference and fingerprint do not prove that the issued first revision ran.
+            await using (var db = Open(path))
+            {
+                var reference = oneWayOffer.Actor.Id;
+                Require(await db.Database.ExecuteSqlAsync($"""
+                    UPDATE "elsa_engine_root" SET "FirstRevision" = "FirstRevision" + 1 WHERE "Reference" = {reference}
+                    """, token) == 1, "the retained birth now names a later first revision");
+                try
+                {
+                    Require(!await reopened.Proofs(scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, token) &&
+                            await reopened.ConfirmPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token) == RootStartProof.Unresolved,
+                        "a different first revision proves neither an exact birth nor permission to release the executable");
+                }
+                finally
+                {
+                    await db.Database.ExecuteSqlAsync($"""
+                        UPDATE "elsa_engine_root" SET "FirstRevision" = "FirstRevision" - 1 WHERE "Reference" = {reference}
+                        """, token);
+                }
+            }
+            Require(await reopened.ConfirmPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token) == RootStartProof.BirthRetired,
+                "restoring the issued first revision restores the retirement proof");
             return 0;
 
             SqliteEmbeddedFoundation OpenFoundation() => SqliteEmbeddedFoundation.WithRootStartProtection(path,
@@ -310,19 +332,18 @@ internal static class SqlitePreparedStartChecks
     private static async Task CheckDeliveryAsync(string path, ActorCore.BoundScope scope, PendingRootStart offer, CancellationToken token)
     {
         await using var db = Open(path);
-        var key = (await StoreIssuer.ReadAsync(db, token)).Key;
-        var birth = PreparedStartRules.Verify(key, scope, offer.Actor, offer.Issuance)
+        var issuer = await InlinePromotion.ReadIssuerAsync(db, token);
+        var birth = issuer.Verify(scope, offer.Actor, offer.Issuance)
             ?? throw new InvalidOperationException("The protected start did not issue a valid identity.");
         var wake = new OwnerWake();
-        var signal = new InProcessWakeSignal();
+        var signal = IWakeSignal.InProcess();
         var partitions = new List<int>();
         signal.Listen(actor => partitions.Add(actor.Partition));
-        wake.Attach(signal);
-        var delivery = new DeliveryStore(() => Open(path), wake);
-        var messages = new MessageAdmission(delivery, TimeSpan.FromHours(1), pressure: null);
+        wake.AttachSignal(signal);
+        var messages = new ActorInbox(() => Open(path), TimeSpan.FromHours(1), pressure: null, wake);
         var message = new DirectMessage(scope.Tenant, offer.Actor.Id, "before-first-turn", "follow-up", null);
-        Require(await messages.AdmitAsync(message, token) is { Outcome: ActorCore.AdmissionOutcome.Accepted } &&
-                await messages.AdmitAsync(message, token) is { Outcome: ActorCore.AdmissionOutcome.Duplicate } &&
+        Require(await messages.SendAsync(message, token) is { Outcome: ActorCore.AdmissionOutcome.Accepted } &&
+                await messages.SendAsync(message, token) is { Outcome: ActorCore.AdmissionOutcome.Duplicate } &&
                 partitions.SequenceEqual([birth.Partition]) &&
                 await db.Messages.CountAsync(row => row.Target == birth.Actor && row.Kind == message.Kind, token) == 1,
             "delivery to a protected birth before its first turn writes one message and wakes its owner once across retry");
@@ -338,21 +359,21 @@ internal static class SqlitePreparedStartChecks
             .AddInterceptors(pause).Options;
         EngineDb Open() => new EngineDb(options);
         var wake = new OwnerWake();
-        var signal = new InProcessWakeSignal();
+        var signal = IWakeSignal.InProcess();
         var woken = false;
         signal.Listen(_ => woken = true);
-        wake.Attach(signal);
+        wake.AttachSignal(signal);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1), wake: wake);
-        var caller = new Requests().OpenBound("deadline-during-enqueue", deadline, scope.Tenant, null);
-        var request = new HeldRootRequest(scope.Tenant, "prepared-start-owner", caller, ReleaseBeforeCommit: false, KeepFor: null);
+        var caller = new RequestLog().OpenBound("deadline-during-enqueue", deadline, scope.Tenant, null);
+        var request = caller.Hold(scope.Tenant, "prepared-start-owner", false, null);
         PendingRootStart? offered = null;
         var starts = new ProtectedRootAdmission(admission.Store, TimeSpan.FromHours(1), pressure: null);
         var result = await starts.AdmitAsync(new(request.Tenant, caller.Id, new StartSpec(ActorType, "deadline"),
-            Reply: new(request.Address, deadline)), (start, _) => { offered = start; return ValueTask.FromResult(true); }, token, token);
+            Reply: new(request.Route.Address, deadline)), (start, _) => { offered = start; return ValueTask.FromResult(true); }, token, token);
         var offer = offered ?? throw new InvalidOperationException("The deadline witness did not issue a protection offer.");
         await using var db = Open();
-        var key = (await StoreIssuer.ReadAsync(db, token)).Key;
-        var stage = PreparedStartRules.Verify(key, scope, offer.Actor, offer.Issuance)
+        var issuer = await InlinePromotion.ReadIssuerAsync(db, token);
+        var stage = issuer.Verify(scope, offer.Actor, offer.Issuance)
             ?? throw new InvalidOperationException("The deadline witness did not prepare an exact root.");
         var rolledBack = await db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (SELECT 1 FROM "elsa_engine_prepared_start" WHERE "Reference" = {stage.Reference})
@@ -378,7 +399,7 @@ internal static class SqlitePreparedStartChecks
                 return result;
             await using var clock = command.Connection!.CreateCommand();
             clock.Transaction = command.Transaction;
-            clock.CommandText = "SELECT " + SqliteCommitDialect.MillisecondClock;
+            clock.CommandText = "SELECT " + PressureFixture.SqliteMillisecondClock;
             while ((long)(await clock.ExecuteScalarAsync(cancellationToken))! < deadline)
                 await Task.Delay(15, cancellationToken);
             Reached = true;
@@ -410,7 +431,7 @@ internal static class SqlitePreparedStartChecks
                 return ValueTask.CompletedTask;
             }
             turn.State = "\"started\"";
-            turn.Emit(Request.Response, "started");
+            turn.Emit(PendingRequest.Response, "started");
             turn.End(ActorCore.ActorStatus.Finished);
             return ValueTask.CompletedTask;
         }

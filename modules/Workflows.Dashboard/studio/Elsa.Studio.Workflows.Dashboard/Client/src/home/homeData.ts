@@ -1,14 +1,16 @@
-import { qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
-import { requestStudioNavigation, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { qualifyStudioBackendPath, requestStudioNavigation, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+
+/** How many records a Home list shows. */
+export const homePageSize = 8;
+
+/** Opens the workflow list with the dialog that creates a workflow. */
+export const createWorkflowPath = "/workflows/definitions?homeAction=create";
 
 export interface HomeWorkflowSummary {
   id: string;
-  draftId?: string;
   name: string;
-  description?: string;
   createdAt?: string;
   lastModifiedAt?: string;
-  latestVersion?: string;
   publicationState?: string;
 }
 
@@ -16,12 +18,15 @@ export interface HomeRunSummary {
   id: string;
   name: string;
   status?: string;
-  definitionId?: string;
-  definitionVersion?: string;
   createdAt?: string;
   startedAt?: string;
-  updatedAt?: string;
   completedAt?: string;
+}
+
+export interface NeedsAttentionSnapshot {
+  runs: HomeRunSummary[];
+  /** False on a new installation, where "nothing needs attention" says nothing. */
+  hasRuns: boolean;
 }
 
 function asArray(value: unknown): unknown[] {
@@ -48,19 +53,12 @@ function optionalString(value: unknown) {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-function optionalIdentifier(value: unknown) {
-  return typeof value === "string" && value.trim().length > 0 ? value : undefined;
-}
-
 function toWorkflowSummary(record: Record<string, unknown>): HomeWorkflowSummary {
   return {
     id: String(record.id ?? record.definitionId ?? ""),
-    draftId: optionalIdentifier(record.draftId),
     name: workflowName(record),
-    description: optionalString(record.description),
     createdAt: optionalString(record.createdAt),
     lastModifiedAt: optionalString(record.lastModifiedAt),
-    latestVersion: optionalString(record.latestVersion),
     publicationState: optionalString(record.publicationState)
   };
 }
@@ -74,11 +72,8 @@ function toRunSummary(
     id: runId(record),
     name: runName(record, definitionId ? definitionNames?.get(definitionId) : undefined),
     status: optionalString(record.status),
-    definitionId,
-    definitionVersion: optionalString(record.artifactVersion),
     createdAt: optionalString(record.createdAt),
     startedAt: optionalString(record.startedAt),
-    updatedAt: optionalString(record.updatedAt),
     completedAt: optionalString(record.completedAt)
   };
 }
@@ -90,27 +85,34 @@ function workflowTimestamp(item: HomeWorkflowSummary) {
   return Number.isFinite(createdAt) ? createdAt : undefined;
 }
 
+/** The latest workflows. The API returns every workflow, in no useful order. */
 export async function loadRecentWorkflows(api: ElsaStudioModuleApi, signal: AbortSignal): Promise<HomeWorkflowSummary[]> {
-  const payload = await api.backend.http.getJson<unknown>("/design/workflows/definitions?take=8", { signal });
-  return asArray(payload)
-    .filter(item => item && typeof item === "object")
-    .map(item => toWorkflowSummary(item as Record<string, unknown>))
-    .filter(item => item.id)
+  return (await loadWorkflows(api, signal))
     .sort((left, right) => {
       const leftTimestamp = workflowTimestamp(left);
       const rightTimestamp = workflowTimestamp(right);
       if (leftTimestamp === undefined) return rightTimestamp === undefined ? 0 : 1;
       if (rightTimestamp === undefined) return -1;
       return rightTimestamp - leftTimestamp;
-    });
+    })
+    .slice(0, homePageSize);
+}
+
+async function loadWorkflows(api: ElsaStudioModuleApi, signal: AbortSignal): Promise<HomeWorkflowSummary[]> {
+  const payload = await api.backend.http.getJson<unknown>("/design/workflows/definitions", { signal });
+  return asArray(payload)
+    .filter(item => item && typeof item === "object")
+    .map(item => toWorkflowSummary(item as Record<string, unknown>))
+    .filter(item => item.id);
 }
 
 export async function loadRecentRuns(api: ElsaStudioModuleApi, signal: AbortSignal): Promise<HomeRunSummary[]> {
-  return loadRuns(api, signal, "/runtime/workflows/instances/page?take=8");
+  return loadRuns(api, signal, `/runtime/workflows/instances/page?take=${homePageSize}`);
 }
 
-export async function loadNeedsAttention(api: ElsaStudioModuleApi, signal: AbortSignal): Promise<HomeRunSummary[]> {
-  return loadRuns(api, signal, "/runtime/workflows/instances/page?needsAttention=true&take=8");
+export async function loadNeedsAttention(api: ElsaStudioModuleApi, signal: AbortSignal): Promise<NeedsAttentionSnapshot> {
+  const runs = await loadRuns(api, signal, `/runtime/workflows/instances/page?needsAttention=true&take=${homePageSize}`);
+  return { runs, hasRuns: runs.length > 0 || await homeHasRun(api, signal) };
 }
 
 async function loadRuns(
@@ -124,7 +126,7 @@ async function loadRuns(
 
   let definitionNames: ReadonlyMap<string, string> = new Map();
   try {
-    definitionNames = new Map((await loadRecentWorkflows(api, signal)).map(item => [item.id, item.name]));
+    definitionNames = new Map((await loadWorkflows(api, signal)).map(item => [item.id, item.name]));
   } catch (error) {
     if (isAbortError(error, signal)) throw error;
   }
@@ -139,19 +141,11 @@ function isAbortError(error: unknown, signal: AbortSignal) {
 }
 
 export async function homeHasWorkflow(api: ElsaStudioModuleApi, signal: AbortSignal) {
-  try {
-    return (await loadRecentWorkflows(api, signal)).length > 0;
-  } catch {
-    return false;
-  }
+  return (await loadWorkflows(api, signal)).length > 0;
 }
 
 export async function homeHasRun(api: ElsaStudioModuleApi, signal: AbortSignal) {
-  try {
-    return (await loadRecentRuns(api, signal)).length > 0;
-  } catch {
-    return false;
-  }
+  return asArray(await api.backend.http.getJson<unknown>("/runtime/workflows/instances/page?take=1", { signal })).length > 0;
 }
 
 export function navigateStudioPath(href: string) {
@@ -161,7 +155,7 @@ export function navigateStudioPath(href: string) {
   return true;
 }
 
-export function runStatusTone(status: string | undefined): "neutral" | "success" | "warning" | "danger" | "accent" {
+export function runStatusTone(status: string | undefined): "neutral" | "success" | "warning" | "danger" | "info" {
   switch ((status ?? "").trim().toLowerCase()) {
     case "completed":
     case "finished":
@@ -171,7 +165,7 @@ export function runStatusTone(status: string | undefined): "neutral" | "success"
       return "danger";
     case "running":
     case "executing":
-      return "accent";
+      return "info";
     case "suspended":
     case "waiting":
       return "warning";

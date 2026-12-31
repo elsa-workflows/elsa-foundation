@@ -1,3 +1,4 @@
+using Elsa.Actors.Admissions;
 using Elsa.Workflows.Engine.Durable;
 
 namespace Elsa.Workflows.Engine.Actors;
@@ -16,7 +17,7 @@ internal interface IEventStartTransaction : IStoreHeadTransaction
 
     /// <summary>
     /// The first pending starts after the ordinal <paramref name="after"/> up to <paramref name="through"/>, in that order: at most
-    /// <paramref name="limit"/>, and no more than <see cref="FoundationMetadataLimits.MessageContentBytes"/> of content, but always the first.
+    /// <paramref name="limit"/>, and no more than <see cref="Elsa.Actors.Durable.FoundationMetadataLimits.MessageContentBytes"/> of content, but always the first.
     /// </summary>
     Task<IReadOnlyList<StoredEventStart>> ReadPendingEventStartsAsync(string tenant, long after, long through, int limit, CancellationToken token);
 

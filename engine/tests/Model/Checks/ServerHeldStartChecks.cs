@@ -4,7 +4,7 @@ using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Server;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
 using PreparedStartEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.PreparedStartEntity;
@@ -29,7 +29,7 @@ internal static class ServerHeldStartChecks
         EngineDb Open() => ProductStore.OpenServer(options);
         await using (var db = Open())
             Require(await ServerDatabase.IsEmptyAsync(db, stop), "the held-start check uses an empty database");
-        var store = new EfStore(Open);
+        var store = new ComposedStore(Open);
         await ProductStore.PrepareAsync(Open, stop);
 
         var registry = new WorkflowRegistry()
@@ -114,7 +114,7 @@ internal static class ServerHeldStartChecks
             {
                 await blocker.Database.ExecuteSqlRawAsync("""LOCK TABLE ONLY "elsa_engine_prepared_start" IN ACCESS EXCLUSIVE MODE""", stop);
                 Require(await starts.StartAsync("one-way-contended", spec, stop).AsTask()
-                        .WaitAsync(ProtectedStartRules.OneWayBudget + TimeSpan.FromSeconds(4), stop) is
+                        .WaitAsync(InlineStartRules.OneWayBudget + TimeSpan.FromSeconds(4), stop) is
                         { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.NodeBusy, RetryAfter: { }, Actor: null } &&
                         offers.Count == 2,
                     "the one-way budget cancels a contended preparation lock before any protection call");
@@ -309,7 +309,7 @@ internal static class ServerHeldStartChecks
         return (reply, admitted.Actor);
     }
 
-    private static async Task<EfStore.RootImage?> ReadRootAsync(EfStore store, ActorCore.BoundScope scope, ActorCore.ActorRef actor, CancellationToken stop)
+    private static async Task<StoreProbe.RootSnapshot?> ReadRootAsync(ComposedStore store, ActorCore.BoundScope scope, ActorCore.ActorRef actor, CancellationToken stop)
     {
         for (var attempt = 0; attempt < 100; attempt++)
         {
@@ -350,15 +350,16 @@ internal static class ServerHeldStartChecks
             ServerHosting.CreateRequests(Open, Node, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType), cancellationToken: stop);
         var requests = foundation.Requests!;
         IReplyTransport transport = requests;
+        var pending = RequestLog.From(requests.HeldEdge);
 
         var now = await clock.ReadTimeAsync(stop);
         var lost = 0;
         await Task.WhenAll(Enumerable.Range(0, callers).Select(i => Task.Run(async () =>
         {
-            var caller = requests.Pending.OpenBound("caller-" + i, now + 120_000, "order", null);
-            transport.Send(Node, new Reply(caller.Registration, $"k{i}#0", Request.Response, "response") { Tenant = "order" });
+            var caller = pending.OpenBound("caller-" + i, now + 120_000, "order", null);
+            transport.Send(Node, new Reply(caller.Registration, $"k{i}#0", PendingRequest.Response, "response") { Tenant = "order" });
             transport.Send(Node, new Reply(caller.Registration, $"k{i}#end", null, null, InstanceStatus.Finished) { Tenant = "order" });
-            if ((await requests.Pending.CompletionOf(caller).WaitAsync(stop)).Channel != Request.Response) Interlocked.Increment(ref lost);
+            if ((await pending.CompletionOf(caller).WaitAsync(stop)).Channel != PendingRequest.Response) Interlocked.Increment(ref lost);
         }, stop)));
         Require(lost == 0, $"each of {callers} callers sent a response and an end back to back, at once, takes the response");
 
@@ -379,17 +380,17 @@ internal static class ServerHeldStartChecks
         var overtaken = 0;
         for (var i = 0; i < 20; i++)
         {
-            var caller = requests.Pending.OpenBound("failing-" + i, now + 120_000, "order", null);
+            var caller = pending.OpenBound("failing-" + i, now + 120_000, "order", null);
             var before = Volatile.Read(ref failures);
             Volatile.Write(ref failing, 2);
-            transport.Send(Node, new Reply(caller.Registration, $"f{i}#0", Request.Response, "response") { Tenant = "order" });
+            transport.Send(Node, new Reply(caller.Registration, $"f{i}#0", PendingRequest.Response, "response") { Tenant = "order" });
             while (Volatile.Read(ref failures) == before) await Task.Delay(1, stop);
             transport.Send(Node, new Reply(caller.Registration, $"f{i}#end", null, null, InstanceStatus.Finished) { Tenant = "order" });
             // A dropped reply leaves its caller waiting: fail by name instead of at the run's deadline.
             Reply answer;
-            try { answer = await requests.Pending.CompletionOf(caller).WaitAsync(TimeSpan.FromSeconds(10), stop); }
+            try { answer = await pending.CompletionOf(caller).WaitAsync(TimeSpan.FromSeconds(10), stop); }
             catch (TimeoutException) { throw new InvalidOperationException($"caller {i} was never answered after a failed time read: a reply was dropped"); }
-            if (answer.Channel != Request.Response) overtaken++;
+            if (answer.Channel != PendingRequest.Response) overtaken++;
         }
         requests.ReplyClock = readTime;
         Require(overtaken == 0 && failures >= 20,
@@ -430,11 +431,11 @@ internal static class ServerHeldStartChecks
         IProtectedRootStarts starts, ActorCore.BoundScope scope, ActorCore.StartSpec spec, CancellationToken stop)
     {
         var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(open, actorType, (_, _, _) => true, edge, cancellationToken: stop);
-        var signal = new InProcessWakeSignal();
+        var signal = IWakeSignal.InProcess();
         List<int> woken = [];
         signal.Listen(target => woken.Add(target.Partition));
         var wake = edge.Wake ?? throw new InvalidOperationException("The held requests carry no wake hint.");
-        wake.Attach(signal);
+        wake.AttachSignal(signal);
         try
         {
             var plain = await CheckAsync("a plain start",
@@ -447,7 +448,7 @@ internal static class ServerHeldStartChecks
         }
         finally
         {
-            wake.Detach(signal);
+            wake.DetachSignal(signal);
         }
 
         async Task<ActorCore.ActorRef> CheckAsync(string name, Func<ValueTask<ActorCore.Admission>> admit)
@@ -483,7 +484,7 @@ internal static class ServerHeldStartChecks
                    FROM "elsa_engine_prepared_start" WHERE "Reference" = {reference}
                    """).SingleAsync(stop))
             await Task.Delay(20, stop);
-        await using (var engine = EngineDialect.For(other).Open(other))
+        await using (var engine = other.OpenActorContext())
         {
             var copy = await engine.Set<PreparedStartEntity>().AsNoTracking().SingleAsync(row => row.Reference == reference, stop);
             copy.Reference = second;
@@ -510,7 +511,7 @@ internal static class ServerHeldStartChecks
 
         public void Send(string node, Reply reply)
         {
-            if (reply is { Channel: Request.Response, Item: JsonNode item, Tenant: { } tenant } &&
+            if (reply is { Channel: PendingRequest.Response, Item: JsonNode item, Tenant: { } tenant } &&
                 Values.To<HttpResponse>(item) is { Body: JsonValue body } && body.TryGetValue<string>(out var text))
                 Sends.TryAdd(text, Finished(tenant));
             edge.Send(node, reply);

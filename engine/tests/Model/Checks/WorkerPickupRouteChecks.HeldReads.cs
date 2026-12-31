@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -19,7 +19,7 @@ internal static partial class WorkerPickupRouteChecks
             var path = await SqliteEmbeddedHosting.InstallShippedFileAsync(Path.Combine(folder.FullName, "pickup.db"),
                 token,
                 new RootPublicEventHost(Kind), ProductStore.MigrateSqliteAsync);
-            var scope = Elsa.Workflows.Engine.Testing.ContractScopes.Bind("default");
+            var scope = Elsa.Actors.Testing.ContractScopes.Bind("default");
             var requests = SqliteEmbeddedHosting.CreateRequests(path, Kind, Kind, protectRootStart: Protect);
             var starts = requests.BindProtectedRootStarts(scope);
             var reads = SqliteEmbeddedHosting.CreateFoundationReads(path);
@@ -29,7 +29,7 @@ internal static partial class WorkerPickupRouteChecks
             var firstVisits = 0;
             var nextRoute = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var errors = new ConcurrentQueue<Exception>();
-            var pickup = CheckJobWorkers.For(scope.Tenant, actor, RouteAsync);
+            var pickup = RoutedJob.For(scope.Tenant, actor, RouteAsync);
             await using var runtime = await SqliteEmbeddedHosting.StartFoundationAsync(path, Kind, actor,
                 message => throw new InvalidOperationException(message),
                 new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(100) }, token, errors.Enqueue, requests,
@@ -74,7 +74,7 @@ internal static partial class WorkerPickupRouteChecks
                 await FinishedAsync(pair);
                 await FinishedAsync(next);
                 Check(Volatile.Read(ref firstVisits) >= 2 && actor.Entries == 3 &&
-                    await ReadAsync(pair, 0) is { Number: 1, Slot: null } && await ReadAsync(pair, 1) is { Number: 1, Slot: null },
+                    await ReadAsync(pair, 0) is { SettledAtFirstAttempt: true } && await ReadAsync(pair, 1) is { SettledAtFirstAttempt: true },
                     "A is checked cold again and both exact siblings settle once on their first attempts");
 
                 await runtime.StopAsync(token);
@@ -94,9 +94,9 @@ internal static partial class WorkerPickupRouteChecks
                 return result.Actor!.Value;
             }
 
-            async ValueTask<bool> RouteAsync(QueuedWorkerDispatch dispatch, CancellationToken stop)
+            async ValueTask<bool> RouteAsync(RoutedJob dispatch, CancellationToken stop)
             {
-                var job = dispatch.Queued.Job;
+                var job = dispatch;
                 HeldRead? hold = job.Key switch
                 {
                     "a" when Interlocked.Increment(ref firstVisits) == 1 => first,
@@ -111,7 +111,7 @@ internal static partial class WorkerPickupRouteChecks
                 {
                     // Each cold check holds a separate physical connection and reader for its exact admitted assignment.
                     // The held variant intentionally does not let cancellation finish the underlying read.
-                    var lease = await ReadLeaseAsync(path, scope.Tenant, new(dispatch.Binding.Reference), job.Generation, token,
+                    var lease = await ReadLeaseAsync(path, scope.Tenant, new(dispatch.Reference), job.Generation, token,
                         hold is null ? null : hold.WaitAsync);
                     return hold?.Cancel.IsCancellationRequested != true && lease is { Number: 0, Slot: null, EnteredAt: null };
                 }

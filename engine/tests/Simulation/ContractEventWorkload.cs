@@ -76,10 +76,10 @@ internal static class ContractEventWorkload
 
         private async Task Sequences()
         {
-            foreach (var mode in new[] { Sequence.Balanced, Sequence.Durable })
+            foreach (var mode in new[] { SequenceInput.Balanced, SequenceInput.Durable })
             {
                 var count = _random.Next(8, 19);
-                var durable = mode == Sequence.Durable;
+                var durable = mode == SequenceInput.Durable;
                 trace.Add($"start {mode} sequence of {count} activities and lose its first {(durable ? "landed answer" : "write")}");
                 var actor = await Begin(mode, new("sequence", "s", Json.Write(new SequenceInput(count, mode))));
                 await Take(actor);
@@ -299,7 +299,7 @@ internal static class ContractEventWorkload
                 var number = state.Done.Count + 1;
                 state.Done.Add(number);
                 turn.Record(new Step(number));
-            } while (state.Mode != Sequence.Durable && state.Done.Count < state.Count);
+            } while (state.Mode != SequenceInput.Durable && state.Done.Count < state.Count);
             if (state.Done.Count < state.Count) turn.Send(turn.Instance.Ref, "continue");
             else turn.SetStatus(ActorCore.ActorStatus.Finished);
         }

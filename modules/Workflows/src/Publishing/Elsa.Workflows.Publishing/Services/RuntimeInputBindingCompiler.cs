@@ -331,7 +331,7 @@ public sealed class RuntimeInputBindingCompiler(
         var states = inputStates.ToArray();
         var inputsByKey = inputs.ToDictionary(input => input.Definition.ReferenceKey, StringComparer.Ordinal);
         EnsureNoCredentialLiterals(nodeId, states, key =>
-            inputsByKey.TryGetValue(key, out var input) && input.Definition.IsCredential == true ? input.Definition.Name : null);
+            inputsByKey.TryGetValue(key, out var input) ? input.Definition : null);
         EnsureConnectionBindings(nodeId, states, key =>
             inputsByKey.TryGetValue(key, out var input) && IsConnectionInput(input.Definition));
         EnsureVariableReferenceBindings(nodeId, [.. inputs.Select(input => input.Definition)], states);
@@ -352,16 +352,13 @@ public sealed class RuntimeInputBindingCompiler(
 
     /// <summary>
     /// Refuses (<see cref="CredentialLiteralRefusedException"/>) every binding of the node that the credential-literal
-    /// rule refuses, in ordinal order of the input key. <paramref name="credentialInputName"/> returns the name of the
-    /// input with that key when it is declared a credential, and null otherwise.
+    /// rule refuses, in ordinal order of the input key.
     /// </summary>
-    private static void EnsureNoCredentialLiterals(string nodeId, IEnumerable<ArgumentState> states, Func<string, string?> credentialInputName)
+    private static void EnsureNoCredentialLiterals(string nodeId, IEnumerable<ArgumentState> states, Func<string, InputDefinition?> findInput)
     {
         var findings = states
-            .Select(state => (State: state, Name: credentialInputName(state.ReferenceKey)))
-            .Where(input => input.Name is not null && !CredentialInputBinding.IsAccepted(isCredential: true, input.State))
-            .OrderBy(input => input.State.ReferenceKey, StringComparer.Ordinal)
-            .Select(input => CredentialLiteralFinding.For(nodeId, input.State.ReferenceKey, input.Name!))
+            .OrderBy(state => state.ReferenceKey, StringComparer.Ordinal)
+            .SelectMany(state => findInput(state.ReferenceKey) is { } input ? CredentialLiteralFinding.Find(nodeId, input, state) : [])
             .ToArray();
         if (findings.Length > 0)
             throw new CredentialLiteralRefusedException(findings);
@@ -586,31 +583,10 @@ public sealed class RuntimeInputBindingCompiler(
         return Compile(nodeId, inputDefinition, defaultValue, ValuePolicyCombiner.ToProtectionPolicy(policy), conversion: null);
     }
 
-    private RuntimeInputBinding CompileOmitted(InputDefinition inputDefinition, ValueProtectionPolicy policy)
+    // The binding holds no value, so a .NET activity keeps what its class gives the property.
+    private static RuntimeInputBinding CompileOmitted(InputDefinition inputDefinition, ValueProtectionPolicy policy)
     {
-        var inputType = ResolveInputType(inputDefinition);
         var targetType = ToValueTypeDescriptor(inputDefinition);
-        if (!AcceptsNull(inputDefinition))
-        {
-            // Only Boolean, numeric and enum types have supported implicit defaults.
-            if (!NullPolicyDefaults.TryGetTypeDefault(inputType, out var defaultValue))
-            {
-                throw new ArgumentException(
-                    $"VF-ACT-003: Optional input '{inputDefinition.ReferenceKey}' with non-nullable type alias '{inputDefinition.Type.Alias}' " +
-                    "requires an authored binding or pinned default.",
-                    nameof(inputDefinition));
-            }
-
-            var pinnedLiteral = ConversionFor(inputType, inputDefinition).Write(defaultValue, inputType);
-            return new RuntimeInputBinding(
-                inputKey: inputDefinition.ReferenceKey,
-                targetType: targetType,
-                effectivePolicy: policy,
-                source: RuntimeInputBindingSource.Literal,
-                literal: ValueEnvelope.Inline(targetType, pinnedLiteral, policy),
-                metadata: BuildInputMetadata(inputDefinition));
-        }
-
         return new RuntimeInputBinding(
             inputKey: inputDefinition.ReferenceKey,
             targetType: targetType,

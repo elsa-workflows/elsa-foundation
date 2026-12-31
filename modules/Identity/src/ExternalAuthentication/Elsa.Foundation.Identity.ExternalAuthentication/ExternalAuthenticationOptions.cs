@@ -1,4 +1,5 @@
 using Elsa.Foundation.Identity.ExternalAuthentication.Core;
+using Elsa.Foundation.Identity.ExternalAuthentication.SessionRoles;
 
 namespace Elsa.Foundation.Identity.ExternalAuthentication;
 
@@ -20,4 +21,8 @@ public sealed class ExternalAuthenticationOptions
     public List<string> AllowedOverrideKeys { get; set; } = [];
     public List<string> AllowedRoleIds { get; set; } = [];
     public List<ConnectionRecord> Connections { get; set; } = [];
+    /// <summary>Elsa roles that a sign-in through one of <see cref="Connections"/> brings for its session.</summary>
+    public List<ExternalRoleMapping> RoleMappings { get; set; } = [];
+    /// <summary>The longest session through a connection that has role mappings, after which the provider is asked again.</summary>
+    public TimeSpan MappedSessionLifetime { get; set; } = TimeSpan.FromMinutes(30);
 }

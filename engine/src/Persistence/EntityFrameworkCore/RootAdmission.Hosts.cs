@@ -1,7 +1,3 @@
-using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore;
-using StoredPartition = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.PartitionEntity;
-
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 internal sealed partial class RootAdmission
@@ -30,16 +26,6 @@ internal sealed partial class RootAdmission
         if (eventHost is null) await RootPublicEventHost.ReadAsync(store.Db, token);
         else await RootPublicEventHost.RequireAsync(store.Db, eventHost, token);
         await RootAuthoredStandaloneEvents.ReadTenantAsync(store.Db, token);
-        await RequirePartitionsAsync(store.Engine, store.Issuer.PartitionCount, token);
-        await EfStore.RequireWorkerIndexesAsync(store.Db, token);
-        return store.Issuer.PartitionCount;
-    }
-
-    /// <summary>Refuses a store whose partitions are not the numbers from 0 to <paramref name="count"/>.</summary>
-    internal static async Task RequirePartitionsAsync(EngineDbContext engine, int count, CancellationToken token)
-    {
-        var installed = await engine.Set<StoredPartition>().Select(partition => partition.Id).Order().ToListAsync(token);
-        if (count == 0 || !installed.SequenceEqual(Enumerable.Range(0, count)))
-            throw new StoreFormatException("The store does not have the partitions that it was installed with.");
+        return await store.VerifyAsync(token);
     }
 }

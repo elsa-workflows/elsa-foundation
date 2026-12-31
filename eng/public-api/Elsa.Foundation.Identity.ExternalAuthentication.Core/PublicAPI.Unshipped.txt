@@ -334,6 +334,8 @@ Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalFlowCompleted.Prove
 Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalFlowCompleted.Provenance.init -> void
 Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalFlowCompleted.ReturnUrl.get -> string?
 Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalFlowCompleted.ReturnUrl.init -> void
+Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalFlowCompleted.SessionRoles.get -> Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles!
+Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalFlowCompleted.SessionRoles.init -> void
 Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalFlowCompleted.UserId.get -> string?
 Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalFlowCompleted.UserId.init -> void
 Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalFlowFailure
@@ -491,6 +493,15 @@ Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProvisioningDecisio
 Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProvisioningDecision.RoleIds.init -> void
 Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProvisioningDecision.UserName.get -> string?
 Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProvisioningDecision.UserName.init -> void
+Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles
+Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles.<Clone>$() -> Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles!
+Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles.Deconstruct(out System.Collections.Generic.IReadOnlyCollection<string!>! RoleIds, out System.TimeSpan? MaximumLifetime) -> void
+Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles.Equals(Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles? other) -> bool
+Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles.ExternalSessionRoles(System.Collections.Generic.IReadOnlyCollection<string!>! RoleIds, System.TimeSpan? MaximumLifetime = null) -> void
+Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles.MaximumLifetime.get -> System.TimeSpan?
+Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles.MaximumLifetime.init -> void
+Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles.RoleIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles.RoleIds.init -> void
 Elsa.Foundation.Identity.ExternalAuthentication.Core.IAuthenticationArtifactStore
 Elsa.Foundation.Identity.ExternalAuthentication.Core.IAuthenticationArtifactStore.IsDurable.get -> bool
 Elsa.Foundation.Identity.ExternalAuthentication.Core.IAuthenticationArtifactStore.TryConsumeAsync(string! tenantId, string! id, Elsa.Foundation.Identity.ExternalAuthentication.Core.AuthenticationArtifactPurpose purpose, string! browserBinding, string? administratorBinding, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.ExternalAuthentication.Core.AuthenticationArtifact?>
@@ -539,6 +550,8 @@ Elsa.Foundation.Identity.ExternalAuthentication.Core.IExternalLinkRecovery.Captu
 Elsa.Foundation.Identity.ExternalAuthentication.Core.IExternalProvisioningPolicy
 Elsa.Foundation.Identity.ExternalAuthentication.Core.IExternalProvisioningPolicy.AssessAsync(Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalAdmissionContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProvisioningDecision!>
 Elsa.Foundation.Identity.ExternalAuthentication.Core.IExternalProvisioningPolicy.Name.get -> string!
+Elsa.Foundation.Identity.ExternalAuthentication.Core.IExternalSessionRoleResolver
+Elsa.Foundation.Identity.ExternalAuthentication.Core.IExternalSessionRoleResolver.ResolveAsync(Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalAdmissionContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles!>
 Elsa.Foundation.Identity.ExternalAuthentication.Core.ILocalLoginRecovery
 Elsa.Foundation.Identity.ExternalAuthentication.Core.ILocalLoginRecovery.CaptureRevisionGuardsAsync(System.Security.Claims.ClaimsPrincipal! actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Foundation.Identity.Core.Iam.IamRevisionGuard!>?>
 Elsa.Foundation.Identity.ExternalAuthentication.Core.ILocalLoginRecovery.IsUsableAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
@@ -624,6 +637,9 @@ override Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProtocolId
 override Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProvisioningDecision.Equals(object? obj) -> bool
 override Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProvisioningDecision.GetHashCode() -> int
 override Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProvisioningDecision.ToString() -> string!
+override Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles.GetHashCode() -> int
+override Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles.ToString() -> string!
 static Elsa.Foundation.Identity.ExternalAuthentication.Core.AdmissionPolicy.operator !=(Elsa.Foundation.Identity.ExternalAuthentication.Core.AdmissionPolicy? left, Elsa.Foundation.Identity.ExternalAuthentication.Core.AdmissionPolicy? right) -> bool
 static Elsa.Foundation.Identity.ExternalAuthentication.Core.AdmissionPolicy.operator ==(Elsa.Foundation.Identity.ExternalAuthentication.Core.AdmissionPolicy? left, Elsa.Foundation.Identity.ExternalAuthentication.Core.AdmissionPolicy? right) -> bool
 static Elsa.Foundation.Identity.ExternalAuthentication.Core.AuthenticationArtifact.operator !=(Elsa.Foundation.Identity.ExternalAuthentication.Core.AuthenticationArtifact? left, Elsa.Foundation.Identity.ExternalAuthentication.Core.AuthenticationArtifact? right) -> bool
@@ -678,3 +694,6 @@ static Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProtocolIden
 static Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProtocolIdentity.operator ==(Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProtocolIdentity? left, Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProtocolIdentity? right) -> bool
 static Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProvisioningDecision.operator !=(Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProvisioningDecision? left, Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProvisioningDecision? right) -> bool
 static Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProvisioningDecision.operator ==(Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProvisioningDecision? left, Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalProvisioningDecision? right) -> bool
+static Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles.None.get -> Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles!
+static Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles.operator !=(Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles? left, Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles? right) -> bool
+static Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles.operator ==(Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles? left, Elsa.Foundation.Identity.ExternalAuthentication.Core.ExternalSessionRoles? right) -> bool

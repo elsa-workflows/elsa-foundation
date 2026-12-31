@@ -28,7 +28,6 @@ internal sealed class NativeOracle
     // out under each frame number, to count the frame numbers a replay handed on; and a record of every activation's key.
     public readonly Dictionary<string, HashSet<string>> Sent = new(StringComparer.Ordinal);         // instance -> node/path sent
     public readonly HashSet<string> KeysSeen = new(StringComparer.Ordinal);                          // instance|key
-    public readonly HashSet<string> LandedKeys = new(StringComparer.Ordinal);                        // instance|key whose turn's commit the store landed
     public readonly Dictionary<string, string> ContentKeys = new(StringComparer.Ordinal);           // instance|node|content -> key, every sending, lost turns included
     public readonly Dictionary<string, string> FrameOwners = new(StringComparer.Ordinal);           // instance|frame:attempt -> node/path
     public readonly Dictionary<string, (string Key, string Content)> Outbound = new(StringComparer.Ordinal); // instance|node|path:attempt -> first key and content (a record for the witnesses)
@@ -40,9 +39,19 @@ internal sealed class NativeOracle
     public NativeOracle(int partitions) => Read = new long[partitions];
 }
 
-internal sealed partial class World
+internal sealed class NativeWorkload(World world, NativeFlaw flaws) : IModelWorkload
 {
-    public readonly NativeOracle Native;
+    private readonly NativeOracle Native = new(world.Config.Partitions);
+    private List<string> Faults => world.Faults;
+    private HashSet<string> Parked => world.Parked;
+    private long Time => world.Time;
+    private Config Config => world.Config;
+
+    // Capture the selected mutation once. A replay must use the same flaw but start with an empty oracle.
+    internal static Func<World, IModelWorkload> Create(NativeFlaw flaws) => run => new NativeWorkload(run, flaws);
+
+    public string Key => NativeModel.ModelKey;
+
     public static long NativeReruns;        // External effects that ran again under the same committed attempt, over all runs
     public static long NativeRerunsFlagged; // of those, the ones whose turn the engine said may have run before (ITurn.Redelivered)
     public static long NativeInstances;     // native instances compared with a run without faults, over all runs
@@ -50,17 +59,17 @@ internal sealed partial class World
     public static long NativeReusedFrames;  // outbound effects whose frame number another activation had already sent under (a Balanced or Ephemeral replay over a longer inbox), over all runs
     public static long NativeRevisits;      // outbound effects from a node that had already sent under another iteration path in the same instance, over all runs
 
-    private NativeModel NativeModelFor(Actor actor) => new(NativeWorkflows.Registry, new NativeOptions
+    public IExecutionModel ModelFor(Actor actor) => new NativeModel(NativeWorkflows.Registry, new NativeOptions
     {
-        Flaws = Config.NativeFlaws,
-        Gate = async (job, cancel) => await Work(actor, job, cancel),
+        Flaws = flaws,
+        Gate = async (job, cancel) => await world.Work(actor, job, cancel),
         OnExternal = (instance, frame, _, attempt, again) => External(actor, instance.Id, frame, attempt, again),
         OnOutbound = s => Outbound(actor, s),
     });
 
     // ---- the generator's part ------------------------------------------------------------------------------------------
 
-    public Act NativeAct(Random r, List<Actor> alive, int n)
+    public Act Next(Random r, List<Actor> alive, int n)
     {
         var keep = Time + 3_600_000;
         var roll = r.Next(100);
@@ -75,7 +84,7 @@ internal sealed partial class World
             if (r.Next(4) == 0)
             {
                 var owner = alive[r.Next(alive.Count)];
-                var posted = InstanceRef.In(Place(owner, r), key);
+                var posted = InstanceRef.In(world.Place(owner, r), key);
                 Native.Started[posted.Id] = (workflow, mode, true);
                 if (events > 0) Native.Waiting.Add((posted.Id, [.. Enumerable.Range(1, events).Select(i => $"event:{key}-{i}")]));
                 return new Act("post", owner.Id, M: new Message($"x{n}", posted, Kinds.Start, Start: spec));
@@ -97,14 +106,14 @@ internal sealed partial class World
     // ---- reading the journal -------------------------------------------------------------------------------------------
 
     /// <summary>Reads the journal rows committed since the last call and checks what each says (N1, N2, N3).</summary>
-    private void ScanJournal()
+    public void ScanJournal()
     {
         for (var p = 0; p < Config.Partitions; p++)
-            for (var position = Native.Read[p] + 1; position <= Store.Partitions[p].Position; position++)
+            for (var position = Native.Read[p] + 1; position <= world.PositionOf(p); position++)
             {
                 Native.Read[p] = position;
-                if (!Store.Journal.TryGetValue((p, position), out var row) || row.Revision == 0) continue;
-                if (Store.Instances.GetValueOrDefault(row.Instance)?.Model != NativeModel.ModelKey) continue;
+                if (!world.JournalRows.TryGetValue((p, position), out var row) || row.Revision == 0) continue;
+                if (world.Instances.GetValueOrDefault(row.Instance)?.Model != NativeModel.ModelKey) continue;
                 foreach (var entry in Json.Read<List<string>>(row.Entries)) Note(row.Instance, entry);
             }
         CheckGraphStates();
@@ -125,7 +134,7 @@ internal sealed partial class World
             case "c":
                 var frames = Native.Completed.TryGetValue(instance, out var set) ? set : Native.Completed[instance] = [];
                 if (!frames.Add(parts[1])) Faults.Add($"N1 {instance}: activity frame {parts[1]} ({parts[2]}) completed twice in committed state");
-                Oracle.List(Native.CompletedNodes, instance).Add(parts[2]);
+                World.List(Native.CompletedNodes, instance).Add(parts[2]);
                 break;
             case "j":   // Only a Flowchart records its joins. N1 covers a Parallel that completes twice.
                 if (!Native.Joins.Add(instance + "|" + entry)) Faults.Add($"N2 {instance}: the join {entry[2..]} fired twice");
@@ -155,12 +164,12 @@ internal sealed partial class World
         var p = entry.Split('|');
         var (kind, frame, flowId) = (p[1], p[2], p[3]);
         var key = NativeCreation(instance) + "|" + frame;
-        if (Store.Instances.GetValueOrDefault(instance) is not { } row) return;
+        if (world.Instances.GetValueOrDefault(instance) is not { } row) return;
         var flow = NativeWorkflows.Registry.Get(row.Definition).Nodes[flowId];
         switch (kind)
         {
             case "x":
-                Oracle.List(Native.CancelledNodes, key + "|" + p[5]).Add(p[4]);
+                World.List(Native.CancelledNodes, key + "|" + p[5]).Add(p[4]);
                 break;
             case "f":
             {
@@ -214,7 +223,7 @@ internal sealed partial class World
     /// </summary>
     private void CheckGraphStates()
     {
-        foreach (var row in Store.Instances.Values)
+        foreach (var row in world.Instances.Values)
         {
             if (row.Model != NativeModel.ModelKey || !NativeWorkflows.Graphs.Contains(row.Definition)) continue;
             var identity = NativeCreation(row.Id);
@@ -270,7 +279,7 @@ internal sealed partial class World
 
     /// <summary>
     /// N7, the part seen at the host's transport: an outbound effect carries its effect key where its receiver
-    /// looks (the HTTP header, the Message-ID). The identity checks are at the end (<see cref="NativeEnd"/>), against the
+    /// looks (the HTTP header, the Message-ID). The identity checks are at the end (<see cref="CheckEnd"/>), against the
     /// fault-free reference run, so that they do not read the key's own components. Here the sweep also counts the resends
     /// (the same instance sending one key again: a lost turn result, a takeover), the frame numbers a replay handed to
     /// another activation and the nodes sent from twice, so that the mix is shown to produce the cases the key exists for.
@@ -305,24 +314,7 @@ internal sealed partial class World
         sent.Add(local);
         if (!Native.FrameOwners.TryAdd($"{id}|{frame}:{attempt}", local) && Native.FrameOwners[$"{id}|{frame}:{attempt}"] != local) Interlocked.Increment(ref NativeReusedFrames);
         var content = effect switch { HttpSendEffect h => h.Request.Body?.ToJsonString() ?? "null", EmailSendEffect e => e.Mail.Subject + "|" + e.Mail.Body, _ => "" };
-        Native.Outbound.TryAdd($"{CreationProtocol.Origin(id, s.Instance.Creation)}|{node}|{path}:{attempt}", (key, content));
-    }
-
-    /// <summary>
-    /// N7, the landed half: a second sending of a key is a redelivery only while the first one's turn did not
-    /// land (its commit was lost, refused, or never made because its owner died). When both turns landed, the key left in
-    /// two turns that are not a redelivery of each other: two activations under one key, whatever the reference run says
-    /// (its one run takes every available event in one turn, so a collision that needs two turns hides from it). Called by
-    /// the wire at the moment the store lands the commit, so a commit whose answer is then lost still counts.
-    /// </summary>
-    public void Landed((string Instance, string Key)[] sendings)
-    {
-        foreach (var group in sendings.GroupBy(s => $"{s.Instance}|{s.Key}"))
-        {
-            var (instance, key) = group.First();
-            if (group.Count() > 1) Faults.Add($"N7 {instance}: the key {key} left twice in one landed turn");
-            if (!Native.LandedKeys.Add(group.Key) && group.Count() == 1) Faults.Add($"N7 {instance}: the key {key} left in two turns that both landed and are not a redelivery of each other");
-        }
+        Native.Outbound.TryAdd($"{CreationAddress.Origin(id, s.Instance.Creation)}|{node}|{path}:{attempt}", (key, content));
     }
 
     /// <summary>
@@ -342,7 +334,7 @@ internal sealed partial class World
     {
         foreach (var (id, sent) in Native.Sent)
         {
-            if (Store.Instances.GetValueOrDefault(id) is not { Model: NativeModel.ModelKey } row || row.Definition is "n-join2" or "n-graph" || Parked.Contains(id)) continue;
+            if (world.Instances.GetValueOrDefault(id) is not { Model: NativeModel.ModelKey } row || row.Definition is "n-join2" or "n-graph" || Parked.Contains(id)) continue;
             var expected = NativeReference.Of(row.Definition, Json.Read<NativeState>(row.State).Variables.GetValueOrDefault("input"));
             if (expected.DuplicateKeys.Count > 0) return $"N7 {row.Definition}: a run without faults sends {expected.DuplicateKeys[0]} twice: two activations share one key";
             foreach (var local in sent)
@@ -351,38 +343,40 @@ internal sealed partial class World
         return null;
     }
 
-    private string NativeCreation(string instance) => CreationProtocol.Origin(instance, Store.Instances.GetValueOrDefault(instance)?.Creation ?? 0);
+    private string NativeCreation(string instance) => CreationAddress.Origin(instance, world.Instances.GetValueOrDefault(instance)?.Creation ?? 0);
 
     // ---- the end ---------------------------------------------------------------------------------------------------------
 
     /// <summary>At idle: every native wait that is still subscribed gets its event, once. Returns how many it published.</summary>
-    private int NativeMeet()
+    // Native waits do not ask for kept events (the owner's default of 12 November). A publication before
+    // the wait committed is not owed to it. Publish once at idle, including waits added during settlement.
+    public int PublishAtIdle()
     {
         var published = 0;
-        foreach (var s in Store.Subscriptions.Where(s => s.Key.StartsWith("event:", StringComparison.Ordinal)).ToList())
+        foreach (var s in world.Subscriptions.Where(s => s.Key.StartsWith("event:", StringComparison.Ordinal)).ToList())
         {
-            if (Store.Instances.GetValueOrDefault(s.Instance) is not { Model: NativeModel.ModelKey, Status: InstanceStatus.Running } || !Native.SettlePublished.Add((s.Instance, s.Key))) continue;
-            EventRouting.PublishAsync(Store, new EventRow(s.Key, $"last-{s.Instance}-{s.Key}", null, Time + 3_600_000)).AsTask().Wait();
+            if (world.Instances.GetValueOrDefault(s.Instance) is not { Model: NativeModel.ModelKey, Status: InstanceStatus.Running } || !Native.SettlePublished.Add((s.Instance, s.Key))) continue;
+            world.Publish(s.Key, $"last-{s.Instance}-{s.Key}", Time + 3_600_000);
             published++;
         }
         return published;
     }
 
     /// <summary>N1, N3 and N5 at the end: everything finished, children once, and the same result as a run without faults.</summary>
-    private string? NativeEnd()
+    public string? CheckEnd()
     {
         ScanJournal();
         if (Faults.FirstOrDefault() is { } fault) return fault;
         if (NativeKeys() is { } keys) return keys;
         foreach (var (id, (_, mode, posted)) in Native.Started)
         {
-            var row = Store.Instances.GetValueOrDefault(id);
+            var row = world.Instances.GetValueOrDefault(id);
             if (row is null && !posted && mode != Modes.Ephemeral) return $"N5 native instance {id} ({mode}) was started from outside and has no row";
             if (row is not null && !Parked.Contains(id) && row.Status is not (InstanceStatus.Finished or InstanceStatus.Cancelled))
                 return $"N5 native instance {id} ended as {row.Status}";
             if (row?.Status == InstanceStatus.Cancelled && !Native.Cancelled.Contains(id)) return $"N5 {id} was cancelled and nobody cancelled it";
         }
-        foreach (var row in Store.Instances.Values.Where(r => r.Model == NativeModel.ModelKey))
+        foreach (var row in world.Instances.Values.Where(r => r.Model == NativeModel.ModelKey))
         {
             if (Parked.Contains(row.Id) || row.Status != InstanceStatus.Finished) continue;
             var state = Json.Read<NativeState>(row.State);
@@ -398,7 +392,7 @@ internal sealed partial class World
         foreach (var (child, parent) in Native.ChildOf)
         {
             var owner = parent.Split('|')[0];
-            if (Store.Instances.GetValueOrDefault(owner) is { Status: InstanceStatus.Finished } && !Parked.Contains(owner) && Native.Resumes.GetValueOrDefault(child) != 1)
+            if (world.Instances.GetValueOrDefault(owner) is { Status: InstanceStatus.Finished } && !Parked.Contains(owner) && Native.Resumes.GetValueOrDefault(child) != 1)
                 return $"N3 child {child} of {owner} resumed it {Native.Resumes.GetValueOrDefault(child)} times";
         }
         return null;
@@ -451,8 +445,6 @@ internal static class NativeReference
 
     private static Reference Run(string workflow, JsonObject? input)
     {
-        var time = 1_000_000L;
-        var store = new InMemoryStore(1, () => time);
         // The reference carries the effect-key mutations (and only those), so that a mutated key is judged against itself:
         // a key the reference sends twice is a collision, a key the run sends and the reference never does has moved.
         var keys = new HashSet<string>(StringComparer.Ordinal);
@@ -470,23 +462,8 @@ internal static class NativeReference
                     throw new InvalidOperationException($"{workflow}: node {s.Node} is listed in ContentNamesActivation and sends '{body}' twice in a run without faults; its body does not name its activation");
             },
         });
-        var worker = new Worker("reference", 0, store, new WorkflowInstance([model]), new WorkerOptions { Monotonic = () => time });
-        new DurableHost([worker]).ActivateAsync(0).AsTask().Wait();
-        worker.PollAsync().Wait();
-        var id = InstanceRef.In(0, "reference");
-        worker.Post(new Message("start", id, Kinds.Start, Start: NativeModel.Spec(workflow, Modes.Balanced, input?.DeepClone().AsObject())), fresh: true);
-        var published = new HashSet<string>(StringComparer.Ordinal);
-        for (var round = 0; round < 200 && store.Instances.GetValueOrDefault(id.Id)?.Status is null or InstanceStatus.Running; round++)
-        {
-            worker.WokenAsync(null).AsTask().Wait();      // one pass that reads the inbox
-            worker.RunAsync().AsTask().Wait();
-            foreach (var s in store.Subscriptions.Where(s => s.Instance == id.Id).ToList())
-                if (published.Add(s.Key)) EventRouting.PublishAsync(store, new EventRow(s.Key, "e-" + s.Key, null, time + 3_600_000)).AsTask().Wait();
-            time += 1_000;
-        }
-        var row = store.Instances[id.Id];
-        if (row.Status != InstanceStatus.Finished) throw new InvalidOperationException($"the reference run of {workflow} ended as {row.Status}");
-        var nodes = store.Journal.Values.Where(j => j.Instance == id.Id).OrderBy(j => j.Position)
+        var (row, journal) = ReferenceRun.Run(model, NativeModel.Spec(workflow, Modes.Balanced, input?.DeepClone().AsObject()));
+        var nodes = journal
             .SelectMany(j => Json.Read<List<string>>(j.Entries)).Where(e => e.StartsWith("c:", StringComparison.Ordinal)).Select(e => e.Split(':')[2]);
         return new(Describe(Json.Read<NativeState>(row.State).Variables), Types(workflow, nodes), keys, duplicates);
     }

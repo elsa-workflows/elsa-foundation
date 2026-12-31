@@ -12,12 +12,10 @@ public sealed partial class EfWorkflowActivationSwitch
     internal IReadOnlyDictionary<string, IIngressReservationPolicy> ReservationPolicies => _reservationPolicies;
     internal RuntimeDbContext ReservationContext => _context;
 
-    private async ValueTask<Func<CancellationToken, Task>?> StageReservationsAsync(WorkflowActivationSlot slot, CancellationToken ct,
-        IReadOnlyList<WorkflowTriggerBinding>? adoptedSchedules = null)
+    private async ValueTask<Func<CancellationToken, Task>?> StageReservationsAsync(WorkflowActivationSlot slot, CancellationToken ct)
     {
         var persistence = _accessContextAccessor.Current.RequireScope();
         var store = new EfIngressReservationStore(_context, _accessContextAccessor);
-        var onlySchedules = adoptedSchedules is not null;
         TriggerScope scope;
         IReadOnlyList<RuntimeIngressReservation> claims;
         RuntimeScheduleControl[] desired = [];
@@ -31,18 +29,13 @@ public sealed partial class EfWorkflowActivationSwitch
             if (source.ActivationId != activation || source.SlotId != slot.SlotId)
                 throw new InvalidDataException("The publication reservation does not name the selected logical slot.");
             scope = new(persistence, source.TenantId);
-            var bindings = adoptedSchedules ?? await _bindings.ListAllByActivationAsync(activation, ct);
-            var descriptors = bindings.Where(binding => binding.Cardinality is TriggerCardinality.Exclusive or TriggerCardinality.ReservationOnly ||
-                _reservationPolicies.ContainsKey(binding.StimulusType))
+            var bindings = await _bindings.ListByActivationAsync(activation, ct);
+            var descriptors = bindings.Where(binding => binding.Cardinality == TriggerCardinality.ReservationOnly)
                 .GroupBy(binding => (binding.StimulusType, binding.StimulusHash)).Select(group =>
                     new RuntimeIngressReservationDescriptor(group.Key.StimulusType, group.Key.StimulusHash, group.First().Metadata)).ToArray();
             claims = RuntimeIngressReservationRules.Prepare(scope, RuntimeIngressReservation.PublicationSlotOwner, slot.SlotId, slot.Revision, slot.Revision, descriptors);
             desired = EfRuntimeScheduleControlStore.Describe(scope, slot, source, bindings);
             eventEntries = bindings.Where(binding => binding.StimulusType == RuntimeEventPublication.ReservationType).ToArray();
-            // Upgraded publication writers always compare semantics, including before standalone activation is finalized.
-            foreach (var claim in claims)
-                if ((await RuntimeIngressReservationRules.ConflictingBindingsAsync(_bindings, claim, _reservationPolicies, ct, binding => binding.SlotId == slot.SlotId)).Any(binding => binding.SlotId != slot.SlotId))
-                    throw new TriggerOperationException("route-conflict", "Another published workflow owns this exclusive endpoint.");
         }
         else
         {
@@ -55,10 +48,9 @@ public sealed partial class EfWorkflowActivationSwitch
             inheritEventTenant = tenants.Length == 0;
         }
         var previous = await store.StageOwnerAsync(scope, RuntimeIngressReservation.PublicationSlotOwner, slot.SlotId,
-            claims, ct, _reservationPolicies, onlySchedules ? RuntimeScheduleOccurrence.ReservationType : null);
-        if (!onlySchedules)
-            await new EfRuntimeEventPublicationStore(_context, _accessContextAccessor)
-                .StageAsync(scope, slot, source, eventEntries, inheritEventTenant, ct);
+            claims, ct, _reservationPolicies);
+        await new EfRuntimeEventPublicationStore(_context, _accessContextAccessor)
+            .StageAsync(scope, slot, source, eventEntries, inheritEventTenant, ct);
         var controls = new EfRuntimeScheduleControlStore(_context, _accessContextAccessor);
         if (desired.Length == 0)
         {
@@ -71,8 +63,7 @@ public sealed partial class EfWorkflowActivationSwitch
         // inside the transaction that will publish the sampled instant with its controls.
         return async token =>
         {
-            await controls.StageAsync(persistence, slot.SlotId, desired, token, adoptSchedules: adoptedSchedules is not null,
-                readCutover: ReadCutoverAsync);
+            await controls.StageAsync(persistence, slot.SlotId, desired, token, ReadCutoverAsync);
             if (!_context.ChangeTracker.HasChanges()) return;
             var assignOrdinals = EfRuntimeScheduleControlStore.AssignOrdinalsAfterSave(_context, persistence.Value);
             await _context.SaveChangesAsync(token);

@@ -2,7 +2,7 @@ namespace Elsa.Activities;
 
 /// <summary>
 /// Presentation-only grouping for an activity input in the designer. It does not change
-/// requiredness, browsability, or bindings. It is part of the catalog content hash.
+/// requiredness, browsability, or bindings.
 /// </summary>
 /// <remarks>
 /// The authoring catalog exposes the value as the camel-case string <c>essential</c>,

@@ -332,9 +332,9 @@ public sealed partial class StandaloneTriggerManagementTests
     }
 
     private static Fixture HttpPreviewFixture(IRuntimeIngressReservationReader? reader, IEnumerable<IIngressReservationPolicy>? policies = null,
-        IWorkflowTriggerBindingStore? bindings = null, IEnumerable<ITriggerReservationPlanner>? planners = null)
+        IEnumerable<ITriggerReservationPlanner>? planners = null)
     {
-        var fixture = new Fixture(new RuntimeCapability(true, true), reservations: reader, planners: planners ?? [new ReservationPlanner()], policies: policies, bindings: bindings);
+        var fixture = new Fixture(new RuntimeCapability(true, true), reservations: reader, planners: planners ?? [new ReservationPlanner()], policies: policies);
         var grant = new TriggerInvocationGrant("grant", "trigger-a", "subscription-a", "definition-a", "default", "native", "http", 1,
             TriggerGrantStatus.Granted, "operator", fixture.Clock.Now);
         var row = new TriggerSubscription("subscription-a", "trigger-a", "definition-a", "default", "native", 1, 1, true, [], new(TriggerManagementKind.Studio), grant);
@@ -375,12 +375,12 @@ public sealed partial class StandaloneTriggerManagementTests
         internal Fixture(ITriggerManagementCommitter? runtime = null, IRecurringTriggerScheduleStore? schedules = null,
             IRuntimeIngressReservationReader? reservations = null, IEnumerable<ITriggerReservationPlanner>? planners = null,
             IEnumerable<IPortableExpressionHandler>? expressionHandlers = null, IPortableExpressionEvaluator? expressionEvaluator = null, IEnumerable<IIngressReservationPolicy>? policies = null,
-            IWorkflowTriggerBindingStore? bindings = null, ITriggerInputMapper? mapper = null)
+            ITriggerInputMapper? mapper = null)
         {
             Committer = new(Store);
             Management = new(Store, runtime ?? Committer, Access, new Catalog(), Discovery, mapper ?? new Mapper(), Events, new EphemeralDataProtectionProvider(), Clock,
                 schedules: schedules, reservations: reservations, reservationPlanners: planners,
-                expressionHandlers: expressionHandlers, expressionEvaluator: expressionEvaluator, reservationPolicies: policies, triggerBindings: bindings);
+                expressionHandlers: expressionHandlers, expressionEvaluator: expressionEvaluator, reservationPolicies: policies);
         }
     }
     private sealed class Clock : TimeProvider

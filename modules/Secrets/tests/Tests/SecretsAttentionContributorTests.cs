@@ -2,11 +2,12 @@ using System.Security.Claims;
 using Elsa.Attention.Core;
 using Elsa.Secrets.Attention;
 using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Management.List;
 using Elsa.Secrets.Core.Persistence;
-using Elsa.Secrets.Persistence;
+using Elsa.Secrets.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 using Microsoft.Extensions.Time.Testing;
+using Xunit;
 
 namespace Elsa.Secrets.Tests;
 
@@ -17,19 +18,19 @@ public sealed class SecretsAttentionContributorTests
     [Fact]
     public async Task EvaluatesExpiredRevokedAndConfiguredSoonExpiringConditionsOnce()
     {
-        var repository = new StubRepository(
+        var recordStore = new FixedSecretPageStore(
         [
             Secret("expired", SecretStatus.Active, Now.AddDays(-1), "expired-value"),
             Secret("revoked", SecretStatus.Revoked, Now.AddDays(90), "revoked-value"),
             Secret("soon", SecretStatus.Active, Now.AddDays(10), "soon-value"),
             Secret("later", SecretStatus.Active, Now.AddDays(11), "later-value")
         ]);
-        var contributor = new SecretsAttentionContributor(repository, new FakeTimeProvider(Now));
+        var contributor = CreateContributor(recordStore);
 
         var result = await contributor.EvaluateAsync(Context(1, new Dictionary<string, string> { ["soonExpiringDays"] = "10" }));
 
-        Assert.Equal(1, repository.CallCount);
-        Assert.Equal("tenant-1", repository.TenantId);
+        Assert.Equal(1, recordStore.CallCount);
+        Assert.Equal("tenant-1", recordStore.TenantId);
         Assert.Equal(3, result.TotalCount);
         Assert.False(result.IsTruncated);
         Assert.Equal([AttentionSeverity.Critical, AttentionSeverity.Critical, AttentionSeverity.Warning], result.Items.Select(x => x.Severity));
@@ -46,12 +47,12 @@ public sealed class SecretsAttentionContributorTests
             .Select(index => Secret($"healthy-{index:D3}", SecretStatus.Active, Now.AddDays(90)))
             .Concat(Enumerable.Range(0, 7).Select(index => Secret($"expired-{index:D3}", SecretStatus.Active, Now.AddDays(-index - 1))))
             .ToArray();
-        var repository = new StubRepository(secrets);
-        var contributor = new SecretsAttentionContributor(repository, new FakeTimeProvider(Now));
+        var recordStore = new FixedSecretPageStore(secrets);
+        var contributor = CreateContributor(recordStore);
 
         var result = await contributor.EvaluateAsync(Context(1));
 
-        Assert.Equal(1, repository.CallCount);
+        Assert.Equal(1, recordStore.CallCount);
         Assert.Equal(7, result.TotalCount);
         Assert.True(result.IsTruncated);
         Assert.Equal(5, result.Items.Count);
@@ -60,16 +61,16 @@ public sealed class SecretsAttentionContributorTests
     [Fact]
     public async Task SecretsDeletedUnderAReusedNameDoNotCountAgainstTheBoundedQuery()
     {
-        var repository = new InMemorySecretRepository();
-        for (var deletion = 0; deletion < SecretRepositoryListRequest.MaximumTake; deletion++)
+        var recordStore = new InMemorySecretRecordStore();
+        for (var deletion = 0; deletion < SecretRecordStoreListRequest.MaximumTake; deletion++)
         {
             var deleted = Secret($"reused-{deletion:D3}", SecretStatus.Deleted, Now.AddDays(-1));
             deleted.Name = "reused.name";
-            await repository.TryAddAsync(deleted);
+            await recordStore.TryAddAsync(deleted);
         }
 
-        await repository.TryAddAsync(Secret("revoked", SecretStatus.Revoked, Now.AddDays(90)));
-        var contributor = new SecretsAttentionContributor(repository, new FakeTimeProvider(Now));
+        await recordStore.TryAddAsync(Secret("revoked", SecretStatus.Revoked, Now.AddDays(90)));
+        var contributor = CreateContributor(recordStore);
 
         var result = await contributor.EvaluateAsync(Context(1));
 
@@ -85,7 +86,7 @@ public sealed class SecretsAttentionContributorTests
         secret.DisplayName = "Provider API key";
         secret.Description = "credential-description";
         secret.Versions[0].Payload.Metadata["token"] = "payload-metadata";
-        var contributor = new SecretsAttentionContributor(new StubRepository([secret]), new FakeTimeProvider(Now));
+        var contributor = CreateContributor(new FixedSecretPageStore([secret]));
 
         var first = Assert.Single((await contributor.EvaluateAsync(Context(1))).Items);
         var second = Assert.Single((await contributor.EvaluateAsync(Context(1))).Items);
@@ -106,8 +107,8 @@ public sealed class SecretsAttentionContributorTests
     public async Task ChangesGenerationWhenAConditionHasANewOccurrence()
     {
         var secret = Secret("secret-id", SecretStatus.Revoked, Now.AddDays(90));
-        var repository = new StubRepository([secret]);
-        var contributor = new SecretsAttentionContributor(repository, new FakeTimeProvider(Now));
+        var recordStore = new FixedSecretPageStore([secret]);
+        var contributor = CreateContributor(recordStore);
         var first = Assert.Single((await contributor.EvaluateAsync(Context(1))).Items);
 
         secret.UpdatedAt = Now.AddMinutes(1);
@@ -119,8 +120,8 @@ public sealed class SecretsAttentionContributorTests
     [Fact]
     public async Task ReportsUnavailableWhenTenantContextOrThresholdIsInvalid()
     {
-        var repository = new StubRepository([]);
-        var contributor = new SecretsAttentionContributor(repository, new FakeTimeProvider(Now));
+        var recordStore = new FixedSecretPageStore([]);
+        var contributor = CreateContributor(recordStore);
 
         var noTenant = await contributor.EvaluateAsync(new(
             new(new ClaimsPrincipal(), null), new(1), new Dictionary<string, string>()));
@@ -130,15 +131,13 @@ public sealed class SecretsAttentionContributorTests
         Assert.Equal("SECRETS_ATTENTION_TENANT_UNAVAILABLE", noTenant.ErrorCode);
         Assert.Equal(AttentionContributionStatus.Unavailable, invalidThreshold.Status);
         Assert.Equal("SECRETS_ATTENTION_CONFIGURATION_INVALID", invalidThreshold.ErrorCode);
-        Assert.Equal(0, repository.CallCount);
+        Assert.Equal(0, recordStore.CallCount);
     }
 
     [Fact]
-    public async Task FailsClosedWhenRepositoryViolatesTenantIsolation()
+    public async Task Attention_is_unavailable_when_the_record_store_returns_another_tenants_secret()
     {
-        var contributor = new SecretsAttentionContributor(
-            new StubRepository([Secret("wrong-tenant", SecretStatus.Revoked, Now, tenantId: "tenant-2")]),
-            new FakeTimeProvider(Now));
+        var contributor = CreateContributor(new FixedSecretPageStore([Secret("wrong-tenant", SecretStatus.Revoked, Now, tenantId: "tenant-2")]));
 
         var result = await contributor.EvaluateAsync(Context(1));
 
@@ -150,7 +149,7 @@ public sealed class SecretsAttentionContributorTests
     [Fact]
     public async Task ConsumesOneDownstreamCallAndRequiresSecretsReadPermission()
     {
-        var contributor = new SecretsAttentionContributor(new StubRepository([]), new FakeTimeProvider(Now));
+        var contributor = CreateContributor(new FixedSecretPageStore([]));
 
         await Assert.ThrowsAsync<AttentionBudgetExceededException>(async () => await contributor.EvaluateAsync(Context(0)));
 
@@ -160,6 +159,55 @@ public sealed class SecretsAttentionContributorTests
         Assert.Equal("soonExpiringDays", threshold.Key);
         Assert.Equal("30", threshold.DefaultValue);
     }
+
+    [Fact]
+    public async Task Attention_stops_before_querying_the_store_when_a_restriction_is_missing()
+    {
+        var store = new FixedSecretPageStore([]);
+        var inventory = new SecretInventoryScope([new RestrictedSecretName()], []);
+        var contributor = new SecretsAttentionContributor(store, inventory, new FakeTimeProvider(Now));
+
+        var result = await contributor.EvaluateAsync(Context(1));
+
+        Assert.Equal(AttentionContributionStatus.Unavailable, result.Status);
+        Assert.Equal("SECRETS_ATTENTION_VISIBILITY_UNAVAILABLE", result.ErrorCode);
+        Assert.Empty(result.Items);
+        Assert.Equal(0, store.CallCount);
+    }
+
+    [Fact]
+    public async Task Attention_withholds_conditions_when_the_store_returns_a_hidden_name()
+    {
+        var store = new FixedSecretPageStore([Secret("hidden", SecretStatus.Revoked, Now)]);
+        var visibility = new FixedSecretVisibility(SecretNameFilter.Except(["HIDDEN"]));
+        var contributor = CreateContributor(store, visibility);
+
+        var result = await contributor.EvaluateAsync(Context(1));
+
+        Assert.Equal(AttentionContributionStatus.Unavailable, result.Status);
+        Assert.Equal("SECRETS_ATTENTION_VISIBILITY_UNAVAILABLE", result.ErrorCode);
+        Assert.Empty(result.Items);
+    }
+
+    [Fact]
+    public async Task Attention_counts_only_conditions_on_visible_secrets()
+    {
+        var store = new InMemorySecretRecordStore();
+        Assert.True(await store.TryAddAsync(Secret("visible", SecretStatus.Revoked, Now)));
+        for (var index = 0; index < SecretRecordStoreListRequest.MaximumTake; index++)
+            Assert.True(await store.TryAddAsync(Secret($"hidden-{index:D3}", SecretStatus.Revoked, Now)));
+        var visibility = new FixedSecretVisibility(SecretNameFilter.Only(["VISIBLE"]));
+        var contributor = CreateContributor(store, visibility);
+
+        var result = await contributor.EvaluateAsync(Context(1));
+
+        Assert.Equal(1, result.TotalCount);
+        Assert.Equal("secret:visible", Assert.Single(result.Items).Id);
+        Assert.Equal("tenant-1", Assert.Single(visibility.Tenants));
+    }
+
+    private static SecretsAttentionContributor CreateContributor(ISecretRecordStore store, params ISecretNameVisibility[] policies) =>
+        new(store, new SecretInventoryScope([], policies), new FakeTimeProvider(Now));
 
     private static AttentionContributorContext Context(int calls, IReadOnlyDictionary<string, string>? thresholds = null) => new(
         new(new ClaimsPrincipal(), "tenant-1"),
@@ -193,27 +241,4 @@ public sealed class SecretsAttentionContributorTests
             }
         ]
     };
-
-    private sealed class StubRepository(IReadOnlyCollection<Secret> secrets) : ISecretRepository
-    {
-        public int CallCount { get; private set; }
-        public string? TenantId { get; private set; }
-
-        public ValueTask<SecretRepositoryPage> ListPageAsync(
-            string tenantId,
-            SecretRepositoryListRequest request,
-            CancellationToken cancellationToken = default)
-        {
-            CallCount++;
-            TenantId = tenantId;
-            var items = secrets.Skip(request.Skip).Take(request.Take).ToArray();
-            return ValueTask.FromResult(new SecretRepositoryPage(items, secrets.Count));
-        }
-
-        public ValueTask<Secret?> FindAsync(string tenantId, string normalizedName, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public ValueTask<bool> TryAddAsync(Secret secret, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public ValueTask<SecretRevisionedRecord?> FindWithRevisionAsync(string tenantId, string normalizedName, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-        public ValueTask<SecretRevisionSaveResult> SaveAsync(Secret secret, string? expectedRevision, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    }
 }

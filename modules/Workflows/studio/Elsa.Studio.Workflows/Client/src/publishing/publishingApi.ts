@@ -88,17 +88,6 @@ export interface PublicationSnapshotPreflightRequest extends PublicationIntent {
   layout: DesignMetadataRecord[];
 }
 
-export interface PublicationTriggerClaim {
-  key: string;
-  cardinality: "exclusive" | "fanOut";
-}
-
-export interface PublicationTriggerChange {
-  change: "added" | "removed" | "retained";
-  key: string;
-  cardinality: "exclusive" | "fanOut";
-}
-
 export interface PublicationTriggerConflict {
   key: string;
   cardinality: "exclusive" | "fanOut";
@@ -131,9 +120,6 @@ export interface PublicationPreflight {
   policySource: "request" | "workflow" | "host";
   policyRevision?: number | null;
   canActivate: boolean;
-  claims: PublicationTriggerClaim[];
-  triggers?: PublicationTriggerChange[];
-  changes?: PublicationTriggerChange[];
   conflicts: PublicationTriggerConflict[];
   /** Optional: older hosts without elsa-foundation#1659 never send it. Treat absent the same as `null`. */
   targetSlotOwner?: PublicationSlotOwner | null;

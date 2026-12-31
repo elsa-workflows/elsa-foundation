@@ -38,7 +38,7 @@ export function AdvancedSection({
     if (forced) setRevealedAfterForce(true);
   }, [forced]);
   const badge = setCount > 0
-    ? <StatusPill tone={hasError ? "danger" : "accent"}>{setCount} set</StatusPill>
+    ? <StatusPill tone={hasError ? "danger" : "info"}>{setCount} set</StatusPill>
     : hasError ? <StatusPill tone="danger">Error</StatusPill> : null;
 
   return (

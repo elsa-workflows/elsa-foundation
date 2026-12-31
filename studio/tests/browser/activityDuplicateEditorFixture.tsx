@@ -34,7 +34,8 @@ import {
   writeLine
 } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
 import { JavaScriptExpandedEditor, JavaScriptInlineEditor } from "../../../modules/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Client/src/module";
-import type { ActivityCatalogItem, ActivityNode, WorkflowDraft } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import type { ActivityCatalogItem, ActivityNode, VariableDefinition, WorkflowDraft } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import { variableReferenceContribution } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/variables/variableReferenceContribution";
 import { collectActivityNodeIds, createActivityNode, getChildSlots } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowAdapter";
 import { builtInPropertyEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
 import { activityGraphLayoutFromDesign } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/activityGraphDocumentAdapter";
@@ -51,8 +52,11 @@ const persistFixture = Boolean(adaptivePorts || collectionSlotsFixture || bpmnDe
   || new URLSearchParams(window.location.search).has("runtime-summary"));
 const adaptiveStorageKey = `adaptive-ports:${window.location.search}`;
 
+/** Steps that can read variables and write their result to one. */
+const stepVariablesFixture = new URLSearchParams(window.location.search).has("step-variables");
 const writeLineCatalog: ActivityCatalogItem = {
   ...writeLine,
+  ...(stepVariablesFixture ? { outputs: [{ name: "StatusCode", displayName: "Status code", typeName: "Int32?", isBrowsable: true }] } : {}),
   inputs: [{
     referenceKey: "text",
     name: "Text",
@@ -67,7 +71,10 @@ const writeLineCatalog: ActivityCatalogItem = {
     uiHint: "singleline",
     isWrapped: true,
     defaultSyntax: "Literal"
-  }],
+  }, ...(new URLSearchParams(window.location.search).has("structured-inputs") ? [{
+    referenceKey: "headers", name: "Headers", displayName: "Headers", typeName: "System.String", collectionKind: "Dictionary",
+    order: 1, isBrowsable: true, isWrapped: true, defaultSyntax: "Literal"
+  }] : [])],
   ports: adaptivePorts === "branches" ? [
     { type: "outcome", name: "True", displayName: "True", isBrowsable: true },
     { type: "outcome", name: "False", displayName: "False", isBrowsable: true }
@@ -116,7 +123,42 @@ const notifyBuyer: ActivityNode = staleValidationsFixture ? { ...leafNode("write
   }]
 };
 
+/** A flow with every activity tone, to compare how looks draw the canvas. */
+const expenseSteps = [
+  { id: "submitted", name: "Expense submitted", type: "HTTP Endpoint", icon: "http", category: "HTTP", execution: "Trigger", x: 40, y: 200, next: ["policy"], status: "Completed" },
+  { id: "policy", name: "Check policy", type: "Decision", icon: "branch", category: "Branching", execution: "Action", x: 370, y: 200, next: ["receipt", "approval"], status: "Completed" },
+  { id: "receipt", name: "Read receipt", type: "Run script", icon: "scripting", category: "Scripting", execution: "Action", x: 700, y: 80, next: ["reimburse"], status: "Completed" },
+  { id: "approval", name: "Manager approval", type: "User Task", icon: "user", category: "User Tasks", execution: "Action", x: 700, y: 320, next: ["reimburse"], status: "Running" },
+  { id: "reimburse", name: "Reimburse", type: "Run job", icon: "check", category: "Scheduling", execution: "Action", x: 1030, y: 200, next: ["notify"], status: null },
+  { id: "notify", name: "Notify", type: "Send Email", icon: "email", category: "Email", execution: "Action", x: 1360, y: 200, next: [], status: null }
+];
+const expenseFixture = new URLSearchParams(window.location.search).get("composition") === "expense";
+const expenseCatalog = expenseSteps.map(step => ({
+  ...writeLineCatalog, activityVersionId: `${step.id}-v1`, activityTypeKey: `Expense.${step.id}`, displayName: step.type, category: step.category, executionType: step.execution, icon: step.icon
+} as ActivityCatalogItem));
+
+function expenseDraft(): WorkflowDraft {
+  const root = flowchartNode("flow-root", expenseSteps.map(step => ({ ...leafNode(step.id), activityVersionId: `${step.id}-v1` })));
+  root.structure!.payload.connections = expenseSteps.flatMap(step => step.next.map(target => ({
+    id: `${step.id}-${target}`, source: { nodeId: step.id, port: "Done" }, target: { nodeId: target }
+  })));
+  return {
+    id: "draft-1", definitionId: "definition-1", state: { variables: [], rootActivity: root, inputs: [], outputs: [] },
+    layout: expenseSteps.map(step => ({ nodeId: step.id, x: step.x, y: step.y })),
+    activityPresentation: expenseSteps.map(step => ({ nodeId: step.id, displayName: step.name })), validationErrors: []
+  };
+}
+
+const allCollections = ["Single", "List", "Array", "HashSet"];
+const valueTypes = [
+  { alias: "String", displayName: "String", defaultEditor: "text", supportedCollectionKinds: allCollections },
+  { alias: "Boolean", displayName: "Boolean", defaultEditor: "checkbox", supportedCollectionKinds: allCollections },
+  { alias: "Int32", displayName: "Integer", defaultEditor: "number", supportedCollectionKinds: allCollections },
+  { alias: "Any", displayName: "JSON", defaultEditor: "json", supportedCollectionKinds: ["Single"] }
+];
+
 function editorDraft(): WorkflowDraft {
+  if (expenseFixture) return expenseDraft();
   const composition = new URLSearchParams(window.location.search).get("composition");
   const sequence = composition === "sequence";
   const root = composition === "bpmn" ? createActivityNode(bpmnActivity, "bpmn-root") : sequence
@@ -252,7 +294,7 @@ function activityGraphSequenceValue(): StudioActivityDefinitionImplementationEdi
   };
 }
 
-const expressionEditors: StudioExpressionEditorContribution[] = [{
+const expressionEditors: StudioExpressionEditorContribution[] = [variableReferenceContribution, {
   id: "browser.javascript-expression-editor",
   supports: context => context.syntax === "JavaScript",
   surfaces: { inline: JavaScriptInlineEditor, expanded: JavaScriptExpandedEditor }
@@ -354,7 +396,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
     }], paletteHints: { containerModes: ["bpmn"], description: "BPMN Decision is intended for a gateway in a BPMN Process." } },
     { ...writeLineCatalog, activityVersionId: "complete-v1", activityTypeKey: "Elsa.Complete", displayName: "Complete", paletteHints: { resourceKinds: ["activity-definition-graph"] } }
   ] : [];
-  const catalog = [writeLineCatalog, ...(staleValidationsFixture ? [sendInvoiceCatalog] : []), flowchartActivity, sequenceActivity, forEachActivity, ...(slotAssignment ? [whileActivity] : []), ...(rootSlots ? [ifActivity] : []), ...paletteFixtures, ...((adaptivePorts || collectionSlotsFixture || runLayoutFixture) && !bpmnDecisionFixture ? [bpmnActivity] : []), ...(adaptivePorts === "dense" ? [denseOutcomeCatalog] : []), ...(workflowStartFixture ? [httpEndpointCatalog] : []), ...(collectionSlotsFixture ? [collectionFixtureCatalog()] : [])];
+  const catalog = [writeLineCatalog, ...(expenseFixture ? expenseCatalog : []), ...(staleValidationsFixture ? [sendInvoiceCatalog] : []), flowchartActivity, sequenceActivity, forEachActivity, ...(slotAssignment ? [whileActivity] : []), ...(rootSlots ? [ifActivity] : []), ...paletteFixtures, ...((adaptivePorts || collectionSlotsFixture || runLayoutFixture) && !bpmnDecisionFixture ? [bpmnActivity] : []), ...(adaptivePorts === "dense" ? [denseOutcomeCatalog] : []), ...(workflowStartFixture ? [httpEndpointCatalog] : []), ...(collectionSlotsFixture ? [collectionFixtureCatalog()] : [])];
   const validationReads: boolean[] = [];
   (window as Window & { staleValidationReads?: boolean[] }).staleValidationReads = validationReads;
   const hasSendInvoice = () => !!draft.state.rootActivity && collectActivityNodeIds(draft.state.rootActivity, catalog).has("write-one");
@@ -384,7 +426,8 @@ export function createEditorContext(live?: { status: string; disconnected: boole
     scheduledAt: "2026-10-27T10:00:00Z", status: runCanvas === "incident" && node.nodeId === "write-two" ? "Faulted" : "Completed", metadata: {}, position: index + 1
   })));
   const observedRecords = () => records.filter(record => !motionFixture || live?.status !== "Running" || record.authoredActivityId === draft.state.rootActivity?.nodeId || record.authoredActivityId === "write-one")
-    .map(record => live && !motionFixture ? { ...record, status: live.status } : record);
+    .filter(record => !expenseFixture || record.authoredActivityId === "flow-root" || expenseSteps.some(step => step.id === record.authoredActivityId && step.status))
+    .map(record => live && !motionFixture ? { ...record, status: expenseSteps.find(step => expenseFixture && step.id === record.authoredActivityId)?.status ?? live.status } : record);
   const incident = { incidentId: "incident-write-two", workflowExecutionId: "editor-execution", activityExecutionId: "activity-exec-write-two",
     executableNodeId: "exec-write-two", severity: "Error", status: "Active", failureType: "ActivityFailed", message: "Second activity failed in its exact execution.",
     createdAt: "2026-10-27T10:00:00Z", isBlocking: true, metadata: {} };
@@ -433,18 +476,19 @@ export function createEditorContext(live?: { status: string; disconnected: boole
                 id: "elsa.api.workflow-design",
                 contractVersion: "1",
                 links: [{ rel: "workflow-definitions", href: "design/workflows/definitions" },
+                  ...(stepVariablesFixture ? [{ rel: "scoped-variable-analysis", href: "design/workflows/scoped-variables" }] : []),
                   ...(persistFixture ? [{ rel: "workflow-drafts", href: "design/workflows/drafts/{draftId}", templated: true }] : []),
                   ...(staleValidationsFixture ? [{ rel: "workflow-draft-validations", href: "design/workflows/drafts/{draftId}/validations", templated: true }] : [])]
               },
               {
                 id: "elsa.api.activity-design",
                 contractVersion: "1",
-                links: [{ rel: "activity-catalog", href: "design/activities/catalog" }]
+                links: [{ rel: "activity-catalog", href: "design/activities/catalog" }, { rel: "activity-authoring-capabilities", href: "design/activities/authoring-capabilities" }]
               },
               {
                 id: "elsa.api.expressions",
                 contractVersion: "1",
-                links: [{ rel: "expression-descriptors", href: "expressions/descriptors" }]
+                links: [{ rel: "expression-descriptors", href: "expressions/descriptors" }, { rel: "variable-types", href: "expressions/variable-types" }]
               }
             ]
           };
@@ -457,7 +501,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
           return {
             definition: {
               id: "definition-1",
-              name: new URLSearchParams(window.location.search).has("toolbar-long-name") ? "Order processing and customer notification across all regional fulfillment centers" : "Order confirmation",
+              name: new URLSearchParams(window.location.search).has("toolbar-long-name") ? "Order processing and customer notification across all regional fulfillment centers" : expenseFixture ? "Expense approval" : "Order confirmation",
               description: "Notifies the buyer.",
               createdAt: "2026-10-14T00:00:00Z",
               lastModifiedAt: "2026-10-14T00:00:00Z",
@@ -474,11 +518,17 @@ export function createEditorContext(live?: { status: string; disconnected: boole
         if (url === "/design/activities/catalog") {
           return { activities: catalog };
         }
+        if (url === "/expressions/variable-types") return { items: valueTypes };
+        if (url === "/design/activities/authoring-capabilities") return {
+          types: valueTypes.map(type => ({ ...type, supportsDurability: true, compatibleStorageDriverKeys: ["elsa.json", "elsa.memory"] })),
+          storageDriverKeys: ["elsa.json", "elsa.memory"]
+        };
         if (url === "/expressions/descriptors") {
           return {
             items: [
               { type: "Literal", displayName: "Literal", editingMode: "literal" },
-              { type: "JavaScript", displayName: "JavaScript", editingMode: "text" }
+              { type: "JavaScript", displayName: "JavaScript", editingMode: "text" },
+              ...(stepVariablesFixture ? [{ type: "Variable", displayName: "Variable", editingMode: "reference" }] : [])
             ]
           };
         }
@@ -517,7 +567,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
               createdAt: "2026-10-27T10:00:00Z",
               scope: "Published"
             }]
-          } : live ? { chosenReference: { sourceReferenceId: "fixture-reference", selection: "requested", ...((adaptivePorts || runLayoutFixture) ? { layout: draft.layout } : {}), activityPresentation: draft.activityPresentation?.map(item => ({ ...item, executableNodeId: `exec-${item.nodeId}` })) } } : {})
+          } : live ? { chosenReference: { sourceReferenceId: "fixture-reference", selection: "requested", ...((adaptivePorts || runLayoutFixture || expenseFixture) ? { layout: draft.layout } : {}), activityPresentation: draft.activityPresentation?.map(item => ({ ...item, executableNodeId: `exec-${item.nodeId}` })) } } : {})
         };
         if (runCanvas && url.startsWith("/runtime/workflows/instances/editor-execution/activity-executions?")) {
           if (new URLSearchParams(window.location.search).has("evidence-latency")) await new Promise(resolve => setTimeout(resolve, 400));
@@ -551,7 +601,12 @@ export function createEditorContext(live?: { status: string; disconnected: boole
         if (runCanvas && url === "/publishing/test-runs/editor-test/waits") return { waits: [] };
         throw new Error(`Unexpected editor fixture request: ${url}`);
       },
-      postJson: async (url: string) => {
+      postJson: async (url: string, body: unknown) => {
+        if (stepVariablesFixture && url === "/design/workflows/scoped-variables") {
+          await new Promise(resolve => setTimeout(resolve, 200));
+          const { variables = [] } = (body as { state: WorkflowDraft["state"] }).state;
+          return { shadowingWarnings: [], visibleVariables: (variables as VariableDefinition[]).map(({ referenceKey, name, type }) => ({ referenceKey, name, type, scopeId: "workflow", isWorkflowScope: true })) };
+        }
         if (runCanvas && url === "/publishing/draft-options") return { options: [] };
         return {};
       },

@@ -105,7 +105,7 @@ internal static class RootScheduleLineageChecks
             }
             catch (ArgumentException) { Console.WriteLine("ok the relay enforces the shared request binding"); }
 
-            var pressure = RootAdmissionPressure.CreateDefault().Backlog.HighWater + 1;
+            var pressure = RootAdmissionPressure.CreateDefault().HighWater() + 1;
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE "elsa_engine_partition" SET "Backlog" = "Backlog" + {pressure}
                 """, token);
@@ -183,7 +183,7 @@ internal static class RootScheduleLineageChecks
         Require(retiredReplay is { Outcome: ActorCore.AdmissionOutcome.Duplicate } && retiredReplay.Actor == nextActor &&
             await db.Messages.CountAsync(token) == messageCount, "the retired birth replays without recreating its inbox");
         await db.Database.ExecuteSqlRawAsync("""UPDATE "elsa_engine_actor" SET "KeepUntil" = 1 WHERE "Retired" """, token);
-        await new EfStore(open).SweepAsync(token);
+        await new ComposedStore(open).SweepAsync(token);
         Require(!await db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Reference" = {nextActor.Id}) AS "Value"
                 """).SingleAsync(token) && await RetiredAsync(nextOccurrence, nextActor.Id),
@@ -193,12 +193,13 @@ internal static class RootScheduleLineageChecks
         {
             // The owner would find the creator at its next poll. The hint makes it look now.
             var shared = ServerHosting.CreateRequests(open, "scheduled-occurrence-wake", pinned.Model);
-            var signal = new InProcessWakeSignal();
+            var signal = IWakeSignal.InProcess();
             List<int> woken = [];
             signal.Listen(target => woken.Add(target.Partition));
-            (shared.Wake ?? throw new InvalidOperationException("The shared requests carry no wake hint.")).Attach(signal);
+            (shared.Wake ?? throw new InvalidOperationException("The shared requests carry no wake hint.")).AttachSignal(signal);
             var hinted = await ServerHosting.OpenScheduleOccurrencesAsync(open, bound, pinned.Model, ScheduleActor.ActorType, shared, token);
-            var due = Wire(occurrence with { ArmGeneration = 4 });
+            await ProductStore.PrepareAsync(db, token, partitions: 2, groups: 1);
+            var due = Wire(occurrence with { ArmGeneration = 4, Group = 1 });
             var workflow = new ActorCore.StartSpec(pinned.Model, pinned.Definition, pinned.Input);
             var accepted = await hinted.AdmitAsync(due, workflow, token);
             var partition = await db.Database.SqlQuery<int>($"""
@@ -206,6 +207,7 @@ internal static class RootScheduleLineageChecks
                 """).SingleAsync(token);
             Require(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted && woken.SequenceEqual([partition]),
                 "an accepted occurrence tells its partition's owner once");
+            Require(partition >= 2, "an occurrence starts its workflow in the partition group that it was accepted for");
             Require((await hinted.AdmitAsync(due, workflow, token)).Outcome == ActorCore.AdmissionOutcome.Duplicate && woken.Count == 1,
                 "a repeated occurrence wakes no owner");
         }
@@ -215,7 +217,7 @@ internal static class RootScheduleLineageChecks
                 new(spec.Model, spec.Definition, spec.Input, spec.Ephemeral, (ActorCore.History)spec.History), token).AsTask();
 
         static Contract.AcceptedScheduleOccurrence Wire(RootScheduleOccurrence item) =>
-            new(item.Schedule.Definition, item.Schedule.Key, new(item.ScheduleReference), item.ArmGeneration, item.TimerDelivery, item.Due);
+            new(item.Schedule.Definition, item.Schedule.Key, new(item.ScheduleReference), item.ArmGeneration, item.TimerDelivery, item.Due) { Group = item.Group };
 
         Task<bool> RetiredAsync(RootScheduleOccurrence item, string actorReference) =>
             relay.ConfirmRetiredAsync(Wire(item), new(pinned.Model, pinned.Definition, pinned.Input), new(actorReference), token).AsTask();
@@ -236,11 +238,10 @@ internal static class RootScheduleLineageChecks
     {
         const string node = "schedule-retirement";
         var actor = new LifecycleActor(type, reference);
-        var store = new EfStore(open);
+        var store = new ComposedStore(open);
         await store.PrepareOwnerAsync(token);
-        var roots = store.BindWorkerNode(actor.Withholds);
-        var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer,
-            rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
+        var roots = store.BindWorkerNode();
+        var adapter = store.Adapter(roots, actor, contributions: false);
         ActorCore.IIngress ingress;
         ActorCore.IActorReads reads;
         if (server)
@@ -258,9 +259,9 @@ internal static class RootScheduleLineageChecks
         }
 
         var partitions = await db.Partitions.CountAsync(token);
-        await using var worker = new Worker(node, Enumerable.Range(0, partitions).ToArray(), store, adapter,
-            new WorkerOptions { Partitions = partitions, PassTurnBudget = 1 });
-        var host = new DurableHost([worker]);
+        await using var worker = new OwnerDriver(node, Enumerable.Range(0, partitions).ToArray(), store.WorkerStore, adapter,
+            new DriverOptions { Partitions = partitions, PassTurnBudget = 1 });
+        var host = new OwnerHost([worker]);
         await host.HeartbeatAsync(Defaults.Lease, token);
         Require(await host.ActivateAsync(0, token) == worker && worker.Fences.Count == partitions,
             "the fixture holds its partition fences");

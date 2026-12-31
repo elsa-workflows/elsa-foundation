@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 internal sealed partial class RootAdmission
 {
-    private RootIssuer? _atomicStartIssuer;
+    private ActorIssuer? _atomicStartIssuer;
 
     /// <summary>Admits a start in the transaction in which the host protects its executable. Both use the same database.</summary>
     internal async Task<ActorCore.Admission?> AdmitAtomicRootStartAsync(string tenant, string operation, StartSpec spec,
@@ -16,9 +16,9 @@ internal sealed partial class RootAdmission
     {
         FoundationRootCreator.RequireCreator(operation, spec);
         var issuer = Volatile.Read(ref _atomicStartIssuer) ?? await ReadAtomicStartIssuerAsync(token);
-        var start = new RootStart(tenant, ProtectedStartRules.OneWayOperation(operation), spec);
+        var start = new RootStart(tenant, InlineStartRules.OneWayOperation(operation), spec);
         var digest = FoundationRootCreator.OperationDigest(start.Operation);
-        using var attempt = pressure?.BeginStart(tenant);
+        using var attempt = pressure?.BeginStart(tenant, spec);
         string? started;
         RootCreation? root;
         try { (started, root) = await RootStartAdmission.PlaceAsync(start, issuer, attempt, FindStartedAsync, token); }
@@ -38,7 +38,7 @@ internal sealed partial class RootAdmission
             PreparedStartRules.OneWayDeadline(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         RootAdmissionRefused? refusal = null;
         bool accepted;
-        try { accepted = await protectAndCommit(PreparedStartRules.Offer(stage, spec, issuer.Key), CreateAsync, token, caller); }
+        try { accepted = await protectAndCommit(issuer.Prepare(stage, spec), CreateAsync, token, caller); }
         catch (TimeoutException)
         {
             // The protector could not tell whether an attempt committed. The receipt tells: this attempt's own reference names an actor
@@ -65,8 +65,8 @@ internal sealed partial class RootAdmission
         async ValueTask<bool> CreateAsync(SharedStoreTransaction shared, CancellationToken ct)
         {
             (started, refusal) = (null, null);
-            await using var store = await StoreTransaction.JoinAsync(create, SharedTransactions.Open(shared), ct);
-            if (store.Issuer.PartitionCount != issuer.PartitionCount || !CryptographicOperations.FixedTimeEquals(store.Issuer.Key, issuer.Key))
+            await using var store = await StoreTransaction.JoinAsync(create, shared, ct);
+            if (!store.Issuer.Matches(issuer))
             {
                 // Fail this start and read the store again for the next one: a reinstalled store has a new issuer.
                 Interlocked.CompareExchange(ref _atomicStartIssuer, null, issuer);
@@ -87,7 +87,7 @@ internal sealed partial class RootAdmission
         static ActorCore.Admission Duplicate(string reference) => new(ActorCore.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(reference));
     }
 
-    private async Task<RootIssuer> ReadAtomicStartIssuerAsync(CancellationToken token)
+    private async Task<ActorIssuer> ReadAtomicStartIssuerAsync(CancellationToken token)
     {
         var issuer = await Store.RunAsync((store, _) => Task.FromResult(store.Issuer), token, readOnly: true);
         return Interlocked.CompareExchange(ref _atomicStartIssuer, issuer, null) ?? issuer;

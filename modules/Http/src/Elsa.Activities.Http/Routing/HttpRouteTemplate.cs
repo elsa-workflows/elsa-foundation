@@ -9,7 +9,7 @@ internal sealed record HttpRouteSegment(HttpRouteSegmentKind Kind, string Text);
 /// <summary>
 /// An HttpEndpoint's path as a route template: literal segments and whole-segment parameters, <c>{name}</c>,
 /// <c>{name?}</c> as the last segment and <c>{*rest}</c> as the last segment. Inline constraints and defaults
-/// (<c>{id:int}</c>, <c>{id=1}</c>), parameters inside a segment and percent-escapes in a literal are refused. Literals
+/// (<c>{id:int}</c>, <c>{id=1}</c>), parameters inside a segment, and a percent-escape or <c>?</c> in a literal are refused. Literals
 /// and names are kept in lower case, so the template's <see cref="Text"/> is its normalized key text; a resolved path
 /// keeps its values' case. The model only parses templates and builds
 /// keys from them; matching a request against them is the HTTP edge's work.
@@ -61,6 +61,8 @@ internal sealed class HttpRouteTemplate
                     throw new HttpRouteTemplateException($"The route '{template}' has the segment '{part}', which a client removes from its path.");
                 if (part.Contains('%'))
                     throw new HttpRouteTemplateException($"The route '{template}' has a percent-escape in '{part}'; write a literal as it reads.");
+                if (part.Contains('?'))
+                    throw new HttpRouteTemplateException($"The route '{template}' has a '?' in '{part}'; the path of a request ends there.");
                 segments.Add(new(HttpRouteSegmentKind.Literal, part.ToLowerInvariant()));
                 continue;
             }

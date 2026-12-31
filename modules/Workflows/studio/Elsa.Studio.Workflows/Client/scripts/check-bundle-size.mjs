@@ -84,7 +84,7 @@ const manifest = JSON.parse(await readFile(resolve(outputRoot, ".vite/manifest.j
 // React Flow and graph-only node/port/edge styles to their shared rendering boundary, plus
 // the host/producer entry-style contract and native Vite deferred CSS loading, brings the
 // actual supported-host landing below the existing 402,000-byte limit. Controls stay
-// immediately visible; organization/catalog dialogs remain action-loaded. Canvas closure and
+// immediately visible; organization/catalog dialogs load afterwards. Canvas closure and
 // computed-style guards preserve authoring, Activity Definition, BPMN and read-only rendering.
 // Other budget limits and the deferred-entry guards remain unchanged.
 // The activity clipboard's tab-ID claim (#6404) starts with the module so that any Studio page, not only one with the
@@ -120,12 +120,12 @@ const deferredHeavySurfaces = [
 
 const excludedFromDefinitionsLanding = deferredHeavySurfaces.filter(name => name !== "WorkflowDefinitions");
 const deferredInspectorSharedChunks = ["conversionSettings"];
-const variableTargetPickerMarker = "Loading visible variables… The current target is preserved.";
+const variablePickerMarker = "Loading visible variables… The current variable is preserved.";
 const testDriveSetupMarker = "The workflow changed. Refresh the setup to test the latest version.";
 const testDriveControlsMarker = "The Test Run could not be stopped.";
 const testDriveHttpActionMarker = "The prepared HTTP action did not contain a safe server-relative URL.";
 const createWorkflowDialogMarker = "What should this workflow do?";
-const httpStarterMarker = "The HTTP starter needs Flowchart, HTTP Endpoint and Write HTTP Response activities on this server.";
+const workflowStarterMarker = "Your first workflow just ran.";
 
 function collectStaticFiles(entryKey, files = new Set(), visitedEntries = new Set()) {
   if (visitedEntries.has(entryKey)) return files;
@@ -244,11 +244,11 @@ const [authenticatedLandingJavaScript, workflowEditorJavaScript] = await Promise
   readAssetText(authenticatedLandingJavaScriptFiles),
   readAssetText(workflowEditorJavaScriptFiles)
 ]);
-if (!workflowEditorJavaScript.includes(variableTargetPickerMarker)) {
-  throw new Error("The Workflow Editor closure is missing the variable-target picker.");
+if (!workflowEditorJavaScript.includes(variablePickerMarker)) {
+  throw new Error("The Workflow Editor closure is missing the variable picker.");
 }
-if (authenticatedLandingJavaScript.includes(variableTargetPickerMarker)) {
-  throw new Error("The variable-target picker leaked into an eager Workflows landing closure.");
+if (authenticatedLandingJavaScript.includes(variablePickerMarker)) {
+  throw new Error("The variable picker leaked into an eager Workflows landing closure.");
 }
 if (authenticatedLandingJavaScript.includes(testDriveSetupMarker)) {
   throw new Error("The Test Drive setup panel leaked into an eager Workflows landing closure.");
@@ -262,8 +262,8 @@ if (authenticatedLandingJavaScript.includes(testDriveHttpActionMarker)) {
 if (authenticatedLandingJavaScript.includes(createWorkflowDialogMarker)) {
   throw new Error("The create-workflow dialog leaked into an eager Workflows landing closure.");
 }
-if (authenticatedLandingJavaScript.includes(httpStarterMarker)) {
-  throw new Error("The HTTP workflow starter leaked into an eager Workflows landing closure.");
+if (authenticatedLandingJavaScript.includes(workflowStarterMarker)) {
+  throw new Error("The built-in workflow starters leaked into an eager Workflows landing closure.");
 }
 
 const activityIconTableMarker = "FlagTriangleRight";
@@ -311,8 +311,8 @@ if (!allJavaScript.includes(testDriveHttpActionMarker)) {
 if (!allJavaScript.includes(createWorkflowDialogMarker)) {
   throw new Error("The create-workflow dialog is missing from the Workflows bundle.");
 }
-if (!allJavaScript.includes(httpStarterMarker)) {
-  throw new Error("The HTTP workflow starter is missing from the Workflows bundle.");
+if (!allJavaScript.includes(workflowStarterMarker)) {
+  throw new Error("The built-in workflow starters are missing from the Workflows bundle.");
 }
 const jsSizes = await Promise.all(jsFiles.map(async file => ({ file, bytes: (await stat(resolve(outputRoot, file))).size })));
 const largestChunk = jsSizes.reduce((largest, candidate) => candidate.bytes > largest.bytes ? candidate : largest);

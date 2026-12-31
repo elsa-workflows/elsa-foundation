@@ -1,6 +1,5 @@
 using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Hosting.Testing;
-using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -388,13 +387,13 @@ internal static class StructuredMigrationChecks
     private static Workflow Definition(string id, params Node[] children) =>
         Wf.Workflow(id, TestWf.Sequence("sequence", children), ("output", null));
 
-    private sealed class WaitingActor(InMemoryStore store, InMemoryActorFixture foundation, ActorCore.BoundScope scope, ActorCore.IIngress ingress,
-        ActorCore.ActorRef actor, IScopeActivation owner) : IAsyncDisposable
+    private sealed class WaitingActor(InMemoryFixture store, InMemoryActorFixture foundation, ActorCore.BoundScope scope, ActorCore.IIngress ingress,
+        ActorCore.ActorRef actor, SimulatedActivation owner) : IAsyncDisposable
     {
         internal static async Task<WaitingActor> StartAsync(Workflow source, string mode, string? trigger = null, bool singleTurn = false)
         {
             const long now = 1_701_800_000_000;
-            var store = new InMemoryStore(1, () => now);
+            var store = new InMemoryFixture(1, () => now);
             var scope = ContractScopes.Bind("acme");
             var foundation = new InMemoryActorFixture(store, "migration-validation", 16);
             var ingress = foundation.Ingress;
@@ -403,9 +402,8 @@ internal static class StructuredMigrationChecks
             var start = NativeExecutionModel.Start(source.Id, mode, triggerNode: trigger, trigger: trigger is null ? null : JsonValue.Create("receipt"));
             var actor = (await runtime.StartAsync(scope, "validate", start)).Actor!.Value;
             var adapter = foundation.Bind(new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions())]));
-            var worker = new Worker("validate", 0, store, adapter, new WorkerOptions { Monotonic = () => 0, PassTurnBudget = singleTurn ? 1 : 500 });
-            var owner = (await new DurableHost([worker])
-                .ActivateAsync(0))!;
+            var worker = new SimulatedOwner("validate", 0, store.Store, adapter, new OwnerSettings { Monotonic = () => 0, PassTurnBudget = singleTurn ? 1 : 500 });
+            var owner = (await worker.ActivateAsync(0))!;
             var instance = new WaitingActor(store, foundation, scope, ingress, actor, owner);
             if (singleTurn)
             {
@@ -421,7 +419,7 @@ internal static class StructuredMigrationChecks
         internal bool HasPendingJob(string key)
         {
             var row = foundation.ReadCheckpoint(scope.Tenant, actor.Id)!;
-            return store.Messages.GetValueOrDefault(InboxKey.Ticket(row.Id, key, row.Creation)) is { Done: false };
+            return store.IsPending(InboxKey.Ticket(row.Id, key, row.Creation));
         }
         internal InstanceStatus Status() => foundation.ReadCheckpoint(scope.Tenant, actor.Id)!.Status;
 

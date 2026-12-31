@@ -23,7 +23,7 @@ public sealed class InMemorySecretValueResolver : ISecretValueResolver
         _values[(tenantId, name)] = value;
     }
 
-    public ValueTask<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default)
+    public Task<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
         ArgumentNullException.ThrowIfNull(reference);
@@ -33,7 +33,7 @@ public sealed class InMemorySecretValueResolver : ISecretValueResolver
 
         if (_values.TryGetValue((tenantId, reference.Name), out var value))
         {
-            return ValueTask.FromResult(ResolvedSecret.Success(value, new SecretMetadata
+            return Task.FromResult(ResolvedSecret.Success(value, new SecretMetadata
             {
                 TenantId = tenantId,
                 Name = reference.Name,
@@ -41,6 +41,6 @@ public sealed class InMemorySecretValueResolver : ISecretValueResolver
             }));
         }
 
-        return ValueTask.FromResult(ResolvedSecret.Failure(SecretResolutionFailureCode.NotFound, $"Secret '{reference.Name}' was not found."));
+        return Task.FromResult(ResolvedSecret.Failure(SecretResolutionFailureCode.NotFound, $"Secret '{reference.Name}' was not found."));
     }
 }

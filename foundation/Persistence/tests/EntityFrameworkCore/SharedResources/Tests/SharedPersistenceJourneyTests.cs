@@ -250,7 +250,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
     }
 
     [SkippableFact]
-    public async Task Engine_requires_restart_to_change_the_active_named_resource()
+    public async Task An_engine_on_SQLite_requires_a_restart_to_change_the_active_named_resource()
     {
         Skip.IfNot(targets.IsAvailable, targets.SkipReason ?? "Docker/PostgreSQL unavailable.");
         var (firstConnection, secondConnection) = await targets.CreateIsolatedTargetsAsync();

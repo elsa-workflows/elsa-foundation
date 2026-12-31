@@ -1,3 +1,5 @@
+using Elsa.Actors.Admissions;
+using Elsa.Actors.Durable;
 using Elsa.Actors.Addressing;
 using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Durable;
@@ -86,6 +88,8 @@ internal sealed class RootSchedules(IDeliveryStore store, string scheduleActorTy
             ? Contract.ScheduleControlOutcome.Duplicate : Contract.ScheduleControlOutcome.Conflict;
     }
 
+    private int SelectGroup(string tenant, StartSpec workflow) => pressure?.GroupOf(tenant, workflow) ?? 0;
+
     private async Task<ActorCore.Admission> AdmitOccurrenceAsync(string tenant, RootScheduleOccurrence occurrence, StartSpec workflow,
         CancellationToken cancellationToken)
     {
@@ -125,7 +129,7 @@ internal sealed class RootSchedules(IDeliveryStore store, string scheduleActorTy
     }
 
     /// <summary>Whether <paramref name="job"/> belongs to the actor of <paramref name="schedule"/>, known outside as <paramref name="reference"/>.</summary>
-    internal Task<bool> OwnsJobAsync(WorkerJobIdentity job, string reference, JobSchedule schedule, CancellationToken cancellationToken) =>
+    internal Task<bool> OwnsJobAsync(JobSource job, string reference, JobSchedule schedule, CancellationToken cancellationToken) =>
         store.RunAsync(async (transaction, token) =>
         {
             if (await transaction.FindScheduleAsync(job.Tenant, schedule.Key, token) is not { } root || root.Definition != schedule.Definition ||
@@ -190,20 +194,37 @@ internal sealed class RootSchedules(IDeliveryStore store, string scheduleActorTy
     private sealed class OccurrenceAdmissions(RootSchedules schedules, ActorCore.BoundScope scope, string workflowType)
         : Contract.IScheduleOccurrenceAdmissions
     {
+        private static RootScheduleOccurrence FromContract(Contract.AcceptedScheduleOccurrence occurrence)
+        {
+            ArgumentNullException.ThrowIfNull(occurrence);
+            return new(new(occurrence.DefinitionId, occurrence.ScheduleKey), occurrence.Schedule.Id, occurrence.ArmGeneration,
+                occurrence.TimerDeliveryId, occurrence.DueAtUnixMilliseconds) { Group = occurrence.Group };
+        }
+
+        private StartSpec WorkflowStart(ActorCore.StartSpec workflow)
+        {
+            ArgumentNullException.ThrowIfNull(workflow);
+            if (workflow.Type != workflowType || workflow.Ephemeral || !Enum.IsDefined(workflow.History))
+                throw new ArgumentException("An occurrence must start the configured durable workflow actor type.", nameof(workflow));
+            return StartSpec.ForRoot(workflow, StartLabels.Encode(workflow.Labels));
+        }
+
+        public int SelectGroup(ActorCore.StartSpec workflow) => schedules.SelectGroup(scope.Tenant, WorkflowStart(workflow));
+
         public async ValueTask<ActorCore.Admission> AdmitAsync(Contract.AcceptedScheduleOccurrence occurrence, ActorCore.StartSpec workflow,
             CancellationToken cancellationToken = default)
         {
             try
             {
-                return await schedules.AdmitOccurrenceAsync(scope.Tenant, RootScheduleOccurrence.FromContract(occurrence),
-                    RootScheduleOccurrence.WorkflowStart(workflow, workflowType), cancellationToken);
+                return await schedules.AdmitOccurrenceAsync(scope.Tenant, FromContract(occurrence),
+                    WorkflowStart(workflow), cancellationToken);
             }
             catch (RootAdmissionRefused refusal) { return refusal.Admission; }
         }
 
         public ValueTask<bool> ConfirmRetiredAsync(Contract.AcceptedScheduleOccurrence occurrence, ActorCore.StartSpec workflow,
             ActorCore.ActorRef actor, CancellationToken cancellationToken = default) =>
-            new(schedules.IsRetiredAsync(scope.Tenant, RootScheduleOccurrence.FromContract(occurrence),
-                RootScheduleOccurrence.WorkflowStart(workflow, workflowType), actor.Id, cancellationToken));
+            new(schedules.IsRetiredAsync(scope.Tenant, FromContract(occurrence),
+                WorkflowStart(workflow), actor.Id, cancellationToken));
     }
 }

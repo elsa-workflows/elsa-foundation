@@ -20,8 +20,8 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 /// Every row it writes carries its revision as a concurrency token. So two operations that write one slot, or one
 /// activation's projection, serialize: whichever commits second loses its write, rolls back, and reads everything again,
 /// and decides again on what it reads. A discard that read an activation as prepared therefore cannot delete it once a
-/// switch has made it serve, and a switch cannot switch on a projection a discard has deleted. A projection state that
-/// moved while it was read is read again too (<see cref="ProjectionStaging.Moved"/>). Lost writes, unique-key races,
+/// switch has made it serve, and a switch cannot switch on a projection a discard has deleted. The transaction is
+/// serializable, so what an attempt read stands still until it commits or loses. Lost writes, unique-key races,
 /// serialization failures and deadlocks are retried (<see cref="EfRuntimeOperationalStoreSupport.ActivationSwitches"/>);
 /// when the attempts run out the operation fails, having committed nothing.
 /// </para>
@@ -30,7 +30,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 /// <c>AddRuntimeEntityFrameworkCore</c> registers together, and refuses any other: nothing else could commit with them.
 /// </para>
 /// </remarks>
-public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwitch, IWorkflowScheduleAdoption
+public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwitch
 {
     private readonly RuntimeDbContext _context;
     private readonly IPersistenceAccessContextAccessor _accessContextAccessor;
@@ -96,8 +96,7 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                     return Step.Discard(transition);
                 await ValidateRoutesAsync(transition.Slot, cancellationToken);
                 var replaced = ReplacedActivation(transition);
-                if (await StageSwitchAsync(scope, request.ActivationId, replaced, deleteReplaced: false, cancellationToken))
-                    return Step.Moved<WorkflowActivationTransition>();
+                await StageSwitchAsync(scope, request.ActivationId, replaced, deleteReplaced: false, cancellationToken);
                 await _references.StageMoveAsync(WorkflowActivationReferenceIdentity.Create(request.ActivationId), MakeLive, cancellationToken);
                 if (replaced is not null)
                     await _references.StageMoveAsync(WorkflowActivationReferenceIdentity.Create(replaced), current => RetireReplaced(current, request.UpdatedAt), cancellationToken);
@@ -133,13 +132,15 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                 if (!reverted.Succeeded)
                     return Step.Discard(false);
                 await ValidateRoutesAsync(reverted.Slot, cancellationToken);
-                var moved = replaced is null
-                    ? await StageDeletionAsync(scope, candidate, unlessServing: false, cancellationToken) == ProjectionStaging.Moved
-                    : await StageSwitchAsync(scope, replaced, candidate, deleteReplaced: true, cancellationToken);
-                if (moved)
-                    return Step.Moved<bool>();
-                if (replaced is not null)
+                if (replaced is null)
+                {
+                    await StageDeletionAsync(scope, candidate, unlessServing: false, cancellationToken);
+                }
+                else
+                {
+                    await StageSwitchAsync(scope, replaced, candidate, deleteReplaced: true, cancellationToken);
                     await _references.StageMoveAsync(WorkflowActivationReferenceIdentity.Create(replaced), MakeLive, cancellationToken);
+                }
                 await _references.StageMoveAsync(revert.Reference.SourceReferenceId, current => RetireReverted(current, revert.Reference, _timeProvider.GetUtcNow()), cancellationToken);
                 var restoredArtifact = replaced is null ? null : await StageProtectAsync(scope, replaced, cancellationToken);
                 await StageSupersedeAsync(scope, candidate, reverted.Slot.SlotId, restoredArtifact, cancellationToken);
@@ -175,8 +176,7 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                     return Step.Discard(transition);
                 if (transition.ReplacedActivationId is { } unpublished)
                 {
-                    if (await StageDeletionAsync(scope, unpublished, unlessServing: false, cancellationToken) == ProjectionStaging.Moved)
-                        return Step.Moved<WorkflowActivationTransition>();
+                    await StageDeletionAsync(scope, unpublished, unlessServing: false, cancellationToken);
                     await StageSupersedeAsync(scope, unpublished, transition.Slot.SlotId, stillServed: null, cancellationToken);
                     await StageUnpublishedAsync(scope, unpublished, transition.Slot.SlotId, cancellationToken);
                     await _references.StageMoveAsync(WorkflowActivationReferenceIdentity.Create(unpublished), current => RetireUnpublished(current, request.UpdatedAt), cancellationToken);
@@ -192,42 +192,29 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
         ArgumentException.ThrowIfNullOrWhiteSpace(activationId);
         return RunAsync(
             $"Discard of activation '{activationId}'",
-            async scope => await StageDeletionAsync(scope, activationId, unlessServing: true, cancellationToken) switch
-            {
-                ProjectionStaging.Moved => Step.Moved<bool>(),
-                ProjectionStaging.Serves => Step.Discard(false),
-                _ => Step.Commit(true)
-            },
+            async scope => await StageDeletionAsync(scope, activationId, unlessServing: true, cancellationToken) ? Step.Commit(true) : Step.Discard(false),
             cancellationToken);
     }
 
-    /// <summary>The activation's projection state in each store, read in the transaction.</summary>
-    private async ValueTask<WorkflowActivationProjectionState[]> StageStatesAsync(string scope, string activationId, CancellationToken cancellationToken) =>
-        _schedules is null
-            ? [await _bindings.StageStateAsync(scope, activationId, cancellationToken)]
-            : [await _bindings.StageStateAsync(scope, activationId, cancellationToken), await _schedules.StageStateAsync(scope, activationId, cancellationToken)];
-
-    /// <summary>Stages a projection switch in both stores; whether a state moved while it was read.</summary>
-    private async ValueTask<bool> StageSwitchAsync(string scope, string activationId, string? replacedActivationId, bool deleteReplaced, CancellationToken cancellationToken) =>
-        await _bindings.StageSwitchAsync(scope, activationId, replacedActivationId, deleteReplaced, cancellationToken) == ProjectionStaging.Moved ||
-        _schedules is not null && await _schedules.StageSwitchAsync(scope, activationId, replacedActivationId, deleteReplaced, cancellationToken) == ProjectionStaging.Moved;
-
-    /// <summary>
-    /// Stages the deletion of an activation's projections in both stores: <see cref="ProjectionStaging.Moved"/> when a state
-    /// moved while it was read, and with <paramref name="unlessServing"/> <see cref="ProjectionStaging.Serves"/> when either
-    /// serves, which leaves both for the caller to roll back.
-    /// </summary>
-    private async ValueTask<ProjectionStaging> StageDeletionAsync(string scope, string activationId, bool unlessServing, CancellationToken cancellationToken)
+    /// <summary>Stages a projection switch in both stores.</summary>
+    private async ValueTask StageSwitchAsync(string scope, string activationId, string? replacedActivationId, bool deleteReplaced, CancellationToken cancellationToken)
     {
-        var triggers = await _bindings.StageDeletionAsync(scope, activationId, unlessServing, cancellationToken);
-        if (triggers is ProjectionStaging.Moved or ProjectionStaging.Serves || _schedules is null)
-            return triggers;
-        return await _schedules.StageDeletionAsync(scope, activationId, unlessServing, cancellationToken);
+        await _bindings.StageSwitchAsync(scope, activationId, replacedActivationId, deleteReplaced, cancellationToken);
+        if (_schedules is not null)
+            await _schedules.StageSwitchAsync(scope, activationId, replacedActivationId, deleteReplaced, cancellationToken);
     }
 
     /// <summary>
+    /// Stages the deletion of an activation's projections in both stores. With <paramref name="unlessServing"/> it answers
+    /// <see langword="false"/> when either serves, which leaves both for the caller to roll back.
+    /// </summary>
+    private async ValueTask<bool> StageDeletionAsync(string scope, string activationId, bool unlessServing, CancellationToken cancellationToken) =>
+        await _bindings.StageDeletionAsync(scope, activationId, unlessServing, cancellationToken) &&
+        (_schedules is null || await _schedules.StageDeletionAsync(scope, activationId, unlessServing, cancellationToken));
+
+    /// <summary>
     /// Runs <paramref name="stage"/> in one transaction until it settles: a step that commits is saved and committed, one
-    /// that discards is rolled back with its value, and one whose state moved, or whose commit lost a race, runs again.
+    /// that discards is rolled back with its value, and one that lost a race, while it read or when it committed, runs again.
     /// </summary>
     private ValueTask<T> RunAsync<T>(string operation, Func<string, ValueTask<Step<T>>> stage, CancellationToken cancellationToken) =>
         EfRuntimeOperationalStoreSupport.ActivationSwitches.RunUntilSettledAsync<T>(
@@ -257,7 +244,7 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                 if (!step.Commits)
                 {
                     await _context.RollbackAndClearAsync(transaction);
-                    return step.HasMoved ? EfWriteAttempt<T>.Retry() : step.Value;
+                    return step.Value;
                 }
 
                 try
@@ -273,7 +260,7 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                     throw;
                 }
             },
-            conflict => throw EfRuntimeOperationalStoreSupport.CommitFailure(operation, conflict),
+            conflict => throw EfRuntimeOperationalStoreSupport.CommitFailure(operation, conflict!),
             cancellationToken);
 
     private TStore Shared<TStore>(TStore? store, object contract, Func<TStore, RuntimeDbContext> context) where TStore : class =>
@@ -285,15 +272,13 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
         $"The EF activation switch commits a slot and its serving projections in one transaction of one RuntimeDbContext, and '{store.GetType().Name}' is not an EF Runtime store over that context. " +
         "Compose the slot authority, the projection stores and the source-reference store through AddRuntimeEntityFrameworkCore (#2230).");
 
-    /// <summary>What one attempt staged: a value to commit, a value to roll back, or a state that moved.</summary>
-    private readonly record struct Step<T>(T Value, bool Commits, bool HasMoved, Func<CancellationToken, Task>? AfterSave = null);
+    /// <summary>What one attempt staged: a value to commit, or a value to roll back.</summary>
+    private readonly record struct Step<T>(T Value, bool Commits, Func<CancellationToken, Task>? AfterSave = null);
 
     private static class Step
     {
-        public static Step<T> Commit<T>(T value, Func<CancellationToken, Task>? afterSave = null) => new(value, true, false, afterSave);
+        public static Step<T> Commit<T>(T value, Func<CancellationToken, Task>? afterSave = null) => new(value, true, afterSave);
 
-        public static Step<T> Discard<T>(T value) => new(value, false, false);
-
-        public static Step<T> Moved<T>() => new(default!, false, true);
+        public static Step<T> Discard<T>(T value) => new(value, false);
     }
 }

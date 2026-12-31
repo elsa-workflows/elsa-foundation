@@ -15,6 +15,7 @@ export * from "../auth";
 export * from "./hosts";
 export * from "./activityIcons";
 export * from "./useDialogFocus";
+export * from "./lazyComponent";
 export * from "./workspaceTabs";
 export * from "./unsavedChanges";
 import type { StudioRouteWorkspaceOptions } from "./workspaceTabs";
@@ -265,14 +266,10 @@ export type StudioHomeWidgetSize = StudioDashboardWidgetSize | StudioHomeWidgetS
 
 export const homeWidgetIds = {
   getStarted: "home.get-started",
-  quickActions: "home.quick-actions",
   recentWorkflows: "home.recent-workflows",
   needsAttention: "home.needs-attention",
-  recentRuns: "home.recent-runs",
-  tasks: "home.tasks"
+  recentRuns: "home.recent-runs"
 } as const;
-
-export const homeRunDetailOpenedStorageKey = "elsa-studio.ui.home.run-detail-opened";
 
 export function normalizeHomeWidgetSize(size?: string): StudioDashboardWidgetSize {
   switch (size) {
@@ -290,36 +287,6 @@ export function normalizeHomeWidgetSize(size?: string): StudioDashboardWidgetSiz
     default:
       return "medium";
   }
-}
-
-export function recordHomeRunDetailOpened(storage: Pick<Storage, "setItem"> | undefined = defaultHomeStorage()) {
-  try {
-    storage?.setItem(homeRunDetailOpenedStorageKey, "true");
-  } catch {
-    /* device storage is best effort */
-  }
-}
-
-export function hasHomeRunDetailOpened(storage: Pick<Storage, "getItem"> | undefined = defaultHomeStorage()) {
-  try {
-    return storage?.getItem(homeRunDetailOpenedStorageKey) === "true";
-  } catch {
-    return false;
-  }
-}
-
-function defaultHomeStorage(): Storage | undefined {
-  try {
-    return typeof window === "undefined" ? undefined : window.localStorage;
-  } catch {
-    return undefined;
-  }
-}
-
-/** True when `path` is a workflow run detail (`/workflows/instances/:id`), not the Runs list. */
-export function isHomeRunDetailPath(path: string) {
-  const segments = path.split("/").filter(Boolean);
-  return segments.length === 3 && segments[0] === "workflows" && segments[1] === "instances" && segments[2] !== "";
 }
 
 export interface StudioDashboardWidgetLoadContext<TSettings> {
@@ -350,7 +317,15 @@ export interface StudioDashboardWidgetContribution<TSnapshot = unknown, TSetting
   id: string;
   moduleId: string;
   title: string;
+  /** What the widget shows. Home gives it where a user picks a widget to add, not on the widget. */
   description?: string;
+  /** The page with everything the widget shows a part of. Home links to it from the widget's header. */
+  link?: { label: string; path: string };
+  /**
+   * The body draws its own heading and surface, so Home adds no card, menu or link around it, except while the user
+   * edits Home. For a status that is one line on a quiet day. A body that renders nothing takes no space.
+   */
+  frameless?: boolean;
   order?: number;
   defaultVisible: boolean;
   defaultSize: StudioDashboardWidgetSize;
@@ -369,6 +344,7 @@ export interface StudioDashboardWidgetContribution<TSnapshot = unknown, TSetting
   /**
    * For checklist widgets. When it returns true for a loaded snapshot, Home hides the widget once and marks it
    * auto-hidden; the user can add it back from Add widget. Such a widget offers Dismiss in place of Hide.
+   * Until then its steps say what to do next, so Home leaves the actions in its header out.
    */
   isComplete?(snapshot: TSnapshot | undefined): boolean;
   emptyState?: StudioDashboardWidgetEmptyState;
@@ -442,17 +418,17 @@ function kebabToken(value: string): string {
   return value.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 }
 
-/**
- * Content the shell renders on Home above the widget grid, in `order`. Sections are fixed: users cannot hide,
- * move or resize them, and they are not part of the saved Home layout. Use a widget for anything a user arranges.
- */
-export interface StudioHomeSectionContribution extends StudioBackendAwareContribution {
+/** A page that starts something new, such as a workflow. Home links to it with a button in its header. */
+export interface StudioHomeActionContribution extends StudioBackendAwareContribution {
   id: string;
   moduleId: string;
+  label: string;
+  path: string;
   order?: number;
-  /** Hide the section unless every listed feature/capability is enabled on the host. */
+  /** Hide the action from users without this permission. */
+  requiresPermission?: string;
+  /** Hide the action unless every listed feature/capability is enabled on the host. */
   requiresFeature?: string | readonly string[];
-  component: ComponentType;
 }
 
 export type StudioDiagnosticsWidgetMode = "snapshot" | "live";
@@ -719,6 +695,7 @@ export function readActivityInputOptionsProvider(input: StudioActivityInputDescr
 export interface StudioActivityOutputDescriptor extends StudioActivityPropertyDescriptor {
   /** Stable identity used to correlate output captures with the activity's published contract. */
   referenceKey?: string | null;
+  collectionKind?: string | null;
 }
 
 export interface StudioActivityPortDescriptor {
@@ -773,6 +750,8 @@ export type StudioExpressionEditingMode = "literal" | "text" | "structured" | "r
 export interface StudioExpressionDescriptor {
   type: string;
   displayName?: string | null;
+  /** Shown on the button inside a field, where a long display name does not fit. */
+  shortName?: string | null;
   description?: string | null;
   editingMode: StudioExpressionEditingMode;
 }
@@ -1917,7 +1896,7 @@ export const studioSlotIds = {
   routes: "studio.routes",
   dashboardWidgets: "studio.dashboard.widgets",
   dashboardRecordLinks: "studio.dashboard.record-links",
-  homeSections: "studio.home.sections",
+  homeActions: "studio.home.actions",
   panels: "studio.panels",
   toolbarActions: "studio.toolbar.actions",
   activityDefinitionCollectionActions: "workflow.activity-definitions.collection-actions",
@@ -1941,8 +1920,6 @@ export const studioSlotIds = {
   assistantToolContracts: "studio.assistant.tool-contracts",
   assistantResultRenderers: "studio.assistant.result-renderers",
   assistantResultControls: "studio.assistant.result-controls",
-  workflowDesignerNodeRenderers: "workflow.designer.node-renderers",
-  workflowDesignerToolboxItems: "workflow.designer.toolbox-items",
   workflowDesignerPanels: "workflow.designer.panels",
   workflowDesignerCanvasEditors: "workflow.designer.canvas-editors",
   diagnostics: "studio.diagnostics",
@@ -2017,7 +1994,7 @@ export const studioSlots = {
   routes: defineStudioSlot({ id: studioSlotIds.routes, kind: "route", title: "Routes", owner: hostSlotOwner() }),
   dashboardWidgets: defineStudioSlot({ id: studioSlotIds.dashboardWidgets, kind: "dashboard-widget", title: "Dashboard widgets", owner: hostSlotOwner() }),
   dashboardRecordLinks: defineStudioSlot({ id: studioSlotIds.dashboardRecordLinks, kind: "dashboard-record-link", title: "Dashboard record links", owner: hostSlotOwner() }),
-  homeSections: defineStudioSlot({ id: studioSlotIds.homeSections, kind: "home-section", title: "Home sections", owner: hostSlotOwner() }),
+  homeActions: defineStudioSlot({ id: studioSlotIds.homeActions, kind: "home-action", title: "Home actions", owner: hostSlotOwner() }),
   panels: defineStudioSlot({ id: studioSlotIds.panels, kind: "panel", title: "Panels", owner: hostSlotOwner() }),
   toolbarActions: defineStudioSlot({ id: studioSlotIds.toolbarActions, kind: "toolbar-action", title: "Toolbar actions", owner: hostSlotOwner() }),
   activityDefinitionCollectionActions: defineStudioSlot({ id: studioSlotIds.activityDefinitionCollectionActions, kind: "toolbar-action", title: "Activity Definitions collection actions", owner: moduleSlotOwner("Elsa.Studio.Workflows") }),
@@ -2041,8 +2018,6 @@ export const studioSlots = {
   assistantToolContracts: defineStudioSlot({ id: studioSlotIds.assistantToolContracts, kind: "assistant-tool-contract", title: "Assistant tool contracts", owner: hostSlotOwner() }),
   assistantResultRenderers: defineStudioSlot({ id: studioSlotIds.assistantResultRenderers, kind: "assistant-result-renderer", title: "Assistant result renderers", owner: hostSlotOwner() }),
   assistantResultControls: defineStudioSlot({ id: studioSlotIds.assistantResultControls, kind: "assistant-result-control", title: "Assistant result controls", owner: hostSlotOwner() }),
-  workflowDesignerNodeRenderers: defineStudioSlot({ id: studioSlotIds.workflowDesignerNodeRenderers, kind: "workflow-designer-node-renderer", title: "Workflow designer node renderers", owner: hostSlotOwner() }),
-  workflowDesignerToolboxItems: defineStudioSlot({ id: studioSlotIds.workflowDesignerToolboxItems, kind: "workflow-designer-toolbox-item", title: "Workflow designer toolbox items", owner: hostSlotOwner() }),
   workflowDesignerPanels: defineStudioSlot({ id: studioSlotIds.workflowDesignerPanels, kind: "workflow-designer-panel", title: "Workflow designer panels", owner: hostSlotOwner() }),
   workflowDesignerCanvasEditors: defineStudioSlot({ id: studioSlotIds.workflowDesignerCanvasEditors, kind: "workflow-designer-canvas-editor", title: "Workflow canvas editors", owner: moduleSlotOwner("Elsa.Studio.Workflows") }),
   diagnostics: defineStudioSlot({ id: studioSlotIds.diagnostics, kind: "diagnostic", title: "Diagnostics", owner: hostSlotOwner() }),
@@ -2397,8 +2372,8 @@ export interface ElsaStudioModuleApi {
   readonly dashboardWidgets: StudioDashboardWidgetRegistry;
   /** Alias of {@link dashboardWidgets}. Modules should prefer {@link registerHomeWidget}. */
   readonly homeWidgets: StudioDashboardWidgetRegistry;
-  /** Fixed Home content above the widget grid. See {@link StudioHomeSectionContribution}. */
-  readonly homeSections: StudioContributionRegistry<StudioHomeSectionContribution>;
+  /** Buttons in Home's header. See {@link StudioHomeActionContribution}. */
+  readonly homeActions: StudioContributionRegistry<StudioHomeActionContribution>;
   /** Optional on older hosts. Modules resolve already-authorized dashboard query cells to Studio deep-links. */
   readonly dashboardRecordLinks?: StudioContributionRegistry<StudioDashboardRecordLinkContribution>;
   readonly diagnosticsWidgets: StudioContributionRegistry<StudioDiagnosticsWidgetContribution>;
@@ -2425,8 +2400,6 @@ export interface ElsaStudioModuleApi {
   readonly settingEditors: StudioContributionRegistry<StudioSettingEditorContribution>;
   readonly assistant: StudioAssistantRegistry;
   readonly workflowDesigner: {
-    readonly nodeRenderers: StudioContributionRegistry<unknown>;
-    readonly toolboxItems: StudioContributionRegistry<unknown>;
     readonly panels: StudioContributionRegistry<StudioWorkflowDesignerPanelContribution>;
     /** Absent on older hosts; contributions must guard before registering. */
     readonly canvasEditors?: StudioContributionRegistry<StudioWorkflowDesignerCanvasContribution>;

@@ -1,0 +1,322 @@
+{
+  "workflow": "artifact-1",
+  "root": "root",
+  "variables": {
+    "v-total": 0,
+    "v-empty": null
+  },
+  "parents": [
+    {
+      "Key": "import",
+      "Parent": "items"
+    },
+    {
+      "Key": "items",
+      "Parent": "root"
+    },
+    {
+      "Key": "output",
+      "Parent": "items"
+    }
+  ],
+  "nodes": [
+    {
+      "Id": "import",
+      "Type": "RegisteredLeaf",
+      "Slot": "Body",
+      "Background": true,
+      "Children": [],
+      "Captures": [
+        {
+          "Key": "v-total",
+          "Value": "sum"
+        }
+      ],
+      "Inputs": [
+        {
+          "Key": "Converted",
+          "Kind": "ConvertedBinding",
+          "Value": {
+            "Kind": "ConvertedBinding",
+            "Source": {
+              "Kind": "VariableBinding",
+              "Value": {
+                "Name": "v-total",
+                "Path": null
+              }
+            },
+            "Conversion": {
+              "Kind": "Json",
+              "NumericElements": false,
+              "Formatted": true,
+              "Shape": "Scalar",
+              "Scalar": "Double",
+              "MaxDepth": 64,
+              "MaxItems": 10000,
+              "MaxBytes": 1048576
+            },
+            "Part": "parameter 'total'"
+          }
+        },
+        {
+          "Key": "Expression",
+          "Kind": "ExpressionBinding",
+          "Value": {
+            "Text": "v-total > 1"
+          }
+        },
+        {
+          "Key": "Host",
+          "Kind": "HostExpressionBinding",
+          "Value": {
+            "Kind": "HostExpressionBinding",
+            "Language": "JavaScript",
+            "Text": "args.total",
+            "ResultType": "Double",
+            "Options": {
+              "strict": true
+            },
+            "Parameters": [
+              {
+                "Name": "total",
+                "Value": {
+                  "Kind": "VariableBinding",
+                  "Value": {
+                    "Name": "v-total",
+                    "Path": null
+                  }
+                }
+              }
+            ],
+            "VariableReads": [
+              {
+                "Name": "total",
+                "Variable": "v-total"
+              }
+            ],
+            "BoundaryResultType": {
+              "alias": "Double"
+            }
+          }
+        },
+        {
+          "Key": "Instance",
+          "Kind": "InstanceBinding",
+          "Value": {
+            "Field": "CorrelationId"
+          }
+        },
+        {
+          "Key": "Literal",
+          "Kind": "LiteralBinding",
+          "Value": {
+            "Value": {
+              "Number": 1.5,
+              "Text": "é"
+            }
+          }
+        },
+        {
+          "Key": "Result",
+          "Kind": "ResultBinding",
+          "Value": {
+            "Node": "import",
+            "Path": "id",
+            "Member": {
+              "Path": "vat",
+              "AbsentAsNull": false
+            }
+          }
+        },
+        {
+          "Key": "Segments",
+          "Kind": "SegmentedResultBinding",
+          "Value": {
+            "Node": "import",
+            "Segments": [
+              "a.b",
+              "c"
+            ]
+          }
+        },
+        {
+          "Key": "Variable",
+          "Kind": "VariableBinding",
+          "Value": {
+            "Name": "v-total",
+            "Path": "sum",
+            "Member": {
+              "Path": "vat",
+              "AbsentAsNull": true
+            }
+          }
+        }
+      ],
+      "JobTimeoutTicks": 300000000,
+      "CaptureConversions": {
+        "v-total": {
+          "Kind": "NumberToText",
+          "NumericElements": false,
+          "Formatted": false,
+          "Shape": "Any",
+          "Scalar": null,
+          "MaxDepth": 64,
+          "MaxItems": 10000,
+          "MaxBytes": 1048576
+        }
+      },
+      "Script": {
+        "Variables": [
+          {
+            "Name": "total",
+            "Variable": "v-total"
+          },
+          {
+            "Name": "hidden",
+            "Variable": null
+          }
+        ],
+        "ReadOnly": [
+          "currentItem"
+        ],
+        "WorkflowState": true
+      },
+      "Hosted": {
+        "Activity": "Tests.Import",
+        "PinnedVersion": "1.0.0",
+        "ResultRequired": true,
+        "ProtectedInputs": [
+          "Literal"
+        ],
+        "Secrets": [
+          {
+            "Key": "Password",
+            "Value": {
+              "Name": "mail",
+              "TypeName": "Text",
+              "Scope": "production"
+            }
+          }
+        ]
+      },
+      "WorkflowReferencePins": [
+        {
+          "Key": "Workflow",
+          "Value": {
+            "ArtifactId": "artifact-2",
+            "Definition": "definition-2",
+            "ExecutableSelection": "selection-2"
+          }
+        }
+      ]
+    },
+    {
+      "Id": "items",
+      "Type": "HostedComposite",
+      "Slot": null,
+      "Background": false,
+      "Children": [
+        "import",
+        "output"
+      ],
+      "Captures": [],
+      "Inputs": [],
+      "Hosted": {
+        "Activity": "Tests.Items",
+        "PinnedVersion": "2.0.0",
+        "ResultRequired": false
+      },
+      "Structure": {
+        "parallel": 4
+      }
+    },
+    {
+      "Id": "output",
+      "Type": "SetOutput",
+      "Slot": null,
+      "Background": false,
+      "Children": [],
+      "Captures": [],
+      "Inputs": [
+        {
+          "Key": "Name",
+          "Kind": "LiteralBinding",
+          "Value": {
+            "Value": "sum"
+          }
+        },
+        {
+          "Key": "Value",
+          "Kind": "LiteralBinding",
+          "Value": {
+            "Value": 1
+          }
+        }
+      ],
+      "OutputAssignment": {
+        "TypeAlias": "Double",
+        "CollectionKind": "Single"
+      }
+    },
+    {
+      "Id": "root",
+      "Type": "GraphActivity",
+      "Slot": null,
+      "Background": false,
+      "Children": [
+        "items"
+      ],
+      "Captures": [],
+      "Inputs": [],
+      "Graph": {
+        "Inputs": [
+          {
+            "Name": "order",
+            "Storage": {
+              "Driver": "files"
+            },
+            "Required": true,
+            "Default": {
+              "Kind": "LiteralBinding",
+              "Value": {
+                "Value": 7
+              }
+            }
+          }
+        ],
+        "Variables": [
+          {
+            "Name": "v-local",
+            "Storage": {
+              "Driver": null
+            },
+            "Value": {
+              "Kind": "VariableBinding",
+              "Value": {
+                "Name": "order",
+                "Path": null
+              }
+            }
+          }
+        ],
+        "Outputs": [
+          {
+            "Name": "sum",
+            "Storage": null,
+            "Value": null,
+            "Required": true
+          }
+        ],
+        "OutcomeMappings": {
+          "Done": "Imported"
+        },
+        "CompleteOutcomes": {
+          "complete-1": "Skipped"
+        }
+      }
+    }
+  ],
+  "undefinedAsNull": true,
+  "defaultOnNull": true,
+  "incidentStrategy": "ContinueWithIncidents"
+}

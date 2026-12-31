@@ -439,6 +439,7 @@
           "Elsa.Activities.Http": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
           "Elsa.Secrets.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Design.CodeGeneration": "[4.0.0-dev, )",
           "Microsoft.Extensions.DependencyInjection": "[10.0.10, )",
           "Microsoft.Extensions.Http": "[10.0.10, )",
           "Microsoft.Extensions.Logging": "[10.0.10, )",
@@ -473,7 +474,12 @@
       "elsa.secrets.core": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Primitives": "[4.0.0-dev, )"
+          "Elsa.Foundation.Identity.Core": "[4.0.0-dev, )",
+          "Elsa.Primitives": "[4.0.0-dev, )",
+          "Microsoft.Extensions.Configuration.Abstractions": "[10.0.10, )",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )",
+          "Microsoft.Extensions.Options": "[10.0.10, )"
         }
       },
       "elsa.serialization.core": {
@@ -482,6 +488,9 @@
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )"
         }
+      },
+      "elsa.workflows.design.codegeneration": {
+        "type": "Project"
       },
       "elsa.workflows.runtime.core": {
         "type": "Project",

@@ -1,5 +1,3 @@
-using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
-using Elsa.Workflows.Engine.Partitions;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using ActorCore = Elsa.Actors.Core;
 using Outcome = Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcome;
@@ -14,15 +12,15 @@ internal static class MigrationPlanReadChecks
         var now = initial;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var stop = timeout.Token;
-        var store = new InMemoryStore(1, () => now);
+        var store = new InMemoryFixture(1, () => now);
         var scope = ContractScopes.Bind("migration");
         var foundation = new InMemoryActorFixture(store, "migration-plan", 2);
         var ingress = foundation.Ingress;
         var reads = foundation.Reads;
         var type = new JournalActor();
-        var worker = new Worker("migration-owner", 0, store, foundation.Bind(type),
-            new WorkerOptions { Monotonic = () => now - initial });
-        await using var owner = await new DurableHost([worker]).ActivateAsync(0, stop)
+        var worker = new SimulatedOwner("migration-owner", 0, store.Store, foundation.Bind(type),
+            new OwnerSettings { Monotonic = () => now - initial });
+        await using var owner = await worker.ActivateAsync(0, stop)
             ?? throw new InvalidOperationException("The migration fixture could not activate.");
 
         var plan = await StartAsync("plan");

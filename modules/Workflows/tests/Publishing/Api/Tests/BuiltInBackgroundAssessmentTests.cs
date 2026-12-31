@@ -23,7 +23,7 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 /// (PublishEvent's C6 is checked only after a run, RunJavaScript's variable access is not visible to the C9 check, the
 /// Q8 cases, C7/C8).
 /// The eight Microsoft 365 and Slack connector activities that qualify by reading stay unmarked until their background
-/// runs pass (#4737).
+/// runs pass (#4737). The connectors' own registration tests name the ones that are marked.
 /// </summary>
 public sealed class BuiltInBackgroundAssessmentTests
 {

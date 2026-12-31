@@ -143,7 +143,7 @@ internal static partial class HttpEndpointStimulus
                 foreach (var (key, value) in optionMetadata)
                     metadata[key] = value;
 
-                return new TriggerStimulusDescriptor(StimulusType, Hash(template, method), metadata: metadata);
+                return new TriggerStimulusDescriptor(StimulusType, Hash(path, method), metadata: metadata);
             })
             .ToArray();
     }

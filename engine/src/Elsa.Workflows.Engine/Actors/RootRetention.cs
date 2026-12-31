@@ -1,4 +1,7 @@
+using Elsa.Actors.Admissions;
+using Elsa.Actors.Durable;
 using Elsa.Actors.Core;
+using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Durable;
 using IActorType = Elsa.Actors.Core.IActorType;
 
@@ -35,7 +38,7 @@ internal sealed class RootRetention(IDeliveryStore store, string actorType) : IA
             if (current.Revision != expectedRevision) return new(ActorRetentionPolicyChangeOutcome.Stale, current, quote);
             if (current.Windows == proposed) return new(ActorRetentionPolicyChangeOutcome.Unchanged, current, quote);
 
-            var key = (await transaction.ReadIssuerAsync(token)).Key;
+            var key = await transaction.ReadIssuerAsync(token);
             var approval = new RetentionApproval(tenant, _type, key);
             if (quote.NewlyEligible > automaticNewlyEligibleLimit && !approval.Confirms(confirmation, current.Revision, proposed))
                 return new(ActorRetentionPolicyChangeOutcome.OverLimit, current, quote, approval.Seal(current.Revision, proposed));
@@ -80,7 +83,7 @@ internal sealed class RootRetention(IDeliveryStore store, string actorType) : IA
         [(InstanceStatus.Finished, windows.Finished), (InstanceStatus.Cancelled, windows.Cancelled), (InstanceStatus.Faulted, windows.Faulted)];
 
     private async Task<ActorRetentionPolicy> ReadPolicyAsync(IRetentionTransaction transaction, string tenant, bool hold, CancellationToken token) =>
-        new RetentionPolicySeal(tenant, _type, (await transaction.ReadIssuerAsync(token)).Key)
+        new RetentionPolicySeal(tenant, _type, await transaction.ReadIssuerAsync(token))
             .Open(await transaction.FindRetentionPolicyAsync(tenant, hold, token));
 
     /// <summary>How many ended workflows expire under <paramref name="proposed"/> and not yet under <paramref name="current"/>.</summary>

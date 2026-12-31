@@ -1,10 +1,11 @@
-using Elsa.Workflows.Engine.Actors;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using Elsa.Actors.Persistence.Conformance;
+using Elsa.Actors.Persistence.EntityFrameworkCore;
+using Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
+using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
-using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
 
@@ -47,26 +48,26 @@ internal static class ServerRootStateFamilyChecks
     private static async Task RunSetAsync(DbContextOptions<EngineDb> options, CancellationToken ct)
     {
         EngineDb Open() => ProductStore.OpenServer(options);
-        var store = new EfStore(Open);
+        var store = new ComposedStore(Open);
         await using var db = Open();
         await ProductStore.PrepareAsync(Open, ct);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
 
         // A running timed-job root reads back through the store's prefix with its jobs.
-        var jobs = JobRegistry.Write([new("timer/approval", 0)]);
-        var timed = await Seed(db, "timed", RootState.Prefix, """{"step":"timed"}""", jobs, 1, ct);
+        var jobs = StateFamilyFixture.WriteJobs(("timer/approval", 0));
+        var timed = await Seed(db, "timed", StateFamilyFixture.Prefix, """{"step":"timed"}""", jobs, 1, ct);
         Check(await store.ReadFirstRootAsync(Tenant, timed.Reference, ct) is { Status: InstanceStatus.Running, State: """{"step":"timed"}""",
                 Revision: 1, NextJobGeneration: 1, TerminalRevision: null } read && read.Jobs == jobs &&
-            JobRegistry.Read(read.Jobs).SequenceEqual([new("timer/approval", 0)]) && read.Model == Model && read.Definition == Definition,
+            StateFamilyFixture.ReadJobs(read.Jobs).SequenceEqual([("timer/approval", 0L)]) && read.Model == Model && read.Definition == Definition,
             $"a timed-job root reads back its state, jobs and next generation under the store's prefix");
-        Check(await store.Reads.ReadActorAsync(Tenant, timed.Reference, ct) is ({ Status: InstanceStatus.Running }, > 0),
+        Check(await RootListFixture.ReadAsync(Open, Tenant, timed.Reference, ct) is (InstanceStatus.Running, _, > 0),
             $"the timed-job root lists as running");
 
         // Cancelled and Faulted roots are terminal for admission.
         foreach (var status in new[] { InstanceStatus.Cancelled, InstanceStatus.Faulted })
         {
             var name = status.ToString().ToLowerInvariant();
-            var root = await Seed(db, name, RootState.Prefix, """{"step":"ending"}""", null, null, ct);
+            var root = await Seed(db, name, StateFamilyFixture.Prefix, """{"step":"ending"}""", null, null, ct);
             Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "probe-" + name, "signal") == DirectResult.Accepted,
                 $"the running {name} root admits a direct input and keeps its receipt");
             await End(db, root.Actor, status, ct);
@@ -91,31 +92,24 @@ internal static class ServerRootStateFamilyChecks
             "a root of another encoding takes no new input, and its receipt still answers a repeat");
 
         // A direct held reply and a held operator reply wait on the same running root.
-        var held = await Seed(db, "held", RootState.Prefix, """{"step":"held"}""", null, null, ct);
+        var held = await Seed(db, "held", StateFamilyFixture.Prefix, """{"step":"held"}""", null, null, ct);
         var now = await admission.ReadTimeAsync(ct);
-        var requests = new Requests();
-        var request = requests.OpenBound("approve", now + 60_000, Tenant, null);
-        Check(await admission.AdmitDirectRequestAsync(Tenant, held.Reference, "signal", "\"Ada\"", Node, request, false, ct)
-            == DirectResult.Accepted, $"the store admits a direct held request");
+        var request = AdmissionFixtures.Open(new RequestLog(), Tenant, Node, "approve", now + 60_000);
+        Check(await admission.SendRequestAsync(request, held.Reference, "signal", "\"Ada\"", ct)
+            == HeldRootAdmission.Accepted, $"the store admits a direct held request");
         var reads = store.OpenRootReads(await admission.OpenJournalCursorAsync(ct), 8);
         var selection = (await reads.GetAsync(EmbeddedActorTenant.Bind(Tenant), new ActorCore.ActorRef(held.Reference), ct))?.Selection;
         var deadline = now + 60_000;
         var route = ReplyTo.Of(Node, "stop", deadline);
         Check(await admission.AdmitRootOperatorAsync(Tenant, held.Reference, "stop", Kinds.Terminate, null, null, ct, selection,
             reply: new(route, deadline)) is { Duplicate: false }, $"the store admits a held Terminate on the same root");
-        Check(await admission.AdmitDirectRequestAsync(Tenant, held.Reference, "signal", "\"Ada\"", Node, request, false, ct)
-            == DirectResult.Duplicate, $"the held request stays deduplicated beside the held operator");
-        var rows = await db.Messages.AsNoTracking().Where(m => m.Target == held.Actor && m.InboxScope == InboxKey.FoundationOccurrenceScope)
+        Check(await admission.SendRequestAsync(request, held.Reference, "signal", "\"Ada\"", ct)
+            == HeldRootAdmission.Duplicate, $"the held request stays deduplicated beside the held operator");
+        var rows = await db.Messages.AsNoTracking().Where(m => m.Target == held.Actor && m.InboxScope == InboxKey.OccurrenceScope)
             .OrderBy(m => m.Seq).ToListAsync(ct);
         Check(rows is [{ ReplyTo: not null }, { ReplyTo: not null }], $"both occurrences carry their reply routes");
         var direct = (await admission.ReadPendingDirectAsync(Tenant, held.Reference, ct)).Single();
-        var command = OperatorRows.Decode(rows[1], held.Reference);
-        Check(direct is { Id: "approve", Payload: "\"Ada\"" } && direct.ReplyTo == request.ReplyAddress(Node) &&
-            command is { Kind: Kinds.Terminate, Operator.RootHeldReply: true } && command.ReplyTo == route,
-            $"the direct request decodes with its route and the operator decodes as a held Terminate");
-        Check(DirectRows.Inspect(rows[0].Start, held.Reference, rows[0].Id, rows[0].Kind, rows[0].Due, true).Id == "approve" &&
-            OperatorRows.Inspect(rows[1].Start, held.Reference, rows[1].Id, rows[1].Kind, rows[1].Due, true).Id == "stop",
-            $"inspection reads both held headers");
+        StateFamilyFixture.CheckHeldReplies(rows, held.Reference, direct, request.Route.Address, route);
     }
 
     // Timed jobs written by the store's own first-root bind and root turn. One workflow issues its job
@@ -125,7 +119,7 @@ internal static class ServerRootStateFamilyChecks
     // budget, so the worker's prepared-checkpoint hook pads the issuing checkpoint after the adapter and before the store.
     private static async Task DriveJobWritersAsync(Func<EngineDb> open, CancellationToken ct)
     {
-        var store = new EfStore(open);
+        var store = new ComposedStore(open);
         await ProductStore.PrepareAsync(open, ct);
         var admission = new RootAdmission(open, TimeSpan.FromHours(1));
         var scope = EmbeddedActorTenant.Bind(Tenant);
@@ -140,14 +134,14 @@ internal static class ServerRootStateFamilyChecks
         var pads = new Dictionary<string, int>();
         var padded = new HashSet<string>();
         await store.PrepareOwnerAsync(ct);
-        var worker = new Worker("family-jobs", 0, store, ServerNativeRootOwner.Adapter(store, registry),
-            new WorkerOptions { Partitions = await store.PartitionCountAsync(ct) ?? 0, OnPreparedCheckpoint = (turn, _, _) => Pad(turn) });
-        var host = new DurableHost([worker]);
+        var worker = new OwnerDriver("family-jobs", 0, store.WorkerStore, ServerNativeRootOwner.Adapter(store, registry),
+            new DriverOptions { Partitions = await store.WorkerStore.PartitionCountAsync(ct) ?? 0, OnPreparedCheckpoint = (turn, _, _) => Pad(turn) });
+        var host = new OwnerHost([worker]);
         await host.HeartbeatAsync(worker.Lease, ct);
         Check(await host.ActivateAsync(0, ct) == worker, "the job writer owns the partition");
         await using var db = open();
-        var prefix = RootState.Prefix;
-        var budget = (long)EfStore.RootContentBytes;
+        var prefix = StateFamilyFixture.Prefix;
+        var budget = (long)StoreProbe.RootContentBytes;
 
         // The first-root bind issues the job.
         var probe = await Measure(await Birth(FirstJob, 0), 1, "the first-root bind");
@@ -172,7 +166,7 @@ internal static class ServerRootStateFamilyChecks
         // Pads the pad variable of each checkpoint that issues the root's job.
         void Pad(TurnCommit turn)
         {
-            if (turn.Row is not { Jobs: not null, Status: InstanceStatus.Running, FoundationDispatchHeader.Reference: var reference } row ||
+            if (turn.Row is not { Jobs: not null, Status: InstanceStatus.Running } row || StateFamilyFixture.JobReference(row) is not { } reference ||
                 !pads.TryGetValue(reference, out var pad) || pad == 0) return;
             padded.Add(reference);
             var empty = "\"pad\":\"\"";
@@ -209,22 +203,25 @@ internal static class ServerRootStateFamilyChecks
                 FROM "elsa_engine_actor" WHERE "Reference" = {reference}
                 """).SingleAsync(ct);
             Check(row is { Status: (int)InstanceStatus.Running, Jobs: not null } && row.Revision == revision && row.State == prefix + "wire" &&
-                image.Jobs == row.Jobs && JobRegistry.Read(row.Jobs) is [{ Generation: 0 }],
+                image.Jobs == row.Jobs && StateFamilyFixture.ReadJobs(row.Jobs) is [{ Generation: 0 }],
                 $"{writer} stores {prefix}wire with one issued job at revision {revision}");
-            var state = Json.Read<NativeState>(RootSelfContent.Decode(row.Wire));
+            // The limit counts the state before it is compressed.
+            var wire = CompressedContent.Decompress(row.Wire);
+            Check(wire.Length < 100_000 || row.Wire.Length < wire.Length / 10, $"{writer} compresses {wire.Length} bytes of state, but stored {row.Wire.Length}");
+            var state = Json.Read<NativeState>(StateFamilyFixture.Decode(wire));
             Check(state.Waits.Values.Single().Kind == "job",
                 $"{writer} waits only on its job");
             var header = DurableKeyJson.Read<Header>(row.Header);
-            var reserve = Math.Max(0, TerminalHeaderBytes(header.Model, header.Definition) - Encoding.UTF8.GetByteCount(row.Header));
-            var with = EfStore.StableContentBytes(prefix, row.State[prefix.Length..], row.Header, row.Wire, row.Jobs, reserve, 0);
-            var without = EfStore.StableContentBytes(prefix, row.State[prefix.Length..], row.Header, row.Wire, null, reserve, 0);
+            var reserve = Math.Max(0, StateFamilyFixture.TerminalHeaderBytes(header.Model, header.Definition) - Encoding.UTF8.GetByteCount(row.Header));
+            var with = StoreProbe.StableContentBytes(prefix, row.State[prefix.Length..], row.Header, wire, row.Jobs, reserve, 0);
+            var without = StoreProbe.StableContentBytes(prefix, row.State[prefix.Length..], row.Header, wire, null, reserve, 0);
             var jobBytes = Encoding.UTF8.GetByteCount(row.Jobs!);
             Check(with <= budget && with - without == jobBytes && jobBytes > 1,
                 $"{writer} was accepted at {with} of {budget} content bytes, {jobBytes} of them job bytes");
             return (with, without, jobBytes);
         }
 
-        async Task<EfStore.RootImage> Drive(string reference, long revision)
+        async Task<StoreProbe.RootSnapshot> Drive(string reference, long revision)
         {
             for (var pass = 0; pass < 40; pass++)
             {
@@ -241,33 +238,31 @@ internal static class ServerRootStateFamilyChecks
         {
             var parked = await Drive(reference, revision);
             Check(padded.Contains(reference) && parked is { Status: InstanceStatus.Faulted, Jobs: null, TerminalRevision: null } && parked.Revision == revision &&
-                await store.Reads.ReadActorAsync(Tenant, reference, ct) is ({ ParkAt: > 0 }, _), label + ": " + (parked.Status, parked.Revision, parked.Jobs));
+                await RootListFixture.ReadAsync(open, Tenant, reference, ct) is (_, > 0, _), label + ": " + (parked.Status, parked.Revision, parked.Jobs));
         }
     }
 
     private const string FirstJob = "family-first-job";
     private const string TurnJob = "family-turns-job";
-    private static readonly Func<string, string, int> TerminalHeaderBytes = typeof(EfStore)
-        .GetMethod("RootTerminalHeaderBytes", BindingFlags.NonPublic | BindingFlags.Static)!.CreateDelegate<Func<string, string, int>>();
 
     // The budget counts the jobs: they push a row that is just within it over it.
     private static void CheckBudget()
     {
-        var prefix = RootState.Prefix;
+        var prefix = StateFamilyFixture.Prefix;
         var header = DurableKeyJson.Write(new Header(Model, Definition, "{}", [new("definition", Definition)], false));
-        var jobs = JobRegistry.Write([new("timer/approval", 0), new("timer/reminder", 1)])!;
+        var jobs = StateFamilyFixture.WriteJobs(("timer/approval", 0), ("timer/reminder", 1))!;
         var jobBytes = Encoding.UTF8.GetByteCount(jobs);
-        var body = new string('a', EfStore.RootContentBytes - prefix.Length - "wire".Length - Encoding.UTF8.GetByteCount(header) - jobBytes / 2);
-        var wire = RootSelfContent.Encode(body);
-        var stableWith = EfStore.StableContentBytes(prefix, "wire", header, wire, jobs, 0, 0);
-        var stableWithout = EfStore.StableContentBytes(prefix, "wire", header, wire, null, 0, 0);
-        Check(stableWith > EfStore.RootContentBytes && stableWithout <= EfStore.RootContentBytes && stableWith - stableWithout == jobBytes,
+        var body = new string('a', StoreProbe.RootContentBytes - prefix.Length - "wire".Length - Encoding.UTF8.GetByteCount(header) - jobBytes / 2);
+        var wire = StateFamilyFixture.Encode(body);
+        var stableWith = StoreProbe.StableContentBytes(prefix, "wire", header, wire, jobs, 0, 0);
+        var stableWithout = StoreProbe.StableContentBytes(prefix, "wire", header, wire, null, 0, 0);
+        Check(stableWith > StoreProbe.RootContentBytes && stableWithout <= StoreProbe.RootContentBytes && stableWith - stableWithout == jobBytes,
             $"a composed stable-body row near the budget is refused with its {jobBytes} job bytes and accepted without them");
     }
 
     // A first checkpoint written as the first-root bind writes it: the family prefix before the stable-body marker,
     // the state in the wire column and the model in the header.
-    private static async Task<EfStore.WorkerRoot> Seed(EngineDb db, string name, string prefix, string state, string? jobs, long? nextJobGeneration,
+    private static async Task<(string Reference, string Actor)> Seed(EngineDb db, string name, string prefix, string state, string? jobs, long? nextJobGeneration,
         CancellationToken ct)
     {
         var actor = "0/" + name;
@@ -280,12 +275,12 @@ internal static class ServerRootStateFamilyChecks
             INSERT INTO "elsa_engine_root" ("Reference", "Tenant", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
             VALUES ({reference}, {Tenant}, {actor}, 0, 1, {"creator-" + name}, 'seed');
             UPDATE "elsa_engine_actor" SET "Reference" = {reference}, "Tenant" = {Tenant}, "Header" = {header},
-                "State" = {prefix} || "State", "StateWire" = {RootSelfContent.Encode(state)}, "Jobs" = {jobs},
+                "State" = {prefix} || "State", "StateWire" = {StateFamilyFixture.Encode(state)}, "Jobs" = {jobs},
                 "NextJobGeneration" = {nextJobGeneration}, "Revision" = 1, "WriteRevision" = 1
             WHERE "Id" = {actor};
             """, ct);
         await RootListFixture.WriteAsync(db, actor, ct);
-        return new(Tenant, reference, actor, 0, "seed");
+        return (reference, actor);
     }
 
     private static async Task End(EngineDb db, string actor, InstanceStatus status, CancellationToken ct)

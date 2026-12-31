@@ -76,7 +76,7 @@ internal static partial class EngineAuthoredEventChecks
                 async Task InstallAsync(string actorType)
                 {
                     await using var db = ServerHosting.CreateContext(options, actorType);
-                    await EfStore.PrepareMigratedStoreAsync(db, await db.Partitions.CountAsync(token), token);
+                    await db.PrepareMigratedStoreAsync(await db.Partitions.CountAsync(token), token);
                 }
             }
             else
@@ -106,7 +106,7 @@ internal static partial class EngineAuthoredEventChecks
             async Task<ActorCore.Reply> RequestAsync(string key, string id, string item, object? callerAmbient = null, bool singleWait = false)
             {
                 await using var db = open();
-                var now = await EngineDialect.For(db).ReadTimeAsync(db, token);
+                var now = await db.TimeAsync(token);
                 return await ingress.RequestAsync(scope, new ActorCore.Target.Event(key) { SingleWait = singleWait }, id, ActorCore.Kinds.Event, item, null,
                     new(callerAmbient, now + 6000), token);
             }

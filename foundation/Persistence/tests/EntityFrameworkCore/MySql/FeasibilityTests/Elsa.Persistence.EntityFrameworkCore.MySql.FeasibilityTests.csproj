@@ -17,7 +17,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\..\..\modules\Secrets\src\Elsa.Secrets\Elsa.Secrets.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\modules\Secrets\src\Persistence\EntityFrameworkCore\Elsa.Secrets.Persistence.EntityFrameworkCore.csproj" />
   </ItemGroup>
 

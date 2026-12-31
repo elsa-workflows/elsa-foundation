@@ -1,5 +1,8 @@
+using Elsa.Actors.Durable;
+using Elsa.Actors.Partitions;
 using System.Collections.Concurrent;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
+using Elsa.Persistence.Core.PostgreSql;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -14,27 +17,31 @@ namespace Elsa.Workflows.Engine.Persistence.Server;
 /// <summary>Keeps the engine's state in a database server that several hosts can use: PostgreSQL, SQL Server or MySQL.</summary>
 /// <param name="name">The database, by a name that every EF module accepts.</param>
 /// <param name="migrate">Applies or checks the engine's migrations on a connection string.</param>
-public sealed class ServerEngineStoreProvider(string name, Func<string, CancellationToken, Task> migrate) : IEngineStoreProvider
+/// <param name="dataSources">The host's source of PostgreSQL connections, if it has one. Read when the store gets its connection string.</param>
+public sealed class ServerEngineStoreProvider(string name, Func<string, CancellationToken, Task> migrate,
+    Func<IPostgreSqlDataSources?>? dataSources = null) : IEngineStoreProvider
 {
     public string Name => name;
 
-    public IEngineStore Create(EngineStoreHost host) => new Store(name, migrate, host);
+    public IEngineStore Create(EngineStoreHost host) => new Store(name, migrate, dataSources, host);
 
     private sealed class Store : ITransactionSharingEngineStore
     {
         private readonly string _provider;
         private readonly Func<string, CancellationToken, Task> _migrate;
+        private readonly Func<IPostgreSqlDataSources?>? _dataSources;
         private readonly EngineStoreHost _host;
         // The host's owners share its limits, so their number does not change what a tenant gets.
         private readonly RootAdmissionPressure _pressure;
         // The host's owners are nodes that reach each other without the database.
-        private readonly ConcurrentDictionary<string, NodeSignals> _localNodes = [];
+        private readonly LocalReplyNodes _localNodes = new();
         private DbContextOptions<EngineDb>? _options;
         private ServerDirectRequests? _requests;
         private ProtectRootStartAsync? _protectRootStart;
 
-        public Store(string provider, Func<string, CancellationToken, Task> migrate, EngineStoreHost host) =>
-            (_provider, _migrate, _host, _pressure) = (provider, migrate, host, RootAdmissionPressure.CreateDefault(host.TenantRequestsPerSecond));
+        public Store(string provider, Func<string, CancellationToken, Task> migrate, Func<IPostgreSqlDataSources?>? dataSources, EngineStoreHost host) =>
+            (_provider, _migrate, _dataSources, _host, _pressure) =
+                (provider, migrate, dataSources, host, RootAdmissionPressure.CreateDefault(host.TenantRequestsPerSecond, selectGroup: host.SelectGroup, groups: host.Groups));
 
         public bool TakesSeveralHosts => true;
         public string? ConnectionString { get; private set; }
@@ -45,8 +52,8 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
             ConnectionString = connectionString;
             var options = new DbContextOptionsBuilder<EngineDb>();
             // On MySQL the engine changes the idle limit of its sessions, so they can't come from the application's pool.
-            var ownPool = EfRelationalProviderBinding.Normalize(_provider) == "mysql" ? MySqlDialect.OwnPool(connectionString) : connectionString;
-            EfRelationalProviderBinding.Use(options, _provider, ownPool, EngineEfModule.HistoryTableName);
+            var ownPool = EfRelationalProviderBinding.Normalize(_provider) == "mysql" ? ActorOwners.MySqlOwnerPool(connectionString) : connectionString;
+            EfRelationalProviderBinding.Use(options, _provider, ownPool, EngineEfModule.HistoryTableName, dataSources: _dataSources?.Invoke());
             _options = options.Options;
         }
 
@@ -60,7 +67,7 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
         {
             await _migrate(ConnectionString ?? throw new InvalidOperationException("The engine store has no connection string."), token);
             await using var db = OpenDatabase();
-            await EfStore.PrepareMigratedStoreAsync(db, Elsa.Workflows.Engine.Partitions.Defaults.ServerPartitions, token);
+            await db.PrepareMigratedStoreAsync(Defaults.ServerPartitions, token, _host.Groups.Select(group => group.Number).DefaultIfEmpty().Max());
         }
 
         public async Task InstallAsync(ProtectRootStartAsync protectRootStart, CancellationToken token)
@@ -117,7 +124,7 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
         public async ValueTask<IScheduleOccurrenceAdmissions> OpenScheduleOccurrencesAsync(BoundScope scope, CancellationToken token) =>
             await ServerHosting.OpenScheduleOccurrencesAsync(OpenDatabase, scope, _host.ActorType, _host.ScheduleActorType, Requests, token);
 
-        private ValueTask<bool> MatchesScheduleAsync(WorkerJobIdentity job, ActorRef reference, JobSchedule schedule, CancellationToken token) =>
+        private ValueTask<bool> MatchesScheduleAsync(JobSource job, ActorRef reference, JobSchedule schedule, CancellationToken token) =>
             new(new RootSchedules(new DeliveryStore(OpenDatabase), _host.ScheduleActorType)
                 .OwnsJobAsync(job, reference.Id, schedule, token));
 
@@ -125,16 +132,16 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
         {
             _host.RequireOwner(settings);
             var logger = settings.Logs.CreateLogger<ServerHostedService>();
-            _pressure.Brake.LogTo(logger);
+            _pressure.LogTo(logger);
             var workers = WorkflowJobRouting.CreateWorkers(settings.Jobs, _host.ScheduleActorType, MatchesScheduleAsync);
             // Each further owner is a node of its own: own name, own lease, own partitions, own request edge.
             var owners = new List<IEngineNode> { Create(_host.Node, Requests) };
-            for (var index = 1; index < settings.InlineStarts.CommitOwners; index++)
-            {
-                var node = $"{_host.Node}-local-{index}";
-                owners.Add(Create(node, CreateRequests(node, _protectRootStart!)));
-            }
-            return new LocalOwners(owners, workers);
+            for (var index = 1; index < settings.InlineStarts.CommitOwners; index++) Add($"{_host.Node}-local-{index}");
+            foreach (var group in _host.Groups)
+                for (var index = 1; index <= group.Owners; index++) Add(ActorOwners.NodeOfGroup(group.Number, $"{_host.Node}-local-{index}"));
+            return new LocalOwners(owners, workers, settings);
+
+            void Add(string node) => owners.Add(Create(node, CreateRequests(node, _protectRootStart!)));
 
             ServerHostedService Create(string node, ServerDirectRequests requests) =>
                 new(OpenDatabase, node, settings.Actor, settings.EndProcess, logger: logger, requests: requests,

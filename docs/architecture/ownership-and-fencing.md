@@ -264,6 +264,32 @@ capacity for concurrent unpooled cancellations, administration and other clients
 Cancellation has to reach the server that owns the transaction. Only direct, single-server connections have been
 qualified here. Proxies and multi-host connection strings require separate verification.
 
+## Partition groups
+
+A database may have up to four groups of 64 extra partitions behind the ordinary ones (`PartitionGroups`). A group belongs to one
+[workload class](../workload-classes.md): a kind of work, such as batches, that gets owners of its own so that other work never waits
+for it. A host adds the groups of its classes when it starts.
+
+- **The address of existing work never changes.** Events, schedules and names that a caller chose are hashed over the ordinary
+  partitions, whose number is in the reference issuer's row. So a group only adds rows, at the end, and no start goes there by hash.
+- **A start goes to a group because the host says so.** A start asks `SelectStartGroup` before it gets its partition, and
+  everything that it starts itself follows it. A run that may never be saved needs no partition and stays with the ordinary owners.
+  The address of a scheduled start follows from its occurrence and its group, and another group would start it a second time. So the
+  Runtime stores the group with the occurrence when it accepts it, and every host delivers it there.
+- **The name of a node tells which group it serves**: it ends with `-group-1` to `-group-4`. Every host can read that from the node
+  records that it reads anyway. The nodes of a group share only its partitions, and the other nodes share the ordinary ones.
+- **Work in a group is never left behind.** When a group has had no live node for one lease, the ordinary nodes share its
+  partitions too. They give them back as soon as a node of the group appears; one that is busy at that moment follows in a later
+  balancing round. So an operator can stop a class's hosts while work waits there: the other hosts finish it, and until then that
+  work and theirs compete again.
+- **A mistake costs speed, not correctness.** The fence of a partition decides who may write, whoever takes it.
+
+Every host on a server database keeps room for the groups, so it also takes over a group that was added after it started. A host of a
+release from before groups doesn't start on a database that has one, and ignores the group when it already runs. So every
+host needs a release with workload classes before the first class is set up. A release that knows groups but doesn't store the group
+of a scheduled start isn't enough: its hosts look for that start in the ordinary partitions, and would start the workflow a second
+time. Elsa never removes a group, so there is no way back to an older release after that.
+
 ## What the fence transaction also does
 
 The fence transaction also marks newly polled messages `seen` at the current epoch before they are delivered. Polling itself is a read. A poll result is not evidence that the owner still owns the partition, and reading a message does not authorize its execution. The fenced mark establishes that this generation saw it; trial markers then identify the work whose repeated owner losses count toward poison handling.
@@ -307,7 +333,8 @@ that deduplicates by it would drop a genuine effect as a repeat. The iteration p
 no extra commit is paid for it. The activity hands the key to the receiver where the receiver looks for a repeat: the
 built-in HTTP activity sends it as the `Idempotency-Key` header, the email activity as the local part of the
 `Message-ID`. **Deduplication is the receiving side's job**, and conditional: a receiver that keeps the keys it has seen
-drops the repeat, one that does not sees the effect twice. The engine records no key and drops no repeat. The
+drops the repeat, one that does not sees the effect twice. The engine records no key and drops no repeat. It does tell a
+background activity and a job handler [how many earlier attempts were lost](job-workers.md#an-attempt-that-is-lost). The
 prototype's simulation (NATIVE.md, N7) checks that an outbound effect carries its key, that a resend after a lost turn
 result or a takeover carries the same key, that one key belongs to one activation, and that a key never leaves in two
 turns that both landed; a resend's content is not compared, since the receiver keeps the first. Its smoke replays one

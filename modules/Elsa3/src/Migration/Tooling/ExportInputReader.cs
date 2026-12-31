@@ -9,8 +9,21 @@ namespace Elsa3.Migration.Tooling;
 /// <summary>One Elsa 3 definition read from the export, with the file it came from relative to the export root.</summary>
 internal sealed record ExportItem(string File, Elsa3WorkflowDefinition Definition);
 
-/// <summary>What <see cref="ExportInputReader"/> read: the definitions and the findings of files it could not use.</summary>
-internal sealed record ExportInput(IReadOnlyList<ExportItem> Items, IReadOnlyList<CollectedInputFinding> InputFindings);
+/// <summary>What <see cref="ExportInputReader"/> read: the definitions, the findings of files it could not use and where the definitions appear to hold secrets.</summary>
+internal sealed record ExportInput(
+    IReadOnlyList<ExportItem> Items,
+    IReadOnlyList<CollectedInputFinding> InputFindings,
+    IReadOnlyList<ReportSuspectedSecret> SuspectedSecrets);
+
+/// <summary>What one file holds.</summary>
+/// <param name="FindingCode">The code of the finding on the file, or null.</param>
+/// <param name="UnreadableParts">The JSON path of the part that keeps a definition from being read (member names and indexes only, never a value).</param>
+/// <param name="SuspectedSecrets">Where its definitions appear to hold secrets, those with an unreadable part included.</param>
+internal sealed record ParsedFile(
+    IReadOnlyList<Elsa3WorkflowDefinition> Definitions,
+    string? FindingCode,
+    IReadOnlyList<string> UnreadableParts,
+    IReadOnlyList<ReportSuspectedSecret> SuspectedSecrets);
 
 /// <summary>
 /// Reads an Elsa 3 export (spec 1237 FR-011, edge cases): a folder searched recursively for <c>*.json</c>, or a zip.
@@ -59,35 +72,31 @@ internal static class ExportInputReader
 
         var items = new List<ExportItem>();
         var findings = new List<CollectedInputFinding>();
+        var suspectedSecrets = new List<ReportSuspectedSecret>();
         foreach (var (file, content) in files)
         {
-            var definitions = Parse(content, out var code, out var unreadable);
-            if (code is not null)
-                findings.Add(new(file, InputFinding(code)));
-            findings.AddRange(unreadable.Select(path => new CollectedInputFinding(file, InputFinding(Elsa3MigrationToolingCodes.DefinitionUnreadable, path))));
-            items.AddRange(definitions.Select(definition => new ExportItem(file, definition)));
+            var parsed = Parse(content);
+            if (parsed.FindingCode is not null)
+                findings.Add(new(file, InputFinding(parsed.FindingCode)));
+            findings.AddRange(parsed.UnreadableParts.Select(path => new CollectedInputFinding(file, InputFinding(Elsa3MigrationToolingCodes.DefinitionUnreadable, path))));
+            items.AddRange(parsed.Definitions.Select(definition => new ExportItem(file, definition)));
+            suspectedSecrets.AddRange(parsed.SuspectedSecrets);
         }
 
         return items.Count == 0
             ? (null, new(MigrationRefusal.InputEmpty, "No file in the export holds an Elsa 3 workflow definition; the export has to hold .json files as Elsa 3 exports them, each with one workflow definition or an array of them."))
-            : (new ExportInput(items, findings), null);
+            : (new ExportInput(items, findings, suspectedSecrets), null);
     }
-
-    internal static IReadOnlyList<Elsa3WorkflowDefinition> Parse(byte[] content, out string? findingCode) => Parse(content, out findingCode, out _);
 
     /// <summary>
     /// Parses one file into the definitions it holds. A file that is not valid JSON yields none and
     /// <see cref="Elsa3MigrationToolingCodes.InputUnreadable"/>; an element that is no Elsa 3 definition is left out, and
     /// the file then carries one <see cref="Elsa3MigrationDiagnosticCodes.UnsupportedInputKind"/> finding, while its other
     /// definitions are still read. An element that is a definition (version id, definition id, root) but has a part the
-    /// model does not read is left out too, and <paramref name="unreadableParts"/> gets the JSON path of that part
-    /// (member names and indexes only, never a value). A UTF-8 byte order mark is accepted, as the startup import accepts it.
+    /// model does not read is left out too, and <see cref="ParsedFile.UnreadableParts"/> names that part. A UTF-8 byte order mark is accepted, as the startup import accepts it.
     /// </summary>
-    internal static IReadOnlyList<Elsa3WorkflowDefinition> Parse(byte[] content, out string? findingCode, out IReadOnlyList<string> unreadableParts)
+    internal static ParsedFile Parse(byte[] content)
     {
-        findingCode = null;
-        var unreadable = new List<string>();
-        unreadableParts = unreadable;
         var json = content.AsMemory();
         if (json.Span.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
             json = json[3..];
@@ -99,8 +108,7 @@ internal static class ExportInputReader
         }
         catch (JsonException)
         {
-            findingCode = Elsa3MigrationToolingCodes.InputUnreadable;
-            return [];
+            return new([], Elsa3MigrationToolingCodes.InputUnreadable, [], []);
         }
 
         using (document)
@@ -112,7 +120,10 @@ internal static class ExportInputReader
                 _ => []
             };
 
+            var findingCode = elements.Length == 0 ? Elsa3MigrationDiagnosticCodes.UnsupportedInputKind : null;
             var definitions = new List<Elsa3WorkflowDefinition>();
+            var unreadable = new List<string>();
+            var suspectedSecrets = new List<ReportSuspectedSecret>();
             for (var index = 0; index < elements.Length; index++)
             {
                 if (!IsDefinition(elements[index]))
@@ -121,6 +132,7 @@ internal static class ExportInputReader
                     continue;
                 }
 
+                suspectedSecrets.AddRange(SuspectedSecretScanner.Scan(elements[index]));
                 try
                 {
                     definitions.Add(elements[index].Deserialize<Elsa3WorkflowDefinition>(JsonBaseline.Options)!);
@@ -133,19 +145,16 @@ internal static class ExportInputReader
                 }
             }
 
-            if (elements.Length == 0)
-                findingCode = Elsa3MigrationDiagnosticCodes.UnsupportedInputKind;
-            return definitions;
+            return new(definitions, findingCode, unreadable, suspectedSecrets);
         }
     }
 
     /// <summary>An Elsa 3 definition export carries a version id, a definition id and a root activity.</summary>
     private static bool IsDefinition(JsonElement element) =>
         element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(id.GetString())
-        && element.TryGetProperty("definitionId", out var definitionId) && definitionId.ValueKind == JsonValueKind.String
-        && !string.IsNullOrWhiteSpace(definitionId.GetString())
-        && element.TryGetProperty("root", out var root) && root.ValueKind == JsonValueKind.Object;
+        && !string.IsNullOrWhiteSpace(LenientJson.Text(element, "id"))
+        && !string.IsNullOrWhiteSpace(LenientJson.Text(element, "definitionId"))
+        && LenientJson.Member(element, "root") is { ValueKind: JsonValueKind.Object };
 
     private static CollectedFinding InputFinding(string code, string? path = null) =>
         // The text comes from the code table's fixed text; nothing of the file's content is kept.

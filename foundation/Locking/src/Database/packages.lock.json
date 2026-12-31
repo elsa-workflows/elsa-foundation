@@ -16,12 +16,12 @@
       },
       "DistributedLock.MySql": {
         "type": "Direct",
-        "requested": "[1.0.2, )",
-        "resolved": "1.0.2",
-        "contentHash": "1FIaBNM1/EmFeKc9qFNGf+8D/g3ZyBXoGYp0j+DQqKdfJJ500m45zYR4PWFsy1RYUL3E8VNnSvGpxUhB6OKrww==",
+        "requested": "[1.0.3, )",
+        "resolved": "1.0.3",
+        "contentHash": "xXBl3aEgmGf8YU2/5pfpinoceBzZSAIqQ8tjdwHAyzyac+5n+iWAY/fNcFC3La9OOE+YSnL9FNuXzXFoD5QvTg==",
         "dependencies": {
-          "DistributedLock.Core": "[1.0.6, 1.1.0)",
-          "MySqlConnector": "2.3.5"
+          "DistributedLock.Core": "[1.0.9, 1.1.0)",
+          "MySqlConnector": "2.6.2"
         }
       },
       "DistributedLock.Postgres": {
@@ -147,10 +147,11 @@
       },
       "MySqlConnector": {
         "type": "Transitive",
-        "resolved": "2.3.5",
-        "contentHash": "AmEfUPkFl+Ev6jJ8Dhns3CYHBfD12RHzGYWuLt6DfG6/af6YvOMyPz74ZPPjBYQGRJkumD2Z48Kqm8s5DJuhLA==",
+        "resolved": "2.6.2",
+        "contentHash": "dlTc/tsBa42szdvpj4nrHvQVUb0gsMwR9HT6J0Zz2OSqfP0CdYlGw+qQPqCpbnO97idfvclSjKYtM6y5QaBQaQ==",
         "dependencies": {
-          "Microsoft.Extensions.Logging.Abstractions": "7.0.1"
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "8.0.2",
+          "Microsoft.Extensions.Logging.Abstractions": "8.0.2"
         }
       },
       "System.Configuration.ConfigurationManager": {
@@ -183,6 +184,12 @@
       },
       "elsa.locking.core": {
         "type": "Project"
+      },
+      "elsa.persistence.core": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
+        }
       },
       "Microsoft.Bcl.Cryptography": {
         "type": "CentralTransitive",

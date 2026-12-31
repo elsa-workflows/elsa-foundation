@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -25,7 +25,7 @@ internal static class ServerHostLifetimeChecks
         await using var observer = Open();
         if (!await ServerDatabase.IsEmptyAsync(observer, token))
             throw new InvalidOperationException("The host lifetime fixture requires an empty database.");
-        var store = new EfStore(Open);
+        var store = new ComposedStore(Open);
         await ProductStore.PrepareAsync(observer, token);
         var scope = EmbeddedActorTenant.Bind("host-lifetime");
         var ingress = new ServerRootIngress(new(Open, TimeSpan.FromHours(1)), WaitingActor.Name);
@@ -141,7 +141,7 @@ internal static class ServerHostLifetimeChecks
             var beside = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var log = new RecordingLogger();
             var service = InMemoryService("release-fault-before-kill", log, (store, report) =>
-                (new RuntimeNode("release-fault-before-kill", store, 1, InMemoryLoop, beside: async end =>
+                (LifetimeScopes.Node("release-fault-before-kill", store, 1, InMemoryLoop, beside: async end =>
                 {
                     try { await Task.Delay(System.Threading.Timeout.Infinite, end); }
                     catch (OperationCanceledException) { }
@@ -207,7 +207,7 @@ internal static class ServerHostLifetimeChecks
         {
             var log = new RecordingLogger();
             var service = InMemoryService("kill-warning-inline", log, (store, report) =>
-                (new RuntimeNode("kill-warning-inline", store, 1, InMemoryLoop,
+                (LifetimeScopes.Node("kill-warning-inline", store, 1, InMemoryLoop,
                     beforeRelease: kill => Task.Delay(System.Threading.Timeout.Infinite, kill), onFault: report), new SlowReleaseScopes()),
                 static (_, _) => Task.CompletedTask);
             await service.StartAsync(token);
@@ -228,7 +228,7 @@ internal static class ServerHostLifetimeChecks
             var beside = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var log = new RecordingLogger();
             var service = InMemoryService("kill-window-warning", log, (store, report) =>
-                (new RuntimeNode("kill-window-warning", store, 1, InMemoryLoop, beside: async end =>
+                (LifetimeScopes.Node("kill-window-warning", store, 1, InMemoryLoop, beside: async end =>
                 {
                     try { await Task.Delay(System.Threading.Timeout.Infinite, end); }
                     catch (OperationCanceledException) { }
@@ -263,12 +263,12 @@ internal static class ServerHostLifetimeChecks
             var log = new RecordingLogger();
             var service = InMemoryService("drain-fault-then-kill", log, (store, report) =>
             {
-                var node = new RuntimeNode("drain-fault-then-kill", store, 1, InMemoryLoop, beforeRelease: async _ =>
+                var node = LifetimeScopes.Node("drain-fault-then-kill", store, 1, InMemoryLoop, beforeRelease: async _ =>
                 {
                     await Task.Yield();
                     throw fault;
                 }, onFault: report);
-                return (node, DurableHost.ForNode(node.Node, store, new Elsa.Workflows.Engine.Durable.ActorAdapter(store, job), 1, InMemoryWorkers));
+                return (node, LifetimeScopes.Jobs(node.Node, store, job));
             }, async (store, node) => await StartInMemoryActorAsync(store, node, HeldJobActor.Name));
             await service.StartAsync(token);
             try
@@ -293,7 +293,7 @@ internal static class ServerHostLifetimeChecks
             var scopes = new SlowReleaseScopes();
             var log = new RecordingLogger();
             var service = InMemoryService("late-fault-warning", log, (store, report) =>
-                (new RuntimeNode("late-fault-warning", store, 1, InMemoryLoop, onFault: report), scopes), static (_, _) => Task.CompletedTask);
+                (LifetimeScopes.Node("late-fault-warning", store, 1, InMemoryLoop, onFault: report), scopes), static (_, _) => Task.CompletedTask);
             await service.StartAsync(token);
             using var application = new CancellationTokenSource();
             var stopping = service.StopAsync(application.Token);
@@ -310,16 +310,15 @@ internal static class ServerHostLifetimeChecks
         }
 
         ServerHostedService InMemoryService(string name, RecordingLogger log,
-            Func<Elsa.Workflows.Engine.Durable.InMemoryStore, Action<Exception>, (RuntimeNode Node, Elsa.Workflows.Engine.Partitions.IScopeHost Host)> build,
-            Func<Elsa.Workflows.Engine.Durable.InMemoryStore, RuntimeNode, Task> started) =>
+            Func<InMemoryFixture, Action<Exception>, (RuntimeNode Node, LifetimeScopes Host)> build,
+            Func<InMemoryFixture, RuntimeNode, Task> started) =>
             new(Open, name, new WaitingActor(false), _ => { }, InMemoryLoop, log, requests: Requests(name))
             {
                 StartNode = async (report, cancellationToken) =>
                 {
-                    var store = new Elsa.Workflows.Engine.Durable.InMemoryStore(1, () => Environment.TickCount64);
+                    var store = new InMemoryFixture(1, () => Environment.TickCount64);
                     var (node, host) = build(store, report);
-                    await node.StartAsync(host, cancellationToken);
-                    while (!node.Runtime.Owns(0)) await Task.Delay(10, cancellationToken);
+                    await host.StartAsync(node, cancellationToken);
                     await started(store, node);
                     return node;
                 }
@@ -454,8 +453,8 @@ internal static class ServerHostLifetimeChecks
             var recorded = service.LastError;
             await Task.Delay(200, token);
             var errors = log.Errors;
-            Require(reported is null && again is null && recorded is Elsa.Workflows.Engine.Partitions.ScopeOwnershipLostException &&
-                errors.Count == 1 && errors[0] is Elsa.Workflows.Engine.Partitions.ScopeOwnershipLostException,
+            Require(reported is null && again is null && OwnerDriver.LostOwnership(recorded) &&
+                errors.Count == 1 && OwnerDriver.LostOwnership(errors[0]),
                 $"a dispose stays quiet about the lost fence, which the service records and logs once at Error ({reported?.GetType().Name ?? "quiet"}, then {again?.GetType().Name ?? "quiet"}, recorded {recorded?.GetType().Name ?? "nothing"}, {errors.Count} Error entr{(errors.Count == 1 ? "y" : "ies")})");
         }
 
@@ -666,12 +665,10 @@ internal static class ServerHostLifetimeChecks
         BalanceEvery = TimeSpan.FromMilliseconds(20), Window = TimeSpan.FromMilliseconds(100), PollInterval = TimeSpan.FromMilliseconds(20)
     };
 
-    private static readonly Elsa.Workflows.Engine.Durable.WorkerOptions InMemoryWorkers = new() { Partitions = 1, JobScheduler = TaskScheduler.Default };
-
-    private static async Task StartInMemoryActorAsync(Elsa.Workflows.Engine.Durable.InMemoryStore store, RuntimeNode node, string type)
+    private static async Task StartInMemoryActorAsync(InMemoryFixture store, RuntimeNode node, string type)
     {
-        var ingress = new Elsa.Workflows.Engine.Persistence.InMemory.Testing.InMemoryIngress(store, new Elsa.Workflows.Engine.Durable.Requests(node.Node), node.Node);
-        var receipt = await ingress.SendAsync(Elsa.Workflows.Engine.Testing.ContractScopes.Bind(node.Node),
+        var ingress = store.Ingress(new RequestLog(node.Node), node.Node);
+        var receipt = await ingress.SendAsync(Elsa.Actors.Testing.ContractScopes.Bind(node.Node),
             new ActorCore.Target.Start(new(type, "held", History: ActorCore.History.Full)), "start", ActorCore.Kinds.Start);
         if (receipt.Outcome != ActorCore.AdmissionOutcome.Accepted) throw new InvalidOperationException("The held job actor must start.");
     }
@@ -692,7 +689,7 @@ internal static class ServerHostLifetimeChecks
         {
             if (turn.Inbox.Any(message => message.Kind == ActorCore.Kinds.Start))
             {
-                turn.State = Elsa.Workflows.Engine.Durable.Json.Write("waiting");
+                turn.State = Elsa.Actors.Durable.Json.Write("waiting");
                 turn.StartJob("held");
             }
             return default;
@@ -707,30 +704,6 @@ internal static class ServerHostLifetimeChecks
     }
 
     /// <summary>A host whose one scope's give-up waits for <see cref="Finish"/> and then throws <see cref="Fault"/>.</summary>
-    private sealed class SlowReleaseScopes : Elsa.Workflows.Engine.Partitions.IScopeHost
-    {
-        internal InvalidOperationException Fault { get; } = new("injected release fault after the kill");
-        internal TaskCompletionSource Releasing { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal TaskCompletionSource Finish { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public ValueTask<Elsa.Workflows.Engine.Partitions.IScopeActivation?> ActivateAsync(int scope, CancellationToken cancellationToken = default) =>
-            new(new SlowScope(this, scope));
-
-        private sealed class SlowScope(SlowReleaseScopes host, int scope) : Elsa.Workflows.Engine.Partitions.IScopeActivation
-        {
-            public int Scope => scope;
-            public bool Active { get; private set; } = true;
-            public ValueTask WokenAsync(Elsa.Actors.Addressing.InstanceRef? actor, CancellationToken cancellationToken = default) => default;
-            public ValueTask<TimeSpan?> RunAsync(CancellationToken cancellationToken = default) => new(TimeSpan.FromMilliseconds(50));
-            public async ValueTask DisposeAsync()
-            {
-                host.Releasing.TrySetResult();
-                await host.Finish.Task;
-                Active = false;
-                throw host.Fault;
-            }
-        }
-    }
-
     private sealed class RecordingLogger : ILogger<ServerHostedService>
     {
         private readonly List<Exception?> _errors = [];

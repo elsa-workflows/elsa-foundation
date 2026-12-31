@@ -80,7 +80,7 @@ internal sealed class WorkflowPublicationPreflightReader(
         {
             if (authoritativeSlot.ActiveActivationId is not { } activeActivationId)
                 continue;
-            var activeBindings = await triggerBindingStore.ListAllByActivationAsync(activeActivationId, cancellationToken);
+            var activeBindings = await triggerBindingStore.ListByActivationAsync(activeActivationId, cancellationToken);
             authoritativeSets.Add(new PublicationAuthoritativeClaimSet(
                 activeActivationId,
                 authoritativeSlot.SlotName,

@@ -75,6 +75,8 @@ internal static class RootScheduleControlChecks
         var first = await Apply(4, Control.Set, firstHeader);
         Require(first is { Outcome: Outcome.Applied, Actor: not null }, "a newer Set atomically creates the schedule and control watermark");
         var reference = first.Actor!.Value;
+        await CheckMismatchedBirthAsync(missing: true);
+        await CheckMismatchedBirthAsync(missing: false);
         Require(await Apply(4, Control.Set, firstHeader) == new Contract.ScheduleControlResult(Outcome.Duplicate, reference),
             "identical Set bytes replay the exact root");
         Require(await Apply(4, Control.Set, firstHeader + " ") == new Contract.ScheduleControlResult(Outcome.Conflict, reference),
@@ -111,7 +113,7 @@ internal static class RootScheduleControlChecks
         var reply = await ingress.RequestAsync(scope, new ActorCore.Target.Event(HeldEventActor.EventKey) { SingleWait = true },
             "schedule-store-held-event", ActorCore.Kinds.Event, null, null,
             new ActorCore.RequestOptions(null, now + 5000), token);
-        Require(reply is { Channel: Request.Response, Error: null } && reply.Item?.ToString() == "accepted" && reply.Actor == started.Actor,
+        Require(reply is { Channel: PendingRequest.Response, Error: null } && reply.Item?.ToString() == "accepted" && reply.Actor == started.Actor,
             $"the store replies to a public held event (channel {reply.Channel}, error {reply.Error}, status {reply.Status}, item {reply.Item})");
         await UntilAsync(() => Task.FromResult(acceptor.Offers.Any(offer => offer.Schedule == reference && offer.Authority == "first")));
         Require(await Apply(5, Control.Set, Header(5, "second")) == new Contract.ScheduleControlResult(Outcome.Applied, reference),
@@ -147,6 +149,41 @@ internal static class RootScheduleControlChecks
         EngineDb Open() => server
             ? ServerHosting.CreateContext(options.Options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType)
             : new EngineDb(options.Options);
+
+        // The schedule still exists in both cases. Losing the left join would make a missing birth look like a new schedule.
+        async Task CheckMismatchedBirthAsync(bool missing)
+        {
+            await using var db = Open();
+            var before = await db.Messages.CountAsync(token);
+            var birthReference = missing ? new string('0', 64) : reference.Id;
+            var birthTenant = missing ? scope.Tenant : "other";
+            Require(await ChangeBirthAsync(reference.Id, birthReference, birthTenant) == 1, "the fixture changes one schedule birth");
+            try
+            {
+                var root = await new DeliveryStore(Open).RunAsync((store, ct) =>
+                    new DeliveryTransaction(store).FindScheduleAsync(scope.Tenant, key, ct), token, readOnly: true);
+                Require(root?.Reference == reference.Id && (missing
+                    ? root is { BirthTenant: null, BirthActor: null, BirthPartition: null, BirthCreation: null, BirthCreator: null }
+                    : root.BirthTenant == birthTenant), "the inventory distinguishes a missing birth from another tenant's birth");
+                try
+                {
+                    await Apply(5, Control.Stop);
+                    throw new InvalidOperationException("The schedule accepted a control without its own birth.");
+                }
+                catch (StoreFormatException) { }
+                Require(await db.Messages.CountAsync(token) == before, "the refused control adds no message");
+            }
+            finally
+            {
+                await ChangeBirthAsync(birthReference, reference.Id, scope.Tenant);
+            }
+            Require(await Apply(4, Control.Set, firstHeader) == new Contract.ScheduleControlResult(Outcome.Duplicate, reference),
+                "the refused control leaves the previous watermark intact");
+
+            Task<int> ChangeBirthAsync(string from, string to, string tenant) => db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE "elsa_engine_root" SET "Reference" = {to}, "Tenant" = {tenant} WHERE "Reference" = {from}
+                """, token);
+        }
 
         async Task<bool> StoppedAsync()
         {
@@ -197,7 +234,7 @@ internal static class RootScheduleControlChecks
                     turn.Subscribe(EventKey, WaitName);
                 }
                 else if (message.Event is not null)
-                    turn.Emit(Request.Response, "accepted");
+                    turn.Emit(PendingRequest.Response, "accepted");
             }
             return ValueTask.CompletedTask;
         }

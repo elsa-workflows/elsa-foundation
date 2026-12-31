@@ -84,7 +84,8 @@ public sealed class InstalledCompositeFaultPropagationTests
     private static readonly Native.ActivityFault ChildFault = new("tests.child", "The branch failed.")
     {
         Category = "Order",
-        FaultType = "Invalid"
+        FaultType = "Invalid",
+        IsFinal = true
     };
 
     private static async Task<(NativeTurn Turn, FaultWitness Witness, IReadOnlyList<Native.ChildFaulted> Faults)> RunClassifiedFaultAsync(string mode)

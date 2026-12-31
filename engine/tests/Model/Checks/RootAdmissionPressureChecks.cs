@@ -3,7 +3,7 @@ using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
@@ -32,7 +32,7 @@ internal static class RootAdmissionPressureChecks
             var actor = new PressureActor();
             var eventHost = new RootPublicEventHost(actor.Type);
             EngineDb Open() => new EngineDb(options.Options, eventHost);
-            var store = new EfStore(Open);
+            var store = new ComposedStore(Open);
             await using var db = Open();
             if (server)
             {
@@ -46,9 +46,8 @@ internal static class RootAdmissionPressureChecks
             var scope = ContractScopes.Bind("pressure-probe");
             var other = ContractScopes.Bind("separate-tenant");
             var rateClock = new RateClock();
-            var pressure = new RootAdmissionPressure(
-                new(2, 1, TimeSpan.FromMilliseconds(75), TimeSpan.FromMilliseconds(100)),
-                ordinaryCapacity: 1, operatorCapacity: 1, ordinaryRate: new(1, 3), operatorRate: new(1, 2), rateClock);
+            var pressure = PressureFixture.Create(rateClock, ordinaryCapacity: 1, ordinaryBurst: 3, operatorBurst: 2,
+                sampleInterval: TimeSpan.FromMilliseconds(75), heartbeatInterval: TimeSpan.FromMilliseconds(100));
             var loops = new LoopOptions
             {
                 BalanceEvery = TimeSpan.FromMilliseconds(150), HeartbeatEvery = TimeSpan.FromMilliseconds(150),
@@ -74,7 +73,7 @@ internal static class RootAdmissionPressureChecks
             {
                 var requests = SqliteEmbeddedHosting.CreateRequests(path, node, actor.Type, pressure: pressure);
                 ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, actor.Type, Authorize, requests, token);
-                reads = store.OpenRootReads((await StoreIssuer.ReadAsync(db, token)).CreateReadCursor(), 8);
+                reads = store.OpenRootReads(await HistoryFixture.OpenCursorAsync(db, token), 8);
                 owner = await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, Fatal, loops, token, requests: requests);
             }
 
@@ -111,10 +110,9 @@ internal static class RootAdmissionPressureChecks
                 await blockedDb.Database.ExecuteSqlInterpolatedAsync($"""
                     SELECT 1 FROM "elsa_engine_actor" WHERE "Reference" = {live.Id} FOR UPDATE
                     """, token);
-                var first = CallAsync(target, "stalled-send", "work");
-                await CheckConcurrentBusyAsync(target, "busy-held-send", "work", first);
+                var waiting = await CheckConcurrentBusyAsync(target, "work");
                 await blockerWrite.RollbackAsync(token);
-                Check(await first is { RefusalReason: ActorCore.RefusalReason.InboxFull }, "the first caller observes pressure after its checkpoint is free");
+                Check(await waiting is { RefusalReason: ActorCore.RefusalReason.InboxFull }, "the waiting caller observes pressure after its checkpoint is free");
             }
             else
             {
@@ -122,14 +120,13 @@ internal static class RootAdmissionPressureChecks
                     { DataSource = path, Pooling = false }.ToString());
                 await writer.OpenAsync(token);
                 await using var blockerWrite = writer.BeginTransaction(deferred: false);
-                var first = CallAsync(Start("serve"), "stalled-start", ActorCore.Kinds.Start);
-                await CheckConcurrentBusyAsync(Start("serve"), "busy-held-start", ActorCore.Kinds.Start, first);
+                var waiting = await CheckConcurrentBusyAsync(Start("serve"), ActorCore.Kinds.Start);
                 var duplicate = await Task.Run(async () => await ingress.SendAsync(scope, Start("hold"), "withhold", ActorCore.Kinds.Start,
                     cancellationToken: token), token).WaitAsync(TimeSpan.FromSeconds(2), token);
                 Check(duplicate is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: { } existing } && existing == blocker,
-                    "an established start replays while the first SQLite held admission still waits for the writer");
+                    "an established start replays while the other SQLite held admission still waits for the writer");
                 await blockerWrite.RollbackAsync(token);
-                Check(await first is { RefusalReason: ActorCore.RefusalReason.InboxFull }, "the first SQLite caller observes pressure after the writer is free");
+                Check(await waiting is { RefusalReason: ActorCore.RefusalReason.InboxFull }, "the waiting SQLite caller observes pressure after the writer is free");
             }
 
             using (pressure.Begin(scope.Tenant, RootAdmissionKind.Input))
@@ -156,8 +153,7 @@ internal static class RootAdmissionPressureChecks
             Check(await ingress.SendAsync(scope, target, "retry-direct", "work", cancellationToken: token) is
                 { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the refused exact send left its operation ID reusable after relief");
             await owner.StopAsync(token);
-            await db.Partitions.Where(partition => partition.Id == 0)
-                .ExecuteUpdateAsync(update => update.SetProperty(partition => partition.Backlog, 10_001), token);
+            await db.SetBacklogAsync(0, 10_001, token);
             ActorCore.IIngress standalone = server
                 ? await ServerHosting.OpenFoundationAsync(Open, actor.Type, cancellationToken: token)
                 : await SqliteEmbeddedHosting.OpenFoundationAsync(path, actor.Type, cancellationToken: token);
@@ -216,17 +212,16 @@ internal static class RootAdmissionPressureChecks
                 ingress.RequestAsync(scope, destination, id, kind, null, null,
                     new(null, DateTimeOffset.UtcNow.AddSeconds(10).ToUnixTimeMilliseconds()), token).AsTask();
 
-            async Task CheckConcurrentBusyAsync(ActorCore.Target destination, string id, string kind, Task<ActorCore.Reply> first)
+            // Either caller can take the only slot. The one that has it waits for the database lock and is returned.
+            async Task<Task<ActorCore.Reply>> CheckConcurrentBusyAsync(ActorCore.Target destination, string kind)
             {
-                await UntilAsync(() =>
-                {
-                    if (first.IsCompleted) throw new InvalidOperationException("The first held admission must still be waiting.");
-                    using var observe = pressure.Begin(scope.Tenant, RootAdmissionKind.Input);
-                    return Task.FromResult(observe.IsBusy);
-                });
-                var refusal = await CallAsync(destination, id, kind).WaitAsync(TimeSpan.FromSeconds(2), token);
-                Check(refusal is { RefusalReason: ActorCore.RefusalReason.NodeBusy, RetryAfter: not null } && !first.IsCompleted,
-                    "a second held caller returns NodeBusy while the first admission waits on a physical database lock");
+                var one = CallAsync(destination, "held-one", kind);
+                var two = CallAsync(destination, "held-two", kind);
+                var refused = await Task.WhenAny(one, two).WaitAsync(TimeSpan.FromSeconds(2), token);
+                var waiting = refused == one ? two : one;
+                Check(await refused is { RefusalReason: ActorCore.RefusalReason.NodeBusy, RetryAfter: not null } && !waiting.IsCompleted,
+                    "one held caller returns NodeBusy while the other waits on a physical database lock");
+                return waiting;
             }
 
             async Task UntilAsync(Func<Task<bool>> condition)
@@ -250,12 +245,12 @@ internal static class RootAdmissionPressureChecks
         var clock = new RateClock();
         RootAdmissionPressure Pressure(int burst)
         {
-            var pressure = new RootAdmissionPressure(new(2, 1, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)),
-                ordinaryCapacity: 2, operatorCapacity: 1, ordinaryRate: new(1, burst), operatorRate: new(1, 1), clock);
+            var pressure = PressureFixture.Create(clock, ordinaryCapacity: 2, ordinaryBurst: burst);
+            var probe = new BrakeProbe(pressure);
             // The host has four partitions in its store, holds two of them, and begins 100 starts a second.
-            pressure.Brake.Elsewhere(new HashSet<int>(), 4);
-            pressure.Brake.Counted(node, own, 100);
-            pressure.Brake.Worked(node, TimeSpan.FromSeconds(1), 100);
+            probe.Elsewhere(new HashSet<int>(), 4);
+            probe.Counted(node, own, 100);
+            probe.Worked(node, TimeSpan.FromSeconds(1), 100);
             return pressure;
         }
         static void Admit(RootAdmissionPressure pressure, RootAdmissionKind kind, int partition, string tenant = "tenant")
@@ -273,7 +268,7 @@ internal static class RootAdmissionPressureChecks
             refusal is { Reason: ActorCore.RefusalReason.NodeBusy, RetryAfter: var retry } && retry == TimeSpan.FromSeconds(1);
 
         var pressure = Pressure(1_000);
-        var brake = pressure.Brake;
+        var brake = new BrakeProbe(pressure);
         for (var start = 0; start < 499; start++) Admit(pressure, RootAdmissionKind.Start, start % 2);
         for (var start = 0; start < 100; start++) Admit(pressure, RootAdmissionKind.Start, 2);
         using (var replayed = pressure.BeginStart("tenant"))
@@ -286,7 +281,7 @@ internal static class RootAdmissionPressureChecks
         Check(brake.IsBehind, "the starts that a host stored for its own owners make it behind once the last would wait 5 seconds");
         Check(Braked(Refusal(() => Admit(pressure, RootAdmissionKind.Start, 1))), "a start for an owner on a host that is behind is refused as NodeBusy");
         Check(Refusal(() => Admit(pressure, RootAdmissionKind.Start, 2)) is null, "a start for an owner on a host that keeps up is taken");
-        Check(Braked(Refusal(() => { using var inline = pressure.BeginInlineStart("tenant"); inline.RequireInlineStart(); })),
+        Check(Braked(Refusal(() => pressure.RequireInlineStart("tenant"))),
             "a start that would run in memory on a host that is behind is refused");
         Check(Refusal(() => Admit(pressure, RootAdmissionKind.TriggeredStart, 0)) is null && brake.ToPublish(node) == 5_010,
             "a start that a timer, a schedule or an event is due for is taken, and waits with the others");
@@ -301,9 +296,10 @@ internal static class RootAdmissionPressureChecks
             "a host that has caught up takes starts again, except those for the host that is still behind");
 
         var limited = Pressure(2);
-        limited.Brake.Counted(node, own, 500);
+        var limitedBrake = new BrakeProbe(limited);
+        limitedBrake.Counted(node, own, 500);
         var braked = Enumerable.Range(0, 5).Count(_ => Braked(Refusal(() => Admit(limited, RootAdmissionKind.Start, 0))));
-        limited.Brake.Counted(node, own, 0);
+        limitedBrake.Counted(node, own, 0);
         Admit(limited, RootAdmissionKind.TriggeredStart, 0);
         Check(braked == 5 && Refusal(() => Admit(limited, RootAdmissionKind.Start, 0)) is null, "a start that the brake refuses uses none of its tenant's rate");
         Check(Refusal(() => limited.BeginStart("tenant").Dispose()) is { Reason: ActorCore.RefusalReason.RateLimited },
@@ -311,18 +307,18 @@ internal static class RootAdmissionPressureChecks
         Check(Refusal(() => Admit(limited, RootAdmissionKind.Start, 0, "other")) is null, "another tenant's start is taken");
 
         // A host that only receives requests has no heartbeat. It reads the store when a request arrives, once in a while.
-        var edge = new RootAdmissionPressure(new(2, 1, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)),
-            ordinaryCapacity: 2, operatorCapacity: 1, ordinaryRate: new(1, 1_000), operatorRate: new(1, 1), clock);
+        var edge = PressureFixture.Create(clock, ordinaryCapacity: 2, ordinaryBurst: 1_000);
+        var edgeBrake = new BrakeProbe(edge);
         var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var refused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        edge.Brake.Elsewhere(new HashSet<int> { 0, 1, 2, 3 }, 4);   // what it read last: every owner is on a host that is behind
+        edgeBrake.Elsewhere(new HashSet<int> { 0, 1, 2, 3 }, 4);   // what it read last: every owner is on a host that is behind
         edge.RefreshOnDemand(async _ =>
         {
             await refused.Task;                                     // the read runs on another thread and must not answer before the refusal
-            edge.Brake.Elsewhere(new HashSet<int>(), 4);            // the owners have caught up since
+            edgeBrake.Elsewhere(new HashSet<int>(), 4);            // the owners have caught up since
             read.TrySetResult();
         });
-        clock.Advance(edge.Backlog.SampleInterval);
+        clock.Advance(edge.SampleInterval());
         Check(Braked(Refusal(() => edge.BeginStart("tenant").Dispose())), "a host that only receives requests refuses a start while every owner that it read of is behind");
         refused.TrySetResult();
         await read.Task.WaitAsync(TimeSpan.FromSeconds(30));
@@ -332,12 +328,11 @@ internal static class RootAdmissionPressureChecks
     private static void CheckRollbackDuringRefill(TimeSpan elapsed, bool refresh)
     {
         var clock = new RateClock();
-        var pressure = new RootAdmissionPressure(new(2, 1, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)),
-            ordinaryCapacity: 2, operatorCapacity: 1, ordinaryRate: new(1, 2), operatorRate: new(1, 1), clock);
+        var pressure = PressureFixture.Create(clock, ordinaryCapacity: 2, ordinaryBurst: 2);
         using var stalled = pressure.Begin("one", RootAdmissionKind.Input);
         stalled.Require(0);
         clock.Advance(elapsed);
-        if (refresh) pressure.Refresh(new Dictionary<int, int>());
+        if (refresh) pressure.RefreshBacklog(new Dictionary<int, int>());
         using (var admitted = pressure.Begin("one", RootAdmissionKind.Input))
         {
             admitted.Require(0);

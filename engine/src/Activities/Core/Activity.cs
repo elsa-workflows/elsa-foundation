@@ -19,7 +19,15 @@ public sealed record ActivityExecutionContext(
     string IterationPath,
     int Attempt,
     string EffectKey,
-    CancellationToken CancellationToken = default);
+    CancellationToken CancellationToken = default)
+{
+    /// <summary>
+    /// How many earlier attempts of this <see cref="BackgroundAttribute">background activity</see> started and ended without a result,
+    /// because their host was lost or gave the work back. Each of them may have had its outside effect, and a host that only froze may still have it.
+    /// Always 0 for an activity that runs inline: it can run again after a crash without being told.
+    /// </summary>
+    public int LostAttempts { get; init; }
+}
 
 /// <summary>A leaf activity with a typed result.</summary>
 public abstract class Activity<TResult> : IActivity

@@ -184,7 +184,8 @@ public sealed class InstalledActivityTests
         Assert.Single(waiting.Jobs);
         var recipe = Assert.Single(waiting.Native.Waits.Values).Job;
         Assert.NotNull(recipe);
-        Assert.Equal(waiting.Now + (timeoutMilliseconds ?? 300_000), recipe.Deadline);
+        Assert.Equal(TimeSpan.FromMilliseconds(timeoutMilliseconds ?? 300_000), JsonSerializer.Deserialize<Native.RegisteredWorkRequest>(recipe.Arguments!)!.TimeLimit);
+        Assert.True(recipe.Deadline - waiting.Now > TimeSpan.FromDays(3650).TotalMilliseconds);
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
 
         var completed = await waiting.FinishJobsAsync(model);
@@ -903,7 +904,7 @@ public sealed class InstalledActivityTests
         var tenant = Elsa.Actors.Hosting.EmbeddedActorTenant.Bind(Elsa.Persistence.Core.Models.PersistenceScope.DefaultValue);
         var testTenant = Elsa.Actors.Hosting.EmbeddedActorTenant.Isolate(tenant, "workflow-test-run");
         var shell = new Elsa.Workflows.Engine.Hosting.EngineShellRuntime(null!, null!, expressions: null!, null!, null!,
-            new(tenant.Tenant), tenant, null!, TimeProvider.System, testTenant, jobs: null!, null!, findJobDispatcher: () => null);
+            new(tenant.Tenant), tenant, null!, TimeProvider.System, testTenant, jobs: null!, jobStopGrace: default, hostStopping: default, null!, findJobDispatcher: () => null, endProcess: _ => { });
 
         Assert.Equal(tenant.Tenant, shell.ConnectionTenantFor(tenant.Tenant));
         Assert.Equal(tenant.Tenant, shell.ConnectionTenantFor(testTenant.Tenant));
@@ -1472,7 +1473,7 @@ public sealed class InstalledActivityTests
             Outputs = [.. contract.Result.Projections.Values.Select(projection =>
                 new Declared.ActivityOutputDescriptor(projection.Key, "Object", projection.Path, projection.IsRequired))],
             Background = node.ExecutionPlacement == ActivityExecutionPlacement.Background ? new Declared.BackgroundPlacement(null, 0, null) : null
-        }, installed.Create);
+        }, services => installed.Create(services));
     }
 
     internal static ExecutableNode Installed(string id, RuntimeInputBinding? input = null, Declared.SideEffectProfile sideEffects = Declared.SideEffectProfile.External,

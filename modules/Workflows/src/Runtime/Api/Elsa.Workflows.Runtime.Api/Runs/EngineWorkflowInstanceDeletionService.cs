@@ -78,7 +78,7 @@ internal sealed class EngineWorkflowInstanceDeletionService(
             if (reply is { Error: "stale selection" or "parked" }) continue;
             // The engine waits as long as this request does, so either can give up first. The command may already have been admitted.
             if (reply is { Error: "timeout" }) throw Unsettled();
-            if (reply is { Error: "protected" or "protection unavailable" or "park outstanding" })
+            if (reply is { Error: "protected" or "protection unavailable" or "work outstanding" })
                 throw new RuntimeRunDeletionRejectedSignal(StatusCodes.Status409Conflict,
                     "The run is retained or its deletion protection could not be verified.");
             throw new RuntimeRunDeletionRejectedSignal(StatusCodes.Status409Conflict,

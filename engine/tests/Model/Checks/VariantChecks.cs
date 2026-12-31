@@ -156,8 +156,8 @@ internal static class VariantChecks
     private static async Task<List<Sending>> Run(WorkflowRegistry registry, string mode, string id, string[] first, string[] second)
     {
         var outbound = new List<Sending>();
-        var store = new InMemoryStore(1, () => Environment.TickCount64);
-        var owner = new Owner("n1", 0, store, registry, new Network(), native: new NativeOptions
+        var store = new InMemoryFixture(1, () => Environment.TickCount64);
+        var owner = new Owner("n1", 0, store.Store, registry, new Network(), native: new NativeOptions
         {
             OnOutbound = s => outbound.Add(new(s.Node, s.Frame, s.IterationPath, s.Attempt, s.Effect.Key,
                 s.Effect is HttpSendEffect h ? h.Request.Body?.ToJsonString() ?? "null" : ((EmailSendEffect)s.Effect).Mail.Subject)),
@@ -165,9 +165,9 @@ internal static class VariantChecks
         await owner.StartAsync();
         owner.Worker.Post(new Message("m1", InstanceRef.In(0, id), Kinds.Start, Start: NativeModel.Spec("v", mode, new JsonObject { ["key"] = id })), fresh: true);
         await owner.PumpAsync();
-        foreach (var e in first) await EventRouting.PublishAsync(store, new EventRow("event:" + e, "ev-" + e + "-1", "null", Environment.TickCount64 + 60_000));
+        foreach (var e in first) await store.PublishAsync(new EventRow("event:" + e, "ev-" + e + "-1", "null", Environment.TickCount64 + 60_000));
         await owner.PumpAsync(poll: true, until: () => owner.Status("0/" + id) == InstanceStatus.Finished || (second.Length > 0 && !owner.Worker.Instances.Any(i => i.Busy)), keepPolling: true, timeoutMs: 5000);
-        foreach (var e in second) await EventRouting.PublishAsync(store, new EventRow("event:" + e, "ev-" + e + "-2", "null", Environment.TickCount64 + 60_000));
+        foreach (var e in second) await store.PublishAsync(new EventRow("event:" + e, "ev-" + e + "-2", "null", Environment.TickCount64 + 60_000));
         await owner.PumpAsync(poll: true, until: () => owner.Status("0/" + id) == InstanceStatus.Finished, keepPolling: true, timeoutMs: 5000);
         return outbound;
     }

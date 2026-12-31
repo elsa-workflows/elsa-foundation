@@ -12,7 +12,7 @@ internal static class ServerSelfSetChecks
         EngineDb Open() => ProductStore.OpenServer(options);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = timeout.Token;
-        var store = new EfStore(Open);
+        var store = new ComposedStore(Open);
         await ProductStore.PrepareAsync(Open, stop, 2);
         var ingress = new RootAdmission(Open, TimeSpan.FromHours(1));
         await store.PrepareOwnerAsync(stop);
@@ -30,15 +30,15 @@ internal static class ServerSelfSetChecks
             var p = creator.Target.Partition;
             if (emitted.ContainsKey(p)) continue;
             Require((await store.CommitAsync(CommitBatch.Owned([fences[p]], life, false,
-                [ProductStore.Birth(tenant, reference, creator, "null", """["birth"]""")], [], []), stop)).Landed, "initial checkpoint");
+                [StoreProbe.Birth(tenant, reference, creator, "null", """["birth"]""")], [], []), stop)).Landed, "initial checkpoint");
             fences[p] = fences[p] with { Position = 1 };
             var id = creator.Target.Id;
-            var follow = ProductStore.SelfSend(store, id, 2, 0, "step", "resume");
+            var follow = store.SelfSend(id, 2, 0, "step", "resume");
             emitted.Add(p, follow);
             await ingress.AdmitDirectAsync(tenant, reference, "begin", "begin", cancellationToken: stop);
             var direct = (await ingress.ReadPendingDirectAsync(tenant, reference, stop)).Single();
             var row = (await store.LoadAsync([id], stop)).Single();
-            turns.Add(new(id, row with { Revision = 2 }, 1, [], [direct.InboxKey], [follow], [], [], null));
+            turns.Add(TestTurns.Continue(new(id, row with { Revision = 2 }, 1, [], [direct.InboxKey], [follow], [], [], null), direct));
         }
         fences[1] = (await store.TakeAsync([1], "set-host", life, stop)).Taken.Single();
         Require(fences[1].Epoch > fences[0].Epoch && (await store.CommitAsync(CommitBatch.Owned(fences, life, false, turns, [], []), stop)).Landed,
@@ -47,12 +47,12 @@ internal static class ServerSelfSetChecks
         Require(await db.Database.SqlQuery<bool>($"""
             SELECT count(*) = 2 AND count(DISTINCT m.xmin::text) = 1 AS "Value"
             FROM "elsa_engine_message" m JOIN "elsa_engine_actor" i ON i."Id" = m."Target" AND i."Partition" = m."Partition" AND m.xmin = i.xmin
-            WHERE m."InboxScope" = {EfStore.RootSelfScope} AND i."Revision" = 2
+            WHERE m."InboxScope" = {StoreProbe.RootSelfScope} AND i."Revision" = 2
             """).SingleAsync(stop), "both continuations share one committing transaction with both checkpoints");
 
         var keys = new[] { emitted[0].InboxKey, emitted[1].InboxKey };
         Require((await store.CommitAsync(CommitBatch.Owned(fences, life, false, [], keys, []), stop)).Landed, "grouped marks land");
-        var landed = await db.Messages.AsNoTracking().Where(m => m.InboxScope == EfStore.RootSelfScope).OrderBy(m => m.Partition).ToListAsync(stop);
+        var landed = await db.Messages.AsNoTracking().Where(m => m.InboxScope == StoreProbe.RootSelfScope).OrderBy(m => m.Partition).ToListAsync(stop);
         Require(landed.Select(m => m.Seen).SequenceEqual(fences.Select(f => f.Epoch)), "each private input keeps its own epoch");
         var fresh = new[] { fences[0], (await store.TakeAsync([1], "set-host", life, stop)).Taken.Single() };
         var ready = (await store.PollAsync(fresh, TimeSpan.Zero, 100, stop)).Messages.Where(m => m.Message.InboxKey.Scope == -1).ToArray();
@@ -61,13 +61,13 @@ internal static class ServerSelfSetChecks
         foreach (var p in new[] { 0, 1 })
         {
             var row = (await store.LoadAsync([emitted[p].Target.Id], stop)).Single();
-            turns.Add(new(row.Id, row with { Revision = 3 }, 2, [keys[p]], [], [], [], [], p == 0 ? """["step"]""" : null));
+            turns.Add(TestTurns.Continue(new(row.Id, row with { Revision = 3 }, 2, [keys[p]], [], [], [], [], p == 0 ? """["step"]""" : null), emitted[p]));
         }
         Require(!(await store.CommitAsync(CommitBatch.Owned(fences, life, false, turns, [], []), stop)).Landed &&
-            await db.Messages.CountAsync(m => m.InboxScope == EfStore.RootSelfScope, stop) == 2 &&
+            await db.Messages.CountAsync(m => m.InboxScope == StoreProbe.RootSelfScope, stop) == 2 &&
             await db.Instances.AllAsync(i => i.Revision == 2, stop), "one stale home preserves both inputs and both checkpoints");
         Require((await store.CommitAsync(CommitBatch.Owned(fresh, life, false, turns, [], []), stop)).Landed &&
-            !await db.Messages.AnyAsync(m => m.InboxScope == EfStore.RootSelfScope, stop) &&
+            !await db.Messages.AnyAsync(m => m.InboxScope == StoreProbe.RootSelfScope, stop) &&
             await db.Instances.AllAsync(i => i.Revision == 3, stop), "both consumed inputs settle with their checkpoints");
         var positions = await db.Partitions.OrderBy(p => p.Id).Select(p => p.Position).ToListAsync(stop);
         Require(positions.SequenceEqual([2L, 1L]), "only the partition with new journal entries advances");

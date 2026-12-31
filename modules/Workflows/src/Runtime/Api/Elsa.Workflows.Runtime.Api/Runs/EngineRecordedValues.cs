@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Api.Contracts;
+using Elsa.Workflows.Runtime.Api.ValueAccess;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Engine.Serving;
@@ -11,7 +12,8 @@ using Elsa.Workflows.Engine.Core;
 namespace Elsa.Workflows.Runtime.Api;
 
 /// <summary>Shows the values that the steps of a run recorded, and reads one of them for a caller who may see it.</summary>
-internal sealed class EngineRecordedValues(EngineRunReader reader, EngineRuns runs, IActivityInspectionContextAsync authorization)
+internal sealed class EngineRecordedValues(EngineRunReader reader, EngineRuns runs, IActivityInspectionContextAsync authorization,
+    WorkflowValueAccessAudit audit)
     : IActivityExecutionValuePayloadReader
 {
     /// <summary>What an activity execution recorded, without the values themselves.</summary>
@@ -33,10 +35,15 @@ internal sealed class EngineRecordedValues(EngineRunReader reader, EngineRuns ru
             return ActivityExecutionValuePayloadReadResult.NotFound();
         if (string.IsNullOrWhiteSpace(authorization.AuditSubject) || string.IsNullOrWhiteSpace(authorization.RequestCorrelationId) ||
             !await authorization.CanResolveSensitiveValuePayloadsAsync(run.State, cancellationToken))
+        {
+            await audit.RecordedValueReadAsync(run.State, activityExecutionId, evidenceId, allowed: false);
             return ActivityExecutionValuePayloadReadResult.Denied();
+        }
 
         var read = await (run.IsolatedReads ?? runs).ReadRecordedValueAsync(new ActorRef(workflowExecutionId), activityExecutionId,
             revision, ordinal, authorization.AuditSubject, authorization.RequestCorrelationId, cancellationToken);
+        if (read is { Payload: not null })
+            await audit.RecordedValueReadAsync(run.State, activityExecutionId, evidenceId, allowed: true);
         return read switch
         {
             null => ActivityExecutionValuePayloadReadResult.NotFound(),

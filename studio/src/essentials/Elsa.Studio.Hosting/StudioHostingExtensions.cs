@@ -117,6 +117,7 @@ public static class StudioHostingExtensions
         endpoints.MapActiveShellStudioApi();
         endpoints.MapStudioBackendManagementBridge();
         endpoints.MapFallback("/_elsa/{**path}", () => Results.NotFound());
+        endpoints.MapPublishedStudioFiles();
         endpoints.MapStudioFallback(settings.IndexFile);
         return endpoints;
     }

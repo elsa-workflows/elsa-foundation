@@ -73,6 +73,7 @@ internal sealed class PrototypeEffectModel(NativeExecutionModel model, Action<Na
         public object State { get => turn.State; set => turn.State = value; }
         public object? Ambient => turn.Ambient;
         public object? Memory { get => turn.Memory; set => turn.Memory = value; }
+        public string? JobPool => turn.JobPool;
 
         public void Emit(string channel, object? item)
         {

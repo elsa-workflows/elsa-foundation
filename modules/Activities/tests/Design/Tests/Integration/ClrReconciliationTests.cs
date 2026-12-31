@@ -60,7 +60,7 @@ public sealed class ClrReconciliationTests
                 : input).ToArray()
         };
 
-        await AssertRetainsHistoricalVersion(source, historical, current, "1.3.0");
+        await AssertRetainsHistoricalVersion(source, historical, current, current.Version);
     }
 
     private static async Task AssertRetainsHistoricalVersion(
@@ -95,7 +95,7 @@ public sealed class ClrReconciliationTests
     {
         var descriptor = new ActivityDescriptor("Acme.Invoice", "1.2.0", ActivityKind.Leaf,
             [new("amount", "Decimal", Required: true)], [new("invoiceId", "String", "invoiceId")],
-            ["Done"], [], null, false, SideEffectProfile.ReplaySafe, false, false, null,
+            ["Done"], [], null, false, SideEffectProfile.ReplaySafe, null,
             new("Invoice", "Billing", Icon: "Receipt"));
         var options = Options.Create(new ClrReconciliationOptions { SourceId = "test-registry" });
         var registry = new ActivityRegistry([], [new TestActivitySource(descriptor)]);
@@ -119,7 +119,7 @@ public sealed class ClrReconciliationTests
     private sealed class TestActivitySource(ActivityDescriptor descriptor) : IActivitySource
     {
         public IEnumerable<ActivityRegistration> Activities() =>
-            [new(descriptor, _ => throw new InvalidOperationException("Reconciliation cannot execute an activity."))];
+            [new(descriptor, (_, _) => throw new InvalidOperationException("Reconciliation cannot execute an activity."))];
     }
 
     private static string[] CatalogIds(InMemoryReconcilerHarness.CatalogStore store) =>

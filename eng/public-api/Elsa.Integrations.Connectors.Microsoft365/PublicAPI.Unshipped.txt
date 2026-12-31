@@ -64,6 +64,8 @@ Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.Con
 Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.Content.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.ContentType.get -> string?
 Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.ContentType.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.IfUncertain.get -> Elsa.Integrations.Sdk.Delivery.UncertainDelivery
+Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.IfUncertain.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.PostTeamsChannelMessage(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.TeamId.get -> string!
 Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.TeamId.set -> void
@@ -76,6 +78,8 @@ Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.BodyType.get -> st
 Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.BodyType.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.Cc.get -> string?
 Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.Cc.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.IfUncertain.get -> Elsa.Integrations.Sdk.Delivery.UncertainDelivery
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.IfUncertain.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.SaveToSentItems.get -> bool
 Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.SaveToSentItems.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.SendMail(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void

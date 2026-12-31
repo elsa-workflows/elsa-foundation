@@ -211,7 +211,7 @@ start with `EfMigrationLockStaleException` naming the `DELETE` that clears it. E
 only evidence of a holder, so nothing proves it dead. A host that migrates a store outside `EfDatabaseMigrator` calls
 `EfMigrationLock.MigrateAsync(context, EfMigrateOptions)` rather than `Database.MigrateAsync`; the options come from
 `EfMigrateOptions.FromConfiguration` where there is no options pipeline (`dotnet elsa persistence apply` reads the host's
-configuration that way, and the OpenIddict token store, `Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore`, does the same). `dotnet elsa persistence apply` sends the bound in its
+configuration that way). `dotnet elsa persistence apply` sends the bound in its
 version-1 request (`sqliteMigrationLockStaleAfter`, read from the host's `appsettings.json`), so a host whose persistence build
 predates that field gets the default bound for `apply`: the tool probes for the field, leaves it out, and prints a warning.
 Caveats: skipping when nothing is pending leans on EF writing a migration's history row after its operations, which holds for a
@@ -240,8 +240,8 @@ reads `EfMigrateOptions`, bound from `Elsa:Persistence:EntityFramework:Migrate:P
 shell, whatever the policy, and starts nothing. `AddElsaMigrations` registers what it needs on the host.
 
 `AddEfModuleMigrations` and `AddEfModuleHostMigrations` register an `IElsaStoreMigration` for their module, so a module author does
-nothing. Implement and register one only for a store that migrates itself another way, as the workflow engine and the OpenIddict token
-store do. Ignore the configured policy there, start nothing, and expect several hosts to call it at once. Set `HostOwned` for a store
+nothing. Implement and register one only for a store registered without them, as the workflow engine and the OpenIddict token
+store are. Ignore the configured policy there, start nothing, and expect several hosts to call it at once. Set `HostOwned` for a store
 registered on the host container, which shells then skip.
 
 ## Post-migration actions
@@ -431,6 +431,12 @@ and the Data Protection key store do: an `Enabled` switch, which is refused when
 then the `Provider`, `ConnectionString`, `ConnectionName`, `Schema` and `Pooling` of `EfHostStoreOptions`, the base its
 own options derive from. A value that does not parse is refused, naming its key, with `EfHostConfigurationException`, or
 with the exception the module's contract names, which the reader is constructed with.
+
+## PostgreSQL connections without a password
+
+A replacement contract of `Elsa.Persistence.Core`: `IPostgreSqlDataSources`, of which a host registers at most one. `EfModuleBinding.Apply`
+passes it to `EfRelationalProviderBinding`. Code that binds a context itself passes it too, or that context can't sign in on
+such a host. See the [Core README](../Core/README.md#postgresql-connections-without-a-password).
 
 ## SQLite connection opens
 

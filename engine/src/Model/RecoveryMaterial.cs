@@ -9,6 +9,7 @@ namespace Elsa.Workflows.Engine.Model;
 /// <remarks>
 /// A run outlives the build that saved it, so this holds only what the published workflow says. What comes from the build
 /// or from an installed activity, such as a module id, an outcome the activity gained or a message, may change in an upgrade.
+/// A saved step keeps only the hash of it: the description is as large as the workflow.
 /// </remarks>
 internal static class NativeRecoveryMaterial
 {

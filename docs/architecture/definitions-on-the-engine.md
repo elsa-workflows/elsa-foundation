@@ -136,7 +136,7 @@ contract and activation agree on a type alias that no built-in uses is
 an installed .NET activity (owner, 2 December: developers write custom activities as .NET types). The mapper binds its
 registration's factory to a leaf whose inputs pass by their contract keys and whose result projections read at their
 contract paths. The engine executes that leaf through a scope of the shell's services. The scope admits its connections
-and credentials, binds its `[ActivityInput]` properties by key, and returns its transition. A completion on an undeclared outcome, without a required result, or an
+and credentials, binds its inputs by key, and returns its transition. A completion on an undeclared outcome, without a required result, or an
 exception faults the activity. Publishing refuses, with the node named, an installed activity the shell does not
 register and one that waits; the shell's toolbox lists such a type as unavailable, with the refusal as its reason. A
 class on this old activity contract that takes child activities (a structure input) is refused too, since that contract
@@ -181,7 +181,7 @@ input key or the property name that declares it. At scheduling, a positive timeo
 positive default, if one is declared. Without a usable input or a positive default, the activity has no time limit.
 The limit counts from the moment a host starts the activity, so waiting in the queue costs nothing. On expiry the
 activity completes on `TimeoutOutcome` if declared, or faults if none is declared, also when its code ignores its
-cancellation.
+cancellation. It faults too when the boolean input that `TimeoutFaultInput` names is on.
 A worker can also validate its own inputs. Send HTTP Request refuses an invalid timeout before sending.
 
 Connection admission, secret resolution and recorded-fault masking follow the same tenant-scoped rules as an inline
@@ -193,7 +193,7 @@ a composite on the public contract (a class derived from `Elsa.Activities.Compos
 children keep their slots, in the order publication placed them, and its compiled structure payload rides on the node
 (and in its recovery material). The engine calls `NativeExecutionOptions.HostedComposites` for each callback, inside
 the turn; the in-process host's `InstalledComposites` resolves the pinned registration, creates the class in a service
-scope of its own (a fresh object per callback), sets its `[ActivityInput]` properties from their bindings as they
+scope of its own (a fresh object per callback), sets its inputs from their bindings as they
 evaluate now, and calls `Execute`, `OnChildCompleted`, `OnChildFaulted` or `IterationOf` with the public
 `CompositeContext`: its children by slot, its compiled structure, one input on demand, committed state (stored as
 `{ "version", "state" }` and migrated through `MigrateState` when the class's `StateVersion` differs), scheduling a
@@ -248,10 +248,12 @@ with no outcome, so no connection from it is followed; its composite is told thr
 starts no further pass and ends with no outcome in turn, a ParallelForEach gives the remaining items their pass first and
 then ends the same way, a Parallel counts the branch as faulted
 rather than toward its threshold, a reusable workflow whose body faults selects no outcome, and the run ends Finished
-with its incidents. The journal records the incident with its code and
+with its incidents. Under `WaitForRetry/1` the faulted activity is
+held with the inputs it had until an operator retries it, as [Runtime faults](../runtime-fault-behavior.md) explains, and
+a fault that can't be held ends the run as under `Fault/1`. The journal records the incident with its code and
 message, and a run read shows it on the activity. Any other strategy, a custom one or another version, is refused at
-publication on the root: "Incident strategy '{alias}' version {version} does not run on this host, which runs Fault
-and ContinueWithIncidents (version 1). Choose one of them." Strategy resolution batches (FR-023 to FR-027), custom
+publication on the root: "Incident strategy '{alias}' version {version} does not run on this host, which runs Fault,
+ContinueWithIncidents and WaitForRetry (version 1). Choose one of them." Strategy resolution batches (FR-023 to FR-027), custom
 strategies and actions, and incident resolution are not run on an engine host.
 
 **Step warnings (#6795).** A step records a warning on its execution through `ActivityContext.Warn`, a host expression

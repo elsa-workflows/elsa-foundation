@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { getStudioBranding } from "../runtime";
-import elsaLogo from "../../assets/images/icon.png";
+import { StudioLogo } from "../StudioLogo";
 import { hasPageList, isCurrentPage, listAreaPages, type NavigationArea, type NavigationAreaId } from "../navigation/areas";
 import { NavigationIcon } from "../navigation/NavigationIcon";
 import { NavigationLink } from "../navigation/NavigationLink";
@@ -61,7 +61,7 @@ export function ShellNavigation({ areas, currentAreaId, currentItemId, docked, a
     }}>
       <div className="shell-rail">
         <NavigationLink className="shell-brand" path="/" aria-label={branding.productName} title={branding.productName} onNavigate={navigateDirectly}>
-          <img src={branding.logoUrl ?? elsaLogo} alt="" onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = elsaLogo; }} />
+          <StudioLogo />
         </NavigationLink>
         <nav className="shell-areas" aria-label="Areas">
           {areas.map(area => {

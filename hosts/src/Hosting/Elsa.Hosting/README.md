@@ -17,7 +17,7 @@ await app.RunAsync();
 
 ## Write a workflow
 
-A workflow takes a request and returns a result. Both are ordinary C# types. An activity is a class that does one step.
+A workflow takes a request and returns a result. Both are ordinary C# types. An activity does one step. Usually it is a class; [a source](#activities-that-you-dont-write-as-classes) can also supply it.
 
 ```csharp
 using Elsa.Activities;
@@ -25,11 +25,10 @@ using Elsa.Workflows; // brings a method per activity, such as PriceOrder(...)
 
 public sealed record OrderRequest(string OrderId, int Quantity);
 
-[Activity("Shop.PriceOrder")]
 public sealed class PriceOrder(IPriceList prices) : Activity<decimal>
 {
-    [ActivityInput] public string OrderId { get; set; } = "";
-    [ActivityInput] public int Quantity { get; set; }
+    public required string OrderId { get; set; }
+    public int Quantity { get; set; } = 1;
 
     protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
         ValueTask.FromResult(Complete(prices.PriceOf(OrderId) * Quantity));
@@ -47,9 +46,46 @@ public sealed class OrderWorkflow : WorkflowDefinition<OrderRequest, decimal>
 }
 ```
 
+An activity's inputs are its public properties with a public setter. An input that isn't set keeps the value the class gives it, and a `required` one must be set. The public properties of the result are its outputs. `[ActivityIgnore]` keeps a property out.
+
+Workflows store the names of the activity, its inputs and its outputs. Before you rename a class or a property, fix the old name: `[Activity("Shop.PriceOrder")]` (the first part of the assembly's name and the class name), `[ActivityInput(Key = "OrderId")]` or `[Output(Key = "Total")]`.
+
+An input that holds a secret needs `[ActivityInput(IsCredential = true)]`, or its value can be recorded. The workflow then names the secret: `workflow.SendInvoice(apiKey: workflow.Secret("billing-key"))`. Your app looks up the value with an `IRuntimeSecretResolver` that you register, for example [from its configuration](https://github.com/elsa-workflows/elsa-foundation/blob/main/samples/ApiActivities/ConfiguredSecrets.cs).
+
 `Build` describes the workflow. It runs when the app starts, not when the workflow runs, so read request values with `From` and step results with `Result`.
 
 A workflow that has no result derives from `WorkflowDefinition<OrderRequest>`. One that promises a result but never calls `Return` is refused when the app starts.
+
+## When your app also uses Secrets Core
+
+The optional Secrets module has its own scoped `ISecretValueResolver`. If you implement it, return
+`Task<ResolvedSecret>` from `ResolveAsync` and recompile. The workflow `IRuntimeSecretResolver`
+shown above is unchanged. See [custom secret resolvers](../../../../modules/Secrets/src/Core/EXTENSION_POINTS.md#custom-secret-resolvers)
+for registration and the ownership check.
+
+## Activities that you don't write as classes
+
+When you already have a list of what can be done, such as the operations of an API, a source can make an activity of each. It returns a descriptor per activity, which has what Elsa reads from a class otherwise, and a function that creates the activity from its input values.
+
+```csharp
+public sealed class ShopOperations : IActivitySource
+{
+    public IEnumerable<ActivityRegistration> Activities() => Operations.Select(operation =>
+        new ActivityRegistration(Describe(operation), (services, inputs) => new CallOperation(operation, inputs)));
+}
+```
+
+Add it with `AddActivitySource<ShopOperations>()`. A workflow places such an activity by its key and version, because there is no method for it:
+
+```csharp
+var price = workflow.Add<object, decimal>("Shop.Products.GetPrice@1.0.0", step => step
+    .From("Product", workflow.From(order => order.Product)));
+```
+
+- The [ApiActivities sample](https://github.com/elsa-workflows/elsa-foundation/tree/main/samples/ApiActivities) makes its activities from a JSON file. One takes a secret, and waits for an answer that comes after a restart.
+- A key has two or three parts, such as `Shop.GetPrice` or `Shop.Products.GetPrice`. Give the activity a new version when its inputs or result change. An activity that a waiting run needs must still be there when the run goes on.
+- Elsa asks for the activities in every service scope, so read a file or call a server once and keep the result. Changes show after a restart.
+- Inputs and results have the built-in types, such as `String`, `Int32` and `Decimal`, or `Any` for JSON. An activity with a type of your own, or with branches, needs a class.
 
 ## Branches, loops and expressions
 
@@ -92,5 +128,6 @@ var result = await runner.RunAsync<OrderWorkflow, OrderRequest, decimal>(new("A-
 - **Renaming a workflow class** makes it a new workflow. The old one stays published.
 - **Running on a separate Elsa server.** A server knows only the types that its installed activities use as inputs or outputs. It refuses a run whose request uses any other class of yours ([#7215](https://github.com/elsa-workflows/elsa-foundation/issues/7215)). An app with `AddElsa` has no such limit.
 - **Databases.** PostgreSQL (`UsePostgreSql`), SQL Server (`UseSqlServer`) and MySQL (`UseMySql`) can be shared by any number of instances. On SQL Server the app checks two settings of the database at start, and says how to turn them on. SQLite is for development and single-process apps. The engine keeps its runs in a second file: `app.db` gets `app.engine.db`.
+- **Azure databases without a password.** Your app can sign in with a [managed identity or workload identity](https://github.com/elsa-workflows/elsa-foundation/blob/main/docs/azure-database-identity.md).
 - **PostgreSQL that stops answering.** Its driver, Npgsql, then blocks a pool thread for each command that times out, for up to 30 seconds, and .NET adds threads slowly. Set `<ThreadPoolMinThreads>128</ThreadPoolMinThreads>` in your app's project, or the whole app can stand still until the server answers again. On a busy app that costs up to a tenth of its throughput.
 - **Logging.** Elsa logs through the app's logging, SQL statements included. Set `Microsoft.EntityFrameworkCore` to `Warning` to leave those out.

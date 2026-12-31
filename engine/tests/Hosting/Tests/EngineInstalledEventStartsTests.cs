@@ -15,8 +15,8 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Decisions.Core;
 using Elsa.Decisions.Workflows;
 using Elsa.Serialization.Core;
+using Elsa.Workflows.Publishing;
 using Elsa.Workflows.Publishing.Api;
-using Elsa.Workflows.Publishing.Api.Handlers;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Handlers;
@@ -1418,6 +1418,7 @@ public sealed class EngineInstalledEventStartsTests
                 services.AddPublishingEntityFrameworkCore(new() { Provider = provider, ConnectionString = runtime });
                 services.AddScoped<PublicationActivator>();
                 services.AddSingleton<IDistributedLockProvider, InMemoryDistributedLockProvider>();
+                new WorkflowsPublishingFeature().ConfigureServices(services);
                 new WorkflowsPublishingApiFeature().ConfigureServices(services);
                 var api = new WorkflowsRuntimeApiFeature();
                 api.ConfigureServices(services);

@@ -29,8 +29,8 @@ public sealed class MappedRunTests
     {
         const string key = "Elsa.WriteLine";
         var descriptor = new Activities.ActivityDescriptor(key, "1.4.0", Activities.ActivityKind.Leaf,
-            [new("text", "String", false)], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Write Line"));
-        var registration = new Activities.ActivityRegistration(descriptor, _ => new Elsa.Activities.Primitives.Activities.WriteLine());
+            [new("text", "String", false)], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, null, new("Write Line"));
+        var registration = new Activities.ActivityRegistration(typeof(Elsa.Activities.Primitives.Activities.WriteLine), descriptor, _ => new Elsa.Activities.Primitives.Activities.WriteLine());
         var registry = new Activities.ActivityRegistry([registration]);
 
         var earlier = Executable(Node("line", key, [Literal("text", "earlier minor")], version: "1.2.0"));
@@ -61,9 +61,9 @@ public sealed class MappedRunTests
         var descriptor = new Activities.ActivityDescriptor(InstalledActivityTests.Alias, "1.1.0", Activities.ActivityKind.Leaf,
             [new("customerId", "String", false) { IsNullable = true }, new("currency", "String", true) { DefaultValue = defaultDeclared ? JsonSerializer.SerializeToElement("USD") : null }],
             [new("Customer", "Object", "customer")], ["Done", "Found"], [], null, false,
-            Activities.SideEffectProfile.External, false, false, null, new("Get Customer")) { Result = new("Object") };
+            Activities.SideEffectProfile.External, null, new("Get Customer")) { Result = new("Object") };
         var registry = new Activities.ActivityRegistry([new Activities.ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("A rejected pin cannot activate a class."))]);
+            (_, _) => throw new InvalidOperationException("A rejected pin cannot activate a class."))]);
 
         var refused = Assert.Throws<NativeMappingRefusedException>(() =>
             NativeExecutableMapper.Map(Executable(node), EngineHostCapabilities.All, null, activityRegistry: registry));
@@ -82,9 +82,9 @@ public sealed class MappedRunTests
         var node = InstalledActivityTests.Installed("producer", sideEffects: pinned, version: "1.0.0");
         var descriptor = new Activities.ActivityDescriptor(InstalledActivityTests.Alias, "1.1.0", Activities.ActivityKind.Leaf,
             [new("customerId", "String", false) { IsNullable = true }], [new("Customer", "Object", "customer")],
-            ["Done", "Found"], [], null, false, installed, false, false, null, new("Get Customer")) { Result = new("Object") };
+            ["Done", "Found"], [], null, false, installed, null, new("Get Customer")) { Result = new("Object") };
         var registration = new Activities.ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("Mapping must not activate the installed activity."));
+            (_, _) => throw new InvalidOperationException("Mapping must not activate the installed activity."));
         var registry = new Activities.ActivityRegistry([registration]);
         var executable = Executable(node);
 
@@ -121,13 +121,13 @@ public sealed class MappedRunTests
             new Dictionary<string, string>(), activityContract: contract);
         var descriptor = new Activities.ActivityDescriptor(key, "1.1.0", Activities.ActivityKind.Leaf,
             [new("statusCodes", "String", false) { CollectionKind = "List" }], [], declared is null ? [] : [declared], [], null, false,
-            Activities.SideEffectProfile.External, false, false, null, new("Webhook"))
+            Activities.SideEffectProfile.External, null, new("Webhook"))
         {
             Result = new("String"),
             ValueOutcomes = new("statusCodes", "Unmatched")
         };
         var registration = new Activities.ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("Mapping cannot activate a class."));
+            (_, _) => throw new InvalidOperationException("Mapping cannot activate a class."));
         var registry = new Activities.ActivityRegistry([registration]);
 
         if (!literal)
@@ -211,7 +211,7 @@ public sealed class MappedRunTests
         const string key = "Acme.Contact";
         const string consumer = Activities.ActivityRegistry.CatalogConsumer;
         Activities.ActivityDescriptor Describe(string version, string? path) => new(key, version, Activities.ActivityKind.Leaf, [],
-            [new("Customer", "Object", path)], ["Done"], [], null, false, Activities.SideEffectProfile.External, false, false, null,
+            [new("Customer", "Object", path)], ["Done"], [], null, false, Activities.SideEffectProfile.External, null,
             new("Contact")) { Result = new("Object") };
 
         var payload = JsonSerializer.SerializeToElement(Describe("1.0.0", pinnedPath), JsonBaseline.Options);
@@ -223,7 +223,7 @@ public sealed class MappedRunTests
         var executable = Executable(Sequence("root", leaf, SetOutput("store", "observed", Result("Value", "contact", "Customer"))));
 
         var activations = 0;
-        var registration = new Activities.ActivityRegistration(Describe("1.1.0", installedPath), _ =>
+        var registration = new Activities.ActivityRegistration(Describe("1.1.0", installedPath), (_, _) =>
         {
             activations++;
             return new ContactResultLeaf();
@@ -268,7 +268,7 @@ public sealed class MappedRunTests
         const string key = "Acme.Contact";
         const string consumer = Activities.ActivityRegistry.CatalogConsumer;
         var older = new Activities.ActivityDescriptor(key, "1.0.0", Activities.ActivityKind.Leaf, [], [new("Customer", "Object", "customer")],
-            ["Done"], [], null, false, Activities.SideEffectProfile.External, false, false, null, new("Contact")) { Result = new("Object") };
+            ["Done"], [], null, false, Activities.SideEffectProfile.External, null, new("Contact")) { Result = new("Object") };
         var payload = JsonSerializer.SerializeToElement(older with { Version = "1.1.0" }, JsonBaseline.Options);
         var contract = new ActivityContract(key, "1.1.0", consumer, payload, [], new(new ValueTypeDescriptor("Object"), true, ActivityValuePolicy.Default,
             [new("Customer", "customer", new ValueTypeDescriptor("Object"), true, ActivityValuePolicy.Default),
@@ -279,7 +279,7 @@ public sealed class MappedRunTests
             outputCaptures: isCaptured ? new Dictionary<string, RuntimeOutputCapture> { [projection] = Capture(projection, "kept") } : null);
         var read = isCaptured ? VariableRead("Value", "kept")
             : member is null ? Result("Value", "contact", projection) : ResultMember("Value", "contact", projection, member);
-        var registry = new EngineActivityRegistry([.. FixtureActivityRegistry(EngineHostCapabilities.All).All, new(older, _ => new ContactResultLeaf())], [], InstalledServices());
+        var registry = new EngineActivityRegistry([.. FixtureActivityRegistry(EngineHostCapabilities.All).All, new(older, (_, _) => new ContactResultLeaf())], [], InstalledServices());
 
         var error = Record.Exception(() => NativeExecutableMapper.Map(
             Executable(Sequence("root", leaf, SetOutput("store", "observed", read)), Variable("kept", "kept")),
@@ -315,7 +315,7 @@ public sealed class MappedRunTests
         const string consumer = Activities.ActivityRegistry.CatalogConsumer;
         var label = new Activities.ActivityInputDescriptor("label", "String", false) { IsNullable = true };
         var pinned = new Activities.ActivityDescriptor(key, "1.0.0", Activities.ActivityKind.Leaf, [label],
-            [], ["Done", "Sent"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Notify"));
+            [], ["Done", "Sent"], [], null, false, Activities.SideEffectProfile.ReplaySafe, null, new("Notify"));
         var payload = JsonSerializer.SerializeToElement(pinned, JsonBaseline.Options);
         var contract = new ActivityContract(key, pinned.Version, consumer, payload,
             [new("label", "Label", new ValueTypeDescriptor("String"), false, true, false, null, ActivityValuePolicy.Default)],
@@ -341,7 +341,7 @@ public sealed class MappedRunTests
             _ => installed
         };
         var calls = 0;
-        var registration = new Activities.ActivityRegistration(installed, _ =>
+        var registration = new Activities.ActivityRegistration(installed, (_, _) =>
         {
             calls++;
             return new NotifyLeaf();
@@ -380,8 +380,8 @@ public sealed class MappedRunTests
     public void What_an_older_host_refuses_is_for_a_host_with_the_later_release(string pinned, bool isForOtherHost)
     {
         var installed = new Activities.ActivityDescriptor("Acme.Notify", "1.0.0", Activities.ActivityKind.Leaf, [], [], ["Done"], [], null, false,
-            Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Notify"));
-        var registry = new Activities.ActivityRegistry([new(installed, _ => new NotifyLeaf())]);
+            Activities.SideEffectProfile.ReplaySafe, null, new("Notify"));
+        var registry = new Activities.ActivityRegistry([new(installed, (_, _) => new NotifyLeaf())]);
         var executable = Executable(Node("notify", "Acme.Notify", captures: [Capture("$result", "missing")], version: pinned, displayName: "Notify"));
 
         var refusal = Assert.Throws<NativeMappingRefusedException>(() =>
@@ -392,8 +392,8 @@ public sealed class MappedRunTests
 
     /// <summary>
     /// While a cluster is upgraded host by host, an older class takes a workflow that a later release published, as long as every input
-    /// that the release added has what publication writes for an input the author left out: its declared default, else nothing where it
-    /// can be null, else the default of its type.
+    /// that the release added has what publication writes for an input the author left out: its declared default, else
+    /// nothing.
     /// </summary>
     [Theory]
     [InlineData(null, null)]
@@ -407,7 +407,7 @@ public sealed class MappedRunTests
         var text = new Activities.ActivityInputDescriptor("text", "String", false) { IsNullable = true };
         var later = new Activities.ActivityDescriptor(key, "1.1.0", Activities.ActivityKind.Leaf,
             [text, new("priority", "Int32", false) { IsNullable = true }, new("urgent", "Boolean", false), new("retries", "Int32", false)],
-            [], ["Done"], [], null, false, Activities.SideEffectProfile.External, false, false, null, new("Notify"));
+            [], ["Done"], [], null, false, Activities.SideEffectProfile.External, null, new("Notify"));
         var payload = JsonSerializer.SerializeToElement(later, JsonBaseline.Options);
         var contract = new ActivityContract(key, later.Version, consumer, payload,
             [
@@ -421,13 +421,13 @@ public sealed class MappedRunTests
         {
             ["text"] = LeftOut("text", "String"),
             ["priority"] = LeftOut("priority", "Int32"),
-            ["urgent"] = Literal("urgent", false, "Boolean"),
+            ["urgent"] = LeftOut("urgent", "Boolean"),
             ["retries"] = Literal("retries", 3, "Int32")
         };
         if (used is not null) bindings[used] = used == "urgent" ? Literal(used, true, "Boolean") : Literal(used, 7, "Int32");
         var executable = Executable(new ExecutableNode("notify", "notify", key, later.Version, consumer, payload, bindings,
             new Dictionary<string, string>(), activityContract: contract));
-        var older = new Activities.ActivityRegistry([new(later with { Version = "1.0.0", Inputs = [text] }, _ => new NotifyLeaf())]);
+        var older = new Activities.ActivityRegistry([new(later with { Version = "1.0.0", Inputs = [text] }, (_, _) => new NotifyLeaf())]);
         Native.Workflow Map() => NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: older);
 
         if (expectedRefusal is null)
@@ -450,7 +450,7 @@ public sealed class MappedRunTests
         const string key = "Acme.Notify";
         const string consumer = Activities.ActivityRegistry.CatalogConsumer;
         var newer = new Activities.ActivityDescriptor(key, "1.1.0", Activities.ActivityKind.Leaf, [new("priority", "Int32", false) { IsNullable = true }], [],
-            ["Done", "Sent"], [], null, false, Activities.SideEffectProfile.External, false, false, new(null, 0, null), new("Notify"));
+            ["Done", "Sent"], [], null, false, Activities.SideEffectProfile.External, new(null, 0, null), new("Notify"));
         var payload = JsonSerializer.SerializeToElement(newer, JsonBaseline.Options);
         var contract = new ActivityContract(key, newer.Version, consumer, payload,
             [new("priority", "Priority", new ValueTypeDescriptor("Int32"), false, true, true, JsonSerializer.SerializeToElement(3), ActivityValuePolicy.Default)],
@@ -458,7 +458,7 @@ public sealed class MappedRunTests
         var executable = Executable(new ExecutableNode("notify", "notify", key, newer.Version, consumer, payload,
             new Dictionary<string, RuntimeInputBinding> { ["priority"] = Literal("priority", 3, "Int32") }, new Dictionary<string, string>(), activityContract: contract));
         Native.Workflow MapOn(Activities.ActivityDescriptor installed) => NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null,
-            activityRegistry: new Activities.ActivityRegistry([new(installed, _ => new NotifyLeaf())]));
+            activityRegistry: new Activities.ActivityRegistry([new(installed, (_, _) => new NotifyLeaf())]));
         var onNewer = MapOn(newer);
         var onOlder = MapOn(newer with { Version = "1.0.0", Inputs = [], Outcomes = ["Sent"] });
         var run = await NativeTurn.StartAsync(onNewer, new FixtureNativeOptions());
@@ -499,7 +499,7 @@ public sealed class MappedRunTests
         var node = new ExecutableNode("switch", "switch", Types.Switch, "1.0.0", new RuntimeActivityDescriptor(Elsa.Activities.ActivityRegistry.CatalogConsumer, "1", payload),
             new Dictionary<string, RuntimeInputBinding> { [value.InputKey] = value }, new Dictionary<string, RuntimeOutputCapture>(),
             new Dictionary<string, string>(), activityContract: contract, structure: structure);
-        var newer = new Activities.ActivityRegistration(installed.Descriptor with { Version = "1.1.0" }, installed.Create);
+        var newer = new Activities.ActivityRegistration(installed.ImplementationType!, installed.Descriptor with { Version = "1.1.0" }, services => installed.Create(services));
         var workflow = NativeExecutableMapper.Map(Executable(node), EngineHostCapabilities.All, null,
             activityRegistry: new EngineActivityRegistry([newer], [], InstalledServices()));
 
@@ -513,9 +513,9 @@ public sealed class MappedRunTests
     {
         const string unavailable = "Compose invoice processing to use this activity.";
         var descriptor = new Activities.ActivityDescriptor("Acme.Invoice", "1.0.0", Activities.ActivityKind.Leaf,
-            [], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Invoice"));
+            [], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, null, new("Invoice"));
         var registration = new Activities.ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("Admission cannot invoke an activity."), unavailable);
+            (_, _) => throw new InvalidOperationException("Admission cannot invoke an activity."), unavailable);
         var registry = new EngineActivityRegistry([registration], []);
         var entry = Assert.Single(registry.All);
         Assert.Equal(unavailable, entry.Unavailable);

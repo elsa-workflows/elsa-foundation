@@ -21,6 +21,9 @@ public sealed record EfModuleDescriptor(
     string DefaultConnectionName = EfConnectionDefaults.ConnectionName,
     string DefaultSqliteConnectionString = EfConnectionDefaults.SqliteConnectionString)
 {
+    /// <inheritdoc cref="EfModuleAttribute.FixedSchema"/>
+    public string? FixedSchema { get; init; }
+
     /// <inheritdoc cref="EfModuleAttribute.ConnectsItself"/>
     public bool ConnectsItself { get; init; }
 

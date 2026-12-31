@@ -1,4 +1,4 @@
-using Elsa.Primitives.Identity;
+using System.Text.Json.Serialization;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
 
@@ -6,7 +6,15 @@ namespace Elsa.Secrets.Core;
 
 public sealed class Secret
 {
-    public string Id { get; set; } = ShortIdentityGenerator.Generate(DateTimeOffset.UtcNow);
+    public required string Id { get; init; }
+
+    /// <summary>Creation identity of a managed credential's owner. Ordinary secrets have no owner.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OwnerId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PendingSecretWrite? PendingWrite { get; init; }
+
     public string TenantId { get; set; } = "";
     public string Name { get; set; } = "";
     public string DisplayName { get; set; } = "";
@@ -20,10 +28,34 @@ public sealed class Secret
     public DateTimeOffset? UpdatedAt { get; set; }
     public IList<SecretVersion> Versions { get; set; } = [];
 
-    public SecretVersion? LatestActiveVersion => Versions
-        .Where(x => x.Status == SecretStatus.Active && !x.IsExpired())
-        .OrderByDescending(x => x.Version)
-        .FirstOrDefault();
+    /// <summary>Returns the highest active version still usable at the supplied instant.</summary>
+    public SecretVersion? GetLatestActiveVersion(DateTimeOffset now) => Versions
+        .Where(version => version.Status == SecretStatus.Active && !version.IsExpired(now))
+        .MaxBy(version => version.Version);
+
+    public SecretMetadata ToMetadata(DateTimeOffset now)
+    {
+        var currentVersion = GetLatestActiveVersion(now);
+
+        return new()
+        {
+            Id = Id,
+            OwnerId = OwnerId,
+            TenantId = TenantId,
+            Name = Name,
+            DisplayName = DisplayName,
+            Description = Description,
+            TypeName = TypeName,
+            StoreName = StoreName,
+            Scope = Scope,
+            Tags = Tags.ToArray(),
+            Status = Status,
+            CurrentVersion = currentVersion?.Version,
+            CreatedAt = CreatedAt,
+            UpdatedAt = UpdatedAt,
+            ExpiresAt = currentVersion?.ExpiresAt
+        };
+    }
 
     /// <summary>Prepares the version after the latest one. It counts only once <see cref="AddVersion"/> adds it.</summary>
     public SecretVersion NextVersion(SecretPayload payload, DateTimeOffset? expiresAt, DateTimeOffset now) => new()
@@ -65,4 +97,14 @@ public sealed class Secret
         foreach (var version in Versions.Where(x => x.Status == SecretStatus.Active))
             version.Status = status;
     }
+}
+
+/// <summary>A single destination authorized alongside an expiring source, scoped to the owner's current revision.</summary>
+public sealed record PendingSecretWrite(
+    string TargetName,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ExpectedVersion,
+    int OwnerVersion)
+{
+    public override string ToString() => nameof(PendingSecretWrite);
 }

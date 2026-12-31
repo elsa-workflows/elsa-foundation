@@ -2,7 +2,7 @@ using System.Text.Json;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Core;
-using static Elsa.Workflows.Engine.Persistence.Conformance.Context;
+using static Elsa.Actors.Persistence.Conformance.Context;
 
 namespace Elsa.Workflows.Engine.Persistence.Conformance;
 
@@ -21,6 +21,7 @@ internal static class ReadChecks
         New("an accepted start is listed until the first turn of its workflow", PendingStarts),
         New("the list goes through the workflows of a tenant in each order", Lists),
         New("the list selects workflows by what they are", Filters),
+        New("a parked workflow gets its place in the list by its end once it ended", ParkedThenEnded),
         New("the journal is read in the order of the commits", Journal),
         New("the inbox shows the messages that wait", Inbox),
         New("a parked workflow shows the messages that it keeps", ParkedInbox),
@@ -147,6 +148,25 @@ internal static class ReadChecks
         }
     }
 
+    private static async Task ParkedThenEnded(TestHost host)
+    {
+        var started = await host.StartAsync("order");
+        await host.TellAsync(started, "1", TestWorkflow.Write);
+        await Task.Delay(5);
+        await ParkAsync(host, started);
+        var parked = await ListedAsync();
+        That(parked is { Header: { Status: ActorStatus.Faulted, EndedAt: null }, Park: { } park } && parked.ListedAt < park.At, "a parked workflow was listed as one that ended");
+
+        host.Workflows.Fails = false;
+        await host.CommandAsync(started, "retry", Elsa.Actors.Core.Kinds.Recover, parked.Selection, retry: true);
+        await host.RunUntilAsync(() => host.ReceivedBy(started).Any(message => message.Kind == TestWorkflow.Fail));
+        await host.TellAsync(started, "stop", TestWorkflow.End);
+        var ended = await ListedAsync();
+        That(ended is { Header: { Status: ActorStatus.Finished, EndedAt: { } at }, Park: null } && ended.ListedAt == at && at >= parked.Park!.At, "the workflow was not listed by its end");
+
+        async Task<ActorView> ListedAsync() => (await (await host.OpenReadsAsync()).ListAsync(Scope, new())).Items.Single();
+    }
+
     private static async Task Journal(TestHost host)
     {
         var started = await host.StartAsync("order");
@@ -219,7 +239,7 @@ internal static class ReadChecks
         That(!await reads.CanRecoverAsync(Other, started.Actor!.Value, parked.Selection!, RecoverMode.Retry), "another tenant can have it tried again");
         That(!await reads.CanRecoverAsync(Scope, started.Actor!.Value, parked.Selection!, RecoverMode.Resume), "a workflow without a state can go on from it");
         host.Workflows.Fails = false;
-        await host.CommandAsync(started, "retry", Durable.Kinds.Recover, parked.Selection, retry: true);
+        await host.CommandAsync(started, "retry", Elsa.Actors.Core.Kinds.Recover, parked.Selection, retry: true);
         await host.RunUntilAsync(() => host.ReceivedBy(started).Any(message => message.Kind == TestWorkflow.Fail));
         That(!await reads.CanRecoverAsync(Scope, started.Actor!.Value, parked.Selection!, RecoverMode.Retry), "the delivery can be tried again after it succeeded");
         That(await ReadAsync(parked.Selection!) is null, "the workflow still showed what it kept");

@@ -12,9 +12,11 @@ expose a sign-in endpoint or prove a complete deployment.
 `authority` is the exact configured issuer URL, including its trailing-slash choice; use a fixed tenant issuer,
 not a multi-tenant issuer template. `clientId` is the registered client ID. Optional `scopes` defaults to
 `openid profile email` and must contain `openid`. `clientAuthentication` supports `client_secret_basic`,
-`client_secret_post`, or an explicitly public `none` client. Confidential modes use the `clientSecret` key in
+`client_secret_post`, `private_key_jwt`, or an explicitly public `none` client. The two secret modes use the `clientSecret` key in
 `ConnectionRecord.Secrets`, containing an Elsa Secrets text reference, never an inline value. Without an explicit
 method, a secret reference selects basic authentication; otherwise the public method is selected.
+`private_key_jwt` takes no secret: the host proves itself with a signed token from `IOidcClientAssertionSource`
+([contract](EXTENSION_POINTS.md)), for which [TokenFile](../TokenFile/README.md) is an optional implementation.
 `signingAlgorithm` defaults to `RS256`; configured alternatives are the supported RS/PS/ES 256/384/512 algorithms.
 Symmetric signatures and unsigned tokens are refused. Unknown settings and secret slots are invalid.
 
@@ -43,6 +45,10 @@ compares a server-only generation/value fingerprint before sending the code. Onl
 protected flow state, never the resolved value. Resolution uses an owned host-tenant scope and does not rebind
 the caller. The configured issuer and any authorization-response issuer are checked before code exchange;
 advertised response-issuer support makes its response parameter required.
+
+A client assertion has no fingerprint,
+because the platform may replace the token during a sign-in. So the check that an administrator can still sign in proves only
+that a token exists, not that the provider still accepts it.
 
 ID tokens require a valid public-key signature, exact issuer/client audience, lifetime, nonce, subject and
 issued-at evidence. Additional untrusted audiences, conflicting authorized-party values, access-token types,

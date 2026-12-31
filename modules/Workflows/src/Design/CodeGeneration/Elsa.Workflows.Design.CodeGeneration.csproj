@@ -7,15 +7,24 @@
     <Nullable>enable</Nullable>
     <IsRoslynComponent>true</IsRoslynComponent>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <Description>Gives a C# workflow a method per activity, such as WriteLine(...), and warns about an activity input that looks like a secret. Elsa.Hosting and Elsa.Integrations.Sdk bring it along.</Description>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
   </PropertyGroup>
+
+  <!-- The package holds a generator for the compiler, not a library for the app. -->
+  <ItemGroup>
+    <None Include="$(OutputPath)$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
-    <!-- One implementation of the activity stable id formula: compiled from source here because a netstandard2.0 generator cannot reference Elsa.Activities.Design.Core. -->
+    <!-- One implementation of the activity stable id formula and of the key convention: compiled from source here because a netstandard2.0 generator cannot reference their projects. -->
     <Compile Include="..\..\..\..\Activities\src\Design\Core\Reconciliation\ActivityStableIdFormula.cs" Link="Shared\ActivityStableIdFormula.cs" />
+    <Compile Include="..\..\..\..\..\engine\src\Activities\Core\ActivityKeyConvention.cs" Link="Shared\ActivityKeyConvention.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -34,7 +34,14 @@ public interface IJobHandler<in TArguments, TResult>
 /// <param name="WaitId">The wait that the job resumes, or null when no activity waits for it.</param>
 /// <param name="EffectKey">The same for every attempt at this job, and different for every other job.</param>
 /// <param name="Attempt">The number of this attempt, from 1. It also counts attempts that were lost with their host.</param>
-public sealed record JobContext(string RunId, string ActivityId, string? WaitId, string EffectKey, int Attempt);
+public sealed record JobContext(string RunId, string ActivityId, string? WaitId, string EffectKey, int Attempt)
+{
+    /// <summary>
+    /// How many earlier attempts started and ended without a result, because their host was lost or gave the job back. Each of them may
+    /// have had its outside effect, and a host that only froze may still have it.
+    /// </summary>
+    public int LostAttempts { get; init; }
+}
 
 /// <summary>Lets a job run again after a failure that its module knows to be safe to repeat.</summary>
 /// <remarks>A job that runs out of time is not run again.</remarks>

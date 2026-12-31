@@ -1,12 +1,13 @@
-import { lazy, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Blocks, CircleArrowUp, CirclePlay, LayoutTemplate, SlidersHorizontal, Workflow, Zap } from "lucide-react";
-import { authSessionEndedEvent, evaluateBackendRequirements, type ElsaStudioModuleApi, type StudioRouteWorkspaceOptions } from "@elsa-workflows/studio-sdk";
+import { authSessionEndedEvent, evaluateBackendRequirements, lazyComponent, preloadWhenIdle, type ElsaStudioModuleApi, type StudioRouteWorkspaceOptions } from "@elsa-workflows/studio-sdk";
 import { setDialogs } from "./shared/dialogs";
 import { setNotifications } from "./shared/notifications";
+import { setStudioRuntime } from "./shared/studioRuntime";
 import { startActivityClipboardTabs } from "./editor/clipboard/activityClipboardTab";
-import { createObjectExpressionEditorContribution } from "./expressions/objectExpressionEditor";
+import { createObjectExpressionEditorContribution, DictionaryValueEditor, GenericObjectExpandedEditor } from "./expressions/objectExpressionEditor";
 import "./styles.css";
-import { registerVariableReferenceContribution } from "./variables/variableReferenceContribution";
+import { registerVariableReferenceContribution, VariableReferenceEditor } from "./variables/variableReferenceContribution";
 import { registerInputReferenceContribution } from "./expressions/inputReferenceContribution";
 import { registerActivityDataMemberReferenceContribution, registerActivityResultReferenceContribution } from "./expressions/activityResultReferenceContribution";
 import { WorkflowLazyBoundary } from "./shared/WorkflowLazyBoundary";
@@ -22,19 +23,19 @@ import { compensationTargetPropertyEditor } from "./compensation/CompensationTar
 import { workflowDashboardRecordLinks } from "./shared/dashboardRecordLinks";
 import type { WorkflowDesignerPanelContext } from "./editor/editorTypes";
 
-const WorkflowTagsRoute = lazy(() => import("./tags/WorkflowTagsPage").then(module => ({ default: module.WorkflowTagsRoute })));
-const WorkflowViewsPage = lazy(() => import("./definitions/WorkflowViewsPage").then(module => ({ default: module.WorkflowViewsPage })));
-const WorkflowTemplatesPage = lazy(() => import("./templates/WorkflowTemplatesPage").then(module => ({ default: module.WorkflowTemplatesRoute })));
-const WorkflowManagementPage = lazy(() => import("./pages").then(module => ({ default: module.WorkflowManagementPage })));
-const WorkflowExecutablesPage = lazy(() => import("./pages").then(module => ({ default: module.WorkflowExecutablesPage })));
-const WorkflowExecutableInspectorPage = lazy(() => import("./executables/executableInspectorPage").then(module => ({ default: module.WorkflowExecutableInspectorPage })));
-const WorkflowInstancesPage = lazy(() => import("./pages").then(module => ({ default: module.WorkflowInstancesPage })));
-const WorkflowInstanceDetailsPage = lazy(() => import("./pages").then(module => ({ default: module.WorkflowInstanceDetailsPage })));
-const ActivityDefinitionsPage = lazy(() => import("./activity-definitions/ActivityDefinitionsPage").then(module => ({ default: module.ActivityDefinitionsPage })));
-const ActivityUpgradesPage = lazy(() => import("./activity-upgrades/ActivityUpgradesPage").then(module => ({ default: module.ActivityUpgradesPage })));
-const ActivityAvailabilityPage = lazy(() => import("./activity-availability/ActivityAvailabilityPage").then(module => ({ default: module.ActivityAvailabilityPage })));
-const StandaloneTriggersRoute = lazy(() => import("./triggers/TriggersRoute").then(module => ({ default: module.TriggersRoute })));
-const StandaloneWorkflowTriggersPanel = lazy(() => import("./triggers/Subscriptions").then(module => ({ default: module.WorkflowTriggersPanel })));
+const WorkflowTagsRoute = lazyComponent(() => import("./tags/WorkflowTagsPage").then(module => ({ default: module.WorkflowTagsRoute })));
+const WorkflowViewsPage = lazyComponent(() => import("./definitions/WorkflowViewsPage").then(module => ({ default: module.WorkflowViewsPage })));
+const WorkflowTemplatesPage = lazyComponent(() => import("./templates/WorkflowTemplatesPage").then(module => ({ default: module.WorkflowTemplatesRoute })));
+const WorkflowManagementPage = lazyComponent(() => import("./pages").then(module => ({ default: module.WorkflowManagementPage })));
+const WorkflowExecutablesPage = lazyComponent(() => import("./pages").then(module => ({ default: module.WorkflowExecutablesPage })));
+const WorkflowExecutableInspectorPage = lazyComponent(() => import("./executables/executableInspectorPage").then(module => ({ default: module.WorkflowExecutableInspectorPage })));
+const WorkflowInstancesPage = lazyComponent(() => import("./pages").then(module => ({ default: module.WorkflowInstancesPage })));
+const WorkflowInstanceDetailsPage = lazyComponent(() => import("./pages").then(module => ({ default: module.WorkflowInstanceDetailsPage })));
+const ActivityDefinitionsPage = lazyComponent(() => import("./activity-definitions/ActivityDefinitionsPage").then(module => ({ default: module.ActivityDefinitionsPage })));
+const ActivityUpgradesPage = lazyComponent(() => import("./activity-upgrades/ActivityUpgradesPage").then(module => ({ default: module.ActivityUpgradesPage })));
+const ActivityAvailabilityPage = lazyComponent(() => import("./activity-availability/ActivityAvailabilityPage").then(module => ({ default: module.ActivityAvailabilityPage })));
+const StandaloneTriggersRoute = lazyComponent(() => import("./triggers/TriggersRoute").then(module => ({ default: module.TriggersRoute })));
+const StandaloneWorkflowTriggersPanel = lazyComponent(() => import("./triggers/Subscriptions").then(module => ({ default: module.WorkflowTriggersPanel })));
 
 // register() has no host-provided teardown to unregister this listener, and it can run more than once
 // (module reloads, tests). Keeping the handler as a stable module-level reference makes repeat
@@ -88,6 +89,7 @@ function activityDefinitionCollectionTools(api: ElsaStudioModuleApi) {
 export function register(api: ElsaStudioModuleApi) {
   setDialogs(api.dialogs);
   setNotifications(api.notifications);
+  setStudioRuntime(api.runtime);
   const assistant = registerWorkflowAssistant(api.assistant);
   const operationAvailability = () => ({
     publishing: evaluateBackendRequirements(api.backendSession,[{id:"elsa.api.publishing",contractVersion:"1",relations:["publication-snapshot-preflight","workflow-publish"]}]),
@@ -230,4 +232,10 @@ export function register(api: ElsaStudioModuleApi) {
       }
     ]
   });
+  preloadWhenIdle(
+    WorkflowManagementPage, WorkflowInstancesPage, WorkflowInstanceDetailsPage, WorkflowExecutablesPage, WorkflowExecutableInspectorPage,
+    WorkflowTemplatesPage, WorkflowTagsRoute, WorkflowViewsPage,
+    ActivityDefinitionsPage, ActivityUpgradesPage, ActivityAvailabilityPage, StandaloneTriggersRoute, StandaloneWorkflowTriggersPanel,
+    VariableReferenceEditor, DictionaryValueEditor, GenericObjectExpandedEditor
+  );
 }

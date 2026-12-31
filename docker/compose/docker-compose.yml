@@ -69,6 +69,8 @@ services:
     depends_on:
       engine-database:
         condition: service_completed_successfully
+    # Docker kills after 10 seconds otherwise, while the host gives its work 30.
+    stop_grace_period: 40s
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       # Elsa host management key accepted on the server's module-management API.

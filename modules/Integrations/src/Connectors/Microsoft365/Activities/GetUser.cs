@@ -4,13 +4,14 @@ using Elsa.Activities.Http.Connections;
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
 [Activity("Microsoft365.GetUser", Icon = "user")]
-[Version("1.0.0")]
+[Version("1.0.1")]
 public sealed class GetUser(
     IHttpClientFactory httpClientFactory,
     IHttpConnectionApplicator connectionApplicator)
     : Microsoft365Activity<GraphUserLookupResult>(httpClientFactory, connectionApplicator)
 {
     [ActivityInput(Key = nameof(UserId), DisplayName = "User id", Tier = InputTier.Essential, Description = "User id or UPN. A 404 returns Found=false. Requires User.ReadBasic.All.")]
+    [Required]
     public string UserId { get; set; } = "";
 
     protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)

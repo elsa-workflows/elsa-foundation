@@ -42,11 +42,13 @@ public sealed class SlackSecretAndRegistrationTests
             activities.Select(activity => activity.Type).Order(StringComparer.Ordinal));
         Assert.All(activities, activity =>
         {
-            Assert.Equal("1.0.0", activity.Version);
+            Assert.Equal(activity.Background is null ? "1.0.1" : "2.1.1", activity.Version);
             Assert.False(string.IsNullOrWhiteSpace(activity.Presentation.Icon));
             Assert.False(activity.IsTrigger);
             Assert.Contains(activity.Inputs, input => input is { Key: "Connection", DisplayName: "Connection", ConnectionType: "http" });
         });
+        Assert.Equal(["Slack.ReplyInThread", "Slack.SendMessage"],
+            activities.Where(activity => activity.Background is not null).Select(activity => activity.Type).Order(StringComparer.Ordinal));
         Assert.Equal("Message ts", DisplayName("Slack.UpdateMessage", "Ts"));
         Assert.Equal("Message ts", DisplayName("Slack.AddReaction", "Ts"));
         Assert.Equal("Thread ts", DisplayName("Slack.ReplyInThread", "ThreadTs"));

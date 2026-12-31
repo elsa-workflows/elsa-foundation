@@ -1,11 +1,13 @@
 using CShells.Features;
 using Elsa.Locking.Core;
+using Elsa.Persistence.Core.PostgreSql;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Medallion.Threading.MySql;
 using Medallion.Threading.Postgres;
 using Medallion.Threading.SqlServer;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Locking.Database;
@@ -61,18 +63,22 @@ public class DatabaseLockingFeature : IShellFeature
         var connectionString = ConnectionString;
         var connectionName = ConnectionName;
 
-        services.AddSingleton<IDistributedLockProvider>(serviceProvider =>
+        // It takes the place of the file-system lock, so a host adds this feature to a shell without removing that one.
+        services.Replace(ServiceDescriptor.Singleton<IDistributedLockProvider>(serviceProvider =>
         {
             var resolved = ResolveConnectionString(serviceProvider.GetService<IConfiguration>(), connectionString, connectionName);
-            return new MedallionDistributedLockProvider(CreateEngineProvider(engine, resolved), defaultTimeout,
+            return new MedallionDistributedLockProvider(CreateEngineProvider(engine, resolved,
+                serviceProvider.GetService<IPostgreSqlDataSources>()), defaultTimeout,
                 serviceProvider.GetRequiredService<ILogger<MedallionDistributedLockProvider>>());
-        });
+        }));
     }
 
     /// <summary>Builds Medallion's provider for <paramref name="engine"/>; an engine this feature does not know is refused.</summary>
-    internal static Medallion.Threading.IDistributedLockProvider CreateEngineProvider(DatabaseLockEngine engine, string connectionString) =>
+    internal static Medallion.Threading.IDistributedLockProvider CreateEngineProvider(
+        DatabaseLockEngine engine, string connectionString, IPostgreSqlDataSources? dataSources = null) =>
         engine switch
         {
+            DatabaseLockEngine.PostgreSql when dataSources?.Find(connectionString) is { } dataSource => new PostgresDistributedSynchronizationProvider(dataSource),
             DatabaseLockEngine.PostgreSql => new PostgresDistributedSynchronizationProvider(connectionString),
             DatabaseLockEngine.SqlServer => new SqlDistributedSynchronizationProvider(connectionString),
             DatabaseLockEngine.MySql => new MySqlDistributedSynchronizationProvider(connectionString),

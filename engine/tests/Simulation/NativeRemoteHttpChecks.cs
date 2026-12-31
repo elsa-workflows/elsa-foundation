@@ -37,13 +37,13 @@ internal static partial class NativeHttpEdgeChecks
         var lease = TimeSpan.FromSeconds(2);
         long timestamp = initial;
         long Now() => Interlocked.Read(ref timestamp);
-        var store = new InMemoryStore(1, Now, flaws);
-        var reads = new ActorList(store, 16);
+        var store = new InMemoryFixture(1, Now, flaws);
+        var reads = store.Reads(16);
         var scope = ContractScopes.Bind("http-remote");
-        var requests = new Requests(receiver, flaws);
+        var requests = new RequestLog(receiver, flaws);
         var transport = new LocalTransport(receiver, requests);
         var originalLink = new DisconnectableReplyTransport(transport);
-        var ingress = new InMemoryIngress(store, requests, receiver);
+        var ingress = store.Ingress(requests, receiver);
         var registry = new WorkflowRegistry().Add(Wf.Workflow("approval", TestWf.Sequence("main",
             PrototypeHttp.HttpEndpoint("start", "begin"),
             PrototypeHttp.Respond("start-response", "created", 201),
@@ -55,7 +55,7 @@ internal static partial class NativeHttpEdgeChecks
         var entering = new TaskCompletionSource<CommitBatch>(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var originalTerminalCommits = 0;
-        var original = new CountingStore(store, () => { }, beforeCommit: async batch =>
+        var original = store.Observe(() => { }, beforeCommit: async batch =>
         {
             if (FinishesApproval(batch) && entering.TrySetResult(batch))
                 await release.Task.WaitAsync(token);
@@ -69,7 +69,7 @@ internal static partial class NativeHttpEdgeChecks
         });
 
         var owner = NewOwner(firstNode, original, lease, originalLink);
-        await using var first = await new DurableHost([owner]).ActivateAsync(0, token)
+        await using var first = await owner.ActivateAsync(0, token)
             ?? throw new InvalidOperationException("The initial remote owner could not activate.");
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -96,7 +96,7 @@ internal static partial class NativeHttpEdgeChecks
             var pending = await entering.Task.WaitAsync(token);
             var request = requests.All.SingleOrDefault() ?? throw new InvalidOperationException("The receiver lost its registration before commit.");
             var turn = pending.Turns.Single(turn => turn.Row?.Status == InstanceStatus.Finished);
-            var address = turn.Consumed.Concat(turn.Done).Select(key => store.Messages[key].Message.ReplyTo).Single(value => value is not null);
+            var address = turn.Consumed.Concat(turn.Done).Select(key => store.MessageAt(key).ReplyTo).Single(value => value is not null);
             Require(ReplyTo.Parse(address!) == (receiver, request.Registration, request.Deadline, false) &&
                     requests.IsOpen(request) && !answer.IsCompleted && transport.Responses == 1 &&
                     await reads.GetAsync(scope, approval.Header.Ref, token) is { Header.Status: Contract.ActorStatus.Running },
@@ -116,8 +116,8 @@ internal static partial class NativeHttpEdgeChecks
             var takenAt = Interlocked.Add(ref timestamp, (long)lease.TotalMilliseconds + 1);
             if (takenAt >= request.Deadline)
                 throw new InvalidOperationException($"The ownership clock advanced past the edge deadline in {loss}.");
-            var successor = NewOwner(nextNode, store, TimeSpan.FromMinutes(1), transport);
-            await using var next = await new DurableHost([successor]).ActivateAsync(0, token)
+            var successor = NewOwner(nextNode, store.Store, TimeSpan.FromMinutes(1), transport);
+            await using var next = await successor.ActivateAsync(0, token)
                 ?? throw new InvalidOperationException("The successor could not activate the partition.");
             Require(successor.Epoch > originalEpoch, "The successor takes the same partition at a higher epoch.");
 
@@ -181,13 +181,13 @@ internal static partial class NativeHttpEdgeChecks
             await app.StopAsync();
         }
 
-        Worker NewOwner(string node, IWorkerStore ownedStore, TimeSpan ownerLease, IReplyTransport replyTransport) =>
-            new(node, 0, ownedStore, new ActorAdapter(store, new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions())]),
-                (new Requests(node, flaws), node), supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory),
-                new WorkerOptions { Lease = ownerLease, Monotonic = () => Now() - initial, Transport = replyTransport, Flaws = flaws });
+        SimulatedOwner NewOwner(string node, IWorkerStore ownedStore, TimeSpan ownerLease, IReplyTransport replyTransport) =>
+            new(node, 0, ownedStore, store.Bind(new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions())]),
+                (new RequestLog(node, flaws), node), supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported),
+                new OwnerSettings { Lease = ownerLease, Monotonic = () => Now() - initial, Transport = replyTransport, Flaws = flaws });
     }
 
-    // The receiver stays alive when the original owner disappears. The old Worker may still run
+    // The receiver stays alive when the original owner disappears. The old SimulatedOwner may still run
     // cleanup locally, which also lets the test observe its stale commit without delivering its replies.
     private sealed class DisconnectableReplyTransport(IReplyTransport receiver) : IReplyTransport
     {
@@ -203,7 +203,7 @@ internal static partial class NativeHttpEdgeChecks
 
     private static bool FinishesApproval(CommitBatch batch) => batch.Turns.Any(turn => turn.Row?.Status == InstanceStatus.Finished);
 
-    private static async Task PumpOnceOwnedAsync(Worker owner, CancellationToken token)
+    private static async Task PumpOnceOwnedAsync(SimulatedOwner owner, CancellationToken token)
     {
         try
         {
@@ -216,7 +216,7 @@ internal static partial class NativeHttpEdgeChecks
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }
 
-    private static async Task DriveAsync(Worker owner, CancellationToken token)
+    private static async Task DriveAsync(SimulatedOwner owner, CancellationToken token)
     {
         await owner.WokenAsync(null, token);
         await owner.RunAsync(token);

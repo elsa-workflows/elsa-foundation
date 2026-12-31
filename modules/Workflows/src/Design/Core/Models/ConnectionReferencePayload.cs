@@ -22,6 +22,21 @@ public static class ConnectionReferencePayload
         if (payload.ValueKind != JsonValueKind.Object)
             return ConnectionReferencePayloadReading.Defective("carries no object reference payload");
 
+        try
+        {
+            return ReadMembers(payload);
+        }
+        // Valid JSON can escape half a surrogate pair. That is no text, and JsonElement says so only when it is read.
+        catch (InvalidOperationException)
+        {
+            return ConnectionReferencePayloadReading.Defective("carries text that can't be read");
+        }
+    }
+
+    public static bool IsWellFormed(object? value) => Read(value).IsWellFormed;
+
+    private static ConnectionReferencePayloadReading ReadMembers(JsonElement payload)
+    {
         if (NonBlankText(payload, ConnectionMember) is not { } name)
             return ConnectionReferencePayloadReading.Defective($"carries no '{ConnectionMember}'");
 
@@ -38,8 +53,6 @@ public static class ConnectionReferencePayload
         var type = typeProperty.ValueKind == JsonValueKind.String ? typeProperty.GetString() : null;
         return ConnectionReferencePayloadReading.WellFormed(new(name, string.IsNullOrWhiteSpace(type) ? null : type));
     }
-
-    public static bool IsWellFormed(object? value) => Read(value).IsWellFormed;
 
     private static string? NonBlankText(JsonElement payload, string member) =>
         payload.TryGetProperty(member, out var property) &&

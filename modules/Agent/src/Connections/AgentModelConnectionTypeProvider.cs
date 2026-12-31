@@ -30,6 +30,10 @@ public sealed class AgentModelConnectionTypeProvider(string providerKey, string 
             ? hosts.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : []);
 
     /// <inheritdoc />
+    public IReadOnlyList<Uri> EndpointsOf(IReadOnlyDictionary<string, string> settings) =>
+        settings.TryGetValue("endpoint", out var value) && Uri.TryCreate(value, UriKind.Absolute, out var endpoint) ? [endpoint] : [];
+
+    /// <inheritdoc />
     public async Task<ConnectionTestResult> TestAsync(IResolvedConnection connection, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

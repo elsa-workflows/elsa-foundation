@@ -41,15 +41,9 @@ public sealed class OpenIddictIdentityOptions
 
     /// <summary>
     /// Host-facing connection string forwarded to an explicitly selected OpenIddict persistence provider.
-    /// Provider-neutral behavior does not consume this value; Workbench's vendor EF registration does.
+    /// Provider-neutral behavior does not consume this value; the EF token store does.
     /// </summary>
     public string? ConnectionString { get; set; }
-
-    /// <summary>
-    /// Host-facing schema-lifecycle switch forwarded to an explicitly selected OpenIddict persistence provider.
-    /// Provider-neutral behavior does not consume this value; Workbench's vendor EF registration does.
-    /// </summary>
-    public bool AutoMigrate { get; set; } = true;
 
     /// <summary>
     /// The authentication scheme the bearer selector forwards to when an <c>Authorization: Bearer</c> token

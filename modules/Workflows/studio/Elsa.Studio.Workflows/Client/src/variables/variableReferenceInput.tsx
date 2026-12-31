@@ -1,9 +1,8 @@
 import { useId } from "react";
 import type { StudioActivityDescriptor, StudioActivityInputDescriptor, StudioExpressionDescriptor } from "@elsa-workflows/studio-sdk";
 import { formatTypeName, readWrappedInput, withExpression, writeInputValue } from "../activity-properties/activityProperties";
-import { makeVariableReference, readVariableReference } from "./scopedVariables";
-import { optionKey, selectedOptionKey, VariableTargetSelect } from "./variableTargetPicker";
-import { indexVariableDeclarations, variableOptionKey } from "./variableReferenceContribution";
+import { indexVariableDeclarations, makeVariableReference, readVariableReference, referencedVariableKey, variableKey } from "./scopedVariables";
+import { VariablePicker } from "./VariablePicker";
 import { readArgumentType } from "../workflow-model/workflowProperties";
 import { formatArgumentType, useWorkflowReferenceAuthoring } from "../expressions/workflowReferenceAuthoring";
 import type { ActivityNode, ArgumentType, ScriptBodyWriteSet, VariableReference, VisibleVariableView, WorkflowDefinitionState } from "../workflow-model/workflowTypes";
@@ -44,9 +43,9 @@ export function readMayWriteSet(
     if (input.variableAccess !== "ReadWrite") continue;
     const bound = readBoundVariable(activity, input);
     if (!bound) continue;
-    const key = selectedOptionKey(bound);
+    const key = referencedVariableKey(bound);
     if (entries.some(entry => entry.key === key)) continue;
-    const visible = visibleVariables.find(variable => optionKey(variable.referenceKey, variable.scopeId) === key);
+    const visible = visibleVariables.find(variable => variableKey(variable.referenceKey, variable.scopeId) === key);
     // A binding to a variable that was deleted or moved out of scope keeps its stored name, flagged; publish refuses it.
     // Until the scope analysis is ready nothing is known to be out of scope, so the stored name shows unflagged. A visible
     // variable whose type no longer fits the input is refused by publish too, so it is flagged.
@@ -106,14 +105,14 @@ export function compatibleVariables(
   if (!workflowState) return visibleVariables;
   const declarations = indexVariableDeclarations(workflowState);
   return visibleVariables.filter(variable => {
-    const declaration = declarations.get(variableOptionKey(variable.referenceKey, variable.scopeId));
+    const declaration = declarations.get(variableKey(variable.referenceKey, variable.scopeId));
     return !declaration || referenceTypeFits(readArgumentType(declaration), input.typeName, input.collectionKind);
   });
 }
 
 function declaredType(workflowState: WorkflowDefinitionState | undefined, variable: VisibleVariableView): string | null {
   if (!workflowState) return null;
-  const declaration = indexVariableDeclarations(workflowState).get(variableOptionKey(variable.referenceKey, variable.scopeId));
+  const declaration = indexVariableDeclarations(workflowState).get(variableKey(variable.referenceKey, variable.scopeId));
   return declaration ? formatArgumentType(readArgumentType(declaration)) : null;
 }
 
@@ -143,7 +142,6 @@ export function VariableReferenceInputRow({
   expressionDescriptors?: StudioExpressionDescriptor[];
   onChange(activity: ActivityNode, input: StudioActivityInputDescriptor): void;
 }) {
-  const labelId = useId();
   const accessId = useId();
   const noteId = useId();
   const typeNoteId = useId();
@@ -153,13 +151,13 @@ export function VariableReferenceInputRow({
   // Validation/recovery state: a stored binding of another syntax is kept until the author picks a variable.
   const foreignSyntax = readForeignBindingSyntax(activity, input, expressionDescriptors);
   const bound = readBoundVariable(activity, input);
-  const selected = selectedOptionKey(bound);
+  const selected = referencedVariableKey(bound);
   const offered = authoring ? compatibleVariables(authoring.visibleVariables, authoring.workflowState, input) : [];
   // A bound variable that is in scope but whose type no longer fits, or one that is no longer visible: say which, by name.
   const boundVisible = authoring && bound
-    ? authoring.visibleVariables.find(variable => optionKey(variable.referenceKey, variable.scopeId) === selected)
+    ? authoring.visibleVariables.find(variable => variableKey(variable.referenceKey, variable.scopeId) === selected)
     : undefined;
-  const typeMismatch = !!boundVisible && !offered.some(variable => optionKey(variable.referenceKey, variable.scopeId) === selected);
+  const typeMismatch = !!boundVisible && !offered.some(variable => variableKey(variable.referenceKey, variable.scopeId) === selected);
   const boundType = typeMismatch && authoring ? declaredType(authoring.workflowState, boundVisible!) : null;
   // Until the scope analysis is ready nothing is known to be out of scope: the stored name shows unflagged, as in the
   // may-write summary.
@@ -173,7 +171,6 @@ export function VariableReferenceInputRow({
   return (
     <div className="wf-property-row">
       <div className="wf-property-row-header">
-        <label id={labelId}>{label}</label>
         <div className="wf-property-row-header-meta">
           <span>{formatTypeName(input.typeName)}</span>
           <span id={accessId} className="wf-variable-access">{access}</span>
@@ -191,27 +188,24 @@ export function VariableReferenceInputRow({
         </p>
       ) : null}
       {authoring ? (
-        <VariableTargetSelect
-          ariaLabelledBy={labelId}
-          ariaDescribedBy={describedBy}
-          visibleVariables={offered}
+        <VariablePicker
+          label={label}
+          describedBy={describedBy}
+          variables={offered}
+          unfit={authoring.visibleVariables.filter(variable => !offered.includes(variable))}
+          value={{ ...input, fits: type => referenceTypeFits(type, input.typeName, input.collectionKind) }}
           unlistedLabel={unlistedLabel}
-          emptyLabel={authoring.visibleVariables.length > 0 && offered.length === 0
+          emptyLabel={authoring.visibleVariables.length > 0
             ? `No visible variable fits ${formatTypeName(input.typeName)}. Declare one of that type.`
             : undefined}
           status={authoring.status}
           retry={authoring.retry}
+          clearLabel="No variable"
           disabled={readOnly || input.isReadOnly === true}
           selected={selected}
-          onSelect={selection => {
+          onSelect={variable => {
             // Publish reads the declared name alongside the key (RuntimeInputBindingCompiler.ReadVariableName).
-            const name = selection
-              ? authoring.visibleVariables.find(variable =>
-                optionKey(variable.referenceKey, variable.scopeId) === optionKey(selection.referenceKey, selection.scopeId))?.name
-              : undefined;
-            const reference = selection
-              ? { ...makeVariableReference(selection.referenceKey, selection.scopeId), ...(name ? { name } : {}) }
-              : null;
+            const reference = variable ? { ...makeVariableReference(variable.referenceKey, variable.scopeId), name: variable.name } : null;
             onChange(writeInputValue(activity, input, withExpression(readWrappedInput(activity, input), variableSyntax, reference)), input);
           }}
         />

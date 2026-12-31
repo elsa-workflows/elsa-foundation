@@ -24,12 +24,12 @@ internal static partial class SqliteHostLifetimeChecks
             var file = Path.Combine(directory.FullName, "park.db");
             await InstallAsync(file, ParkKind, token);
             var scope = EmbeddedActorTenant.Bind(ParkKind);
-            var store = new EfStore(() => OpenDb(file));
+            var store = new ComposedStore(() => OpenDb(file));
             var requests = SqliteEmbeddedHosting.CreateRequests(file, "park-first", ParkKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ParkKind,
                 (_, _, kind) => kind == ActorCore.Kinds.Terminate, requests: requests, cancellationToken: token);
             await using var initialDb = OpenDb(file);
-            var cursor = (await StoreIssuer.ReadAsync(initialDb, token)).CreateReadCursor();
+            var cursor = (await InlinePromotion.ReadIssuerAsync(initialDb, token)).CreateReadCursor();
             var creator = await StartAsync("throw-at-start");
             var continuation = await StartAsync("running");
             var faultingOperator = await StartAsync("throw-at-terminate");
@@ -43,8 +43,8 @@ internal static partial class SqliteHostLifetimeChecks
             MessageEntity continuationInput;
             var firstActor = new ParkOpeningActor();
             long firstEpoch;
-            EfStore.RootImage beforeStart;
-            EfStore.RootImage beforeTurn;
+            StoreProbe.RootSnapshot beforeStart;
+            StoreProbe.RootSnapshot beforeTurn;
             await using (var owner = Host("park-first", firstActor, requests))
             {
                 await owner.StartAsync(token);
@@ -61,8 +61,8 @@ internal static partial class SqliteHostLifetimeChecks
                 var pendingFault = ingress.RequestAsync(scope, target, "fault", "fail", "\"original\"", null, new(null, due), token).AsTask();
                 await firstActor.FaultEntered.Task.WaitAsync(token);
                 continuationInput = await initialDb.Messages.AsNoTracking().SingleAsync(row => row.Target == running.Actor.Id &&
-                    row.InboxScope == InboxKey.FoundationOccurrenceScope && row.ReplyTo != null && !row.Done, token);
-                var selection = RootSelection.SealRunning(cursor, scope.Tenant, continuation.Id);
+                    row.InboxScope == InboxKey.OccurrenceScope && row.ReplyTo != null && !row.Done, token);
+                var selection = ParkedOperatorSelections.SealRunning(cursor, scope.Tenant, continuation.Id);
                 var command = Json.Write(new ActorCore.OperatorCommand(selection, ExpectedTarget: continuation));
                 var pendingOperator = ingress.RequestAsync(scope, target, "terminate", ActorCore.Kinds.Terminate, command,
                     null, new(null, due), token).AsTask();
@@ -81,7 +81,7 @@ internal static partial class SqliteHostLifetimeChecks
                     "a throwing continuation replies after the Park keeps its prior state and job generation");
                 var operatorRoot = await ImageAsync(faultingOperator, 1, owner);
                 var terminate = Json.Write(new ActorCore.OperatorCommand(
-                    RootSelection.SealRunning(cursor, scope.Tenant, faultingOperator.Id), ExpectedTarget: faultingOperator));
+                    ParkedOperatorSelections.SealRunning(cursor, scope.Tenant, faultingOperator.Id), ExpectedTarget: faultingOperator));
                 Require(await ingress.RequestAsync(scope, new ActorCore.Target.Ref(faultingOperator), "faulting-terminate", ActorCore.Kinds.Terminate,
                     terminate, null, new(null, await requests.ReadClockAsync(token) + 15_000), token) is { Error: "parked", Status: null },
                     "the throwing held Terminate receives its own committed refusal after the Park opens");
@@ -93,11 +93,11 @@ internal static partial class SqliteHostLifetimeChecks
                         """).SingleAsync(token), "a callback throwing on Terminate opens the Park and the owner settles the command outside the kept set");
                 var jobPark = await ImageAsync(faultingResult, 2, owner);
                 Require(jobPark is { Status: InstanceStatus.Faulted, Fault: JobResultFault, ParkAt: > 0, State: ParkState,
-                    NextJobGeneration: 1, TerminalRevision: null } && JobRegistry.Read(jobPark.Jobs) is [{ Key: "faulting-result", Generation: 0 }] &&
+                    NextJobGeneration: 1, TerminalRevision: null } && ParkedOperatorRows.Jobs(jobPark.Jobs) is [{ Key: "faulting-result", Generation: 0 }] &&
                     await initialDb.Database.SqlQuery<bool>($"""
-                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {jobPark.Actor.Id} AND "InboxScope" = {EfStore.RootTimedJobScope}
+                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {jobPark.Actor.Id} AND "InboxScope" = {StoreProbe.RootTimedJobScope}
                             AND "Kind" = {Kinds.JobFinished} AND "JobGeneration" = 0 AND "Done" AND "Trial" = 0
-                            AND "KeptBy" = {(int)ParkKeepReason.Consumed}
+                            AND "KeptBy" = {(int)ParkedOperatorRows.Consumed}
                             AND "Payload" = {Json.Write(new JobFinished("faulting-result", "\"published\"", null))}) AS "Value"
                         """).SingleAsync(token), "a callback throwing on a recorded timed result preserves the result and its registration under the Park");
                 Require(firstActor.CreatorFaults == 1 && firstActor.ContinuationFaults == 1 && firstActor.JobResultFaults == 1,
@@ -125,7 +125,7 @@ internal static partial class SqliteHostLifetimeChecks
                 "the new owner makes progress without replaying the retained fault inputs");
             await using (var db = OpenDb(file))
                 Require(!successorActor.JobEntered.Task.IsCompleted && await db.Messages.AsNoTracking().CountAsync(row =>
-                    row.Target == beforeTurn.Actor.Id && row.InboxScope == EfStore.RootTimedJobScope && !row.Done, token) == 2,
+                    row.Target == beforeTurn.Actor.Id && row.InboxScope == StoreProbe.RootTimedJobScope && !row.Done, token) == 2,
                     "replacement ownership leaves the parked job and deadline pending without running either");
             await CheckParkAsync(creator, beforeStart, openedAtRevision: 1);
             await CheckKeptStartAsync();
@@ -147,7 +147,7 @@ internal static partial class SqliteHostLifetimeChecks
                 return result.Actor!.Value;
             }
 
-            async Task<EfStore.RootImage> ImageAsync(ActorCore.ActorRef actor, long revision, SqliteEmbeddedHostedService owner)
+            async Task<StoreProbe.RootSnapshot> ImageAsync(ActorCore.ActorRef actor, long revision, SqliteEmbeddedHostedService owner)
             {
                 while (true)
                 {
@@ -158,7 +158,7 @@ internal static partial class SqliteHostLifetimeChecks
                 }
             }
 
-            async Task CheckParkAsync(ActorCore.ActorRef reference, EfStore.RootImage prior, long openedAtRevision)
+            async Task CheckParkAsync(ActorCore.ActorRef reference, StoreProbe.RootSnapshot prior, long openedAtRevision)
             {
                 await using var db = OpenDb(file);
                 var actor = prior.Actor.Id;
@@ -179,7 +179,7 @@ internal static partial class SqliteHostLifetimeChecks
             {
                 await using var db = OpenDb(file);
                 var kept = await db.Messages.AsNoTracking().Where(row => row.Target == beforeStart.Actor.Id).ToListAsync(token);
-                Require(kept is [{ InboxScope: EfStore.RootSelfScope, Kind: EfStore.RootSelfWire, Start: null, Done: true } start] && start.Seq == creatorInput.Seq,
+                Require(kept is [{ InboxScope: StoreProbe.RootSelfScope, Kind: StoreProbe.RootSelfWire, Start: null, Done: true } start] && start.Seq == creatorInput.Seq,
                     "a failed start is kept in its place in the inbox, as a message that the workflow can receive");
             }
 
@@ -194,7 +194,7 @@ internal static partial class SqliteHostLifetimeChecks
                         AND "Start" IS NOT DISTINCT FROM {original.Start} AND "Payload" IS NOT DISTINCT FROM {original.Payload}
                         AND "ReplyTo" IS NOT DISTINCT FROM {original.ReplyTo} AND "KeepUntil" IS NOT DISTINCT FROM {original.KeepUntil}
                         AND "Sender" IS NOT DISTINCT FROM {original.Sender} AND "JobGeneration" = {original.JobGeneration}
-                        AND "Done" AND "Trial" = 0 AND "KeptBy" = {(int)ParkKeepReason.Consumed}
+                        AND "Done" AND "Trial" = 0 AND "KeptBy" = {(int)ParkedOperatorRows.Consumed}
                     """).SingleAsync(token), "the exact fault envelope and reply route are durably retained outside the pending mailbox");
             }
         }

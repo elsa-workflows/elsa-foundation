@@ -2,8 +2,6 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { VariablesEditor } from "../../editor/WorkflowPropertiesView";
-import { VariableRenameContext } from "../variableRenameContext";
 import { applyVariableRenameEdits, withVariableName, workflowVariableScopeId } from "../variableRename";
 import { VariableRenameNotice, useVariableRename } from "../VariableRenameNotice";
 import { clearApiCapabilityCache } from "../../shared/capabilities";
@@ -90,61 +88,6 @@ describe("variable rename edits", () => {
     expect(authored.applied).toHaveLength(1);
     expect(authored.skipped).toHaveLength(1);
     expect((fromWire.state.rootActivity!.inputs[0] as { value: { value: { source: string } } }).value.value.source).toBe("variables.purchase");
-  });
-});
-
-describe("variable editor rename reporting", () => {
-  function editor(onVariableRenamed: ReturnType<typeof vi.fn>, onChange = vi.fn()) {
-    return (items: Record<string, unknown>[]) => (
-      <VariableRenameContext.Provider value={{ scopeId: "box", onVariableRenamed }}>
-        <VariablesEditor items={items} typeOptions={[]} storageOptions={null} editorForAlias={() => "text"} onChange={onChange} />
-      </VariableRenameContext.Provider>
-    );
-  }
-
-  it("reports a committed rename once, with the name it had when editing began", () => {
-    const onVariableRenamed = vi.fn();
-    const view = editor(onVariableRenamed);
-    const host = render(view([order]));
-    const input = host.querySelector<HTMLInputElement>("input[aria-label='Variable name']")!;
-
-    flushSync(() => input.focus());
-    flushSync(() => active!.root.render(view([{ ...order, name: "ord" }])));
-    flushSync(() => active!.root.render(view([{ ...order, name: "purchase" }])));
-    expect(onVariableRenamed).not.toHaveBeenCalled();
-    flushSync(() => input.blur());
-
-    expect(onVariableRenamed).toHaveBeenCalledTimes(1);
-    expect(onVariableRenamed).toHaveBeenCalledWith("box", "order-key", "order", "purchase");
-  });
-
-  it("reports a rename still being typed when the editor unmounts", () => {
-    const onVariableRenamed = vi.fn();
-    const view = editor(onVariableRenamed);
-    const host = render(view([order]));
-    const input = host.querySelector<HTMLInputElement>("input[aria-label='Variable name']")!;
-
-    flushSync(() => input.focus());
-    flushSync(() => active!.root.render(view([{ ...order, name: "purchase" }])));
-    flushSync(() => active!.root.render(<p>Another view</p>));
-
-    expect(onVariableRenamed).toHaveBeenCalledTimes(1);
-    expect(onVariableRenamed).toHaveBeenCalledWith("box", "order-key", "order", "purchase");
-  });
-
-  it("reports nothing when the name is unchanged or emptied", () => {
-    const onVariableRenamed = vi.fn();
-    const view = editor(onVariableRenamed);
-    const host = render(view([order]));
-    const input = host.querySelector<HTMLInputElement>("input[aria-label='Variable name']")!;
-
-    flushSync(() => input.focus());
-    flushSync(() => input.blur());
-    flushSync(() => input.focus());
-    flushSync(() => active!.root.render(view([{ ...order, name: "  " }])));
-    flushSync(() => input.blur());
-
-    expect(onVariableRenamed).not.toHaveBeenCalled();
   });
 });
 

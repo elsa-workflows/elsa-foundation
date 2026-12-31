@@ -1,14 +1,12 @@
 namespace Elsa.Activities;
 
-/// <summary>Declares a first-burst activity that performs no external effects, schedules no work and never waits.</summary>
-[AttributeUsage(AttributeTargets.Class, Inherited = false)]
-public sealed class EffectFreeAttribute : Attribute;
-
-/// <summary>Declares an activity whose only wait is a timer belonging to the current run.</summary>
-[AttributeUsage(AttributeTargets.Class, Inherited = false)]
-public sealed class WaitsOnTimerOnlyAttribute : Attribute;
-
 /// <summary>Declares that a leaf runs as background work after the turn that requested it commits.</summary>
+/// <remarks>
+/// The author promises two things that no code can check (ADR 0093, C7 and C8). The activity stops when its cancellation token is
+/// cancelled. And it tolerates running again after its host is lost: its outside effect is idempotent, or carries
+/// <see cref="ActivityExecutionContext.EffectKey"/>, or its documentation says that the effect can happen twice.
+/// <see cref="ActivityExecutionContext.LostAttempts"/> tells it when that may have happened.
+/// </remarks>
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class BackgroundAttribute : Attribute
 {
@@ -23,6 +21,12 @@ public sealed class BackgroundAttribute : Attribute
 
     /// <summary>The outcome selected when the time limit passes; without one, the activity faults.</summary>
     public string? TimeoutOutcome { get; init; }
+
+    /// <summary>
+    /// A boolean input, named as <see cref="TimeoutInput"/> is, with which a workflow lets the activity fault when the time limit
+    /// passes, instead of selecting <see cref="TimeoutOutcome"/>.
+    /// </summary>
+    public string? TimeoutFaultInput { get; init; }
 
     /// <summary>
     /// How often the activity runs at most when it reports a fault with <see cref="ActivityFault.IsRetryable"/>. One, the default, never

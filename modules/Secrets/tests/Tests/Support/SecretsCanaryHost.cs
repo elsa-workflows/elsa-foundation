@@ -1,5 +1,5 @@
 using System.Security.Claims;
-using System.Collections.Concurrent;
+using System.Text;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
@@ -23,11 +23,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Elsa.Secrets.Tests.Support;
 
-/// <summary>
-/// Deterministic plain TestServer host for Secrets contract and authorization evidence.
-/// The host maps the migrated Minimal API surface and can optionally add a separate, real
-/// FastEndpoints route to prove framework coexistence through the shared authorization path.
-/// </summary>
+/// <summary>Hosts the mapped Secrets endpoints with real authorization and a deterministic test identity.</summary>
 public sealed class SecretsCanaryHost : IAsyncDisposable
 {
     public const string IdentityHeader = "X-Secrets-Canary-Identity";
@@ -39,31 +35,33 @@ public sealed class SecretsCanaryHost : IAsyncDisposable
     public const string ConfigurationValue = "secrets-1348-configuration-value";
     public static DateTimeOffset FixedUtcNow { get; } = new(2026, 8, 15, 12, 0, 0, TimeSpan.Zero);
 
-    private readonly IHost host;
+    private readonly IHost _host;
 
     private SecretsCanaryHost(IHost host, IReadOnlyList<EndpointDataSource> endpointDataSources)
     {
-        this.host = host;
+        _host = host;
         Client = host.GetTestClient();
         EndpointDataSources = endpointDataSources;
     }
 
     public HttpClient Client { get; }
 
-    public IServiceProvider Services => host.Services;
+    public IServiceProvider Services => _host.Services;
 
     public IReadOnlyList<EndpointDataSource> EndpointDataSources { get; }
 
-    public static void ResetPermissionEvaluatorObservations() =>
-        RecordingPermissionEvaluator.Reset();
+    internal Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string? identity, string? json = null) =>
+        SendAsync(method, path, identity, json is null ? null : new StringContent(json, Encoding.UTF8, "application/json"));
 
-    public static int PermissionEvaluatorCallsFor(string path) =>
-        RecordingPermissionEvaluator.CallsFor(path);
+    internal async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string? identity, HttpContent? content)
+    {
+        using var request = new HttpRequestMessage(method, path) { Content = content };
+        if (identity is not null)
+            request.Headers.TryAddWithoutValidation(IdentityHeader, identity);
+        return await Client.SendAsync(request);
+    }
 
-    public static Task<SecretsCanaryHost> StartMigratedAsync(Action<IServiceCollection>? configureServices = null) =>
-        StartAsync(configureServices);
-
-    private static async Task<SecretsCanaryHost> StartAsync(Action<IServiceCollection>? configureServices)
+    public static async Task<SecretsCanaryHost> StartMigratedAsync(Action<IServiceCollection>? configureServices = null)
     {
         IReadOnlyList<EndpointDataSource>? endpointDataSources = null;
         var host = new HostBuilder()
@@ -88,7 +86,6 @@ public sealed class SecretsCanaryHost : IAsyncDisposable
                         {
                             CanaryAuthenticationHandler.SchemeName
                         });
-                    services.ReplacePermissionEvaluator<RecordingPermissionEvaluator>();
                     services.AddSingleton<TimeProvider>(new FakeTimeProvider(FixedUtcNow));
                     services.AddScoped<IPermissionResourceHandler, CanaryPermissionResourceHandler>();
 
@@ -130,8 +127,8 @@ public sealed class SecretsCanaryHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         Client.Dispose();
-        await host.StopAsync();
-        host.Dispose();
+        await _host.StopAsync();
+        _host.Dispose();
     }
 
     private static IConfiguration Configuration() => new ConfigurationBuilder()
@@ -145,20 +142,20 @@ public sealed class SecretsCanaryHost : IAsyncDisposable
     private static async Task SeedAsync(IServiceProvider services)
     {
         await using var scope = services.CreateAsyncScope();
-        var repository = scope.ServiceProvider.GetRequiredService<ISecretRepository>();
+        var recordStore = scope.ServiceProvider.GetRequiredService<ISecretRecordStore>();
         var protector = scope.ServiceProvider.GetRequiredService<ISecretValueProtector>();
 
-        await repository.TryAddAsync(Encrypted(
+        await recordStore.TryAddAsync(Encrypted(
             AlphaTenant, ActiveName, "secret-alpha-shared", "Alpha shared", protector.Protect(SensitiveMarker)));
-        await repository.TryAddAsync(Encrypted(
+        await recordStore.TryAddAsync(Encrypted(
             BetaTenant, ActiveName, "secret-beta-shared", "Beta shared", protector.Protect("beta-private-value")));
-        await repository.TryAddAsync(ConfigurationBacked(
+        await recordStore.TryAddAsync(ConfigurationBacked(
             AlphaTenant, "configuration.secret", "secret-alpha-configuration"));
-        await repository.TryAddAsync(Encrypted(
+        await recordStore.TryAddAsync(Encrypted(
             AlphaTenant, "revoked.secret", "secret-alpha-revoked", "Revoked", protector.Protect("revoked-value"), SecretStatus.Revoked));
-        await repository.TryAddAsync(Encrypted(
+        await recordStore.TryAddAsync(Encrypted(
             AlphaTenant, "deleted.secret", "secret-alpha-deleted", "Deleted", protector.Protect("deleted-value"), SecretStatus.Deleted));
-        await repository.TryAddAsync(Expired(
+        await recordStore.TryAddAsync(Expired(
             AlphaTenant, "expired.secret", "secret-alpha-expired", protector.Protect("expired-value")));
     }
 
@@ -239,6 +236,9 @@ public sealed class SecretsCanaryHost : IAsyncDisposable
 
     private sealed class CanaryPermissionResourceHandler(IHttpContextAccessor accessor) : IPermissionResourceHandler
     {
+        // The canary can refuse a whole request, never specific names within a list.
+        public bool MayRestrictIndividualResources(string permission) => false;
+
         public ValueTask<PermissionEvaluationResult?> EvaluateAsync(
             PermissionEvaluationContext context,
             CancellationToken cancellationToken = default)
@@ -250,26 +250,6 @@ public sealed class SecretsCanaryHost : IAsyncDisposable
                     ? PermissionEvaluationResult.Denied("The canary resource denied the request.")
                     : null);
         }
-    }
-
-    private sealed class RecordingPermissionEvaluator : IPermissionEvaluator
-    {
-        private static readonly ConcurrentDictionary<string, int> Calls = new(StringComparer.Ordinal);
-        private readonly ClaimsPermissionEvaluator inner = new();
-
-        public async ValueTask<PermissionEvaluationResult> EvaluateAsync(
-            PermissionEvaluationContext context,
-            CancellationToken cancellationToken = default)
-        {
-            if (context.Resource is HttpContext httpContext)
-                Calls.AddOrUpdate(httpContext.Request.Path.Value ?? string.Empty, 1, static (_, count) => count + 1);
-
-            return await inner.EvaluateAsync(context, cancellationToken);
-        }
-
-        public static void Reset() => Calls.Clear();
-
-        public static int CallsFor(string path) => Calls.GetValueOrDefault(path);
     }
 
     private sealed class CanaryAuthenticationHandler(
@@ -291,7 +271,7 @@ public sealed class SecretsCanaryHost : IAsyncDisposable
             var tenant = parts.ElementAtOrDefault(1);
             var claims = new List<Claim>
             {
-                new(IdentityClaimTypes.Normalized, fixture.Contains("untrusted", StringComparison.Ordinal) ? "legacy" : "v1"),
+                new(IdentityClaimTypes.Normalized, permission == "untrusted" ? "legacy" : "v1"),
                 new(IdentityClaimTypes.Provider, "secrets-canary")
             };
 
@@ -300,20 +280,22 @@ public sealed class SecretsCanaryHost : IAsyncDisposable
 
             var permissionValue = permission switch
             {
-                "read" => "secrets:read",
+                "read" or "untrusted" or "two-readers" or "resource-denied" => "secrets:read",
                 "write" => "secrets:write",
                 "update-value" => "secrets:update-value",
                 "delete" => "secrets:delete",
                 "test" => "secrets:test",
                 "wildcard" => PermissionKey.Wildcard,
-                "resource-denied" => "secrets:read",
                 _ => null
             };
             if (permissionValue is not null)
                 claims.Add(new Claim(IdentityClaimTypes.Permission, permissionValue));
 
-            var identity = new ClaimsIdentity(claims, SchemeName);
-            return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
+            var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName));
+            if (permission == "two-readers")
+                principal.AddIdentity(new ClaimsIdentity(claims, SchemeName));
+
+            return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName)));
         }
     }
 }

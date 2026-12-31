@@ -24,6 +24,8 @@ async function act(action: () => unknown) {
   flushSync(() => { result = action(); });
   await result;
   await new Promise(resolve => setTimeout(resolve, 0));
+  // React renders the answer of a request with setImmediate under Node, which a zero timeout can overtake on a busy machine.
+  await new Promise<void>(resolve => (globalThis as unknown as { setImmediate(callback: () => void): void }).setImmediate(resolve));
   flushSync(() => {});
 }
 
@@ -165,7 +167,7 @@ describe("the form editor", () => {
     expect(server.post).not.toHaveBeenCalled();
     await enter(field("Name")!, "Purchase approval");
     await vi.waitFor(() => expect(requests("draft")).toMatchObject([{ revision: 0, form: { name: "Purchase approval" } }]), 3000);
-    await vi.waitFor(() => expect(container.querySelector("header")!.textContent).toContain("Draft·Version 1 is live·Saved"));
+    await vi.waitFor(() => expect(container.querySelector("header")!.textContent).toContain("DraftVersion 1 is liveSaved"));
   });
 
   it("saves an edit that is made during a save on top of that save", async () => {

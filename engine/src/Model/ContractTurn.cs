@@ -29,6 +29,7 @@ internal sealed class ContractTurn(Models.ITurn turn, bool structuralJournal = f
     public NativeState State { get => (NativeState)turn.State; set => turn.State = value; }
     public object? Memory { get => turn.Memory; set => turn.Memory = value; }
     public object? Ambient => turn.Ambient;
+    public string? JobPool => turn.JobPool;
     public IReadOnlyList<ActorCore.Message> Items => turn.Inbox;
 
     public bool TargetsCurrentLife(ActorCore.Message message) => true; // the foundation addressed this turn's exact ref
@@ -114,6 +115,13 @@ internal sealed class ContractTurn(Models.ITurn turn, bool structuralJournal = f
                 Code = warning.Code, Message = warning.Message, Severity = warning.Information ? "Information" : "Warning",
                 Details = warning.Details is { Count: > 0 } details ? new SortedDictionary<string, string>(details.ToDictionary(), StringComparer.Ordinal) : null
             });
+    }
+    public void RecordRetry(Frame source, string successor, string reason)
+    {
+        if (structuralJournal)
+            turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Retried, StepTime, source.Id, source.Node, source.Parent) with
+                { Successor = successor, Reason = reason });
+        else Record($"retry:{source.Id}:{successor}");
     }
     public void SetStatus(ActorCore.ActorStatus status, string? subStatus, JsonNode? output) => turn.SetStatus(status, subStatus, output);
     public void SetChildNoticeMetadata(string metadata) => turn.SetChildNoticeMetadata(metadata);

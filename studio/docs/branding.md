@@ -1,7 +1,7 @@
 # Brand Studio and sign-in
 
-A host gives Studio its own name, logo, brand color and links. Studio's design itself is fixed, see
-[ADR 0024](adr/0024-give-studio-one-look.md). The sign-in page is branded separately, because it belongs to the
+A host gives Studio its own name, logo, brand color, links and themes. Layout and spacing are the same in every
+theme, see [ADR 0024](adr/0024-give-studio-one-look.md). The sign-in page is branded separately, because it belongs to the
 identity backend.
 
 ## Configure the Studio host
@@ -29,11 +29,12 @@ identity backend.
 |---|---|
 | `ProductName` | Name in the navigation and the browser title. Plain text. |
 | `Subtitle` | Second line under the name. Leave it empty to hide the line. |
-| `AccentColor` | Color of primary buttons, links, selection and focus, as `#rgb` or `#rrggbb`. Studio keeps the hue and picks a lightness that stays readable in light and dark. High contrast ignores it. |
-| `LogoUrl` | Logo in the navigation, which is always dark. A logo that fails to load is replaced by the Elsa logo. |
+| `AccentColor` | Color of primary buttons, links, selection and focus, written as `#rgb` or `#rrggbb`. Status colors don't follow it. Studio keeps the hue and picks a lightness that stays readable in light and dark. Buttons keep a bright color, such as yellow, and get dark text. High contrast ignores it. A theme with its own accent color keeps that. |
+| `LogoUrl` | Logo in the navigation. Its background is dark now, but that isn't guaranteed, so prefer a logo that is readable on light and dark. A logo that fails to load is replaced by the Elsa logo. |
 | `FaviconUrl` | Browser tab icon. |
 | `HelpUrl`, `PrivacyUrl` | The two links in the header. Leave one empty to hide it. |
 | `Appearance:Mode` | Mode for users who haven't picked one: `system` (default), `light`, `dark` or `high-contrast`. |
+| `Appearance:Theme`, `Appearance:Themes`, `Appearance:IncludeBuiltInThemes` | The themes users can pick, including your own: see [Create and install a Studio theme](themes.md). |
 
 Serve the logo and favicon through the host's static files. The browser receives only the settings above, through
 the public `/studio-runtime.js`; keep credentials out of them.

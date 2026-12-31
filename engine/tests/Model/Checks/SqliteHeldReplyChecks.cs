@@ -28,7 +28,7 @@ internal static partial class SqliteHostLifetimeChecks
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(path, HeldReplyKind, replies, token);
             var start = new ActorCore.Target.Start(new(HeldReplyKind, "held"));
             var actor = new HeldReplyActor();
-            var reader = new EfStore(() => OpenDb(path));
+            var reader = new ComposedStore(() => OpenDb(path));
             await using var db = OpenDb(path);
 
             await ExpectFailureAsync<ArgumentException>(() => SqliteEmbeddedHosting.StartFoundationAsync(path, "other",
@@ -69,7 +69,7 @@ internal static partial class SqliteHostLifetimeChecks
                     await reader.ReadFirstRootAsync(scope.Tenant, root.Id, token) is null,
                     "the caller stays held while the returned turn cannot acquire the checkpoint writer");
             }
-            Require(await pendingStart is { Channel: Request.Response, Item: "started", Error: null } &&
+            Require(await pendingStart is { Channel: PendingRequest.Response, Item: "started", Error: null } &&
                 await reader.ReadFirstRootAsync(scope.Tenant, root.Id, token) is { Revision: 1, Status: InstanceStatus.Running },
                 "the release after commit answers the caller and leaves its first checkpoint readable");
             var crossTenant = await RequestAsync(other, exact, "cross-tenant", "complete", 5_000);
@@ -106,8 +106,8 @@ internal static partial class SqliteHostLifetimeChecks
             await resumed.StartAsync(token);
             await actor.EndEntered.Task.WaitAsync(token);
             var direct = await db.Messages.AsNoTracking().SingleAsync(row => row.ReplyTo != null, token);
-            Require(direct.InboxScope == InboxKey.FoundationOccurrenceScope && direct.ReplyTo is not null &&
-                direct.Start?.StartsWith(RootAdmissionWire.HeldDirectPrefix, StringComparison.Ordinal) == true &&
+            Require(direct.InboxScope == InboxKey.OccurrenceScope && direct.ReplyTo is not null &&
+                direct.Start?.StartsWith(AdmissionProbe.HeldDirectPrefix, StringComparison.Ordinal) == true &&
                 !pendingEnd.IsCompleted && await db.Messages.AnyAsync(row => row.Kind == "earlier" && row.Done, token) &&
                 await reader.ReadFirstRootAsync(scope.Tenant, root.Id, token) is { Revision: 2, Status: InstanceStatus.Running },
                 "the worker commits the earlier input before entering the held turn alone");
@@ -116,7 +116,7 @@ internal static partial class SqliteHostLifetimeChecks
                 await db.Messages.CountAsync(row => row.ReplyTo != null && !row.Done, token) == 1, "a duplicate direct request times out with the committed live status");
 
             actor.ReleaseEnd.TrySetResult();
-            Require(await pendingEnd is { Channel: Request.Response, Item: "direct", Error: null },
+            Require(await pendingEnd is { Channel: PendingRequest.Response, Item: "direct", Error: null },
                 "the response arrives before the terminal notification from the same turn");
             var checkpoint = await reader.ReadFirstRootAsync(scope.Tenant, root.Id, token);
             Require(checkpoint is { Status: InstanceStatus.Finished, Revision: 3, TerminalRevision: 3 } &&
@@ -250,7 +250,7 @@ internal static partial class SqliteHostLifetimeChecks
                 StartEntered.TrySetResult(turn.Header.Ref);
                 await ReleaseStart.Task.WaitAsync(token);
                 turn.State = "\"waiting\"";
-                turn.Emit(Request.Response, "started");
+                turn.Emit(PendingRequest.Response, "started");
                 StartReturned.TrySetResult();
                 return;
             }
@@ -263,7 +263,7 @@ internal static partial class SqliteHostLifetimeChecks
                 throw new InvalidOperationException("Expected exactly one direct input.");
             EndEntered.TrySetResult();
             await ReleaseEnd.Task.WaitAsync(token);
-            turn.Emit(Request.Response, "direct");
+            turn.Emit(PendingRequest.Response, "direct");
             turn.End(ActorCore.ActorStatus.Finished, "end");
         }
     }

@@ -134,7 +134,7 @@ public sealed class BootstrapTests : PublishingHistory
         Assert.False(run.Report!.Succeeded);
         Assert.Equal(PackageOutcomeKind.Failed, run.Report.Packages.Single(package => package.PackageId == "Elsa.Tasks").Kind);
         Assert.Equal(PackageOutcomeKind.NotAttempted, run.Report.Packages.Single(package => package.PackageId == "Elsa.Tasks.Schedules").Kind);
-        var recorded = run.Report.Packages.Where(package => package.Recorded).Select(package => package.PackageId).Order(StringComparer.Ordinal).ToArray();
+        var recorded = run.Report.Packages.Where(package => package.OnFeed).Select(package => package.PackageId).Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(recorded, OriginRecord!.Packages.Select(entry => entry.PackageId));
         Assert.DoesNotContain("Elsa.Tasks", recorded);
 

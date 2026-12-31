@@ -64,7 +64,7 @@ internal sealed class BoundHttpConnection(
         var headersBefore = HeaderValues(request);
         var queryBefore = QueryValues(request.RequestUri);
         await authenticator.ApplyAsync(request, masked, cancellationToken);
-        TrackApplied(request, resolved, headersBefore, queryBefore);
+        var appliedQuery = TrackApplied(request, resolved, headersBefore, queryBefore);
         if (backgroundJob)
         {
             if (request.Headers.Contains("Host") ||
@@ -72,13 +72,14 @@ internal sealed class BoundHttpConnection(
                 throw new InvalidOperationException("The HTTP authenticator changed the bound request destination.");
             HttpConnectionCredentials.EnsureHostAllowed(request, resolved);
         }
-        RegisterAppliedValues(request, secretMask, executionId, resolved.Name, maskAuthorizationParameter: backgroundJob);
+        RegisterAppliedValues(request, appliedQuery, secretMask, executionId, resolved.Name, maskAuthorizationParameter: backgroundJob);
     }
 
     // The redirect handler strips, and keeps to the connection's hosts, only what is recorded as applied. The built-in
     // authenticators record it themselves; a custom one may set a header or query value directly. Whatever the authenticator
     // added or changed is recorded here, so it cannot follow a redirect the connection's host policy refuses.
-    private static void TrackApplied(HttpRequestMessage request, IResolvedConnection connection,
+    // Returns the names of the query values that the authenticator added or changed.
+    private static IReadOnlyCollection<string> TrackApplied(HttpRequestMessage request, IResolvedConnection connection,
         IReadOnlyDictionary<string, string> headersBefore, IReadOnlyDictionary<string, string> queryBefore)
     {
         var changedHeaders = HeaderValues(request)
@@ -91,13 +92,14 @@ internal sealed class BoundHttpConnection(
             .Select(query => query.Key)
             .ToList();
         if (changedHeaders.Count == 0 && changedQuery.Count == 0)
-            return;
+            return [];
 
         var applied = HttpConnectionHostGuard.MarkApplied(request, connection);
         foreach (var header in changedHeaders)
             applied.HeaderNames.Add(header);
         foreach (var name in changedQuery)
             applied.QueryNames.Add(name);
+        return changedQuery;
     }
 
     private static Dictionary<string, string> HeaderValues(HttpRequestMessage request) =>
@@ -112,7 +114,8 @@ internal sealed class BoundHttpConnection(
             .GroupBy(pair => pair.Name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => string.Join("&", group.Select(pair => pair.Value)), StringComparer.OrdinalIgnoreCase);
 
-    private static void RegisterAppliedValues(HttpRequestMessage request, IRuntimeSecretMask mask, string activityExecutionId,
+    // The other query values are the author's own. Masking those would damage a response in which they happen to occur.
+    private static void RegisterAppliedValues(HttpRequestMessage request, IReadOnlyCollection<string> appliedQuery, IRuntimeSecretMask mask, string activityExecutionId,
         string connectionName, bool maskAuthorizationParameter)
     {
         if (request.Headers.TryGetValues("Authorization", out var authorization))
@@ -131,7 +134,7 @@ internal sealed class BoundHttpConnection(
             foreach (var part in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
             {
                 var separator = part.IndexOf('=');
-                if (separator < 0)
+                if (separator < 0 || !appliedQuery.Contains(Uri.UnescapeDataString(part[..separator]), StringComparer.OrdinalIgnoreCase))
                     continue;
                 var value = Uri.UnescapeDataString(part[(separator + 1)..]);
                 if (value.Length > 0)

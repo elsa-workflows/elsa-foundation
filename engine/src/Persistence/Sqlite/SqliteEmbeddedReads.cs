@@ -13,7 +13,7 @@ public static partial class SqliteEmbeddedHosting
     {
         using var file = AcquireFile(path);
         EngineDb Open() => new EngineDb(file.Options);
-        return await EfStore.ConfirmRootChildBirthAsync(Open, scope, child, issuance, token);
+        return await ActorOwners.ConfirmRootChildBirthAsync(Open, scope, child, issuance, token);
     }
 
     internal static ActorCore.IActorReads CreateFoundationReads(string databasePath, int pageSize = 100)
@@ -28,7 +28,8 @@ public static partial class SqliteEmbeddedHosting
     private sealed class SqliteEmbeddedReads(string path, int pageSize)
         : ActorCore.IActorReads, Contract.IActorTerminalOutputReads, ActorCore.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
           ActorCore.IActorParkInboxReads, Contract.IActorRecordedValues,
-          ActorCore.IActorCommittedStateReads, ActorCore.IActorCommittedRetirementReads, IPendingRootStartReads
+          ActorCore.IActorCommittedStateReads, ActorCore.IActorCommittedRetirementReads, ActorCore.IActorLabelCounts,
+          IPendingRootStartReads
     {
         public ValueTask<IReadOnlyList<PendingRootStartHeader>> ReadPendingStartsAsync(ActorCore.BoundScope scope,
             string? after, int limit, CancellationToken token) =>
@@ -92,6 +93,10 @@ public static partial class SqliteEmbeddedHosting
             ActorCore.PageToken? from = null, CancellationToken cancellationToken = default) =>
             ReadAsync(reads => reads.ListAsync(scope, query, from, cancellationToken), cancellationToken);
 
+        public ValueTask<ActorCore.ActorLabelCounts> CountByLabelAsync(ActorCore.BoundScope scope, string type, string label,
+            CancellationToken cancellationToken = default) =>
+            ReadAsync(reads => reads.CountByLabelAsync(scope, type, label, cancellationToken), cancellationToken);
+
         public ValueTask<ActorCore.Page<ActorCore.JournalEntry>> TailAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
             ActorCore.PageToken? from = null, CancellationToken cancellationToken = default) =>
             ReadAsync(reads => reads.TailAsync(scope, actor, from, cancellationToken), cancellationToken);
@@ -104,7 +109,7 @@ public static partial class SqliteEmbeddedHosting
                 using var file = AcquireFile(path);
                 EngineDb Open() => new EngineDb(file.Options);
                 var cursor = await new RootAdmission(Open, TimeSpan.Zero).OpenJournalCursorAsync(token);
-                return await read(new EfStore(Open).OpenRootReads(cursor, pageSize));
+                return await read(new RootReads(new ReadStore(Open), new DeliveryStore(Open), cursor, pageSize));
             }
             catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)
             {

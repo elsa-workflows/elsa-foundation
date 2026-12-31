@@ -23,6 +23,7 @@ namespace Elsa.Studio.Preferences.Api;
 internal static class StudioPreferencesApi
 {
     private const string PreferencesRoute = "/_elsa/studio/preferences/{namespace}";
+    private const string DefaultRoute = PreferencesRoute + "/default";
 
     public static void MapStudioPreferencesApi(IEndpointRouteBuilder endpoints)
     {
@@ -37,22 +38,34 @@ internal static class StudioPreferencesApi
         var api = endpoints.MapEndpointGroup(owner, StudioPreferencesJsonContext.WireContext, jsonContentType: "application/json");
 
         api.MapUnboundOperation("GET", PreferencesRoute, "Get",
-                typeof(StudioPreferenceDocument), StatusCodes.Status200OK, null, HandleGetRequestAsync,
+                typeof(StudioPreferenceDocument), StatusCodes.Status200OK, null, context => HandleGetRequestAsync(context, tenantDefault: false),
                 containFailures: false)
             .RequireAnyPermission(PermissionKey.Wildcard, StudioPreferencesPermissions.Read)
             .AddOpenApiOperationTransformer(ConfigureGetOpenApiAsync);
 
         api.MapUnboundOperation("PUT", PreferencesRoute, "Put",
-                typeof(StudioPreferenceDocument), StatusCodes.Status200OK, null, HandlePutRequestAsync,
+                typeof(StudioPreferenceDocument), StatusCodes.Status200OK, null, context => HandlePutRequestAsync(context, tenantDefault: false),
                 containFailures: false)
             .RequireAnyPermission(PermissionKey.Wildcard, StudioPreferencesPermissions.Write)
             .AddOpenApiOperationTransformer(ConfigurePutOpenApiAsync);
+
+        // The one document per tenant and Studio host that applies to every user. Everyone may read it.
+        api.MapUnboundOperation("GET", DefaultRoute, "GetDefault",
+                typeof(StudioPreferenceDocument), StatusCodes.Status200OK, null, context => HandleGetRequestAsync(context, tenantDefault: true),
+                containFailures: false)
+            .RequireAnyPermission(PermissionKey.Wildcard, StudioPreferencesPermissions.Read);
+
+        api.MapUnboundOperation("PUT", DefaultRoute, "PutDefault",
+                typeof(StudioPreferenceDocument), StatusCodes.Status200OK, null, context => HandlePutRequestAsync(context, tenantDefault: true),
+                containFailures: false)
+            .RequireAnyPermission(PermissionKey.Wildcard, StudioPreferencesPermissions.ManageDefaults);
     }
 
-    private static async Task HandleGetRequestAsync(HttpContext httpContext)
+    private static async Task HandleGetRequestAsync(HttpContext httpContext, bool tenantDefault)
     {
         var result = await HandleGetAsync(
             GetRouteNamespace(httpContext),
+            tenantDefault,
             httpContext,
             httpContext.RequestServices.GetRequiredService<IStudioPreferenceService>(),
             httpContext.RequestServices.GetRequiredService<StudioPreferenceScopeResolver>(),
@@ -60,7 +73,7 @@ internal static class StudioPreferencesApi
         await result.ExecuteAsync(httpContext);
     }
 
-    private static async Task HandlePutRequestAsync(HttpContext httpContext)
+    private static async Task HandlePutRequestAsync(HttpContext httpContext, bool tenantDefault)
     {
         PutStudioPreferenceRequest? request;
         try
@@ -81,6 +94,7 @@ internal static class StudioPreferencesApi
 
         var result = await HandlePutAsync(
             GetRouteNamespace(httpContext),
+            tenantDefault,
             request,
             httpContext,
             httpContext.RequestServices.GetRequiredService<IStudioPreferenceService>(),
@@ -96,6 +110,7 @@ internal static class StudioPreferencesApi
 
     private static async Task<IResult> HandleGetAsync(
         string @namespace,
+        bool tenantDefault,
         HttpContext httpContext,
         [FromServices] IStudioPreferenceService preferences,
         [FromServices] StudioPreferenceScopeResolver scopes,
@@ -103,14 +118,14 @@ internal static class StudioPreferencesApi
     {
         try
         {
-            var key = await scopes.ResolveAsync(
-                httpContext.User,
-                httpContext.Request.Headers[StudioPreferenceScopeResolver.StudioHostIdHeader].FirstOrDefault(),
-                @namespace,
-                cancellationToken);
+            var hostId = httpContext.Request.Headers[StudioPreferenceScopeResolver.StudioHostIdHeader].FirstOrDefault();
+            var key = tenantDefault
+                ? await scopes.ResolveDefaultAsync(httpContext.User, hostId, @namespace, cancellationToken)
+                : await scopes.ResolveAsync(httpContext.User, hostId, @namespace, cancellationToken);
             var document = await preferences.FindAsync(key, cancellationToken);
+            // Nothing stored yet is normal, so it isn't a 404: browsers log every one of those as an error.
             if (document is null)
-                return Results.NotFound();
+                return Results.Text("null", "application/json");
 
             httpContext.Response.Headers.ETag = $"\"{document.Revision}\"";
             return Results.Json(document, StudioPreferencesJsonContext.WireContext.StudioPreferenceDocument, contentType: "application/json");
@@ -135,6 +150,7 @@ internal static class StudioPreferencesApi
 
     private static async Task<IResult> HandlePutAsync(
         string @namespace,
+        bool tenantDefault,
         PutStudioPreferenceRequest request,
         HttpContext httpContext,
         [FromServices] IStudioPreferenceService preferences,
@@ -143,11 +159,10 @@ internal static class StudioPreferencesApi
     {
         try
         {
-            var key = await scopes.ResolveAsync(
-                httpContext.User,
-                httpContext.Request.Headers[StudioPreferenceScopeResolver.StudioHostIdHeader].FirstOrDefault(),
-                @namespace,
-                cancellationToken);
+            var hostId = httpContext.Request.Headers[StudioPreferenceScopeResolver.StudioHostIdHeader].FirstOrDefault();
+            var key = tenantDefault
+                ? await scopes.ResolveDefaultAsync(httpContext.User, hostId, @namespace, cancellationToken)
+                : await scopes.ResolveAsync(httpContext.User, hostId, @namespace, cancellationToken);
             var condition = StudioPreferencePreconditions.Parse(
                 httpContext.Request.Headers[HeaderNames.IfMatch].FirstOrDefault(),
                 httpContext.Request.Headers[HeaderNames.IfNoneMatch].FirstOrDefault());

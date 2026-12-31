@@ -24,7 +24,7 @@ public static class SecretsWorkflowsServiceCollectionExtensions
     /// </para>
     /// <para>
     /// Scoped, because <see cref="Elsa.Secrets.Core.Resolution.ISecretValueResolver"/> is scoped: the durable secret
-    /// repositories behind it are bound to one access context.
+    /// record stores behind it are bound to one access context.
     /// </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">Another <see cref="IRuntimeSecretResolver"/> is already registered.</exception>

@@ -16,6 +16,10 @@ using Elsa.Api.Capabilities;
 using Elsa.Api.Capabilities.Contracts;
 using Elsa.Events;
 using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Foundation.Identity.Core.Security;
+using Microsoft.Extensions.Logging.Abstractions;
+using Elsa.Workflows.Runtime.Api.ValueAccess;
+using Elsa.Foundation.Identity.Security;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Workflows.Design.Validations;
 using Elsa.Workflows.Publishing;
@@ -32,6 +36,7 @@ using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Runtime.Api;
+using Elsa.Workflows.Runtime.Api.Runs;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Values;
 using Elsa.Workflows.Runtime.Services.Recovery;
@@ -161,7 +166,7 @@ public sealed class EngineRunListTests
     [Fact]
     public void A_run_reads_the_correlation_id_and_instance_name_its_labels_hold()
     {
-        // Correlate and Set Name label the instance (Native.NativeLabels); a run read shows them where the old core did.
+        // Correlate and Set Name label the instance (Native.NativeLabels); a run read shows them as its correlation id and name.
         var plain = Run("run-1", ActorStatus.Finished, "orders@1", "orders", 1_000, 1_500);
         var labelled = plain with
         {
@@ -194,9 +199,10 @@ public sealed class EngineRunListTests
 
     /// <summary>A shell with retained Actor workflow reads and the request's persistence scope.</summary>
     private static ServiceProvider Shell(Reads reads, PersistenceAccessContext access, IActivityInspectionContextAsync? authorization = null,
-        IWorkflowExecutableSourceReferenceStore? references = null)
+        IWorkflowExecutableSourceReferenceStore? references = null, IAuditEventSink? audit = null)
     {
         var services = new ServiceCollection();
+        if (audit is not null) services.AddSingleton(audit);
         services.AddSingleton<IWorkflowExecutableStore, InMemoryWorkflowExecutableStore>();
         if (references is not null) services.AddSingleton(references);
         services.AddSingleton<IPersistenceAccessContextAccessor>(new Access(access));
@@ -247,8 +253,10 @@ public sealed class EngineRunListTests
         var reader = new EngineRunReader(ordinary, executables, new Access(HostTenant),
             new EngineTestRuns(new EngineRuns(isolated, _ => ValueTask.FromResult<IActorReads>(tests))),
             new RetainedTestScopeStore(record));
+        var audit = new CapturedAudit();
         var results = new EnginePublishedActivityTestRunReader(reader, new EngineActivityTimeline(ordinary),
-            new HidesRuns(), new EngineRunInspection(ordinary, new RuntimeDurableValueStorageDriverRegistry([driver])));
+            new HidesRuns(), new EngineRunInspection(ordinary, new RuntimeDurableValueStorageDriverRegistry([driver])),
+            new WorkflowValueAccessAudit(new AuditEventPublisher([audit], TimeProvider.System, NullLogger<AuditEventPublisher>.Instance), new HidesRuns()));
 
         var evidence = await results.ReadAsync(record,
             new(requestedKind, "activity-source", "activity-artifact", "activity-definition", "activity-v1"), CancellationToken.None);
@@ -260,10 +268,12 @@ public sealed class EngineRunListTests
             Assert.Equal("Accepted", evidence?.Outcome);
             Assert.Equal("benign", evidence?.Outputs?.GetProperty("echo").GetString());
             Assert.Equal("in the blob store", evidence?.Outputs?.GetProperty("receipt").GetString());
+            Assert.Equal(("workflow-values.run", "bound-actor"), Assert.Single(audit.Items.Select(item => (item.Action, item.Target))));
         }
         else
         {
             Assert.Null(evidence);
+            Assert.Empty(audit.Items);
         }
     }
 
@@ -277,6 +287,8 @@ public sealed class EngineRunListTests
         {
             IsolatedActor = new("run-bound", "issued")
         });
+        var testSource = new WorkflowExecutableSourceReference("bound", "orders@1", "test", "draft", null, "orders", "1", "1", now, null,
+            WorkflowExecutableReferenceScope.TestRun, testScope.ExpiresAt);
         var malformed = Views[0] with { Header = Views[0].Header with { TypeData = "invalid" } };
         var misplacedTest = TestRun("misplaced-test", "bound");
         misplacedTest = misplacedTest with { Header = misplacedTest.Header with { Tenant = Tenant } };
@@ -285,9 +297,9 @@ public sealed class EngineRunListTests
         var tests = new Reads(misplacedRun, TestRun("run-bound", "bound"), TestRun("run-unbound", "bound"),
             TestRun("run-unknown-scope", "missing"));
         var runs = new EngineRuns(Scope, _ => ValueTask.FromResult<IActorReads>(ordinary));
+        var testRuns = new EngineTestRuns(new EngineRuns(isolated, _ => ValueTask.FromResult<IActorReads>(tests)));
         IWorkflowRetainedRunSource source = new EngineRunReader(runs, new InMemoryWorkflowExecutableStore(), new Access(HostTenant),
-            testRuns: new EngineTestRuns(new EngineRuns(isolated, _ => ValueTask.FromResult<IActorReads>(tests))),
-            testScopes: scopeStore);
+            testRuns: testRuns, testScopes: scopeStore);
 
         // A one-row dashboard budget must see both physical candidates in this hidden-only page.
         await using (var bounded = source.ReadAsync(Tenant).GetAsyncEnumerator())
@@ -319,12 +331,22 @@ public sealed class EngineRunListTests
         await foreach (var _ in source.ReadAsync("foreign"))
             throw new InvalidOperationException("A foreign request returned an Actor candidate.");
 
+        // An executable keeps the published runs and the test runs of an open scope, and only its own tenant sees them.
+        EngineWorkflowExecutableRetentionReader Retention(PersistenceAccessContext access) => new(runs, new Access(access), testRuns, scopeStore);
+        Assert.Equal(new Dictionary<string, int> { ["orders@1"] = 4, ["invoices@2"] = 2 }, await Retention(HostTenant).CountRunsAsync(default));
+        Assert.True(await Retention(HostTenant).IsPinnedAsync(testSource with { DeletedReason = "retired" }, default));
+        Assert.False(await Retention(HostTenant).IsPinnedAsync(testSource with { SourceVersion = "2" }, default));
+        Assert.False(await Retention(HostTenant).IsPinnedAsync(testSource with { PublicationScope = new("foreign") }, default));
+        var foreign = Retention(PersistenceAccessContext.Scoped(new PersistenceScope("foreign")));
+        Assert.Empty(await foreign.CountRunsAsync(default));
+        Assert.False(await foreign.IsPinnedAsync(testSource, default));
+
         ActorView TestRun(string actor, string scopeId)
         {
             var view = Run(actor, ActorStatus.Running, "orders@1", "orders", 1_000);
             var data = System.Text.Json.Nodes.JsonNode.Parse(view.Header.TypeData)!.AsObject();
             data["TestStart"] = System.Text.Json.JsonSerializer.SerializeToNode(new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart(
-                scopeId, testScope.ExpiresAt, Tenant, testScope.Partition.Value, scopeId, "test", "draft", null, "1", "1", "digest", null));
+                scopeId, testScope.ExpiresAt, Tenant, testScope.Partition.Value, scopeId, "test", "draft", null, "1", "1", EngineSourceStamp.Digest(testSource), null));
             return view with { Header = view.Header with { Tenant = isolated.Tenant, TypeData = data.ToJsonString() } };
         }
     }
@@ -369,6 +391,26 @@ public sealed class EngineRunListTests
             }
         }
         finally { folder.Delete(recursive: true); }
+    }
+
+    private sealed class CountingReads(ActorLabelCounts counts) : Reads, IActorLabelCounts
+    {
+        public ValueTask<ActorLabelCounts> CountByLabelAsync(BoundScope scope, string type, string label, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult((scope, type, label) == (Scope, WorkflowActor.ActorType, "executable") ? counts : throw new NotSupportedException());
+    }
+
+    [Fact]
+    public async Task Runs_are_counted_by_the_executable_they_run_with_or_without_a_foundation_that_counts()
+    {
+        var parked = Run("parked", ActorStatus.Faulted, "orders@1", "orders", 1);
+        var other = Run("other", ActorStatus.Finished, "invoices@2", "invoices", 1, 2);
+        var counting = new CountingReads(new(new Dictionary<string, int> { ["orders@1"] = 2, [Native.DetachedRegisteredWork.ModelKey] = 5 }, [parked, other]));
+        var walked = new Reads(parked, other, Run("first", ActorStatus.Running, "orders@1", "orders", 1), Run("second", ActorStatus.Running, "orders@1", "orders", 1));
+
+        foreach (var reads in new[] { counting, walked })
+            Assert.Equal(new Dictionary<string, int> { ["orders@1"] = 3, ["invoices@2"] = 1 },
+                await new EngineRuns(Scope, _ => ValueTask.FromResult<IActorReads>(reads)).CountByExecutableAsync(CancellationToken.None));
+        Assert.Empty(counting.Queries);
     }
 
     /// <summary>What the check before a version is deleted reads: every run of the workflow that can still go on, on all pages.</summary>
@@ -1386,6 +1428,41 @@ public sealed class EngineRunListTests
         });
     }
 
+    [Fact]
+    public async Task Each_retry_resolves_the_incident_it_was_for_and_numbers_its_attempt()
+    {
+        static string Row(int kind, int at, string rest) => $$"""{"NativeStructure":1,"Kind":{{kind}},"At":{{at}},"Node":"greet",{{rest}}}""";
+        static JournalEntry[] Fail(int revision, string frame) =>
+        [
+            new(revision, Row(2, revision * 100, $"\"Frame\":\"{frame}\"")),
+            new(revision, Row(4, revision * 100 + 1, $"\"Frame\":\"{frame}\"")),
+            new(revision, Row(6, revision * 100 + 1, $"\"Frame\":\"{frame}\",\"Code\":\"order.refused\",\"Message\":\"No stock.\",\"Open\":true")),
+            new(revision, $"\"intervention:{frame}:i{revision}\"")
+        ];
+        static JournalEntry Retry(int revision, string frame, string successor) =>
+            new(revision, Row(8, revision * 100, $"\"Frame\":\"{frame}\",\"Successor\":\"{successor}\",\"Reason\":\"Stock came in.\""));
+        var reads = new Reads(Run("run-1", ActorStatus.Running, "orders@1", "orders", 1_000))
+        {
+            Journal = new Dictionary<string, JournalEntry[]>
+                { ["run-1"] = [.. Fail(1, "f1"), Retry(2, "f1", "f2"), .. Fail(3, "f2"), Retry(4, "f2", "f3"), .. Fail(5, "f3")] }
+        };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+
+        var details = (await scope.ServiceProvider.GetRequiredService<IWorkflowInstanceDetailsService>().GetAsync(new("run-1"), CancellationToken.None))!;
+
+        Assert.Equal([("f1", "Resolved", 200L), ("f2", "Resolved", 400L), ("f3", "Open", null)], details.Incidents.Select(incident =>
+            (incident.ActivityExecutionId!, incident.Status, incident.ResolvedAt?.ToUnixTimeMilliseconds())));
+        var point = scope.ServiceProvider.GetRequiredService<IActivityExecutionInspectionService>();
+        ActivityExecutionRetryView?[] retries = [null, new(2, "f1", "Stock came in."), new(3, "f2", "Stock came in.")];
+        for (var attempt = 0; attempt < retries.Length; attempt++)
+        {
+            var step = (await point.GetAsync(new("run-1", "f" + (attempt + 1)), CancellationToken.None))!;
+            Assert.Equal(retries[attempt], step.Retry);
+            Assert.Equal(details.Incidents.ElementAt(attempt).Status, Assert.Single(step.Incidents).Status);
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -1393,7 +1470,8 @@ public sealed class EngineRunListTests
     {
         var reads = new Reads(Run("run-1", ActorStatus.Faulted, "orders@1", "orders", 1_000, 1_100))
             { Journal = new Dictionary<string, JournalEntry[]> { ["run-1"] = FaultedJournal() } };
-        using var shell = Shell(reads, HostTenant, references: new InMemoryWorkflowExecutableSourceReferenceStore());
+        var audit = new CapturedAudit();
+        using var shell = Shell(reads, HostTenant, references: new InMemoryWorkflowExecutableSourceReferenceStore(), audit: audit);
         await ((InMemoryWorkflowExecutableStore)shell.GetRequiredService<IWorkflowExecutableStore>()).SaveAsync(Compiled.ExecutableOf("orders@1", "orders",
             Compiled.Sequence("root", Compiled.WriteLine("greet", Compiled.VariableRead("text", "v-token",
                 policy: new(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: sensitive))))));
@@ -1408,9 +1486,36 @@ public sealed class EngineRunListTests
             Assert.Equal(sensitive, incident.SensitiveInputs);
             Assert.Equal(sensitive, !(incident.Message ?? "").Contains("hunter2", StringComparison.Ordinal));
         });
+        // The other step was only read to decide what to withhold.
+        Assert.Equal(["workflow-values.run", "workflow-values.step"], audit.Items.Select(item => item.Action));
+        Assert.Equal("f1", audit.Items[1].Detail["ActivityExecutionId"]);
         // The container's incident is on the container, in the run's list and on the selected step.
         Assert.Equal(["greet", "root"], run.Incidents.Select(incident => incident.ExecutableNodeId));
         Assert.Equal("root", Assert.Single(run.Selection.Execution.Incidents).ExecutableNodeId);
+    }
+
+    [Fact]
+    public async Task A_page_that_shows_correlation_ids_and_an_opened_step_are_each_audited_once()
+    {
+        var correlated = Views.Select(view => view.Header.Ref.Id is "run-1" or "run-4" ? view with
+        {
+            Header = view.Header with
+            {
+                Labels = new Dictionary<string, string>(view.Header.Labels) { [Native.NativeLabels.CorrelationId] = "private-canary" }
+            }
+        } : view).ToArray();
+        var reads = new Reads(correlated) { Journal = new Dictionary<string, JournalEntry[]> { ["run-4"] = FaultedJournal() } };
+        var audit = new CapturedAudit();
+        using var shell = Shell(reads, HostTenant, audit: audit);
+        using var scope = shell.CreateScope();
+
+        await ListAsync(shell, new ListWorkflowInstances(null, null, null, 25));
+        Assert.NotNull(await scope.ServiceProvider.GetRequiredService<IActivityExecutionInspectionService>().GetAsync(new("run-4", "f2"), CancellationToken.None));
+
+        Assert.Equal([("workflow-values.list", "workflow-runs"), ("workflow-values.step", "run-4")], audit.Items.Select(item => (item.Action, item.Target)));
+        Assert.Equal("run-4,run-1", audit.Items[0].Detail["WorkflowExecutionIds"]);
+        Assert.Equal("f2", audit.Items[1].Detail["ActivityExecutionId"]);
+        Assert.DoesNotContain("private-canary", JsonSerializer.Serialize(audit.Items), StringComparison.Ordinal);
     }
 
     [Fact]

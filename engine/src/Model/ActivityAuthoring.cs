@@ -19,11 +19,14 @@ internal enum TransitionKind { Complete, Suspend, Fault, Cancel }
 
 internal sealed record ActivityFault(string Code, string Message)
 {
-    /// <summary>The classification an authored <c>Fault</c> gives the fault, as the old core records it; null otherwise.</summary>
+    /// <summary>The classification an authored <c>Fault</c> gives the fault; null otherwise.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Category { get; init; }
 
-    /// <summary>The family an authored <c>Fault</c> names for the fault, as the old core records it; null otherwise.</summary>
+    /// <summary>The family an authored <c>Fault</c> names for the fault; null otherwise.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FaultType { get; init; }
+
+    /// <summary>Whether a retry would end in the same fault, so that the activity is not held for one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool IsFinal { get; init; }
 
     // Decided before the workflow sees the fault, so it is not stored.
     [JsonIgnore] internal bool IsRetryable { get; init; }
@@ -119,6 +122,8 @@ internal class ActivityContext
             (instance, frame, node, attempt, cancellationToken, iterationPath, effectKey);
 
     internal string? JobTenant { get; init; }
+    /// <summary>The attempts of this background job that were lost with their host; 0 in a turn.</summary>
+    internal int LostAttempts { get; init; }
     /// <summary>The tenant the foundation admitted the instance under, in a turn; null where the turn has none (#6396).</summary>
     internal string? Tenant { get; init; }
     public ActorRef Instance { get; }
@@ -181,6 +186,7 @@ internal sealed record NativeHostedCall(string Activity, JsonObject Inputs, stri
 {
     internal object? ActivationRegistration { get; init; }
     internal string? KeyPrefix { get; init; }
+    internal int LostAttempts { get; init; }
     internal IReadOnlyList<string> WorkflowReferenceInputs { get; init; } = [];
     internal RegisteredWaitCallback? WaitCallback { get; init; }
     internal ExactWorkflowStart? ExactStart { get; init; }
@@ -234,7 +240,8 @@ internal sealed record NativeSecretReference(string Name, string? TypeName = nul
 /// An installed activity's background placement (spec 1263): it runs as a background job. All null and 0 for a node an author placed in the
 /// background whose activity declares no placement: no time limit. Internal, as <see cref="NativeSecretReference"/> is.
 /// </summary>
-internal sealed record NativeBackgroundPlacement(string? TimeoutInput = null, long DefaultTimeoutMilliseconds = 0, string? TimeoutOutcome = null);
+internal sealed record NativeBackgroundPlacement(string? TimeoutInput = null, long DefaultTimeoutMilliseconds = 0, string? TimeoutOutcome = null,
+    string? TimeoutFaultInput = null);
 
 /// <summary>
 /// A warning a step raised (#6795), recorded on its execution: a stable code, a message that carries no value, whether it
@@ -337,6 +344,7 @@ internal static class RegisteredLeaf
                 PinnedVersion = leaf.PinnedVersion,
                 ActivationRegistration = leaf.ActivationRegistration,
                 KeyPrefix = leaf.KeyPrefix,
+                LostAttempts = context.LostAttempts,
                 WorkflowReferenceInputs = leaf.WorkflowReferenceInputs,
                 WaitCallback = waitCallback,
                 ExactStart = context.ExactStart,

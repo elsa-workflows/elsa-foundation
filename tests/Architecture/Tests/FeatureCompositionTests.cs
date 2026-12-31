@@ -67,6 +67,12 @@ public sealed class FeatureCompositionTests
     /// </summary>
     private static readonly string EmbeddedWorkflows = ShellBuilder.ResolveFeatureName(typeof(EmbeddedWorkflowsFeature));
 
+    /// <summary>
+    /// It takes the place of the file-system lock and then needs its database as soon as a startup task takes a lock. So it
+    /// composes in a shell of its own.
+    /// </summary>
+    private const string DatabaseLock = "DatabaseDistributedLocking";
+
     [Fact]
     public void Every_packable_runtime_library_is_loaded_so_its_features_are_composed()
     {
@@ -90,7 +96,7 @@ public sealed class FeatureCompositionTests
 
         var (compositions, withoutHttp, inProcess, embedded) = Compositions(features);
         await using var host = await CompositionHost.StartAsync(compositions);
-        // Each engine host owns its default shell and requires a host restart to change that selection.
+        // The engine takes only a host's default shell, so each alternative needs its own host.
         await using var withoutHttpHost = await CompositionHost.StartAsync([withoutHttp]);
         await using var inProcessHost = await CompositionHost.StartAsync([inProcess]);
         await using var embeddedHost = await CompositionHost.StartAsync([embedded]);
@@ -185,11 +191,11 @@ public sealed class FeatureCompositionTests
         }
 
         var main = Alternatives.SelectMany(alternative => alternative.Second)
-            .Concat([WorkflowsEngineHostingFeature.FeatureName, EmbeddedWorkflows]);
+            .Concat([WorkflowsEngineHostingFeature.FeatureName, EmbeddedWorkflows, DatabaseLock]);
         var withoutHttp = Alternatives.SelectMany(alternative => alternative.First)
-            .Concat(["ActivitiesHttp", WorkflowsEngineHostingFeature.FeatureName, EmbeddedWorkflows]);
+            .Concat(["ActivitiesHttp", WorkflowsEngineHostingFeature.FeatureName, EmbeddedWorkflows, DatabaseLock]);
         var inProcess = Alternatives.SelectMany(alternative => alternative.First)
-            .Concat([WorkflowsRuntimeHostingFeature.FeatureName, EmbeddedWorkflows]);
+            .Concat([WorkflowsRuntimeHostingFeature.FeatureName, EmbeddedWorkflows, DatabaseLock]);
         string[] addElsa =
         [
             EmbeddedWorkflows, WorkflowsEngineHostingFeature.FeatureName,
@@ -200,7 +206,8 @@ public sealed class FeatureCompositionTests
         var embeddedNames = addElsa.Concat(addElsa.SelectMany(name => resolver.ResolveDependencies(name, catalog)))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var embedded = features.Where(feature => embeddedNames.Contains(ShellBuilder.ResolveFeatureName(feature))).ToArray();
-        return ([new("default", Without(main))], new("default", Without(withoutHttp)), new("default", Without(inProcess)), new("default", embedded));
+        var databaseLock = features.Where(feature => ShellBuilder.ResolveFeatureName(feature) == DatabaseLock).ToArray();
+        return ([new("default", Without(main)), new("database-lock", databaseLock)], new("default", Without(withoutHttp)), new("default", Without(inProcess)), new("default", embedded));
     }
 
     /// <summary>A service type with its key, as one <see cref="ServiceDescriptor"/> registers it.</summary>
@@ -443,6 +450,8 @@ public sealed class FeatureCompositionTests
                 ["DatabaseDistributedLocking"] = new() { ["Provider"] = "PostgreSql", ["ConnectionString"] = "Host=127.0.0.1;Database=elsa" },
                 // Activation clones the remote, so the remote is a local repository and the clone stays in the directory.
                 ["WorkflowsDesignGitReconciliation"] = new() { ["RemoteUrl"] = GitRemote(directory), ["LocalCachePath"] = Path.Join(directory, "git-clone") },
+                // Refuses to start without the authorities that may receive the token of the host.
+                ["FoundationIdentityExternalOidcTokenFile"] = new() { ["Authorities:0"] = "https://identity.example", ["TokenFile"] = Path.Join(directory, "token") },
             };
         }
 

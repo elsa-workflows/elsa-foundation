@@ -52,7 +52,7 @@ public sealed class CodeFirstDynamicConformanceTests
         var child = Assert.Single(Assert.Single(CreateStructureService().ProjectChildren(state.RootActivity)).Activities);
         Assert.Equal("note", child.NodeId);
         Assert.Equal("Acme.Note", entry.ActivityTypeKey);
-        Assert.Equal("3.4.5-rc.2+local", entry.Version);
+        Assert.Equal("3.4.5-rc.2", entry.Version);
         Assert.Equal(ActivityCatalogStableIds.VersionId(entry.ActivityTypeKey, entry.Version), child.ActivityVersionId);
         var input = Assert.Single(child.Inputs);
         Assert.Equal("note-text", Assert.Single(entry.Inputs).ReferenceKey);
@@ -149,7 +149,7 @@ public sealed class CodeFirstDynamicConformanceTests
         var source = new ClrActivityReconciliationSource(Options.Create(new ClrReconciliationOptions()), registry);
         var entry = Assert.Single(await source.Read(CancellationToken.None), item => item.ActivityTypeKey == key);
         Assert.Equal(Elsa.Activities.ActivityRegistry.CatalogConsumer, entry.ConsumerKey);
-        Assert.Equal(registration.Descriptor.Version, entry.Version);
+        Assert.Equal(registration.Descriptor.Version.Split('+')[0], entry.Version);
         Assert.Equal(new[] { "Break" }, DeclaredPortKeys(entry.DesignFacets));
         var versionId = ActivityCatalogStableIds.VersionId(key, entry.Version);
         var state = Compile(new StockBreakWorkflow());
@@ -221,13 +221,12 @@ public sealed class CodeFirstDynamicConformanceTests
         Assert.Equal(Elsa.Activities.SecretBindingRefusalReason.EchoedToOutput, declared.SecretBindingRefusal);
         Assert.Equal("Braces", registration.Descriptor.Presentation.Icon);
         Assert.True(registration.Descriptor.Presentation.IsDiscoverable);
-        Assert.False(registration.Descriptor.EffectFree);
         Assert.Null(registration.Descriptor.Background);
 
         var source = new ClrActivityReconciliationSource(Options.Create(new ClrReconciliationOptions()), registry);
         var entry = Assert.Single(await source.Read(CancellationToken.None), item => item.ActivityTypeKey == key);
         Assert.Equal(Elsa.Activities.ActivityRegistry.CatalogConsumer, entry.ConsumerKey);
-        Assert.Equal(registration.Descriptor.Version, entry.Version);
+        Assert.Equal(registration.Descriptor.Version.Split('+')[0], entry.Version);
         var versionId = ActivityCatalogStableIds.VersionId(key, entry.Version);
         var version = new ActivityDefinitionVersion(entry.Version, "inline-definition")
         {

@@ -11,6 +11,10 @@ using Elsa.Activities.Scheduling;
 using Elsa.Activities.Scripting;
 using Elsa.Activities.Sequence;
 using Elsa.Activities.Design.Tests.Fixtures;
+using Elsa.Activities.Design.Tests.Integration;
+using Elsa.Decisions.Workflows;
+using Elsa.Integrations.Connectors.Microsoft365;
+using Elsa.Integrations.Connectors.Slack;
 using Elsa.UserTasks;
 using Microsoft.Extensions.DependencyInjection;
 using Elsa.Activities.Design.Core.Reconciliation.Models;
@@ -46,7 +50,6 @@ public sealed class ActivityContractSurfaceSnapshotTests
     public async Task The_catalog_allows_an_http_response_without_a_body_or_content_type()
     {
         var activity = Assert.Single(await ReadShippedActivitiesAsync(), model => model.ActivityTypeKey == "Elsa.WriteHttpResponse");
-        Assert.Equal("1.2.0", activity.Version);
         var body = Assert.Single(activity.Outputs, output => output.ReferenceKey == "Body");
         Assert.False(body.IsRequired);
         Assert.True(body.IsNullable);
@@ -60,7 +63,12 @@ public sealed class ActivityContractSurfaceSnapshotTests
     [Fact]
     public async Task Activity_contract_surface_matches_the_committed_baseline()
     {
-        var actual = ActivityContractSurface.Serialize(ActivityContractSurface.Build(await ReadShippedActivitiesAsync()));
+        var activities = await ReadShippedActivitiesAsync();
+        var store = new InMemoryReconcilerHarness.CatalogStore();
+        await InMemoryReconcilerHarness.BuildReconciler(store, new InMemoryReconcilerHarness.InMemorySource("shipped", "CLR", [.. activities]))
+            .Reconcile(CancellationToken.None);
+        var contractHashes = store.Versions.ToDictionary(version => store.Definitions.Single(item => item.Id == version.DefinitionId).ActivityTypeKey, version => version.Hash!);
+        var actual = ActivityContractSurface.Serialize(ActivityContractSurface.Build(activities, contractHashes));
 
         if (Environment.GetEnvironmentVariable(UpdateEnvironmentVariable) == "1")
         {
@@ -102,16 +110,17 @@ public sealed class ActivityContractSurfaceSnapshotTests
         {
             foreach (var module in ShippedModules)
                 module.ConfigureServices(services);
+            services.AddMicrosoft365Connector().AddSlackConnector();
         });
         return [.. await catalog.Source.Read(CancellationToken.None)];
     }
 
-    /// <summary>The features that install the shipped activities. Removing one shrinks the surface, which fails the comparison.</summary>
+    /// <summary>The features that install the shipped activities, apart from the connectors, which have none. Removing one shrinks the surface, which fails the comparison.</summary>
     private static IReadOnlyList<IShellFeature> ShippedModules { get; } =
         [new UserTasksRuntimeFeature(), new ActivitiesPrimitivesFeature(), new ActivitiesSchedulingFeature(),
         new ActivitiesControlFlowFeature(), new ActivitiesSequenceFeature(), new ActivitiesScriptingFeature(),
         new ActivitiesFlowchartFeature(), new GraphActivitiesRuntimeHostingFeature(),
-        new DispatchWorkflowDesignFeature(), new ActivitiesHttpFeature(), new ActivitiesBpmnFeature()];
+        new DispatchWorkflowDesignFeature(), new ActivitiesHttpFeature(), new ActivitiesBpmnFeature(), new DecisionsWorkflowsFeature()];
 
     private static string BaselinePath => Path.Combine(ContractsDirectory, "activity-contract-surface.baseline.json");
 

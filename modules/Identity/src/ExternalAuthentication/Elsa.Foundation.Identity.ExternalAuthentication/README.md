@@ -47,6 +47,10 @@ within both the connection's approved boundary and deployment policy. Existing l
 roles and permissions; later sign-ins do not call a provisioning policy to replace manual memberships.
 Provider groups, role names and permission claims do not grant Elsa authority automatically.
 
+`RoleMappings` in the settings of the host can give a session the Elsa roles that belong to a claim of the provider.
+They hold for that session only and are never saved. See
+[roles from the identity provider](../../../../../docs/reference/identity-configuration.md#roles-from-the-identity-provider).
+
 ## Guarded lifecycle and recovery
 
 `IConnectionWriter` authorizes before reading global catalog state. Creation starts with a disabled draft;

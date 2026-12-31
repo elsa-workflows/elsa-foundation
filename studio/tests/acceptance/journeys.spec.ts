@@ -24,6 +24,7 @@ import { installedActivityTestRunJourney } from "./installedActivityTestRunJourn
 import { publishedActivityTestRunJourney } from "./publishedActivityTestRunJourney";
 import { tabbedSecretsJourney } from "./tabbedSecretsJourney";
 import { templateToastJourney } from "./templateToastJourney";
+import { builtInTemplatesJourney } from "./builtInTemplatesJourney";
 import { executableActivityBindingsJourney, executableDesignerJourney } from "./executableDesignerJourney";
 import { workflowFoldersJourney } from "./workflowFoldersJourney";
 import { runCancellationJourney } from "./runCancellationJourney";
@@ -55,12 +56,15 @@ import { hiddenInstalledActivityJourney } from "./installedActivityJourney";
 import { structuredLogsReadabilityJourney } from "./structuredLogsReadabilityJourney";
 import { phoneContentJourney } from "./phoneContentJourney";
 import { scriptVariableWritesJourney } from "./scriptVariableWritesJourney";
+import { themesJourney } from "./themesJourney";
 import { timeZoneJourney } from "./timeZoneJourney";
 import { stepWorkflowStateJourney } from "./stepWorkflowStateJourney";
+import { comboBoxInputJourney } from "./comboBoxInputJourney";
 import { logStepJourney } from "./logStepJourney";
 import { runErrorStepNamesJourney } from "./runErrorStepNamesJourney";
 import { switchMatchAnyJourney } from "./switchMatchAnyJourney";
 import { activityEditorViews, editorViews, expectSaved, issueList, issuesToggle, openContractMember, openIssues, reviewPublication, saveStatus, saveWorkflow, setAutosave } from "../workflowEditor";
+import { addDeclaration } from "../workflowData";
 
 async function capture(page: Page, info: TestInfo, name: string) {
   await assertToastPlacementHolds(page);
@@ -167,6 +171,7 @@ test("start trigger placement and recovery", async ({ page }, info) => startTrig
 test("settings tabs and preserved edits", async ({ page }, info) => settingsTabsJourney(page, info, capture));
 test("structured logs table accessibility", async ({ page }, info) => structuredLogsJourney(page, info, capture));
 test("structured logs readability and recovery", async ({ page }, info) => structuredLogsReadabilityJourney(page, info, capture));
+test("pick a Studio theme", async ({ page }, info) => themesJourney(page, info, capture));
 test("phone authoring and settings content priority", async ({ page }, info) => phoneContentJourney(page, info, capture));
 test("executable activity bindings fit the inspector", async ({ page }, info) => {
   await executableActivityBindingsJourney(page, info, capture, id => designerDefinitions.get(page)!.push(id));
@@ -777,6 +782,10 @@ test("save template toast", async ({ page }, info) => {
   await templateToastJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 
+test("start from the built-in templates and hide them", async ({ page }, info) => {
+  await builtInTemplatesJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
 test("workflow toolbar retains publication and draft status", async ({ page }, info) => {
   const name = `Publication status ${info.project.name}`;
   await expect(page.locator("html")).toHaveAttribute("data-theme-mode", info.project.use.colorScheme ?? "light");
@@ -800,9 +809,8 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
   }]);
 
   const header = page.locator(".studio-editor-header");
-  const live = header.locator(".studio-editor-state");
+  const live = header.locator(".studio-editor-live");
   await expect(header.getByText("Draft", { exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(live).toContainText("Not published");
   await reviewPublication(page);
   const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
   const publish = review.getByRole("button", { name: "Publish", exact: true });
@@ -832,6 +840,7 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
   // Nothing changed since, so publishing again makes no new version.
   await reviewPublication(page);
   await expect(review).toContainText(`Version ${version} already matches your draft, so no new version is made.`, { timeout: 60_000 });
+  await review.getByRole("button", { name: "Review changes", exact: true }).click();
   await capture(page, info, "publish-unchanged");
   await publish.click();
   await expect(versionHeading).toHaveText(`Version ${version} is active in default.`, { timeout: 30_000 });
@@ -841,8 +850,7 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
   await setAutosave(page, false);
   const views = editorViews(page);
   await views.getByRole("tab", { name: "Inputs", exact: true }).click();
-  await page.getByRole("button", { name: "Add input", exact: true }).click();
-  await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Order");
+  await addDeclaration(page, "input", "Order");
   // Return to the Designer surface from the original publication audit with the draft still dirty.
   await views.getByRole("tab", { name: "Designer", exact: true }).click();
   await expect(saveStatus(page)).toHaveText("Unsaved changes");
@@ -1093,6 +1101,10 @@ test("Home counts workflow runs", async ({ page }, info) => {
 
 test("run error names the step as authored", async ({ page }, info) => {
   await runErrorStepNamesJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
+test("combo box input takes a listed or another value", async ({ page }, info) => {
+  await comboBoxInputJourney(page, info, capture, id => designerDefinitions.get(page)!.push(id));
 });
 
 test("Log step authored in Studio writes to the host log", async ({ page }, info) => {

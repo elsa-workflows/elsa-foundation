@@ -13,6 +13,8 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 internal sealed partial class RootAdmission(Func<EngineDb> create, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure = null,
     OwnerWake? wake = null)
 {
+    private readonly ActorInbox _inbox = new(create, deduplicationWindow, pressure, wake);
+
     // Work that nobody waits for gives up soon instead of holding what others need.
     private readonly DeliveryStore _background = new(() =>
     {
@@ -44,18 +46,18 @@ internal sealed partial class RootAdmission(Func<EngineDb> create, TimeSpan dedu
     internal Task<Contract.Admission?> StartProtectedAsync(ProtectedStart start, ProtectRootStartAsync protect, CancellationToken token,
         CancellationToken caller) => new ProtectedRootAdmission(Store, deduplicationWindow, pressure).AdmitAsync(start, protect, token, caller);
 
-    /// <inheritdoc cref="ExclusiveStarts.ClaimAsync"/>
+    /// <summary>Claims an exclusive key or returns the reference that still holds it.</summary>
     internal Task<string?> ClaimExclusiveKeyAsync(string tenant, string reference, string exclusiveKey, CancellationToken token) =>
-        Store.RunAsync((store, ct) => ExclusiveStarts.ClaimAsync(store, tenant, reference, exclusiveKey, ct), token);
+        Store.RunAsync((store, ct) => store.ClaimExclusiveAsync(tenant, reference, exclusiveKey, ct), token);
 
     /// <summary>Admits a message for one workflow, or returns null when its caller stopped waiting first.</summary>
     /// <param name="reserved">An attempt that the caller of this method already began.</param>
     internal Task<Contract.Admission?> SendAsync(DirectMessage message, CancellationToken token, RootAdmissionPressure.Attempt? reserved = null) =>
-        new MessageAdmission(Store, deduplicationWindow, pressure).AdmitAsync(message, token, reserved);
+        _inbox.SendAsync(message, token, reserved);
 
     /// <summary>Admits an operator command, or returns null when its caller stopped waiting first.</summary>
     /// <param name="reserved">An attempt that the caller of this method already began.</param>
     internal Task<Contract.Admission?> OperateAsync(OperatorCommandRequest command, CancellationToken token,
         RootAdmissionPressure.Attempt? reserved = null) =>
-        new OperatorAdmission(Store, deduplicationWindow, pressure).AdmitAsync(command, token, reserved);
+        _inbox.OperateAsync(command, token, reserved);
 }

@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Integrations.Connectors.Slack.Activities;
 
 [Activity("Slack.LookupUserByEmail", Icon = "user")]
-[Version("1.0.0")]
+[Version("1.0.1")]
 public sealed class LookupUserByEmail(
     IHttpClientFactory httpClientFactory,
     IHttpConnectionApplicator connectionApplicator,
@@ -14,6 +14,7 @@ public sealed class LookupUserByEmail(
     : SlackActivity<SlackUserLookupResult>(httpClientFactory, connectionApplicator, loggerFactory)
 {
     [ActivityInput(Tier = InputTier.Essential, Description = "Requires users:read and users:read.email.")]
+    [Required]
     public string Email { get; set; } = "";
 
     protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)

@@ -148,13 +148,13 @@ def blobs(commit: str) -> dict[str, tuple[str, int]]:
     return result
 
 
-def read_blobs(ids: list[str]) -> dict[str, str]:
+def read_blobs(ids: list[str], *, errors: str = "replace") -> dict[str, str]:
     output = git("cat-file", "--batch", stdin="\n".join(ids).encode())
     result, position = {}, 0
     for blob in ids:
         end = output.index(b"\n", position)
         size = int(output[position:end].split()[2])
-        result[blob] = output[end + 1:end + 1 + size].decode("utf-8-sig", errors="replace")
+        result[blob] = output[end + 1:end + 1 + size].decode("utf-8-sig", errors=errors)
         position = end + 1 + size + 1
     return result
 

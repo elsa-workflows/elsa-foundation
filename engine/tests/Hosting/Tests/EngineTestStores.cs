@@ -2,7 +2,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
-/// <summary>Two separate empty databases for one test: the engine's own store and the Runtime store.</summary>
+/// <summary>The empty databases of one test: the engine's own store and the Runtime store, which can also share one.</summary>
 internal sealed class EngineTestStores : IAsyncDisposable
 {
     private readonly DirectoryInfo? _directory;
@@ -19,7 +19,7 @@ internal sealed class EngineTestStores : IAsyncDisposable
 
     private EngineTestStores(ServerTestDatabase foundation, ServerTestDatabase runtime)
     {
-        _databases = [foundation, runtime];
+        _databases = foundation == runtime ? [foundation] : [foundation, runtime];
         Provider = ServerTestDatabase.Provider;
         Foundation = foundation.ConnectionString;
         Runtime = runtime.ConnectionString;
@@ -41,6 +41,13 @@ internal sealed class EngineTestStores : IAsyncDisposable
     public static async Task<EngineTestStores> CreateAsync(bool server, CancellationToken token) => server
         ? new(await ServerTestDatabase.CreateAsync("foundation", token), await ServerTestDatabase.CreateAsync("runtime", token))
         : new(Directory.CreateTempSubdirectory("engine-host-"));
+
+    /// <summary>One database of a server for both stores, so that a start and its first turn can share a commit.</summary>
+    public static async Task<EngineTestStores> CreateSharedAsync(CancellationToken token)
+    {
+        var database = await ServerTestDatabase.CreateAsync("shared", token);
+        return new(database, database);
+    }
 
     public async ValueTask DisposeAsync()
     {

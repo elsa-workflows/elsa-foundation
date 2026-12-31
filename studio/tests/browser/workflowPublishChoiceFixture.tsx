@@ -199,8 +199,6 @@ function createPublicationContext(baseUrl: string, outcome: string, recordCall: 
           policySource: "request",
           policyRevision: 1,
           canActivate: !blocked,
-          claims: [],
-          triggers: [],
           conflicts: blocked ? [{
             key: "http:GET:/orders",
             cardinality: "exclusive",

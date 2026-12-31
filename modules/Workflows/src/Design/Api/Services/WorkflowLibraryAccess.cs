@@ -63,13 +63,12 @@ internal static class WorkflowLibraryAccess
 
     public static async ValueTask<WorkflowLibraryReadScope> ReadScopeAsync(HttpContext context, CancellationToken cancellationToken)
     {
-        LibraryVisibilityStartupTask.Validate(context.RequestServices.GetRequiredService<IServiceCollection>());
-        var policy = context.RequestServices.GetService<IWorkflowLibraryVisibilityPolicy>();
+        var policy = context.RequestServices.GetServices<IWorkflowLibraryVisibilityPolicy>().SingleOrDefault();
         if (policy is null)
         {
             // A handler may hide a definition on a different page. Authorizing only returned rows
             // would still reveal that hidden inventory through counts and continuation tokens.
-            if (context.RequestServices.GetServices<IPermissionResourceHandler>().Any())
+            if (context.RequestServices.GetServices<IPermissionResourceHandler>().Any(WorkflowDesignPermissions.MayRestrictDefinitions))
                 throw new WorkflowLibraryAuthorizationException("This host must configure workflow library query visibility before browsing.");
             return new("tenant-action-v1");
         }

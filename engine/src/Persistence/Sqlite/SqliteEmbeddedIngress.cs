@@ -72,9 +72,7 @@ public static partial class SqliteEmbeddedHosting
         async Task ReadPressureAsync(CancellationToken token)
         {
             using var lease = AcquireFile(path);
-            var store = new EfStore(() => new EngineDb(lease.Options))
-                { AdmissionPressure = pressure };
-            await store.PrimeAdmissionPressureAsync(token);
+            await ActorOwners.PrimeAdmissionPressureAsync(() => new EngineDb(lease.Options), pressure, token);
         }
     }
 

@@ -4,11 +4,13 @@ using Elsa.Activities;
 using Elsa.Connections.Authorization;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Authorization;
+using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Management;
 using Elsa.Connections.Management.Update;
 using Elsa.Connections.Core.Resolution;
+using Elsa.Connections.Core.Types;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Types;
@@ -238,6 +240,41 @@ public sealed class ConnectionPermissionTests
         Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
     }
 
+    [Theory]
+    [InlineData(TokenEndpointScheme.TokenUrl, "http://evil.example/token")]
+    [InlineData(TokenEndpointScheme.TokenUrl, "http://login.example:8443/token")]
+    [InlineData(HttpConnectionSettingKeys.AllowInsecureHttp, "true")] // The token endpoint already uses plain HTTP, the requests don't.
+    public async Task UpdatingWhereTheSchemeSendsABoundSecret_RequiresBindSecretPermission(string setting, string value)
+    {
+        var gate = new RecordingGate();
+        await using var provider = CreateProvider(gate, scheme: new TokenEndpointScheme());
+        await using var scope = provider.CreateAsyncScope();
+        var secrets = scope.ServiceProvider.GetRequiredService<ISecretManager>();
+        var operations = new ConnectionOperations(scope.ServiceProvider);
+        var settings = new Dictionary<string, string>
+        {
+            [HttpConnectionSettingKeys.AllowedHosts] = "api.example",
+            [TokenEndpointScheme.TokenUrl] = "http://login.example/token"
+        };
+        await secrets.CreateAsync(Tenant, new CreateSecretRequest { Name = "client-secret", Value = "made-up", TypeName = SecretTypeNames.Text });
+        await scope.ServiceProvider.GetRequiredService<IConnectionManager>().CreateAsync(Tenant, new CreateConnectionRequest
+        {
+            Name = "exchange",
+            AuthScheme = HttpAuthSchemes.OAuth2,
+            Settings = settings,
+            SecretFields = new Dictionary<string, ConnectionSecretFieldInput> { ["clientSecret"] = new() { ExistingSecretName = "client-secret" } }
+        });
+        gate.DenyBindSecret = true;
+
+        settings[TokenEndpointScheme.Scopes] = "https://api.example/.default"; // A scope can look like a URL, but nothing is sent there.
+        await operations.UpdateAsync(Tenant, "exchange", new UpdateConnectionRequest { Settings = settings });
+        settings[setting] = value;
+        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() =>
+            operations.UpdateAsync(Tenant, "exchange", new UpdateConnectionRequest { Settings = settings }).AsTask());
+
+        Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
+    }
+
     [Fact]
     public async Task Test_RequiresTestPermission()
     {
@@ -354,16 +391,40 @@ public sealed class ConnectionPermissionTests
         [HttpConnectionSecretFields.Token] = new() { SourceKind = "unknown-source", Value = "tok" }
     };
 
-    private static ServiceProvider CreateProvider(RecordingGate gate, bool workflows = false) =>
+    private static ServiceProvider CreateProvider(RecordingGate gate, bool workflows = false, IAuthenticationSchemeProvider? scheme = null) =>
         ConnectionsTestComposition.CreateProvider(workflows: workflows, configure: services =>
         {
             services.Replace(ServiceDescriptor.Scoped<IConnectionPermissionGate>(_ => gate));
+            if (scheme is not null)
+                services.AddSingleton(scheme);
             if (workflows)
             {
                 services.Replace(ServiceDescriptor.Scoped<IWorkflowExecutionPartitionAccessor>(_ => new FixedPartition(Tenant)));
                 services.Replace(ServiceDescriptor.Scoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>());
             }
         });
+
+    private sealed class TokenEndpointScheme : IAuthenticationSchemeProvider
+    {
+        public const string TokenUrl = "tokenUrl";
+        public const string Scopes = "scopes";
+
+        public AuthSchemeDescriptor Descriptor { get; } = new(
+            HttpAuthSchemes.OAuth2,
+            "Token endpoint",
+            [
+                new AuthSchemeField(TokenUrl, "Token URL", Sensitive: false, "text"),
+                new AuthSchemeField(Scopes, "Scopes", Sensitive: false, "text"),
+                new AuthSchemeField("clientSecret", "Client secret", Sensitive: true, "password")
+            ],
+            HasInteractiveAuthorization: false,
+            HasRefreshableState: false,
+            HasRevocation: false,
+            RequiresWritableStore: false);
+
+        public CredentialDestinations DestinationsOf(string fieldName, IReadOnlyDictionary<string, string> settings, CredentialDestinations requests) =>
+            new(AllowedHostsPolicy.Fixed(new Uri(settings[TokenUrl]).Host), AllowInsecureHttp: true, [new Uri(settings[TokenUrl])]);
+    }
 
     private sealed class RecordingGate : IConnectionPermissionGate
     {

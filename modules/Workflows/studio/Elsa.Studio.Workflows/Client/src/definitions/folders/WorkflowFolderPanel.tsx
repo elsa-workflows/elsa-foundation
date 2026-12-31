@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { FolderPlus } from "lucide-react";
-import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { lazyComponent, preloadWhenIdle, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { OverflowMenu, StudioAlert, StudioCheckboxField, StudioIconButton, StudioOrganizeSection } from "@elsa-workflows/studio-ui";
 import { getDialogs } from "../../shared/dialogs";
 import { notifySuccess } from "../../shared/notifications";
@@ -12,8 +12,8 @@ import { WorkflowFolderDeletionDialog } from "./WorkflowFolderDeletionDialog";
 import { findTreeItemByKey, WorkflowFolderTree } from "./WorkflowFolderTree";
 import "./workflowFolders.css";
 
-const RenameWorkflowFolderDialog = lazy(() => import("./WorkflowFolderMutationDialogs").then(module => ({ default: module.RenameWorkflowFolderDialog })));
-const MoveWorkflowFolderDialog = lazy(() => import("./WorkflowFolderMutationDialogs").then(module => ({ default: module.MoveWorkflowFolderDialog })));
+const RenameWorkflowFolderDialog = lazyComponent(() => import("./WorkflowFolderMutationDialogs").then(module => ({ default: module.RenameWorkflowFolderDialog })));
+const MoveWorkflowFolderDialog = lazyComponent(() => import("./WorkflowFolderMutationDialogs").then(module => ({ default: module.MoveWorkflowFolderDialog })));
 
 /** The folder tree beside the definitions list, with the actions on the chosen folder. */
 export function WorkflowFolderPanel({ context, selection, selected, includeDescendants, canManage, onSelect, onIncludeDescendants, onChanged }: {
@@ -43,6 +43,7 @@ export function WorkflowFolderPanel({ context, selection, selected, includeDesce
   currentSelection.current = selection;
 
   useEffect(() => { void loadPage(); }, [loadPage]);
+  useEffect(() => preloadWhenIdle(RenameWorkflowFolderDialog, MoveWorkflowFolderDialog), []);
 
   // Shows where the chosen folder is, also when the address or a saved view chose it or it moved.
   const revealed = useRef("");

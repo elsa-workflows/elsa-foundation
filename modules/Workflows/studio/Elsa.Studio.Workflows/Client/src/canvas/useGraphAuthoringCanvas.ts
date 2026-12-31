@@ -86,6 +86,8 @@ export function useGraphAuthoringCanvas<TDocument>({
   return {
     nodes,
     edges,
+    /** The document with every committed edit, also the ones that did not return through the props yet. */
+    readDocument: useCallback(() => documentRef.current, []),
     setNodes,
     setEdges,
     onNodesChange: (changes: NodeChange<Node<WorkflowNodeData>>[]) =>

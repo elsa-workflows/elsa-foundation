@@ -19,7 +19,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 public sealed class EngineRecoveryIterationPathsTests
 {
     private const string Bulk = "Elsa.BulkDispatchWorkflows";
-    private const string BulkVersion = "1.1.0";
+    private const string BulkVersion = "1.1.1";
     private const string ForEach = "Elsa.ForEach";
     private const string Sentinel = "private-iteration-item";
 
@@ -181,10 +181,9 @@ public sealed class EngineRecoveryIterationPathsTests
 
     [Theory]
     [InlineData("declared", 2L)]
-    [InlineData("dynamic", null)]
     [InlineData("unavailable", null)]
     [InlineData("other-frame-type", null)]
-    public void Only_an_available_registration_that_binds_its_declared_class_projects_without_creating_it(
+    public void Only_an_available_registration_projects_and_without_creating_its_class(
         string registrationKind, long? expected)
     {
         using var services = Open();
@@ -197,10 +196,8 @@ public sealed class EngineRecoveryIterationPathsTests
             throw new InvalidOperationException("The read path must not invoke a registration factory.");
         }
 
-        var registration = registrationKind == "dynamic"
-            ? new Elsa.Activities.ActivityRegistration(descriptor, Create)
-            : new Elsa.Activities.ActivityRegistration(typeof(ForActivity), descriptor, Create,
-                unavailable: registrationKind == "unavailable" ? "test-unavailable" : null);
+        var registration = new Elsa.Activities.ActivityRegistration(typeof(ForActivity), descriptor, Create,
+            unavailable: registrationKind == "unavailable" ? "test-unavailable" : null);
         var state = Nested();
         var owner = state.Frames["f2"];
         if (registrationKind == "other-frame-type")

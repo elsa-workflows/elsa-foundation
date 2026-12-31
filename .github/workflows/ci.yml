@@ -69,7 +69,8 @@ jobs:
     permissions:
       contents: read
       issues: read  # check-quarantine reads each tracking issue's state
-      actions: read  # a push reads the earlier push runs (#4713)
+      actions: read  # a push reads the earlier push runs (#4713), the queue the Studio browser tests
+      pull-requests: read  # the queue looks up the pull request's head
       checks: read  # a push looks for the merge queue's result on the same commit
     env:
       # What the change is compared with: the first parent of the merge commit GitHub tests for a pull request, not
@@ -87,6 +88,23 @@ jobs:
       container_matrix: ${{ steps.select.outputs.container_matrix }}
       container_count: ${{ steps.select.outputs.container_count }}
     steps:
+      # The browser tests don't run on a draft, and marking it ready starts them but not CI. So the queue, not the pull
+      # request, checks their result: the newest run on the pull request's head. There is no run when no path matched.
+      - name: Check the pull request's Studio browser tests
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.event.merge_group.head_ref }}
+        run: |
+          number="${HEAD_REF##*/pr-}"; number="${number%%-*}"
+          head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .head.sha)"
+          result="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/studio-browser.yml/runs?event=pull_request&head_sha=$head&per_page=1" \
+            --jq '.workflow_runs[0] | if . then .conclusion // .status else "not needed" end')"
+          echo "Studio browser tests of #$number on $head: $result"
+          if [[ "$result" != success && "$result" != "not needed" ]]; then
+            echo "::error::Studio browser tests of #$number: $result. Queue the pull request again once they pass."; exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -97,11 +115,15 @@ jobs:
         run: |
           python3 -m unittest discover -s tools/ci -p 'test_new_mess.py'
           python3 -m unittest discover -s tools/ci -p 'test_module_layout.py'
+          python3 -m unittest discover -s tools/ci -p 'test_backend_coverage.py'
+          python3 -m unittest discover -s tests/Architecture/Fixtures/EmbeddedOperations/Consumer -p 'test_verify.py'
           python3 -m unittest discover -s tools/ci -p 'test_schema_freeze.py'
+          python3 -m unittest discover -s tools/ci -p 'test_stored_data.py'
           if [[ -n "$BASE_SHA" ]]; then
             python3 tools/ci/new_mess.py --base "$BASE_SHA" --head "$GITHUB_SHA"
             python3 tools/ci/module_layout.py --base "$BASE_SHA" --head "$GITHUB_SHA"
             python3 tools/ci/schema_freeze.py --base "$BASE_SHA" --head "$GITHUB_SHA"
+            python3 tools/ci/stored_data.py --base "$BASE_SHA" --head "$GITHUB_SHA"
           fi
 
       - name: Check that CI runs every engine check
@@ -411,7 +433,7 @@ jobs:
     timeout-minutes: 5
     steps:
       # Before the docs-only fast path: a Studio change that is also documentation-only still needs its Studio checks.
-      # The Studio browser tests have their own workflow, studio-browser.yml. A missing scope fails rather than passes.
+      # Plan checks the Studio browser tests, in the merge queue. A missing scope fails rather than passes.
       - name: Verify the Studio checks before the docs-only fast path
         env:
           PLAN: ${{ needs.plan.result }}

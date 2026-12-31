@@ -1,3 +1,4 @@
+using Elsa.Activities.Design.Api.Drafts;
 using Elsa.Activities.Design.Api.Contracts;
 using System.Security.Cryptography;
 using System.Text;
@@ -32,6 +33,7 @@ internal sealed class ActivityForkService(
     IApplyActivityForkCandidateCommand applyCandidate,
     IActivityProviderRegistry providers,
     ActivityContractAuthoringValidator contractAuthoringValidator,
+    ActivityDraftCredentialAdmission credentials,
     IActivityTypeKeyPolicy typeKeyPolicy,
     IIdentityGenerator identityGenerator,
     IActivityForkCandidateIdCodec candidateIdCodec,
@@ -114,6 +116,7 @@ internal sealed class ActivityForkService(
             CreatedAt = now,
             LastModifiedAt = now
         };
+        await credentials.AdmitAsync(new("ActivityDraft", draftId, definitionId, Revision: 1), draft.State, cancellationToken);
         var layout = new ActivityDefinitionDraftLayout
         {
             Id = NewId("activity-draft-layout"),

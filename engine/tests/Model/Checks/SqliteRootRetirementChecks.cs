@@ -1,7 +1,6 @@
-using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
+using Elsa.Actors.Persistence.Conformance;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using JournalEntryEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.JournalEntryEntity;
 using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -26,11 +25,11 @@ internal static partial class SqliteHostLifetimeChecks
                 (_, _, kind) => kind is ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete, requests: replies, cancellationToken: token);
             var terminateOnly = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, RetirementKind,
                 (_, _, kind) => kind == ActorCore.Kinds.Terminate, cancellationToken: token);
-            var reader = new EfStore(() => OpenDb(file));
+            var reader = new ComposedStore(() => OpenDb(file));
             var executor = new RetirementActor();
             var sweeps = new RetentionSweepChecks(foundation.RetentionPolicies, executor, scope, () => OpenDb(file), token);
             await using var db = OpenDb(file);
-            var cursor = (await StoreIssuer.ReadAsync(db, token)).CreateReadCursor();
+            var cursor = await HistoryFixture.OpenCursorAsync(db, token);
             var finished = await AdmitAsync("finished");
             var expired = await AdmitAsync("expired");
             var protectedActor = await AdmitAsync("protected");
@@ -48,7 +47,7 @@ internal static partial class SqliteHostLifetimeChecks
                     await WaitForRootAsync(reader, scope.Tenant, root, 1, token);
                 var initial = (await reader.ReadFirstRootAsync(scope.Tenant, finished.Id, token))!;
                 var stamp = Seal(initial, finished);
-                var wrong = RootSelection.SealTerminal(cursor, scope.Tenant, finished.Id, initial.Revision, initial.TerminalAt!.Value + 1);
+                var wrong = AdmissionFixtures.SealTerminal(cursor, scope.Tenant, finished.Id, initial.Revision, initial.TerminalAt!.Value + 1);
                 Require(await DeleteAsync(finished, "stale", wrong) is
                     { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection },
                     "Delete refuses a terminal selection with a different committed time");
@@ -80,14 +79,14 @@ internal static partial class SqliteHostLifetimeChecks
                     "a sweep keeps a run that its actor protects");
                 Require(await sweeps.SweepAsync() is { Deleted: 0, Unreadable: 1 } && !await sweeps.IsRetiredAsync(db, broken),
                     "a sweep keeps and reports a run whose actor cannot say whether to protect it");
-                await sweeps.CheckScheduledAsync(reader, await EndAsync("scheduled"));
+                await sweeps.CheckScheduledAsync(reader.WorkerStore, await EndAsync("scheduled"));
                 await sweeps.CheckLeftoversAsync(await EndAsync("later"));
                 await host.StopAsync(token);
                 Require(host.LastError is null, "the retirement owner stops cleanly");
             }
 
             var before = (await reader.ReadFirstRootAsync(scope.Tenant, compound.Id, token))!;
-            var running = RootSelection.SealRunning(cursor, scope.Tenant, compound.Id);
+            var running = AdmissionFixtures.SealRunning(cursor, scope.Tenant, compound.Id);
             var payload = Json.Write(new ActorCore.OperatorCommand(running, ThenDelete: true, ExpectedTarget: compound));
             var target = new ActorCore.Target.Ref(compound);
             Require(await terminateOnly.SendAsync(scope, target, "compound", ActorCore.Kinds.Terminate, payload, cancellationToken: token) is
@@ -101,7 +100,7 @@ internal static partial class SqliteHostLifetimeChecks
 
             var jobRoot = (await reader.ReadFirstRootAsync(scope.Tenant, racesJob.Id, token))!;
             var jobTarget = new ActorCore.Target.Ref(racesJob);
-            var jobSelection = RootSelection.SealRunning(cursor, scope.Tenant, racesJob.Id);
+            var jobSelection = AdmissionFixtures.SealRunning(cursor, scope.Tenant, racesJob.Id);
             var jobPayload = Json.Write(new ActorCore.OperatorCommand(jobSelection, ThenDelete: true, ExpectedTarget: racesJob));
             Require(await ingress.SendAsync(scope, jobTarget, "issue", "issue-job", cancellationToken: token) is
                 { Outcome: ActorCore.AdmissionOutcome.Accepted } &&
@@ -126,16 +125,16 @@ internal static partial class SqliteHostLifetimeChecks
             while (!await db.Messages.AnyAsync(row => row.Target == jobRoot.Actor.Id && row.Kind == Kinds.Terminate && row.Done, token))
                 await Task.Delay(25, token);
             var runningJob = await reader.ReadFirstRootAsync(scope.Tenant, racesJob.Id, token);
-            Require(runningJob is { Revision: 2, Status: InstanceStatus.Running, Jobs: not null, TerminalRevision: null } &&
-                await db.Messages.CountAsync(row => row.Target == jobRoot.Actor.Id && row.InboxScope == EfStore.RootTimedJobScope, token) == 2,
-                "the compound refusal settles on the exact running checkpoint and keeps its job pair");
+            Require(runningJob is { Revision: 3, Status: InstanceStatus.Running, Jobs: not null, TerminalRevision: null } &&
+                await db.Messages.CountAsync(row => row.Target == jobRoot.Actor.Id && row.InboxScope == StoreProbe.RootTimedJobScope, token) == 2,
+                "the running workflow refuses to end and be deleted once, and keeps its job pair");
             await executor.JobEntered.Task.WaitAsync(token);
             Require(await ingress.SendAsync(scope, jobTarget, "stop-job", ActorCore.Kinds.Terminate,
                 Json.Write(new ActorCore.OperatorCommand(jobSelection)), cancellationToken: token) is
                 { Outcome: ActorCore.AdmissionOutcome.Accepted }, "a plain Terminate can follow the settled refusal");
-            await WaitForRootAsync(reader, scope.Tenant, racesJob, 3, token);
+            await WaitForRootAsync(reader, scope.Tenant, racesJob, 4, token);
             Require(await reader.ReadFirstRootAsync(scope.Tenant, racesJob.Id, token) is { Status: InstanceStatus.Cancelled, Jobs: null } &&
-                !await db.Messages.AnyAsync(row => row.Target == jobRoot.Actor.Id && row.InboxScope == EfStore.RootTimedJobScope, token),
+                !await db.Messages.AnyAsync(row => row.Target == jobRoot.Actor.Id && row.InboxScope == StoreProbe.RootTimedJobScope, token),
                 "the next command ends the actor and settles the retained job");
             await successor.StopAsync(token);
             Require(successor.LastError is null, "the successor stops cleanly");
@@ -162,9 +161,9 @@ internal static partial class SqliteHostLifetimeChecks
 
             async Task<bool> FindsHistoryByKeyAsync()
             {
-                await using var engine = EngineDialect.For(db).Open(db);
+                await using var engine = db.OpenActorContext();
                 string[] ids = [.. Enumerable.Range(0, 1_000).Select(index => $"{index % 32}/run-{index}")];
-                await using var command = EngineDialect.For(db).OfWorkflows<JournalEntryEntity>(engine, ids).CreateDbCommand();
+                await using var command = HistoryFixture.JournalCommand(db, engine, ids);
                 command.CommandText = "EXPLAIN QUERY PLAN " + command.CommandText;
                 await db.Database.OpenConnectionAsync(token);
                 await using var plan = await command.ExecuteReaderAsync(token);
@@ -174,8 +173,8 @@ internal static partial class SqliteHostLifetimeChecks
                 return false;
             }
 
-            string Seal(EfStore.RootImage image, ActorCore.ActorRef reference) =>
-                RootSelection.SealTerminal(cursor, scope.Tenant, reference.Id, image.TerminalRevision!.Value, image.TerminalAt!.Value);
+            string Seal(StoreProbe.RootSnapshot image, ActorCore.ActorRef reference) =>
+                AdmissionFixtures.SealTerminal(cursor, scope.Tenant, reference.Id, image.TerminalRevision!.Value, image.TerminalAt!.Value);
 
             ValueTask<ActorCore.Admission> DeleteAsync(ActorCore.ActorRef root, string id, string selection) =>
                 ingress.SendAsync(scope, new ActorCore.Target.Ref(root), id, ActorCore.Kinds.Delete,

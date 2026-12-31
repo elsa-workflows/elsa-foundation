@@ -9,6 +9,10 @@ Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.ConfigureS
 Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.IsDefault.get -> bool
 Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.IsDefault.set -> void
 Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.MinimumPasswordLength.get -> int?
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.MinimumPasswordLength.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.PasswordSignIn.get -> bool?
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.PasswordSignIn.set -> void
 Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.SessionLifetime.get -> System.TimeSpan
 Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.SessionLifetime.set -> void
 Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions
@@ -23,6 +27,8 @@ Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.Enabled.ge
 Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.Enabled.set -> void
 Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.IsDefault.get -> bool
 Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.IsDefault.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.MinimumPasswordLength.get -> int
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.MinimumPasswordLength.set -> void
 Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.ProviderId.get -> string!
 Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.ProviderId.set -> void
 Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.SessionLifetime.get -> System.TimeSpan

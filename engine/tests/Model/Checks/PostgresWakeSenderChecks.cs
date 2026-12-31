@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -15,7 +16,8 @@ internal static class PostgresWakeSenderChecks
         var token = timeout.Token;
         var connection = ServerDatabase.Connection;
         var received = new ConcurrentQueue<int>();
-        var signal = new PostgresWakeSignal(connection, Partitions);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
+        var signal = new PostgresWakeSignal(() => new EngineDb(options), Partitions);
         signal.Listen(actor => received.Enqueue(actor.Partition));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         var running = signal.RunAsync(stop.Token);

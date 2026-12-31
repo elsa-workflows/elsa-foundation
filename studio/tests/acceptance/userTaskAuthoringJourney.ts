@@ -2,10 +2,10 @@ import { expect, type Locator, type Page, type TestInfo } from "@playwright/test
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { editorViews, inspectorTab, reviewPublication, saveWorkflow } from "../workflowEditor";
+import { addDeclaration, chooseType, chooseVariable, declarationRow, openVariableChoices, variableField } from "../workflowData";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 // Spec 1228 (S-8): the type list offers the dynamic kind as "JSON", stored under the Any alias.
-const jsonAlias = "Any";
 
 /**
  * An author adds a task and its result to a workflow, publishes it, answers the task and reads the workflow's output.
@@ -40,13 +40,6 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
       if (!closed.ok()) throw new Error(`Cleanup could not close open user task ${task.id}: HTTP ${closed.status()}`);
     }
   });
-  const selectVariable = async (select: Locator) => {
-    await expect(select).toBeEnabled();
-    await expect.poll(() => select.locator("option").evaluateAll(options => options.find(item => item.textContent?.startsWith("Review data"))?.getAttribute("value") ?? "")).not.toBe("");
-    const choice = await select.locator("option").evaluateAll(options => options.find(item => item.textContent?.startsWith("Review data"))!.getAttribute("value")!);
-    await select.selectOption(choice);
-    await expect(select.locator("option:checked")).not.toContainText("incompatible");
-  };
   const captureInspector = async (name: string, target: Locator) => {
     await page.setViewportSize(projectViewport); await target.scrollIntoViewIfNeeded(); await capture(page, info, name);
     await page.setViewportSize({ width: 1600, height: 1100 });
@@ -85,23 +78,10 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
   const outputNodeId = await outputNode.getAttribute("data-id");
   await views.getByRole("tab", { name: "Outputs", exact: true }).click();
   const outputSave = page.waitForResponse(response => response.request().method() === "PUT" && response.url().includes("/design/workflows/drafts/") && (response.request().postDataJSON().state?.outputs?.length ?? 0) > 0);
-  await page.getByRole("button", { name: "Add output", exact: true }).click();
+  await addDeclaration(page, "output", "ReviewData", panel => chooseType(panel, "JSON"));
   const added = await outputSave; expect(added.status()).toBe(200);
   expect(added.request().postDataJSON().state.outputs[0]).not.toHaveProperty("isNullable");
-  await page.getByLabel("Output name", { exact: true }).fill("ReviewData");
-  // A remounted editor briefly uses the text fallback while its descriptor catalog loads.
-  // This composed host provides the catalog; wait for its native picker before selecting JSON.
-  await page.getByRole("combobox", { name: "Output type", exact: true }).selectOption(jsonAlias);
-  await views.getByRole("tab", { name: "Variables", exact: true }).click();
-  await page.getByRole("button", { name: "Add variable", exact: true }).click();
-  await page.getByLabel("Variable name", { exact: true }).fill("Review data");
-  await page.getByRole("combobox", { name: "Variable type", exact: true }).selectOption(jsonAlias);
-  await page.getByLabel("Variable storage driver", { exact: true }).selectOption("elsa.json");
-  await page.getByLabel("Variable default value", { exact: true }).fill("{}");
-  await expect(page.getByLabel("Variable type", { exact: true })).toHaveValue(jsonAlias);
-  await expect(page.getByLabel("Variable storage driver", { exact: true })).toHaveValue("elsa.json");
-  await views.getByRole("tab", { name: "Outputs", exact: true }).click();
-  await expect(page.getByLabel("Output type", { exact: true })).toHaveValue(jsonAlias);
+  await expect(declarationRow(page, "ReviewData")).toContainText("JSON");
   await page.setViewportSize(projectViewport);
   await capture(page, info, "json-output-definitions");
   await page.setViewportSize({ width: 1600, height: 1100 });
@@ -109,12 +89,18 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
   await page.getByRole("combobox", { name: "Output Name", exact: true }).selectOption("ReviewData");
   const valueRow = page.locator(".wf-property-row").filter({ has: page.locator(".studio-field-label, .wf-property-row-header > span", { hasText: /^Value$/ }) });
   await valueRow.locator("button.wf-syntax-picker-trigger").click(); await page.getByRole("option", { name: /^Variable/ }).click();
-  await selectVariable(valueRow.getByRole("combobox", { name: "Value", exact: true }));
+  const value = variableField(valueRow, "Value");
+  const choices = await openVariableChoices(page, value);
+  await choices.getByRole("combobox").fill("Review data");
+  await expect(choices.getByRole("option")).toHaveText(["New variable “Review data” JSON"]);
+  await capture(page, info, "variable-from-step");
+  await choices.getByRole("combobox").press("Enter");
+  await expect(valueRow.getByRole("status")).toHaveText("Created Review data as JSON. Change its type or default in Variables.");
   await captureInspector("output-picker", page.getByRole("combobox", { name: "Output Name", exact: true }));
   // The phone-sized canvas moved to the selected activity, which can leave the other one outside the view.
   await page.getByRole("button", { name: "Fit View", exact: true }).click();
   await taskNode.click(); await inspectorTab(page, "Outputs").click();
-  await selectVariable(page.locator('select[aria-label="Capture Data into a variable"]'));
+  await chooseVariable(page, variableField(page, "Data Capture into"), "Review data");
   await inspectorTab(page, "Inputs").click();
   await page.getByRole("button", { name: "Auto-layout", exact: true }).click(); await page.getByRole("button", { name: "Fit View", exact: true }).click();
   await taskNode.locator('.source[data-handleid="Approve"]').dragTo(page.locator(`.react-flow__node[data-id="${outputNodeId}"] .target`));

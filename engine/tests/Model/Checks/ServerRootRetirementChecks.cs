@@ -17,7 +17,7 @@ internal static class ServerRootRetirementChecks
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        EfStore Store() => new(Open);
+        ComposedStore Store() => new(Open);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = timeout.Token;
         await using (var db = Open())
@@ -48,9 +48,9 @@ internal static class ServerRootRetirementChecks
             "a future input is admitted before the actor completes");
         var pending = (await admission.ReadPendingDirectAsync(tenant.Tenant, target.Id, stop)).Single();
 
-        EfStore.RootImage before;
-        EfStore.RootImage protectedBefore;
-        EfStore.RootImage untouched;
+        StoreProbe.RootSnapshot before;
+        StoreProbe.RootSnapshot protectedBefore;
+        StoreProbe.RootSnapshot untouched;
         long staleEpoch;
         await using (var owner = await Own("original"))
         {
@@ -64,14 +64,14 @@ internal static class ServerRootRetirementChecks
             Check(protectedBefore.Revision == active.Revision + 1 &&
                 protectedBefore.TerminalAt is not null && ReceiptModel.IsClosed(Json.Read<NativeState>(protectedBefore.State!)),
                 "the protected Native state and terminal clock are persisted");
-            staleEpoch = ((Worker)owner).Epoch;
+            staleEpoch = ((OwnerDriver)owner).Epoch;
         }
 
         var chosenTarget = (await reads.GetAsync(tenant, target, stop))!;
         var chosenProtected = (await reads.GetAsync(tenant, protectedActor, stop))!;
         var stale = chosenTarget with
         {
-            Selection = RootSelection.SealTerminal(cursor, tenant.Tenant, target.Id, before.TerminalRevision!.Value,
+            Selection = ParkedOperatorSelections.SealTerminal(cursor, tenant.Tenant, target.Id, before.TerminalRevision!.Value,
                 before.TerminalAt!.Value + 1)
         };
         Check((await Delete(target, "delete-target", chosenTarget.Selection)).Outcome == ActorCore.AdmissionOutcome.Refused,
@@ -95,7 +95,7 @@ internal static class ServerRootRetirementChecks
         long positionAfterRetirement;
         await using (var owner = await Own("successor"))
         {
-            Check(((Worker)owner).Epoch > staleEpoch, "a successor owns the deletion partition");
+            Check(((OwnerDriver)owner).Epoch > staleEpoch, "a successor owns the deletion partition");
             do
             {
                 await owner.WokenAsync(null, stop);
@@ -147,7 +147,7 @@ internal static class ServerRootRetirementChecks
             var same = await Start("same-owner-finish", "finish");
             var sameBefore = await Drive(owner, same, InstanceStatus.Finished);
             var selected = (await reads.GetAsync(tenant, same, stop))!;
-            var epoch = ((Worker)owner).Epoch;
+            var epoch = ((OwnerDriver)owner).Epoch;
             Check((await Delete(same, "same-owner-delete", selected.Selection)).Outcome == ActorCore.AdmissionOutcome.Accepted &&
                   (await Delete(same, "same-owner-other", selected.Selection)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "two distinct qualified deletes are admitted to the retained owner's ended root");
@@ -163,7 +163,7 @@ internal static class ServerRootRetirementChecks
 
             var probe = await Start("after-delete", "finish");
             await Drive(owner, probe, InstanceStatus.Finished);
-            Check(((Worker)owner).Epoch == epoch && await reads.GetAsync(tenant, same, stop) is null &&
+            Check(((OwnerDriver)owner).Epoch == epoch && await reads.GetAsync(tenant, same, stop) is null &&
                   (await cold.ReadJournalOfAsync(0, sameBefore.Actor.Id, 0, stop)) is [{ Revision: -1 }],
                 "same-owner deletion uses the committed stamp and drops a second polled delete without resetting");
         }
@@ -220,7 +220,7 @@ internal static class ServerRootRetirementChecks
         }
 
         // The retirement reads the run itself, so it refuses what appeared after its owner read it.
-        async Task RetirementRefusesLeftovers(EfStore.RootImage current, Message command)
+        async Task RetirementRefusesLeftovers(StoreProbe.RootSnapshot current, Message command)
         {
             var store = Store();
             await store.PrepareOwnerAsync(stop);
@@ -229,8 +229,7 @@ internal static class ServerRootRetirementChecks
             var instance = new InstanceRow(current.Actor.Id, current.Model, current.Definition, current.Status,
                 current.State!, current.Revision, null, Creation: current.Actor.Creation);
             var retirement = new TurnCommit(instance.Id, CreationProtocol.Retire(instance), current.Revision,
-                [], [command.InboxKey], [], [], [], """["delete"]""", Unsubscribe: true, Delete: true)
-                { FoundationRootOperator = command };
+                [], [command.InboxKey], [], [], [], """["delete"]""", Unsubscribe: true, Delete: true).AsDeletion(command);
             await using var db = Open();
             foreach (var (label, plant, remove) in new (string, FormattableString, FormattableString)[]
             {
@@ -246,7 +245,7 @@ internal static class ServerRootRetirementChecks
                 Check(await db.Database.ExecuteSqlInterpolatedAsync(plant, stop) == 1, $"the fixture leaves {label} on the ended run");
                 bool landed;
                 try { landed = (await store.CommitAsync(new(0, lease.Epoch, lease.Position, Defaults.Lease, false, [retirement], [], []), stop)).Landed; }
-                catch (StoreShapeRefusal) { landed = false; }
+                catch (NotSupportedException error) when (ParkedOperatorCommands.IsShapeRefusal(error)) { landed = false; }
                 Check(!landed && await cold.ReadFirstRootAsync(tenant.Tenant, target.Id, stop) is { } kept && kept.Revision == current.Revision && kept.State == current.State,
                     $"the retirement refuses a run with {label} and leaves it as it was");
                 Check(await db.Database.ExecuteSqlInterpolatedAsync(remove, stop) == 1, $"the fixture removes {label}");
@@ -254,7 +253,7 @@ internal static class ServerRootRetirementChecks
             await store.ReleaseAsync(0, lease.Epoch, stop);
         }
 
-        async Task RetirementRollback(EfStore.RootImage current, Message command, Message future)
+        async Task RetirementRollback(StoreProbe.RootSnapshot current, Message command, Message future)
         {
             var store = Store();
             await store.PrepareOwnerAsync(stop);
@@ -264,8 +263,7 @@ internal static class ServerRootRetirementChecks
             var instance = new InstanceRow(current.Actor.Id, current.Model, current.Definition, current.Status,
                 current.State!, current.Revision, null, Creation: current.Actor.Creation);
             var retirement = new TurnCommit(instance.Id, CreationProtocol.Retire(instance), current.Revision,
-                [], [command.InboxKey], [], [], [], """["delete"]""", Unsubscribe: true, Delete: true)
-                { FoundationRootOperator = command };
+                [], [command.InboxKey], [], [], [], """["delete"]""", Unsubscribe: true, Delete: true).AsDeletion(command);
 
             try
             {
@@ -298,16 +296,16 @@ internal static class ServerRootRetirementChecks
             }
         }
 
-        async Task<IScopeActivation> Own(string node, EfStore? selectedStore = null)
+        async Task<OwnerActivation> Own(string node, ComposedStore? selectedStore = null)
         {
             var store = selectedStore ?? Store();
             var adapter = await ProductStore.BindOwnerAsync(store, actorType, stop);
-            var host = new DurableHost([new Worker(node, 0, store, adapter, new WorkerOptions { Partitions = 1 })]);
+            var host = new OwnerHost([new OwnerDriver(node, 0, store.WorkerStore, adapter, new DriverOptions { Partitions = 1 })]);
             await host.HeartbeatAsync(Defaults.Lease, stop);
             return await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take its partition.");
         }
 
-        async Task<EfStore.RootImage> Drive(IScopeActivation owner, ActorCore.ActorRef reference, InstanceStatus status)
+        async Task<StoreProbe.RootSnapshot> Drive(OwnerActivation owner, ActorCore.ActorRef reference, InstanceStatus status)
         {
             while (true)
             {

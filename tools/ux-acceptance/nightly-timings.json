@@ -22,7 +22,9 @@
     "8b47f91d088e19849568af74c1288ecdd7e617db": {"journey": "installed activity runs on its own from Studio", "attempts": 6},
     "9e62912f00d83bb253b719a9b8fb7e1530dea983": {"journey": "runs that need attention", "attempts": 6},
     "194603bf5a2087d506a2899ba862ae898dcb1198": {"journey": "choose an activation strategy and see a refused run", "attempts": 6},
-    "a5b7d6b444b8820d603badcca303f59f7962ca8b": {"journey": "restore and delete workflow versions", "attempts": 6}
+    "a5b7d6b444b8820d603badcca303f59f7962ca8b": {"journey": "restore and delete workflow versions", "attempts": 6},
+    "85afa0cecb559784fe2553b693abe5b444c4d8e1": {"journey": "combo box input takes a listed or another value", "attempts": 6},
+    "ca8bbe87a738fc0ad5d6e40ff3c87c367f255109": {"journey": "start from the built-in templates and hide them", "attempts": 6}
   },
   "journeys": {
     "Double activity output binds to text": {"maxTraceSeconds": 2.944, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
@@ -40,6 +42,7 @@
     "choose nested activity data": {"maxTraceSeconds": 54.44, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "collection variable defaults": {"maxTraceSeconds": 9.508, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "collections and connection creation": {"maxTraceSeconds": 10.274, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 11},
+    "combo box input takes a listed or another value": {"maxTraceSeconds": 14.15, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "complete typed collection items in JavaScript": {"maxTraceSeconds": 2.794, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "complete typed variable members in JavaScript": {"maxTraceSeconds": 2.657, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "copy activity data pairs": {"maxTraceSeconds": 2.676, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
@@ -63,6 +66,7 @@
     "native dashboard questions and sharing": {"maxTraceSeconds": 5.443, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "nested workflow folders and the Recycle bin": {"maxTraceSeconds": 5.286, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "open the user task inbox and publish a reusable form": {"maxTraceSeconds": 4.331, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
+    "pick a Studio theme": {"maxTraceSeconds": 7.017, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "phone authoring and settings content priority": {"maxTraceSeconds": 16.407, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "preserve external activity references on copy": {"maxTraceSeconds": 10.38, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "publication blockers explain how to correct agent settings": {"maxTraceSeconds": 120.89, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 10},
@@ -77,6 +81,7 @@
     "saved dashboard period comparison and membership": {"maxTraceSeconds": 3.221, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "set output assigns reusable activity output": {"maxTraceSeconds": 29.711, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "settings tabs and preserved edits": {"maxTraceSeconds": 15.538, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
+    "start from the built-in templates and hide them": {"maxTraceSeconds": 21.948, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "start trigger placement and recovery": {"maxTraceSeconds": 7.602, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "structured logs readability and recovery": {"maxTraceSeconds": 8.934, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "structured logs table accessibility": {"maxTraceSeconds": 5.978, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},

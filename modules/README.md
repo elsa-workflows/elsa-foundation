@@ -1,6 +1,6 @@
 # Modules
 
-Each folder is one capability: a module that an app or a shell can add on its own.
+Each folder holds a module. A module can expose several related capabilities.
 
 ```
 modules/<Name>/
@@ -10,8 +10,9 @@ modules/<Name>/
 ```
 
 - A project's folders under `src/` and `tests/` are parts of its name, so the name says where it is.
-- A folder is named after what its code does, not after the kind of types in it. A module has one folder per
-  capability, and one per operation inside that ([ADR 0103](../docs/adr/README.md)).
+- Put behavior, ordinary defaults and plain DI in Core. Keep HTTP in an optional Api and shell composition
+  separate. Use the same capability name in Core, Api and tests. Keep small capabilities flat. Group
+  operations or related types locally when helpful ([ADR 0103](../docs/adr/0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md)).
 - A module uses `foundation/`, `engine/`, and the `.Core` project of another module. `Elsa.Architecture.Boundaries.Tests`
   fails on anything else and lists the reviewed exceptions.
 

@@ -1,12 +1,13 @@
 using System.Security.Cryptography;
 using System.Text;
-using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Api.AspNetCore;
+using Elsa.Foundation.Hosting.Reloading;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Nuplane.Abstractions;
 using Nuplane.Admin;
@@ -54,16 +55,38 @@ public static class ModuleManagementEndpoints
         group.MapPost("/reconcile", async (CancellationToken ct) =>
             ReconcileResult(await endpoints.ServiceProvider.GetRequiredService<INuplaneAdminOperations>().TriggerReconcileAsync(ct), logger));
 
-        group.MapPost("/reload", async (IRuntimeFeatureCatalog runtimeFeatureCatalog, IShellRegistry registry, CancellationToken ct) =>
+        group.MapPost("/reload", async (IHostApplicationLifetime host) =>
         {
-            var snapshot = await runtimeFeatureCatalog.RefreshAsync(ct);
-            var results = await registry.ReloadActiveAsync(null, ct);
+            (int Features, IReadOnlyList<ReloadResult> Shells) result;
+            // A caller that gives up doesn't stop a reload halfway.
+            try { result = await endpoints.ServiceProvider.GetRequiredService<ShellReload>().ReloadAsync(host.ApplicationStopping); }
+            catch (Exception error) when (SettingsFiles.IsUnreadable(error))
+            {
+                logger.LogError(error, "The host configuration could not be read, so no shell was reloaded.");
+                return Results.Problem(title: "Configuration not readable", statusCode: StatusCodes.Status500InternalServerError,
+                    detail: "The host configuration could not be read, so no shell was reloaded. The host log names the file.");
+            }
+
             // CShells reports a shell that could not activate in its ReloadResult and keeps the previous generation
             // serving, so the count of results is not the count of reloads.
-            var failures = ShellReloadFailure.From(results, ShellReloadFailure.HostDirectory);
+            var failures = ShellReloadFailure.From(result.Shells, ShellReloadFailure.HostDirectory);
             return failures.Count == 0
-                ? Results.Ok(new { features = snapshot.FeatureDescriptors.Count, reloaded = results.Count })
-                : FailedReload(snapshot.FeatureDescriptors.Count, results.Count - failures.Count, failures);
+                ? Results.Ok(new { features = result.Features, reloaded = result.Shells.Count })
+                : FailedReload(result.Features, result.Shells.Count - failures.Count, failures);
+        });
+
+        // Shows for each host of a cluster whether it runs with the settings in its files. Hosts with the same files name the same version.
+        group.MapGet("/settings", () =>
+        {
+            var reload = endpoints.ServiceProvider.GetRequiredService<ShellReload>();
+            string? version = null;
+            try { version = endpoints.ServiceProvider.GetRequiredService<SettingsFiles>().Read().Version; }
+            catch (Exception error) when (SettingsFiles.IsUnreadable(error))
+            {
+                logger.LogWarning(error, "The settings files can't be read.");
+            }
+
+            return Results.Ok(new { version, inEffect = version is not null && reload.NotUsing(version).Count == 0, shells = reload.VersionsInUse(), lastReload = reload.Last });
         });
 
         return endpoints;

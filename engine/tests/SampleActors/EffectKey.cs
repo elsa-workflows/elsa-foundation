@@ -1,4 +1,5 @@
-using Elsa.Workflows.Engine.Durable;
+using Elsa.Actors.SampleActors;
+using Elsa.Actors.Addressing;
 using ContractEffectKey = Elsa.Workflows.Engine.Core.EffectKey;
 
 namespace Elsa.Workflows.Engine.SampleActors;
@@ -40,5 +41,5 @@ public static class EffectKey
     public static string For(InstanceInfo instance, string node, string iterationPath, int attempt) => For(instance.Ref.Id, instance.Creation, node, iterationPath, attempt);
 
     public static string For(string instance, long creation, string node, string iterationPath, int attempt) =>
-        ContractEffectKey.For(CreationProtocol.Origin(instance, creation), node, iterationPath, attempt);
+        ContractEffectKey.For(CreationAddress.Origin(instance, creation), node, iterationPath, attempt);
 }

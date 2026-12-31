@@ -405,6 +405,19 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
+    public async Task A_credential_entry_of_a_map_input_is_refused_at_publish_for_a_definition_that_was_stored_with_it()
+    {
+        var headers = ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { Authorization = "typed-in" }), "Object");
+
+        var exception = await SecretBindingCompilerFixture.AssertRefusedAsync(
+            SecretBindingCompilerFixture.Node(typeof(HeaderMapActivity), new WorkflowArgumentState(nameof(HeaderMapActivity.Headers), headers, null, null, null, null)),
+            [typeof(HeaderMapActivity)]);
+
+        Assert.StartsWith("Inputs/CredentialLiteral: input 'Headers'", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("typed-in", exception.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_secret_reference_on_a_credential_input_is_compiled()
     {
         var executable = await SecretBindingCompilerFixture.CompileAsync(
@@ -447,10 +460,10 @@ public sealed partial class WorkflowExecutableCompilerTests
             SecretBindingCompilerFixture.Node(typeof(TestWriteLineActivity), new WorkflowArgumentState("Text", ArgumentValue.FromClr(JsonSerializer.SerializeToElement("hello"), "Literal"), null, null, null, null)),
             [typeof(TestWriteLineActivity)]);
 
-        Pin("sha256:aeed4f281b4037bb164b502568ab08598cef1ef5bdee49f8f8c80200567a4f9e", unbound.RootActivity.ActivityContract!.SchemaFingerprint);
+        Pin("sha256:2db6136734bfb8bc61cc190b7ed0d0d357ed77960cffeffec647a2bb37e5daa5", unbound.RootActivity.ActivityContract!.SchemaFingerprint);
         Assert.Equal(unbound.RootActivity.ActivityContract.SchemaFingerprint, literal.RootActivity.ActivityContract!.SchemaFingerprint);
-        Pin("sha256:10a588c4c5ddc725f18ab40d86873ebdc8ae33be95b252c56c9e8137381f658a", unbound.Identity.ArtifactHash);
-        Pin("sha256:920bb934db2d0bf9de0b9bef0b0ebca40ef114b0b6143b0a98d3b4876b3cc9c5", literal.Identity.ArtifactHash);
+        Pin("sha256:ed2ee8434d4578f10e328cea5c3ac47bdf188d21d50d289954c105a62d7948d4", unbound.Identity.ArtifactHash);
+        Pin("sha256:932e1f0ad49523188c5d709b60dc49c281ba68bc7b7d71a10fe11c59e34b681b", literal.Identity.ArtifactHash);
         AssertLegacyHash(unbound, "sha256:0e1f299d066b2d136264598e6b1725ba9a28e974807cd7db0df8a7330b4a67ff");
         AssertLegacyHash(literal, "sha256:7b4d6b3a6d8b5c00b228dcb91f73de2f775839f9adc14beddd0b3639d96adf0d");
 
@@ -1441,7 +1454,7 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
-    public async Task HttpEndpoint_remains_external_when_response_candidate_is_replay_safe()
+    public async Task HttpEndpoint_and_its_response_are_replay_safe()
     {
         var endpoint = await SecretBindingCompilerFixture.CompileAsync(
             SecretBindingCompilerFixture.Node(
@@ -1450,7 +1463,7 @@ public sealed partial class WorkflowExecutableCompilerTests
             [typeof(HttpEndpoint), typeof(WriteHttpResponse)]);
 
         Assert.Equal(
-            Elsa.Activities.SideEffectProfile.External,
+            Elsa.Activities.SideEffectProfile.ReplaySafe,
             endpoint.RootActivity.ActivityContract!.SideEffectProfile);
 
         var response = await SecretBindingCompilerFixture.CompileAsync(
@@ -1816,8 +1829,8 @@ public sealed partial class WorkflowExecutableCompilerTests
             "Test.RegistryLaunch", descriptorVersion, Elsa.Activities.ActivityKind.Leaf,
             [new("Target", "String", Required: true, WorkflowReference: true)],
             [new("ChildId", "String", "childId", SourceRepresentation: ValueRepresentation.TypedValue)],
-            ["Done"], [], null, IsTrigger: false, Elsa.Activities.SideEffectProfile.External, EffectFree: false,
-            WaitsOnTimerOnly: false, Background: null, new("Registry Launch"))
+            ["Done"], [], null, IsTrigger: false, Elsa.Activities.SideEffectProfile.External, Background: null,
+            new("Registry Launch"))
         {
             Result = new("Test.RegistryLaunchResult")
         };

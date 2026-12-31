@@ -8,7 +8,7 @@ The repository contains the Elsa backend, Studio and extensions:
 
 - `foundation/<name>/`: what every module builds on, such as persistence, identity and expressions.
 - `engine/`: the workflow engine.
-- `modules/<name>/`: one folder per capability, with its backend, Studio screens and tests.
+- `modules/<name>/`: one folder per module, grouping related capabilities with their backend, optional Studio screens and tests.
 - `hosts/`: the applications that put them together.
 - `studio/`: the Studio shell, shared UI, tests and frontend tooling.
 - `tests/`: tests of the whole repository.
@@ -43,7 +43,7 @@ Modules should stay opt-in. A shell composes only the capabilities it needs, and
 
 ## Start here
 
-- [Embed Elsa in a .NET app](hosts/src/Hosting/Elsa.Hosting/README.md), with the [HelloElsa sample](samples/HelloElsa)
+- [Embed Elsa in a .NET app](hosts/src/Hosting/Elsa.Hosting/README.md), with the [HelloElsa sample](samples/HelloElsa), or [make activities from an API description](samples/ApiActivities)
 - The process entry point is [`hosts/src/Elsa.Workbench.Host/Program.cs`](hosts/src/Elsa.Workbench.Host/Program.cs); which features it composes is decided by [`hosts/src/Elsa.Workbench.Host/shells.json`](hosts/src/Elsa.Workbench.Host/shells.json).
 - Use `Elsa.Workbench.Host` for local development. Deployment [Docker profiles](docker/profiles/README.md) derive from `Elsa.Foundation.Host`.
 - Follow [a workflow from API request to commit](docs/how-a-workflow-executes.md). If a run seems stuck, [compare the tests for activity waits, workflow suspension, and faults](docs/contributing/validation-matrix.md#where-can-i-find-a-focused-test).
@@ -55,7 +55,7 @@ Modules should stay opt-in. A shell composes only the capabilities it needs, and
 
 This repo currently supports two roles:
 
-- **Feature development:** shipping and testing Elsa foundation features through Speckit specs under `specs/`.
+- **Feature development:** shipping and testing Elsa foundation features using [issue-linked plans and verification](CONTRIBUTING.md#plan-feature-work).
 - **Architecture development:** reviewing, revising, and verifying the modular framework constitution and Elsa-specific architecture.
 
 Feature-development workflows remain here for now, but the documentation and operating model are shaped so they can move to a future `elsa-workspace` repository with minimal churn.

@@ -31,7 +31,7 @@ Built, in `prototypes/kernel-model` at main `433c79341`, with the rows K1 change
 | A pass gives every ready instance of the node's set one turn, in ordinal id order | `Worker.RunAsync` (`ReadyForTurns(...).Order(StringComparer.Ordinal)`) | No instance takes two turns before another ready instance takes one, across the set. A pass has no turn budget, so its length grows with the ready set. The runtime suite's case "fairness: a hot partition does not hold back the rest of the node's set" checks it. |
 | A turn takes the instance's contiguous deliverable messages | `Worker.Deliverable` | A deep inbox costs fewer turns. A generation-tracked parent takes each child completion alone (`WorkflowInstance.SingleMessage`). |
 | A flush writes at most `MaxBatch` (500) instance commits, over every partition of the set it touches, under one k-row fence | `Worker.FlushAsync` | Bounds one transaction; the remainder waits for the next pass. |
-| At most `MaxInstances` idle instances stay in memory | `Worker.Evict`, FINDINGS section 19, invariant 21 | Bounds owner memory. The default is unbounded. |
+| At most `MaxInstances` idle instances stay in memory | `InstanceCache.Evict`, called by `Worker.Evict`, FINDINGS section 19, invariant 21 | Bounds owner memory. The default is unbounded. |
 | One loop per node calls the passes of its scopes one after another, in scope order; the node's host runs one worker pass per round for all of them | `RuntimeNode.LoopAsync`, `DurableHost` (the one-pass rule) | Every scope of the node waits on the same pass, so a long pass delays the whole set. |
 | A node holds its fair share of partitions, by node count, moving the fewest | `PartitionRuntime.BalanceAsync`, `Balancer.Plan` | Balances partitions, not load. A node's set may be scattered. |
 | A poison trial stops every other turn in the process | `TrialGate`, FINDINGS F11 | A deliberate, rare fairness cost. Under one worker per node it holds back every partition of the set (K1 slice 5b). |
@@ -267,10 +267,15 @@ only receives requests has no heartbeat: it reads the store when a request arriv
 it refuses that request. A partition whose owner died while its host was behind stays closed until another owner takes
 it.
 
+**Partition groups.** The owners that a host has for a [partition group](ownership-and-fencing.md#partition-groups) are judged apart
+from its other owners, and a start is only refused for the group that it goes to. So a batch that is behind doesn't close the host for
+other work. When an ordinary owner takes over a group that nobody serves, the starts that wait there count for that owner, because it
+now does that work. Two limits stay common to all groups: the rate of a tenant, and the 256 starts and messages that a host admits at the same moment.
+
 **What an operator sees.** A warning when the host falls behind and an information line when it has caught up, the gauge
 `elsa.engine.starts.wait` (milliseconds) and the counter `elsa.engine.starts.braked`, whose `at` says where the start
-was refused: `arrival` or `placement`. The gauge is the estimate, also while few starts wait and the brake is off. The
-log lines say that this host's brake is on; the counter also counts the starts that a host refuses for the partitions
+was refused: `arrival` or `placement`. The gauge is the estimate, also while few starts wait and the brake is off. What belongs to a
+partition group has a `workload_class` tag. The log lines say that this host's brake is on; the counter also counts the starts that a host refuses for the partitions
 of another host that is behind.
 
 **Limits.** A host has no pace until one of its owners has worked for a second with starts waiting. The first flood

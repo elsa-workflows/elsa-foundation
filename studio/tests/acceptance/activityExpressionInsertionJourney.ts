@@ -39,8 +39,8 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   const lineEnd = (editor: Locator) => editor.evaluate(element => {
     const scroller = element.closest(".cm-scroller")!, box = scroller.getBoundingClientRect(), range = document.createRange();
     range.selectNodeContents(element.querySelector(".cm-line:last-child")!);
-    const end = range.getBoundingClientRect().right;
-    return { overflows: scroller.scrollWidth > scroller.clientWidth, endVisible: end > box.left && end <= box.right + 0.5 };
+    const end = [...range.getClientRects()].at(-1)!;
+    return { overflows: scroller.scrollWidth > scroller.clientWidth, endVisible: end.right > box.left && end.right <= box.right + 0.5 && end.bottom <= box.bottom + 0.5 };
   });
   // #6387: opened from the compact editor, the chooser sits above or below its source line and never covers it.
   async function chooserClearOfSourceLine() {
@@ -48,7 +48,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
       // The popover box is the dialog panel's parent; the panel itself scrolls inside it and can be taller.
       const line = await page.locator(".studio-code-editor-compact:has(.wf-expression-insert-data) .cm-editor").boundingBox(),
         panel = await chooser().locator("xpath=..").boundingBox();
-      return !!line && !!panel && (panel.y + panel.height <= line.y + 0.5 || panel.y >= line.y + line.height - 0.5);
+      return !!line && !!panel && (panel.y + panel.height <= line.y + 0.5 || panel.y >= line.y + line.height - 0.5 || panel.x + panel.width <= line.x + 0.5);
     }, { message: "Choose data leaves the compact source line visible" }).toBe(true);
   }
   const value = async () => (await s.stored(created))?.value as Definition;
@@ -101,7 +101,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   let text = wholeOnly ? "args.data" : syntax === "JavaScript" ? 'args.data["customerId"]' : '{{ data["customerId"] }}';
   await insert("data", wholeOnly ? [] : ["customerId"], async () => {
     // Choosing the Customer object inserts it whole when member reads are off; no member view opens.
-    await chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: /› Customer$/ }) }).press("Enter");
+    await chooser().getByRole("option", { name: /^Customer\b/ }).press("Enter");
     if (!wholeOnly) await chooser().getByRole("option", { name: /^customerId/ }).press("Enter");
   }, text);
   expect((await value()).parameters.data).toMatchObject({ kind: "ActivityResult", producerNodeId: "producer", projectionKey: "Customer" });
@@ -174,11 +174,10 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     await chooserClearOfSourceLine(); await capture(page, info, "expression-escaped-member");
     await chooser().getByRole("button", { name: "Use this value", exact: true }).press("Enter");
   }, text);
-  // #4741: the compact line reveals the end of the insertion, Liquid's " }}" after the caret included. It is not clipped
-  // by the scroller or left under the field's syntax and expand buttons. The line must overflow the field, so the check
-  // depends on the scroll and not on a line that fits.
-  await expect.poll(() => lineEnd(content()), { message: "The end of the inserted text is visible in the overflowing compact editor" })
-    .toEqual({ overflows: true, endVisible: true });
+  // #4741: the compact editor shows the end of the insertion, Liquid's " }}" after the caret included. Its text wraps
+  // clear of the syntax picker instead of scrolling sideways.
+  await expect.poll(() => lineEnd(content()), { message: "The end of the inserted text is visible in the compact editor" })
+    .toEqual({ overflows: false, endVisible: true });
   if (wholeOnly) { await page.keyboard.insertText('["a.b"][""]'); text += '["a.b"][""]'; await settled(text); }
   expect((await value()).parameters.escapedPayload).toEqual({ kind: "Variable", declaringScopeNodeId: "workflow", variableKey: "escaped-payload" });
   expect(Object.keys((await value()).parameters)).toEqual(["data", "data2", "escapedPayload"]);

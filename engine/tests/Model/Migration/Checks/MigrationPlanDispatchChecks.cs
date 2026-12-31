@@ -1,5 +1,3 @@
-using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
-using Elsa.Workflows.Engine.Partitions;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using ActorCore = Elsa.Actors.Core;
 
@@ -13,7 +11,7 @@ internal static class MigrationPlanDispatchChecks
         var now = initial;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
         var stop = timeout.Token;
-        var store = new InMemoryStore(1, () => now);
+        var store = new InMemoryFixture(1, () => now);
         var scope = ContractScopes.Bind("migration");
         var permitted = true;
         var fixture = new WitnessActor();
@@ -22,9 +20,9 @@ internal static class MigrationPlanDispatchChecks
         var edge = foundation.Ingress;
         var ingress = new WitnessIngress(edge);
         var reads = foundation.Reads;
-        var worker = new Worker("migration-owner", 0, store, foundation.Bind(fixture),
-            new WorkerOptions { Monotonic = () => now - initial });
-        await using var owner = await new DurableHost([worker]).ActivateAsync(0, stop)
+        var worker = new SimulatedOwner("migration-owner", 0, store.Store, foundation.Bind(fixture),
+            new OwnerSettings { Monotonic = () => now - initial });
+        await using var owner = await worker.ActivateAsync(0, stop)
             ?? throw new InvalidOperationException("The migration actor owner could not activate.");
         var plan = await StartAsync("plan", "plan");
         var first = await StartAsync("first", "source");

@@ -26,6 +26,18 @@ public sealed class DatabaseFailuresTests
     public void PostgreSQL_that_heard_nothing_is_temporary_and_a_transaction_that_takes_too_long_or_breaks_a_rule_is_not(string code, bool temporary) =>
         Assert.Equal(temporary, DatabaseFailures.IsTemporary(new PostgresException(code)));
 
+    /// <summary>What Microsoft.Data.SqlClient throws when it gets no Microsoft Entra token.</summary>
+    [Fact]
+    public void SQL_Server_without_an_access_token_is_temporary() =>
+        Assert.True(DatabaseFailures.IsTemporary(new SqlException(number: 0, severity: 11)));
+
+    /// <summary>Named after the driver's type, by which the driver is known here.</summary>
+    private sealed class SqlException(int number, byte severity) : DbException
+    {
+        public int Number => number;
+        public byte Class => severity;
+    }
+
     /// <summary>Named after the driver's type, by which the driver is known here.</summary>
     private sealed class PostgresException(string code) : DbException
     {

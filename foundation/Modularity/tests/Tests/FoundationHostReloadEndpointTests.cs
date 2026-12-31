@@ -27,13 +27,19 @@ public sealed class FoundationHostReloadEndpointTests : IAsyncLifetime
 {
     private const string ApiKey = "expected-key";
     private readonly ScriptedShellRegistry _registry = new();
+    private readonly string _settings = Path.Join(Path.GetTempPath(), $"elsa-reload-{Guid.NewGuid():N}.json");
     private WebApplication? _app;
     private HttpClient? _client;
 
     public async Task InitializeAsync()
     {
+        await File.WriteAllTextAsync(_settings, """{ "Lab": "before" }""");
         var builder = WebApplication.CreateBuilder();
+        builder.Configuration.AddJsonFile(_settings, optional: false, reloadOnChange: false);
         builder.WebHost.UseTestServer();
+        builder.Configuration["Elsa:Boot:EagerShellActivation:Enabled"] = "false";
+        builder.AddNuplaneHostIntegration();
+        builder.AddFoundationShellHosting();
         builder.Services.AddSingleton<IShellRegistry>(_registry);
         builder.Services.AddSingleton<IRuntimeFeatureCatalog>(new FakeRuntimeFeatureCatalog());
         builder.Services.AddSingleton<INuplaneAdminOperations>(new FakeNuplaneAdminOperations());
@@ -49,6 +55,7 @@ public sealed class FoundationHostReloadEndpointTests : IAsyncLifetime
         _client?.Dispose();
         if (_app is not null)
             await _app.DisposeAsync();
+        File.Delete(_settings);
     }
 
     private async Task<HttpResponseMessage> ReloadAsync() => await _client!.PostAsync("/_module-management/reload", content: null);
@@ -63,6 +70,50 @@ public sealed class FoundationHostReloadEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(2, body.GetProperty("reloaded").GetInt32());
+    }
+
+    [Fact]
+    public async Task Reads_a_change_that_no_file_watcher_reported_before_it_reloads()
+    {
+        string? seen = null;
+        _registry.Results = [new ReloadResult("default", null, null, null)];
+        _registry.BeforeReload = () => seen = _app!.Configuration["Lab"];
+        await File.WriteAllTextAsync(_settings, """{ "Lab": "after" }""");
+
+        using var response = await ReloadAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("after", seen);
+    }
+
+    [Fact]
+    public async Task Reloads_no_shell_and_names_no_file_when_the_configuration_cannot_be_read()
+    {
+        _registry.Results = [new ReloadResult("default", null, null, null)];
+        _registry.BeforeReload = () => Assert.Fail("A shell was reloaded.");
+        await File.WriteAllTextAsync(_settings, "{ \"Lab\": ");
+
+        using var response = await ReloadAsync();
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.Contains("no shell was reloaded", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(Path.GetFileName(_settings), text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Reloads_only_the_shell_again_whose_configuration_changed_while_it_was_composed()
+    {
+        ReloadResult Refused(string shell) => new(shell, null, null, new InvalidOperationException($"Configuration changed before composing shell '{shell}'. Retry activation or reload."));
+        _registry.Results = [new ReloadResult("default", null, null, null), Refused("tenant-a"), Refused("removed")];
+        _registry.Again = shell => shell == "removed" ? throw new ShellBlueprintNotFoundException(shell) : new ReloadResult(shell, null, null, null);
+
+        using var response = await ReloadAsync();
+
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(2, body.GetProperty("reloaded").GetInt32());
+        Assert.Equal("removed", Assert.Single(body.GetProperty("shells").EnumerateArray()).GetProperty("shell").GetString());
+        Assert.Equal(["tenant-a", "removed"], _registry.ReloadedAgain);
     }
 
     private static readonly string HostDirectory = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
@@ -187,16 +238,35 @@ public sealed class FoundationHostReloadEndpointTests : IAsyncLifetime
         public string? Command => ApplyCommand;
     }
 
-    /// <summary>Answers <see cref="ReloadActiveAsync"/> with what a test scripts; nothing else of the registry is reached.</summary>
+    /// <summary>Answers a reload of each active shell with what a test scripts; nothing else of the registry is reached.</summary>
     private sealed class ScriptedShellRegistry : IShellRegistry
     {
         public IReadOnlyList<ReloadResult> Results { get; set; } = [];
 
-        public Task<IReadOnlyList<ReloadResult>> ReloadActiveAsync(ReloadOptions? options = null, CancellationToken cancellationToken = default) => Task.FromResult(Results);
+        /// <summary>Runs before each reload, as a shell reads its configuration then.</summary>
+        public Action? BeforeReload { get; set; }
+
+        public Task<IReadOnlyList<ReloadResult>> ReloadActiveAsync(ReloadOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            BeforeReload?.Invoke();
+            return Task.FromResult(Results);
+        }
+
+        public IReadOnlyCollection<IShell> GetActiveShells() => throw new NotSupportedException();
+
+        /// <summary>Answers a reload of one shell.</summary>
+        public Func<string, ReloadResult> Again { get; set; } = _ => throw new NotSupportedException();
+
+        public List<string> ReloadedAgain { get; } = [];
+
+        public Task<ReloadResult> ReloadAsync(string name, CancellationToken cancellationToken = default)
+        {
+            ReloadedAgain.Add(name);
+            return Task.FromResult(Again(name));
+        }
 
         public Task<IShell> GetOrActivateAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IShell> ActivateAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<ReloadResult> ReloadAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IDrainOperation> DrainAsync(IShell shell, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task UnregisterBlueprintAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<ProvidedBlueprint?> GetBlueprintAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -204,7 +274,6 @@ public sealed class FoundationHostReloadEndpointTests : IAsyncLifetime
         public Task<ShellPage> ListAsync(ShellListQuery query, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public IShell? GetActive(string name) => null;
         public IReadOnlyCollection<IShell> GetAll(string name) => [];
-        public IReadOnlyCollection<IShell> GetActiveShells() => [];
         public void Subscribe(IShellLifecycleSubscriber subscriber) { }
         public void Unsubscribe(IShellLifecycleSubscriber subscriber) { }
     }

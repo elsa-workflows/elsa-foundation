@@ -4,7 +4,7 @@
 activities. It is the first product connector on `Elsa.Integrations.Sdk` (#2825 / #3322).
 
 Activities bind to the foundation `http` connection and call `ApplyConnectionAsync`, the same
-seam as the SDK `Ping` template and `SendHttpRequest`. Authenticate with the generic `oauth2`
+seam as the SDK `Ping` template. Authenticate with the generic `oauth2`
 scheme from `Elsa.Integrations.Connectors.OAuth2` (authorization-code + PKCE) using **your own
 Slack app**. This package has no Slack-specific connection type, no second `DelegatingHandler`,
 and no Valence client ids or app registration.
@@ -47,9 +47,20 @@ A static bot token can instead use the foundation `http` `bearer` scheme. Slack'
 
 Text, blocks, file bytes and the upload initial comment refuse secret bindings (`EchoedToOutput`).
 
+## When an activity runs again
+
+An activity runs again when its host is lost before the result is saved. Slack documents no key that prevents a second post.
+
+- **Send Message** and **Reply in Thread** run as background jobs, so a crash later in the workflow doesn't post them again. The
+  author chooses what happens after a crash during the post with [If uncertain](../../Sdk/Elsa.Integrations.Sdk/README.md#when-it-is-unclear-whether-a-message-was-sent).
+  Slack's `internal_error` and `fatal_error` count as uncertain, because Slack says that it may have posted the message.
+- **Upload File** can post twice.
+- **Update Message** and **Add Reaction** have the same result the second time.
+
 ## Errors
 
 - Slack `ok:false` becomes an activity fault whose code is the Slack `error` string.
+  Only `already_reacted` completes **Add Reaction**, because the reaction is there.
 - `missing_scope` includes the `needed` scope in the message.
 - `invalid_auth`, `token_revoked` and `account_inactive` throw `ConnectionUnavailableException`
   (`ConnectionUnavailable`) so the connection can be re-authorized.

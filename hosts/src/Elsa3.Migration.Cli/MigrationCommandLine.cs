@@ -98,6 +98,7 @@ internal static class MigrationCommandLine
         if (result.Refusal is { } refusal)
             return Refuse(error, refusal);
 
+        output.WriteLine($"Suspected secrets: {result.SuspectedSecrets}, listed in the report without their values. The search is not complete: none found does not prove that there are none.");
         output.WriteLine(result.OutputPath);
         return result.ExitCode;
     }

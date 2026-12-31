@@ -1,0 +1,458 @@
+#nullable enable
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth.Actor.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth.Actor.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth.Birth() -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth.Creation.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth.Creation.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth.Creator.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth.Creator.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth.Fingerprint.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth.Fingerprint.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth.Partition.get -> int
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth.Partition.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth.Reference.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth.Reference.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth.Retired.get -> bool
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth.Retired.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth.Tenant.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth.Tenant.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.ExecutableBinding
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.ExecutableBinding.Executable.get -> string?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.ExecutableBinding.Executable.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.ExecutableBinding.ExecutableBinding() -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.ExecutableBinding.Reference.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.ExecutableBinding.Reference.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.ExecutableBinding.Retired.get -> bool
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.ExecutableBinding.Retired.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.ExecutableBinding.Tenant.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.ExecutableBinding.Tenant.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.<Clone>$() -> Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.Actor.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.Actor.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.Creator.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.Creator.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.Deconstruct(out string! Tenant, out string! Reference, out string! Actor, out int Partition, out string! Creator, out long FirstRevision, out string! Fingerprint) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.Equals(Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root? other) -> bool
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.Fingerprint.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.Fingerprint.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.FirstRevision.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.FirstRevision.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.Partition.get -> int
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.Partition.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.Reference.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.Reference.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.Root(string! Tenant, string! Reference, string! Actor, int Partition, string! Creator, long FirstRevision, string! Fingerprint) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.Tenant.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.Tenant.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.ActorDb(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.AddEventHorizon.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.DeliverAsync(Microsoft.EntityFrameworkCore.DbContext! context, System.Collections.Generic.IEnumerable<Elsa.Actors.Admissions.InboxRow!>! rows, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.Hold<T>(Microsoft.EntityFrameworkCore.DbContext! context, string! where, params object![]! values) -> System.Linq.IQueryable<T!>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.HoldFree<T>(Microsoft.EntityFrameworkCore.DbContext! context, string! where, string! order, int count, params object![]! values) -> System.Linq.IQueryable<T!>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.HoldShared<T>(Microsoft.EntityFrameworkCore.DbContext! context, string! where, params object![]! values) -> System.Linq.IQueryable<T!>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.Instances.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity!>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.Journal.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalEntity!>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.JournalProjectionRows<T>(Microsoft.EntityFrameworkCore.DbContext! context, string![]! ids) -> System.Linq.IQueryable<T!>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.Messages.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity!>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.Nodes.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.NodeEntity!>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.OpenProjection() -> Microsoft.EntityFrameworkCore.DbContext!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.Partitions.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PartitionEntity!>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.PrepareStoreAsync<TMarker>(int partitions, int groups, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.ReadTimeAsync(System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<long>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.RetentionHold
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.RetentionHold.Reference.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.RetentionHold.Reference.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.RetentionHold.RetentionHold() -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.RetentionHold.Tenant.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.RetentionHold.Tenant.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.Subscriptions.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionEntity!>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.ClaimExclusiveAsync(string! tenant, string! reference, string! key, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<string?>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.CountEndedAsync(string! tenant, string! actorType, Elsa.Actors.Durable.InstanceStatus status, long? after, long until, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<long>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.CreateRootAsync(string! tenant, Elsa.Actors.Admissions.RootCreation! root, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.Db.get -> TDb!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.DeleteIdleAsync(string! tenant, System.Collections.Generic.IReadOnlyDictionary<string!, long>! seen, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<int>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.DisposeAsync() -> System.Threading.Tasks.ValueTask
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.Engine.get -> TContext!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.EnqueuePublicationAsync(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo! ticket, long? receiptUntil, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.FindRetentionPolicyAsync(string! tenant, bool hold, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Actors.Admissions.StoredRetentionPolicy?>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.FindStartedAsync(string! tenant, string! operationDigest, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<string?>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.Issuer.get -> Elsa.Actors.Admissions.ActorIssuer!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.LockEventPublicationAsync(string![]! keys, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.LockEventRegistrationAsync(string![]! keys, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.LockExclusiveAsync(string! tenant, string! key, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.LockRetentionPolicyAsync(string![]! keys, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.LockScheduleControlAsync(string![]! keys, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.Now.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.ReadClockAsync(System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<long>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.ReadEndedAsync(string! tenant, Elsa.Actors.Durable.InstanceStatus status, long until, Elsa.Actors.Core.ActorRetentionCursor? from, int limit, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Admissions.EndedRoot!>!>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.ReadIdleAsync(string! tenant, System.Collections.Generic.IEnumerable<string!>! actors, System.Threading.CancellationToken token) -> System.Collections.Generic.IAsyncEnumerable<Elsa.Actors.Admissions.IdleRoot!>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.RequireExclusiveAsync(string! tenant, string! key, string! reference, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.TryCreateRootAsync(string! tenant, string! operationDigest, Elsa.Actors.Admissions.RootCreation! root, System.TimeSpan keepFor, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<string?>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.VerifyAsync(System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<int>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.WriteRetentionPolicyAsync(string! tenant, Elsa.Actors.Admissions.StoredRetentionPolicy! next, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorInbox
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorInbox.ActorInbox(System.Func<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb!>! create, System.TimeSpan window, Elsa.Actors.Durable.RootAdmissionPressure? pressure, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.OwnerWake? wake) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorInbox.OperateAsync(Elsa.Actors.Admissions.OperatorCommandRequest! command, System.Threading.CancellationToken token, Elsa.Actors.Durable.RootAdmissionPressure.Attempt? reserved = null) -> System.Threading.Tasks.Task<Elsa.Actors.Core.Admission?>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorInbox.SendAsync(Elsa.Actors.Admissions.DirectMessage! message, System.Threading.CancellationToken token, Elsa.Actors.Durable.RootAdmissionPressure.Attempt? reserved = null) -> System.Threading.Tasks.Task<Elsa.Actors.Core.Admission?>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorOwners
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.ActorProjectionReader(System.Func<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb!>! create) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow.<Clone>$() -> Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow.Deconstruct(out string! Id, out int Partition, out long? First, out long? Last) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow.Equals(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow? other) -> bool
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow.First.get -> long?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow.First.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow.Id.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow.Id.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow.JournalWindow(string! Id, int Partition, long? First, long? Last) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow.Last.get -> long?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow.Last.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow.Partition.get -> int
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow.Partition.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.OpenActorReads(Elsa.Actors.Durable.FoundationReadCursor! cursor, int pageSize) -> Elsa.Actors.Admissions.ActorReads!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.OpenAsync(System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.Snapshot!>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.PendingAsync<T>(string! tenant, string? after, int limit, System.Func<string!, string!, string!, T>! project, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<T>!>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.ReadStartFingerprintAsync(string! tenant, string! reference, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<string?>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.ReadStatusAsync(string! tenant, string! reference, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Actors.Core.ActorStatus?>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.Snapshot
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.Snapshot.DisposeAsync() -> System.Threading.Tasks.ValueTask
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.Snapshot.Engine.get -> Microsoft.EntityFrameworkCore.DbContext!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.Snapshot.FindJournalAsync(string! tenant, string! reference, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow?>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.Snapshot.Now.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.EventWaits
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow.<Clone>$() -> Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow.Deconstruct(out int Id, out long Epoch, out long Position, out long NewPosition) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow.Epoch.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow.Epoch.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow.Equals(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow? other) -> bool
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow.FenceRow(int Id, long Epoch, long Position, long NewPosition) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow.Id.get -> int
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow.Id.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow.NewPosition.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow.NewPosition.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow.Position.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow.Position.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.IJournalSql
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.IJournalSql.InsertRecursive(string! insert, string! queries, string! select) -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.IJournalSql.Last(string! select, string! order) -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Children.get -> string?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Children.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.CustomHandles.get -> string?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.CustomHandles.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Definition.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Definition.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Fault.get -> string?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Fault.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.History.get -> Elsa.Actors.Durable.History
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.History.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Id.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Id.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.InstanceEntity() -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Jobs.get -> string?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Jobs.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Model.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Model.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.NextJobGeneration.get -> long?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.NextJobGeneration.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Parent.get -> string?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Parent.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Partition.get -> int
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Partition.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Retired.get -> bool
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Retired.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Revision.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Revision.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.State.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.State.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.StateVersion.get -> int
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.StateVersion.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Status.get -> Elsa.Actors.Durable.InstanceStatus
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Status.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Suspended.get -> bool
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Suspended.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalEntity
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalEntity.Actor.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalEntity.Actor.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalEntity.Entries.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalEntity.Entries.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalEntity.JournalEntity() -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalEntity.Partition.get -> int
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalEntity.Partition.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalEntity.Position.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalEntity.Position.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalEntity.Revision.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalEntity.Revision.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalMapping
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalProjection
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalProjection.JournalProjection(Elsa.Actors.Core.IActorJournalProjector! projector, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalMapping! first, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalMapping! second) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.LocalReplyNodes
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.LocalReplyNodes.LocalReplyNodes() -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Attempts.get -> int
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Attempts.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Done.get -> bool
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Done.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Due.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Due.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.EventMatch.get -> byte[]?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.EventMatch.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Id.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Id.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.InboxScope.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.InboxScope.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.JobGeneration.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.JobGeneration.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.KeepUntil.get -> long?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.KeepUntil.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Kind.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Kind.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.MessageEntity() -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Partition.get -> int
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Partition.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Payload.get -> string?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Payload.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.ReplyTo.get -> string?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.ReplyTo.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Seen.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Seen.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Sender.get -> string?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Sender.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Seq.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Seq.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Start.get -> string?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Start.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Target.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Target.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Trial.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.MessageEntity.Trial.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.NodeEntity
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.NodeEntity.Id.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.NodeEntity.Id.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.NodeEntity.LeaseUntil.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.NodeEntity.LeaseUntil.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.NodeEntity.NodeEntity() -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.NodeEntity.ReadableJournalCodec.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.NodeEntity.ReadableJournalCodec.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.NodeEntity.ReadableMessageProtocol.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.NodeEntity.ReadableMessageProtocol.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.NodeEntity.ReadableStoreSchema.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.NodeEntity.ReadableStoreSchema.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.NodeEntity.SeenAt.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.NodeEntity.SeenAt.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.OwnerWake
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.OwnerWake.OwnerWake() -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.OwnerWake.Send(System.Collections.Generic.IEnumerable<int>! partitions) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PartitionEntity
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PartitionEntity.Died.get -> bool
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PartitionEntity.Died.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PartitionEntity.Epoch.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PartitionEntity.Epoch.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PartitionEntity.Id.get -> int
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PartitionEntity.Id.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PartitionEntity.Owner.get -> string?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PartitionEntity.Owner.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PartitionEntity.PartitionEntity() -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PartitionEntity.Position.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PartitionEntity.Position.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PostgresWakeSignal
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PostgresWakeSignal.Listen(System.Action<Elsa.Actors.Addressing.InstanceRef>! woken) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PostgresWakeSignal.PostgresWakeSignal(System.Func<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb!>! create, int partitions, System.Action<System.Exception!>? onError = null) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PostgresWakeSignal.RunAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PostgresWakeSignal.Send(Elsa.Actors.Addressing.InstanceRef actor) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor.<Clone>$() -> Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor.AcceptedAt.get -> long?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor.AcceptedAt.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor.Deconstruct(out string! Tenant, out long KeepFor, out long? AcceptedAt) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor.Equals(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor? other) -> bool
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor.KeepFor.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor.KeepFor.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor.PublicationAuthor(string! Tenant, long KeepFor, long? AcceptedAt) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor.Tenant.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor.Tenant.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.<Clone>$() -> Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.Author.get -> Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.Author.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.Deconstruct(out string! Id, out Elsa.Actors.Addressing.InstanceRef Target, out string! QualifiedKey, out string! EventId, out System.Guid Incarnation, out string! Occurrence, out Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor? Author, out bool Initial, out (string? Text, bool Escaped) Payload) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.Equals(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo? other) -> bool
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.EventId.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.EventId.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.Id.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.Id.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.Incarnation.get -> System.Guid
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.Incarnation.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.Initial.get -> bool
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.Initial.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.Occurrence.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.Occurrence.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.Payload.get -> (string? Text, bool Escaped)
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.Payload.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.PublicationInfo(string! Id, Elsa.Actors.Addressing.InstanceRef Target, string! QualifiedKey, string! EventId, System.Guid Incarnation, string! Occurrence, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor? Author, bool Initial, (string? Text, bool Escaped) Payload) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.QualifiedKey.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.QualifiedKey.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.Target.get -> Elsa.Actors.Addressing.InstanceRef
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.Target.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.QualifiedWorkerResults
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.QualifiedWorkerResults.QualifiedWorkerResults() -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.AuxiliaryActor.get -> Elsa.Actors.Core.IActorType?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.AuxiliaryActor.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.EndProcess.get -> System.Action<string!>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.EndProcess.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Held.get -> Elsa.Actors.Durable.HeldRootRequests?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Held.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.InlineStarts.get -> Elsa.Actors.Admissions.InlineRootRequests?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.InlineStarts.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Jobs.get -> Elsa.Actors.Durable.ActorJobHost?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Jobs.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Loops.get -> Elsa.Actors.Nodes.LoopOptions!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Loops.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Maintain.get -> System.Func<System.Action<System.Exception!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Maintain.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Mappings.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Persistence.EntityFrameworkCore.ContributionMapping!>!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Mappings.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.OnFault.get -> System.Action<System.Exception!>?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.OnFault.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.OwnerWake.get -> Elsa.Actors.Persistence.EntityFrameworkCore.Commits.OwnerWake?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.OwnerWake.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Partitions.get -> int
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Partitions.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Pressure.get -> Elsa.Actors.Durable.RootAdmissionPressure?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Pressure.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Projection.get -> Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalProjection!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Projection.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.ProtectChildBirths.get -> Elsa.Actors.Admissions.ProtectChildBirthsAsync?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.ProtectChildBirths.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.ProtectsRootStarts.get -> bool
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.ProtectsRootStarts.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Replies.get -> Elsa.Actors.Durable.IReplyTransport!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Replies.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.RequestEdge.get -> Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerReplies?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.RequestEdge.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.ServerOwnerOptions() -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.WorkerResults.get -> Elsa.Actors.Persistence.EntityFrameworkCore.Commits.QualifiedWorkerResults?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.WorkerResults.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerReplies
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerReplies.Send(string! destination, Elsa.Actors.Durable.Reply! reply) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerReplies.ServerReplies(string! node, Elsa.Actors.Durable.HeldRootRequests! edge, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.LocalReplyNodes! local) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Publication
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Publication.Key.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Publication.Key.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Publication.Ordinal.get -> long
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Publication.Ordinal.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Publication.Publication() -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Window
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Window.CatchAfter.get -> long?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Window.CatchAfter.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Window.CatchThrough.get -> long?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Window.CatchThrough.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Window.Key.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Window.Key.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Window.RetainFrom.get -> long?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Window.RetainFrom.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Window.Tenant.get -> string?
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Window.Tenant.init -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Window.Window() -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionEntity
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionEntity.Actor.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionEntity.Actor.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionEntity.Key.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionEntity.Key.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionEntity.Partition.get -> int
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionEntity.Partition.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionEntity.SubscriptionEntity() -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionEntity.Wait.get -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionEntity.Wait.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.CompressedContent
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ContributionMapping
+[ELSAEXP001]abstract Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.CreateStoreContext() -> Microsoft.EntityFrameworkCore.DbContext!
+[ELSAEXP001]abstract Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.SelectKeys(System.Collections.Generic.KeyValuePair<string!, string!> label) -> (byte[]? First, byte[]? Second)
+[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! model) -> void
+[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.ToString() -> string!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.ExecutableBindings(Microsoft.EntityFrameworkCore.DbContext! engine) -> System.Linq.IQueryable<Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.ExecutableBinding!>!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.IsBornAsync(Microsoft.EntityFrameworkCore.DbContext! engine, Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root! root, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<bool>!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.IsRetiredAsync(Microsoft.EntityFrameworkCore.DbContext! engine, Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root! root, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<bool>!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.PossibleMatches(Microsoft.EntityFrameworkCore.DbContext! engine, Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root! root, System.Linq.IQueryable<string!>! references) -> System.Linq.IQueryable<string!>!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Query(Microsoft.EntityFrameworkCore.DbContext! engine) -> System.Linq.IQueryable<Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Birth!>!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.operator !=(Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root? left, Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root.operator ==(Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root? left, Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.MeasurePageAsync(System.Linq.IQueryable<long>! sizes, int maxRows, long maxBytes, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<(int Rows, long Bytes, bool Complete)>!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.SubscriptionTenant(Elsa.Actors.Durable.SubscriptionRow! wait) -> string?
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.JoinAsync(System.Func<TDb!>! create, Elsa.Actors.Admissions.SharedStoreTransaction! shared, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb!, TContext!>!>!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb, TContext>.RunAsync<T>(System.Func<TDb!>! create, System.Func<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDeliverySession<TDb!, TContext!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! work, System.Threading.CancellationToken token, bool readOnly, System.Threading.CancellationToken? caller, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.OwnerWake? wake) -> System.Threading.Tasks.Task<T>!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorOwners.ConfirmRootChildBirthAsync(System.Func<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb!>! create, Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef child, string! issuance, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Admissions.FoundationChildBirthProof>
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorOwners.MySqlOwnerPool(string! connectionString) -> string!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorOwners.NodeOfGroup(int group, string! node) -> string!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorOwners.OpenStandaloneServerPressureAsync(System.Func<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb!>! create, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Actors.Durable.RootAdmissionPressure!>!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorOwners.PrimeAdmissionPressureAsync(System.Func<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb!>! create, Elsa.Actors.Durable.RootAdmissionPressure! pressure, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorOwners.RequireActors(Elsa.Actors.Core.IActorType! actor, Elsa.Actors.Core.IActorType? auxiliary, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Persistence.EntityFrameworkCore.ContributionMapping!>! mappings) -> void
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorOwners.StartEmbeddedAsync(System.Func<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb!>! create, string! node, Elsa.Actors.Core.IActorType! actor, System.Action<string!>! endProcess, Elsa.Actors.Nodes.LoopOptions! options, System.Threading.CancellationToken cancellationToken, System.Action<System.Exception!>? onFault, Elsa.Actors.Core.IActorType? auxiliaryActor, Elsa.Actors.Admissions.ProtectChildBirthsAsync? protectChildBirths, Elsa.Actors.Admissions.InlineRootRequests? inlineStarts, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.QualifiedWorkerResults? workerResults, Elsa.Actors.Durable.ActorJobHost? jobs, int partitions, Elsa.Actors.Durable.RootAdmissionPressure? pressure, Elsa.Actors.Durable.HeldRootRequests? requests, System.Action! release, System.Action<Elsa.Actors.Nodes.RuntimeNode!>? attach, System.Action<Elsa.Actors.Nodes.RuntimeNode!>? detach, System.Func<System.Action<System.Exception!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! maintain, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Persistence.EntityFrameworkCore.ContributionMapping!>! mappings, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalProjection! projection) -> System.Threading.Tasks.Task<Elsa.Actors.Nodes.RuntimeNode!>!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorOwners.StartServerAsync(System.Func<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb!>! create, string! node, Elsa.Actors.Core.IActorType! actor, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions! settings, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Actors.Nodes.RuntimeNode!>!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow.operator !=(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow? left, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow.operator ==(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow? left, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.JournalWindow? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.EventWaits.HoldAsync(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb! db, Microsoft.EntityFrameworkCore.DbContext! engine, string! tenant, string! key, string! eventId, (string! Instance, string! Wait)? after, int limit, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Admissions.EventWait!>!>!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.EventWaits.IsSkippedAsync(Microsoft.EntityFrameworkCore.DbContext! engine, Elsa.Actors.Admissions.EventWait! wait, string! key, string! eventId, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<bool>!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow.operator !=(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow? left, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow.operator ==(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow? left, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalMapping.For<TRow>(string! alias, System.Func<TRow, int>! slot, (string! Name, bool IsPayload, System.Func<TRow, string?>! Read)[]! columns, params System.Func<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.IJournalSql!, string!, string!>![]! statements) -> Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalMapping!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor.operator !=(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor? left, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor.operator ==(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor? left, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.operator !=(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo? left, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.operator ==(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo? left, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.AdvanceAsync(Microsoft.EntityFrameworkCore.DbContext! engine, Elsa.Actors.Admissions.WaitBehind! wait, long seen, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.CaptureAsync(Microsoft.EntityFrameworkCore.DbContext! engine, string! tenant, System.Collections.Generic.IEnumerable<Elsa.Actors.Durable.SubscriptionRow!>! added, System.Linq.IQueryable<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Publication!>! publications, long retainFrom, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.ForgetAsync(Microsoft.EntityFrameworkCore.DbContext! engine, Elsa.Actors.Admissions.WaitBehind! wait, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.HoldAsync(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb! db, Microsoft.EntityFrameworkCore.DbContext! context, Elsa.Actors.Admissions.WaitBehind! wait, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Actors.Admissions.UnseenEvents?>!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.NewAsync(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb! db, Elsa.Actors.Durable.SubscriptionRow![]! proposed, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Actors.Durable.SubscriptionRow![]!>!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.NextAsync(Microsoft.EntityFrameworkCore.DbContext! engine, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Actors.Admissions.WaitBehind?>!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Windows(Microsoft.EntityFrameworkCore.DbContext! engine) -> System.Linq.IQueryable<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Window!>!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.CompressedContent.Compress(byte[]? text) -> byte[]?
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.CompressedContent.Decompress(byte[]? stored) -> byte[]?
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.ContributionMapping.For<T, TRow>(Elsa.Actors.Durable.ContributionRule! rule, Elsa.Actors.Core.IActorContributionMapper<T>! mapper) -> Elsa.Actors.Persistence.EntityFrameworkCore.ContributionMapping!
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.CaptureAuthored(Microsoft.EntityFrameworkCore.DbContext! context, string! tenant, string! reference, int partition, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo! ticket) -> void
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.CaptureWaitsAsync(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.SubscriptionRow!>! added, long now, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.DeleteContributionsAsync(Microsoft.EntityFrameworkCore.DbContext! context, string! tenant, string![]! references, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.DeleteExpiredAsync(Microsoft.EntityFrameworkCore.DbContext! context, string![]! references, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.DeleteJournalProjectionAsync(Microsoft.EntityFrameworkCore.DbContext! context, string![]! ids, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.DeliverPageAsync(Microsoft.EntityFrameworkCore.DbContext! context, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo! ticket, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<bool>!
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.DiscardMatchesAsync(Microsoft.EntityFrameworkCore.DbContext! context, string! occurrence, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.InstallHostAsync(bool create, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.KeepAuthored(Microsoft.EntityFrameworkCore.DbContext! context, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo! ticket) -> bool
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.ListKeys(System.Collections.Generic.KeyValuePair<string!, string!>[]! labels) -> (byte[]? First, byte[]? Second)
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.MarkDeadLetterAsync(Microsoft.EntityFrameworkCore.DbContext! context, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo! ticket, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<bool>!
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.NewWaitsAsync(Elsa.Actors.Durable.SubscriptionRow![]! proposed, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Actors.Durable.SubscriptionRow![]!>!
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.ReadBridgeTenantAsync(System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<string?>!
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.ReadDeadlineAsync(Microsoft.EntityFrameworkCore.DbContext! context, Elsa.Actors.Admissions.PreparedRootStart! start, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<long?>!
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.RecordPreparationAsync(Microsoft.EntityFrameworkCore.DbContext! context, Elsa.Actors.Admissions.PreparedRootStart! start, string? executable, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.RemovePreparationAsync(Microsoft.EntityFrameworkCore.DbContext! context, Elsa.Actors.Admissions.PreparedRootStart! start, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<bool>!
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.RetainResponseAsync(Microsoft.EntityFrameworkCore.DbContext! context, string! reference, string! key, long capturedAt, bool present, byte[]? payload, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<bool>!
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.RetainedReferences(Microsoft.EntityFrameworkCore.DbContext! context) -> System.Linq.IQueryable<string!>?
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.RetentionHolds(Microsoft.EntityFrameworkCore.DbContext! context) -> System.Linq.IQueryable<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.RetentionHold!>?
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.RetireReferencesAsync(Microsoft.EntityFrameworkCore.DbContext! context, string![]! references, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.StageChildrenAsync(Microsoft.EntityFrameworkCore.DbContext! context, string! tenant, string! parent, System.Collections.Generic.IEnumerable<string!>! children, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.StageMatchesAsync(Microsoft.EntityFrameworkCore.DbContext! context, string! tenant, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo! ticket, int available, long bytes, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<(int Count, long Bytes)>!
+[ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.ValidateScheduleControl(Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl! control, string! operation, string! kind, string? payload) -> void

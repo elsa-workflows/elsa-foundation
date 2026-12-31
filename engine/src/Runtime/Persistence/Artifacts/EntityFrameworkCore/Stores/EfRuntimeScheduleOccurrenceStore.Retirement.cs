@@ -94,7 +94,9 @@ internal sealed partial class EfRuntimeScheduleOccurrenceStore
         if (!HasReceipt(row))
         {
             var accepted = Read(row, scope);
-            return accepted == candidate || accepted == origin || MatchesOrigin(accepted.Origin, origin);
+            // The first attempt chose the group. A host with other settings may have chosen another one for this attempt.
+            return accepted == candidate with { Group = accepted.Group } || accepted == origin with { Group = accepted.Group } ||
+                MatchesOrigin(accepted.Origin, origin);
         }
         var retired = ReadRetired(row, scope);
         return MatchesRetired(row, retired, candidate) || MatchesRetired(row, retired, origin) ||
@@ -134,5 +136,8 @@ internal sealed partial class EfRuntimeScheduleOccurrenceStore
         MatchesAcceptanceTime(row.AcceptedAtUtcTicks, occurrence, retired.AttemptDeadlineUtcTicks);
 
     private static string IntentFingerprint(RuntimeScheduleOccurrence occurrence) =>
-        Hash(RuntimeArtifactJson.Serialize(occurrence with { Due = occurrence.Due.ToUniversalTime(), AcceptBefore = occurrence.AcceptBefore.ToUniversalTime() }));
+        Hash(RuntimeArtifactJson.Serialize(occurrence with
+        {
+            Due = occurrence.Due.ToUniversalTime(), AcceptBefore = occurrence.AcceptBefore.ToUniversalTime(), Group = 0
+        }));
 }

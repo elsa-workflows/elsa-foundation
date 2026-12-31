@@ -1,3 +1,4 @@
+using Elsa.Actors.Durable;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using ActorHandler = Elsa.Actors.Core.IActorType;
@@ -23,32 +24,13 @@ public interface IJobHandlers
 /// <param name="JobsPerWorkflow">How many jobs of one workflow run at once, over all hosts.</param>
 /// <param name="QueueChanged">Learns when too many jobs of a pool start to wait or none of them runs, and when that ends.</param>
 /// <param name="Offer">Passes a job on to another scheduler, or null when this host runs the jobs that it takes.</param>
+/// <param name="StopGrace">How long a running job gets to finish once the engine stops. After that it is cancelled and another host runs it again.</param>
+/// <param name="HostStopping">Cancels when the host begins to stop. From then on it takes no more jobs, also while the engine still runs.</param>
+/// <param name="PoolsByGroup">The pools for the jobs that name none, by the number of the partition group that their workflow is in.</param>
 public sealed record JobWorkerSettings(IJobHandlers Handlers, IReadOnlyList<BoundScope> Tenants, IReadOnlyList<string> Pools,
     IReadOnlyList<string> OtherPools, int JobsPerHost, int JobsPerWorkflow, Action<JobQueueState> QueueChanged,
-    Func<JobOffer, CancellationToken, ValueTask>? Offer = null);
-
-/// <summary>The name of a worker pool is up to the host, apart from this one.</summary>
-public static class JobPool
-{
-    /// <summary>The pool of every job and every host without a pool of its own.</summary>
-    public const string Default = "default";
-
-    /// <summary>Whether a name has 1 to 64 letters, digits, dashes and underscores. The engine compares names exactly, so a host passes all of them in lower case.</summary>
-    public static bool IsName(string name) => name.Length is > 0 and <= 64 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
-}
-
-/// <summary>A job that another scheduler may start.</summary>
-/// <param name="Reference">Starts the job once, on any host of its pool. A repeated reference does nothing.</param>
-/// <param name="Name">The name of the job's handler.</param>
-/// <param name="Pool">The worker pool of the job. Only a host in this pool can start it.</param>
-public sealed record JobOffer(string Reference, string Name, string Pool);
-
-/// <summary>The jobs of one worker pool, over all hosts.</summary>
-/// <param name="IsFull">Whether the host should start fewer of these jobs.</param>
-/// <param name="IsStuck">Whether a pool that this host is not in had jobs to start for a while, and ran none.</param>
-/// <param name="Waiting">How many jobs wait for a worker. For a pool that this host is not in, only those that a free worker could start.</param>
-/// <param name="Running">How many jobs run.</param>
-public readonly record struct JobQueueState(string Pool, bool IsFull, bool IsStuck, int Waiting, int Running);
+    TimeSpan StopGrace, Func<JobOffer, CancellationToken, ValueTask>? Offer = null, CancellationToken HostStopping = default,
+    IReadOnlyDictionary<int, string>? PoolsByGroup = null);
 
 /// <summary>A job that no host runs yet.</summary>
 /// <param name="ActorType">The type of the actor that waits for the job.</param>

@@ -50,6 +50,15 @@ Elsa.Actors.Core.ActorJournalRow.EntryCount.init -> void
 Elsa.Actors.Core.ActorJournalRow.Equals(Elsa.Actors.Core.ActorJournalRow other) -> bool
 Elsa.Actors.Core.ActorJournalRow.Revision.get -> long
 Elsa.Actors.Core.ActorJournalRow.Revision.init -> void
+Elsa.Actors.Core.ActorLabelCounts
+Elsa.Actors.Core.ActorLabelCounts.<Clone>$() -> Elsa.Actors.Core.ActorLabelCounts!
+Elsa.Actors.Core.ActorLabelCounts.ActorLabelCounts(System.Collections.Generic.IReadOnlyDictionary<string!, int>! Counts, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Core.ActorView!>! Unlabelled) -> void
+Elsa.Actors.Core.ActorLabelCounts.Counts.get -> System.Collections.Generic.IReadOnlyDictionary<string!, int>!
+Elsa.Actors.Core.ActorLabelCounts.Counts.init -> void
+Elsa.Actors.Core.ActorLabelCounts.Deconstruct(out System.Collections.Generic.IReadOnlyDictionary<string!, int>! Counts, out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Core.ActorView!>! Unlabelled) -> void
+Elsa.Actors.Core.ActorLabelCounts.Equals(Elsa.Actors.Core.ActorLabelCounts? other) -> bool
+Elsa.Actors.Core.ActorLabelCounts.Unlabelled.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Core.ActorView!>!
+Elsa.Actors.Core.ActorLabelCounts.Unlabelled.init -> void
 Elsa.Actors.Core.ActorLifecycle
 Elsa.Actors.Core.ActorLifecycle.Migrated = 0 -> Elsa.Actors.Core.ActorLifecycle
 Elsa.Actors.Core.ActorListOrder
@@ -307,6 +316,8 @@ Elsa.Actors.Core.IActorContributions
 Elsa.Actors.Core.IActorContributions.ContributionTypes.get -> System.Collections.Generic.IReadOnlyList<System.Type!>!
 Elsa.Actors.Core.IActorJournalProjector
 Elsa.Actors.Core.IActorJournalProjector.Project(Elsa.Actors.Core.ActorJournalRow journal, Elsa.Actors.Core.IActorRowStager! rows) -> void
+Elsa.Actors.Core.IActorLabelCounts
+Elsa.Actors.Core.IActorLabelCounts.CountByLabelAsync(Elsa.Actors.Core.BoundScope! scope, string! type, string! label, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.ActorLabelCounts!>
 Elsa.Actors.Core.IActorParkInboxReads
 Elsa.Actors.Core.IActorParkInboxReads.CanRecoverAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, string! selection, Elsa.Actors.Core.RecoverMode mode, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Actors.Core.IActorParkInboxReads.ReadParkInboxAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, string! selection, Elsa.Actors.Core.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Page<Elsa.Actors.Core.ParkInboxEntry!>?>
@@ -335,6 +346,7 @@ Elsa.Actors.Core.IActorTurn.EndWithChildNotice(Elsa.Actors.Core.ActorStatus stat
 Elsa.Actors.Core.IActorTurn.Header.get -> Elsa.Actors.Core.ActorHeader!
 Elsa.Actors.Core.IActorTurn.Hold(Elsa.Actors.Core.Message! message) -> void
 Elsa.Actors.Core.IActorTurn.Inbox.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Core.Message!>!
+Elsa.Actors.Core.IActorTurn.JobPool.get -> string?
 Elsa.Actors.Core.IActorTurn.Memory.get -> object?
 Elsa.Actors.Core.IActorTurn.Memory.set -> void
 Elsa.Actors.Core.IActorTurn.Now.get -> long
@@ -370,6 +382,7 @@ Elsa.Actors.Core.IJob.AttemptNumber.get -> int
 Elsa.Actors.Core.IJob.Deadline.get -> long?
 Elsa.Actors.Core.IJob.FailedAttempts.get -> int
 Elsa.Actors.Core.IJob.Key.get -> string!
+Elsa.Actors.Core.IJob.LostAttempts.get -> int
 Elsa.Actors.Core.IJob.Tenant.get -> string?
 Elsa.Actors.Core.IRetainedRootResponseTurn
 Elsa.Actors.Core.IRetainedRootResponseTurn.RetainFirstResponse(string! key, string? payload) -> void
@@ -680,6 +693,9 @@ override Elsa.Actors.Core.ActorHeader.Equals(object? obj) -> bool
 override Elsa.Actors.Core.ActorHeader.GetHashCode() -> int
 override Elsa.Actors.Core.ActorHeader.ToString() -> string!
 override Elsa.Actors.Core.ActorJournalRow.GetHashCode() -> int
+override Elsa.Actors.Core.ActorLabelCounts.Equals(object? obj) -> bool
+override Elsa.Actors.Core.ActorLabelCounts.GetHashCode() -> int
+override Elsa.Actors.Core.ActorLabelCounts.ToString() -> string!
 override Elsa.Actors.Core.ActorQuery.Equals(object? obj) -> bool
 override Elsa.Actors.Core.ActorQuery.GetHashCode() -> int
 override Elsa.Actors.Core.ActorQuery.ToString() -> string!
@@ -789,6 +805,8 @@ static Elsa.Actors.Core.ActorHeader.operator !=(Elsa.Actors.Core.ActorHeader? le
 static Elsa.Actors.Core.ActorHeader.operator ==(Elsa.Actors.Core.ActorHeader? left, Elsa.Actors.Core.ActorHeader? right) -> bool
 static Elsa.Actors.Core.ActorJournalRow.operator !=(Elsa.Actors.Core.ActorJournalRow left, Elsa.Actors.Core.ActorJournalRow right) -> bool
 static Elsa.Actors.Core.ActorJournalRow.operator ==(Elsa.Actors.Core.ActorJournalRow left, Elsa.Actors.Core.ActorJournalRow right) -> bool
+static Elsa.Actors.Core.ActorLabelCounts.operator !=(Elsa.Actors.Core.ActorLabelCounts? left, Elsa.Actors.Core.ActorLabelCounts? right) -> bool
+static Elsa.Actors.Core.ActorLabelCounts.operator ==(Elsa.Actors.Core.ActorLabelCounts? left, Elsa.Actors.Core.ActorLabelCounts? right) -> bool
 static Elsa.Actors.Core.ActorQuery.operator !=(Elsa.Actors.Core.ActorQuery? left, Elsa.Actors.Core.ActorQuery? right) -> bool
 static Elsa.Actors.Core.ActorQuery.operator ==(Elsa.Actors.Core.ActorQuery? left, Elsa.Actors.Core.ActorQuery? right) -> bool
 static Elsa.Actors.Core.ActorRef.operator !=(Elsa.Actors.Core.ActorRef left, Elsa.Actors.Core.ActorRef right) -> bool

@@ -32,7 +32,7 @@ internal static class IdentityClaimsProjector
         Replace(identity, IdentityClaimTypes.TenantId, user.TenantId);
         // An Elsa user is keyed by its id, never by a provider's subject, so no subject provider may ride along.
         foreach (var type in new[] { IdentityClaimTypes.SubjectProvider, IdentityClaimTypes.SubjectIssuer,
-                     IdentityClaimTypes.ExternalSubject, IdentityClaimTypes.TokenSubjectKey, IdentityClaimTypes.SessionId })
+                     IdentityClaimTypes.ExternalSubject, IdentityClaimTypes.TokenSubjectKey, IdentityClaimTypes.SessionId, IdentityClaimTypes.SessionRole })
             foreach (var claim in identity.Claims.Where(claim => string.Equals(claim.Type, type, StringComparison.OrdinalIgnoreCase)).ToArray())
                 identity.RemoveClaim(claim);
 
@@ -68,17 +68,33 @@ internal static class IdentityClaimsProjector
 
         // Expand role-granted permissions so that permissions assigned to a role (RoleRecord.Permissions)
         // are honoured by permission-based authorization, not just permissions assigned directly to the user.
+        await AddPermissionsAsync(identity, user.TenantId, roleIds, roles, cancellationToken);
+
+        identity.AddClaim(new Claim(IdentityClaimTypes.Normalized, "v1"));
+    }
+
+    /// <summary>Adds the roles that hold for one session, after the claims of the stored user.</summary>
+    public static async Task AddSessionRolesAsync(ClaimsIdentity identity, string tenantId, IReadOnlyCollection<string> roleIds, IRoleStore roles, CancellationToken cancellationToken)
+    {
         foreach (var roleId in roleIds)
         {
-            var role = await roles.FindAsync(user.TenantId, roleId, cancellationToken);
+            AddIfMissing(identity, IdentityClaimTypes.SessionRole, roleId);
+            AddIfMissing(identity, IdentityClaimTypes.Role, roleId);
+        }
+        await AddPermissionsAsync(identity, tenantId, roleIds, roles, cancellationToken);
+    }
+
+    private static async Task AddPermissionsAsync(ClaimsIdentity identity, string tenantId, IEnumerable<string> roleIds, IRoleStore roles, CancellationToken cancellationToken)
+    {
+        foreach (var roleId in roleIds)
+        {
+            var role = await roles.FindAsync(tenantId, roleId, cancellationToken);
             if (role is null)
                 continue;
 
             foreach (var permission in role.Permissions)
                 AddIfMissing(identity, IdentityClaimTypes.Permission, permission);
         }
-
-        identity.AddClaim(new Claim(IdentityClaimTypes.Normalized, "v1"));
     }
 
     public static void AddIfMissing(ClaimsIdentity identity, string type, string value)

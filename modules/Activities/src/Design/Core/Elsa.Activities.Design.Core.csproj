@@ -12,6 +12,7 @@
     <InternalsVisibleTo Include="Elsa.Activities.Design.Api.Tests" />
     <InternalsVisibleTo Include="Elsa.Activities.Design.Persistence.EntityFrameworkCore" />
     <InternalsVisibleTo Include="Elsa.Activities.Design.Persistence.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Elsa.Activities.Design.Reconciliation" />
     <InternalsVisibleTo Include="Elsa.Activities.Design.Reconciliation.Clr" />
     <InternalsVisibleTo Include="Elsa.Activities.Design.Reconciliation.Json" />
     <InternalsVisibleTo Include="Elsa.Activities.Design.Tests" />

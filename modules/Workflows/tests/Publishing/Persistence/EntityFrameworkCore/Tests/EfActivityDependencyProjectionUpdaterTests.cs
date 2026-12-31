@@ -436,8 +436,8 @@ public sealed class EfActivityDependencyProjectionUpdaterTests : IAsyncLifetime
         services.AddSingleton<IActivityStructureService>(new LeafStructureService());
         services.AddPublishingEntityFrameworkCore(new() { ConnectionString = source.ConnectionString });
         // This fixture owns only the Design catalogs; slot-journal recovery has its own Runtime tests.
-        services.Remove(services.Single(descriptor => descriptor.ServiceType == typeof(IStartupTask) &&
-            descriptor.ImplementationType == typeof(CompleteInterruptedPublicationsStartupTask)));
+        foreach (var recovery in new[] { typeof(CompleteInterruptedPublicationsStartupTask), typeof(UnpublishDeletedWorkflowsStartupTask) })
+            services.Remove(services.Single(descriptor => descriptor.ServiceType == typeof(IStartupTask) && descriptor.ImplementationType == recovery));
         return services;
     }
 

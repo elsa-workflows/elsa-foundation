@@ -31,22 +31,27 @@ This table includes terms from the November candidate design alongside the curre
 ## What is built
 
 Every host runs background jobs, for all workflows of the cluster
-([JobWorkers.cs](../../engine/src/Elsa.Workflows.Engine/Durable/JobWorkers.cs)):
+([JobWorkers.cs](../../foundation/Actors/src/Actors/Durable/JobWorkers.cs)):
 
 1. The workflow's owner saves the job with the turn that starts it, as a ticket and as a waiting row in
    `elsa_engine_worker_assignment`.
 2. Any host with a free slot takes the job, unless the job belongs to a [worker pool](#worker-pools) that the host is not
    in. The database hands out the slots of a workflow, so its limit holds over all hosts. The host has the job for 15 seconds
    and renews that every 5 seconds while the job runs.
-3. The host saves the result. The workflow's current owner applies it once, whichever host that is.
-4. If the host dies, the job goes to another host when the 15 seconds are over. A host that stops lets its jobs finish for
-   10 seconds and then gives them back at once.
+3. The workflow's current owner applies the result once, whichever host that is. An owner in the same host takes it from memory and ends the
+   job in the turn that applies it. When that turn is not saved within 250 milliseconds, or the owner is another host, the job's host saves
+   the result by itself. A host that dies before either leaves the job to be run again. While the owner's turn runs, the job keeps its
+   place among those that the workflow may run at once.
+4. If the host dies, the job goes to another host when the 15 seconds are over. A host that is
+   told to stop takes no more jobs. It lets the running ones finish for a third of `ShutdownTimeoutSeconds`, 10 seconds by default,
+   and then gives them back at once.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `JobsPerHost` | 64 | Jobs that one host runs at once. |
 | `JobsPerWorkflow` | 2 | Jobs of one workflow that run at once, over all hosts. |
 | `JobAttempts` | unset | How often any job runs at most when it [reports a failure](#a-job-that-fails). 1 turns retries off. |
+| `LostJobAttempts` | 10 | How many attempts of a job may be [lost with their host](#an-attempt-that-is-lost) before the job fails. With 1, an activity never gets to act on `LostAttempts`. |
 | `JobPools` | `default` | The [worker pools](#worker-pools) that this host is in. |
 | `Jobs` | empty | `MaxAttempts`, `FirstDelay` and `Pool` of single jobs, by job name. |
 
@@ -56,16 +61,15 @@ sooner with more jobs than cores, but running 64 at once cost no lease either.
 
 The time limit of a background activity counts from the moment a host starts it, and starts again with a new attempt. A
 run's history shows both times: the activity is scheduled when its job is saved and started when a host runs it. Until
-the activity ends, the history shows the first time for both. A job that a module requests with `Wait.ForJob` has a
-deadline instead, which includes its wait in the queue. One that it starts with `Effect.StartJob` can wait in the queue for any
-time, and its timeout, 5 minutes by default, limits each attempt.
+the activity ends, the history shows the first time for both. A job that a module requests with `Wait.ForJob`
+or `Effect.StartJob` can also wait in the queue for any time, and its timeout, 5 minutes by default, limits each attempt.
 
 Code that ignores its cancellation runs on, but holds no slot: the job ends when its limit passes, its workflow is
 cancelled or its lease is lost.
 
 While the queue is full, workflows wait before they start another background activity. The queue is full when a host has
 always found more work for 2 seconds and at least four jobs wait for each one that runs
-([JobQueueWatch.cs](../../engine/src/Elsa.Workflows.Engine/Durable/JobQueueWatch.cs)). A paused workflow looks again
+([JobQueueWatch.cs](../../foundation/Actors/src/Actors/Durable/JobQueueWatch.cs)). A paused workflow looks again
 after 1, 2, 4 and so on up to 30 seconds. The wait is part of its saved state, and other branches go on. A job that a
 module requests with `Wait.ForJob` is not paused. Nor is a workflow with a [memory-only](../migration/elsa3-storage-drivers.md#elsa-4s-memory-only-storage)
 variable, input or output: the value would start over during the pause.
@@ -98,14 +102,26 @@ internal sealed class SendInvoiceHandler(IMailer mailer) : IJobHandler<SendInvoi
 services.AddJob<SendInvoice, InvoiceReceipt, SendInvoiceHandler>(BillingJobs.SendInvoice);
 ```
 
-An activity starts it with `Wait.ForJob(BillingJobs.SendInvoice, arguments)`, and reads the result when it resumes with
-`BillingJobs.SendInvoice.ReadResult(payload)`. With `Effect.StartJob` nothing waits for the job, and it goes on when the workflow
-ends. The name is stored with every job, so a module keeps it when it renames its classes
+An activity starts it with `Wait.ForJob(BillingJobs.SendInvoice, arguments)`, and reads the result
+when it resumes with `BillingJobs.SendInvoice.ReadResult(payload)`. With `Effect.StartJob` nothing waits for the job, and it
+goes on when the workflow ends. The name is stored with every job, so a module keeps it when it renames its classes
 ([Jobs.cs](../../engine/src/Activities/Core/Jobs.cs)).
 
 When a handler throws, the activity that waits for it faults with `hosted.work-failed`, and the host logs the exception. A job
-whose name no host registers stays in the queue, and every host logs that name once. An activity that waits for it faults at the
-deadline.
+whose name no host registers stays in the queue, and every host logs that name once.
+The metrics show [jobs that wait for a host](../monitoring.md#what-to-watch).
+
+An activity that must not wait longer than some time adds a second wait. The first one that ends resumes the activity. When the
+time is up, the payload is empty. The job itself stays in the queue until the workflow ends, and can still run when a host comes
+back. So give a job with an outside effect the same limit in its arguments:
+
+```csharp
+var sendBefore = clock.GetUtcNow().AddHours(4);
+return Suspend(state, Wait.ForJob(BillingJobs.SendInvoice, new SendInvoice(orderId, sendBefore)), Wait.Until(sendBefore));
+
+// In SendInvoiceHandler: a late job does nothing.
+if (clock.GetUtcNow() >= arguments.SendBefore) return InvoiceReceipt.TooLate;
+```
 
 ### A job that fails
 
@@ -142,16 +158,41 @@ job whose module leaves them off:
 ```
 
 The delay doubles with every attempt, up to 5 minutes or the first delay when that is longer. During the delay the job holds
-no slot, and any host of its pool can run its next attempt. That attempt keeps the arguments, the effect key and the deadline
-of the job. When the deadline comes before the next attempt, the workflow gets the failure at once. A background activity has no
-deadline, only the time limit above, which starts again with every attempt. A waiting retry counts as a waiting job for the full
-queue above.
+no slot, and any host of its pool can run its next attempt. That attempt keeps the arguments and the effect key of the job,
+and the time limit above starts again. A waiting retry counts as a waiting job for the full queue above.
 
 Cancelling the workflow also cancels a job that waits for its next attempt. When the workflow runs on and only cancels the
 activity, the job is not stopped: its attempts go on, and the result is dropped.
 
 The host logs every retry. An attempt that is lost with its host is not a failure and does not count towards the limit
 ([EngineJobs.cs](../../engine/src/Hosting/EngineJobs.cs)).
+
+### An attempt that is lost
+
+When a host dies, or can't save a result because it loses the database, another one runs its jobs again, and an outside effect
+such as an email can happen twice. An activity or a job handler can see that this may be so:
+
+```csharp
+if (context.LostAttempts > 0)
+    // An earlier attempt may have sent the message. Look it up, or leave it to a person.
+```
+
+`LostAttempts` counts the attempts that started the code and ended without a result. Failures that the code reported don't count, and neither does
+an operator who retries the activity: that is new work with a new effect key. Three limits:
+
+- **It can be a false alarm.** The host may have died, or given the job back while it stopped, before the code sent anything.
+- **The earlier attempt may still be running.** A host that froze can wake up and send after all. Only a service that recognises
+  the effect key closes that gap.
+- **An inline activity gets no signal.** It runs again when its host dies before the turn is saved, so in Balanced and Ephemeral mode
+  also when that happens during a later activity. An activity with an outside effect therefore belongs in the background.
+
+A job whose code ends its host would take down one host after another. So after `LostJobAttempts` lost attempts, 10 by default, the
+next host doesn't start it again: the activity faults with `job.lost`, and the host logs an error with the job and its run. A job from
+`Effect.StartJob` is then dropped with only that log. Before an operator retries the activity, two things are worth checking:
+
+- **Did the effect happen?** An earlier attempt may have sent its call before its host was gone.
+- **Is this job the cause?** Other jobs that ran on the same hosts lost their attempts too. So did a long job that its hosts gave back,
+  because they stopped, lost the database, or another scheduler cancelled it. For that reason a low limit does more harm than good.
 
 ### Worker pools
 
@@ -163,21 +204,23 @@ pool, and say which pools a host is in:
 "JobPools": [ "reports" ]
 ```
 
+A [workload class](../workload-classes.md) can give the jobs of its workflows a pool with `JobPool`. A job's own `Pool` goes before it.
+
 A host runs the jobs of its own pools and no others, however much room it has. That also holds for a job that runs again, after a
 failure or because its host died. Without settings, every host and every job is in the pool `default`. A host with `JobPools` is in
 `default` only when it lists that name, so keep at least one host there: most jobs, and those of schedules, belong to it.
 
-- **Give every host the same `Pool` values.** The host that starts the job reads them, which is the one that owns the workflow at
+- **Give every host the same `Pool` and `JobPool` values.** The host that starts the job reads them, which is the one that owns the workflow at
   that moment. The pool is saved with the job. A change of the setting applies to new jobs.
 - **A job waits while no host of its pool runs.** It uses none of its workflow's slots, so the workflow's other jobs go on.
-  `JobsPerWorkflow` counts the running jobs of all pools together. The deadline of a job from `Wait.ForJob` passes meanwhile.
+  `JobsPerWorkflow` counts the running jobs of all pools together.
 - **A host in several pools shares its workers.** `JobsPerHost` counts the jobs of all its pools together.
 - **Each pool has its own full queue.** A host outside the pool cannot see whether its workers have room, so it counts the jobs that
   a free worker could start: at least four for each one that runs, and at least four times its own `JobsPerHost`.
 - **A host reports a pool that stands still.** Each host whose workflows start jobs for a pool that it is not in logs a warning when
-  that pool had jobs to start for a minute and none ran.
-- **Empty a pool before you rename or remove it.** Its waiting jobs keep the old name. Point the `Pool` settings to the new pool
-  first, and take the last host out of the old one when no job waits there. No host reports a pool that its settings no longer name.
+  that pool had jobs to start for a minute and none ran, and counts them in the metric `elsa.engine.jobs.stranded`.
+- **Empty a pool before you rename or remove it.** Its waiting jobs keep the old name. Point the `Pool` and `JobPool` settings to the new pool
+  first, and take the last host out of the old one when no job waits or runs there. No host reports a pool that its settings no longer name.
 - **A pool is not a permission.** It decides where a job runs, not what it may do.
 
 Names have 1 to 64 letters, digits, dashes and underscores, and are not case-sensitive
@@ -204,7 +247,7 @@ services.AddSingleton<IJobDispatcher, HangfireDispatcher>();
 
 Elsa saves the job first, takes a slot of its workflow and then passes on a reference, without the job's arguments. A reference
 starts one attempt, on any host that has the job's code and runs Elsa. From there the attempt is like any other: the host renews
-its lease, watches the time limit and the cancellation, and saves the result. So the scheduler cannot change what happens:
+its lease, watches the time limit and the cancellation, and hands in the result. So the scheduler cannot change what happens:
 
 | When the scheduler | Elsa |
 |---|---|
@@ -217,7 +260,7 @@ its lease, watches the time limit and the cancellation, and saves the result. So
 A failure of the job itself never reaches the scheduler: Elsa [retries it](#a-job-that-fails) or gives it to the workflow. Turn
 the scheduler's own retries on only for calls that fail. `JobsPerHost` still limits the jobs that run in one host, and a call waits
 for a free slot. The jobs of schedules always run in the host that takes them, in the same slots
-([JobWorkers.cs](../../engine/src/Elsa.Workflows.Engine/Durable/JobWorkers.cs)).
+([JobWorkers.cs](../../foundation/Actors/src/Actors/Durable/JobWorkers.cs)).
 
 - **The runner belongs to a shell.** The dispatcher and `IJobRunner` are services of one shell. When the scheduler lives outside it,
   or serves several shells, pass the shell's name on with the job, and take `IJobRunner` from the services of that shell.
@@ -227,22 +270,22 @@ for a free slot. The jobs of schedules always run in the host that takes them, i
 ### The parts
 
 - **Background jobs inside an instance.** `StartJob` writes a ticket (`Kinds.Job` in
-  [Messages.cs](../../engine/src/Elsa.Workflows.Engine/Durable/Messages.cs); `JobTicket(Model, Key, Arguments)` in
-  [Worker.cs](../../engine/src/Elsa.Workflows.Engine/Durable/Worker.cs)). The worker calls the actor type's
+  [Messages.cs](../../foundation/Actors/src/Actors/Durable/Messages.cs); `JobTicket(Model, Key, Arguments)` in
+  [JobTicket.cs](../../foundation/Actors/src/Actors/Durable/JobTicket.cs)). The worker calls the actor type's
   `ExecuteJobAsync` outside the turn with a `JobContext(Instance, Key, Arguments, Creation)`
-  ([WorkerJobExecution.cs](../../engine/src/Elsa.Workflows.Engine/Durable/WorkerJobExecution.cs)). The outcome comes
+  ([WorkerJobExecution.cs](../../foundation/Actors/src/Actors/Durable/WorkerJobExecution.cs)). The outcome comes
   back as `job-finished` with a result or an error. A result is handled ahead of other messages, and a cancelled job's
   result is never applied (invariant 12). In the simulation and in test formats without waiting rows, the owner runs the
   job itself (`Worker.DriveJob`).
 - **Job poison (decision 9).** Tickets are tried like messages. A ticket past the attempt threshold parks its instance
   (`Worker.cs`, the `MaxAttempts` check before `_type.Park`). The older rule, an error result with the instance going on
   (FINDINGS section 7), survives only as the mutation `Flaw.JobPoisonAsError`
-  ([Flaw.cs](../../engine/src/Elsa.Workflows.Engine/Partitions/Flaw.cs)), which the simulation must catch.
+  ([Flaw.cs](../../foundation/Actors/src/Actors/Partitions/Flaw.cs)), which the simulation must catch.
 - **The effect key.** `EffectKey.For` in [EffectKey.cs](../../engine/tests/SampleActors/EffectKey.cs)
   (layer 3), checked by the simulation's N7 ([NATIVE.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/NATIVE.md), section 6) and
   described in [ownership and fencing](ownership-and-fencing.md#side-effects).
 - **Reply addresses.** `Requests` and `IReplyTransport` in
-  [Replies.cs](../../engine/src/Elsa.Workflows.Engine/Durable/Replies.cs): a request waits for a reply that an
+  [Replies.cs](../../foundation/Actors/src/Actors/Durable/Replies.cs): a request waits for a reply that an
   instance emits, released by default after the commit of the turn that wrote it, up to its deadline.
 - **The local lease guard** ([LEASE.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/LEASE.md)): an owner starts no new turn or job
   body after its conservative local lease deadline.
@@ -304,8 +347,8 @@ Every commit rewrites an actor's whole row, so the queue shard is only cheap if 
 written it does not, and this page claims no bound for it:
 
 1. **Children on the queue row.** A job actor started with `Start` is an engine child: its id lands in the queue's
-   `InstanceRow.Children` ([Store.cs](../../engine/src/Elsa.Workflows.Engine/Durable/Store.cs),
-   `ChildRegistry` in [WorkflowInstance.cs](../../engine/tests/SampleActors/WorkflowInstance.cs)),
+   `InstanceRow.Children` ([Store.cs](../../foundation/Actors/src/Actors/Durable/Store.cs),
+   `ChildRegistry` in [WorkflowInstance.cs](../../foundation/Actors/tests/Testing/SampleActors/WorkflowInstance.cs)),
    which the queue rewrites at every commit. Job actors need a start that places them in the queue's partition
    without registering them as children; the turn contract has none today.
 2. **Ready jobs as held inbox rows.** Selecting matching `job.ready` messages and leaving the rest means holding them in
@@ -541,9 +584,8 @@ for workflow background jobs on 20 December. Standalone jobs remain deferred.
   Acquisition assigns an eligible worker. The execution timeout begins at actual execution start, so time between
   acquisition and entry does not use it. This supersedes arming the detached timeout in the internal worker's
   start turn before pickup. Durable ownership continues through settlement after the workflow ends. Restarts and
-  retries retain the original idempotency key. For
-  [`Wait.ForJob`](../adr/0101-unobtrusive-activities-on-the-kernel.md#3-a-generic-wait-and-trigger-contract), the
-  existing schedule-to-result deadline includes queue time and downtime and stays fixed on reopening.
+  retries retain the original idempotency key. The same holds for
+  [`Wait.ForJob`](../adr/0101-unobtrusive-activities-on-the-kernel.md#3-a-generic-wait-and-trigger-contract).
   [Detached work ownership decision](https://github.com/elsa-workflows/elsa-foundation/issues/6782#issuecomment-7749819692)
 - **Slots count valid assignments.** Reserve a slot atomically when a worker grant becomes valid. Count it once
   across every pool and node against the originating workflow instance, including detached jobs whose parents
@@ -617,7 +659,7 @@ for workflow background jobs on 20 December. Standalone jobs remain deferred.
     and verify the original request is still eligible. Observe delayed acquisition in its selected pool and gate
     callback entry after acquisition. Verify the full execution budget starts at worker entry, and the handler receives
     the originating idempotency key. Under the same queue and restart conditions, a `Wait.ForJob` activity must
-    follow its original schedule-to-result deadline.
+    keep waiting and get the result.
 11. **Execution slots across pools and nodes.** Race two eligible grants for the last slot of the same originating
     workflow instance across different pools and nodes. Verify only one grant becomes valid. Leave work queued in
     an offline pool and confirm an eligible pool can still use available slots. Verify a detached grant counts

@@ -1,19 +1,21 @@
-using Elsa.Secrets.Auditing;
+using Elsa.Primitives.Contracts;
 using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Auditing;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Secrets.Management.Create;
 
 internal sealed class CreateSecret(
-    ISecretRepository repository,
+    ISecretRecordStore recordStore,
     ISecretNameValidator nameValidator,
     ISecretStoreRegistry storeRegistry,
-    ISecretTypeRegistry typeRegistry,
+    SecretTypeRegistry typeRegistry,
     SecretAuditTrail audit,
-    SecretModelMapper mapper,
+    [FromKeyedServices(typeof(Secret))] IIdentityGenerator identities,
     TimeProvider timeProvider)
 {
     public ValueTask<SecretMetadata> HandleAsync(string tenantId, CreateSecretRequest request, CancellationToken cancellationToken) =>
@@ -37,6 +39,7 @@ internal sealed class CreateSecret(
             var now = timeProvider.GetUtcNow();
             var secret = new Secret
             {
+                Id = identities.Generate(),
                 TenantId = tenantId,
                 Name = request.Name.Trim(),
                 DisplayName = string.IsNullOrWhiteSpace(request.DisplayName) ? request.Name.Trim() : request.DisplayName.Trim(),
@@ -53,10 +56,10 @@ internal sealed class CreateSecret(
             version.Payload = await store.WriteAsync(new SecretWriteContext(secret, version, version.Payload), cancellationToken);
             secret.AddVersion(version);
 
-            if (!await repository.TryAddAsync(secret, cancellationToken))
+            if (!await recordStore.TryAddAsync(secret, cancellationToken))
                 throw new SecretNameInUseException(normalizedName);
 
             await audit.RecordAsync(tenantId, "create", normalizedName, "succeeded", null, cancellationToken);
-            return mapper.Map(secret);
+            return secret.ToMetadata(timeProvider.GetUtcNow());
         }, cancellationToken);
 }

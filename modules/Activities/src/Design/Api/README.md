@@ -31,6 +31,11 @@ design ownership, payload visibility, provider authoring authority and current c
 revision changes during validation refuse the result. Existing custom authoring-service implementations
 without this optional operation return `unavailable`.
 
+A draft with a credential in one of its activities is refused before it is stored (422, `activity.draft.refused`), by
+the same rule as a workflow definition. So is a draft whose activities can't be checked, because one can't be read or
+has no list of inputs or outputs. A draft without a readable root activity is stored; publishing refuses it. An upgrade
+plan rewrites the versions in stored drafts without this check; publishing refuses a credential that this brings to light.
+
 ## Supported route areas
 
 | Area | Routes |
@@ -58,7 +63,7 @@ Catalog items and version details carry a `provenance` object (`sourceKind`, `so
 
 Each catalog input carries `isSensitive` and `isCredential`, the activity's sensitivity declaration, always present and `false` for an input that declares nothing and for every engine-intrinsic input; a credential input is sensitive too.
 
-Each catalog input also carries `tier`: `essential`, `optional`, `setting`, or `null`. It is presentation only at runtime. CLR authors set `[ActivityInput(Tier = InputTier.Optional)]`; JSON catalogs and the descriptor/version API set `InputDefinition.Tier` to the same strings (`ActivityInputTiers`). When the activity does not declare a tier, the catalog writes `tier: null` and the client applies its own default. Unknown stored strings are not echoed: a value that is not one of those three (a typo, a future name, or empty) is dropped to `null` the same way, so the client never sees an unrecognized tier. The hasher includes `tier`, so adding or changing it re-reconciles the stored version in place. Other content changes on the same `(DefinitionId, Version)` still throw `ActivityVersionHashMismatchException`.
+Each catalog input also carries `tier`: `essential`, `optional`, `setting`, or `null`. It is presentation only at runtime. CLR authors set `[ActivityInput(Tier = InputTier.Optional)]`; JSON catalogs and the descriptor/version API set `InputDefinition.Tier` to the same strings (`ActivityInputTiers`). When the activity does not declare a tier, the catalog writes `tier: null` and the client applies its own default. Unknown stored strings are not echoed: a value that is not one of those three (a typo, a future name, or empty) is dropped to `null` the same way, so the client never sees an unrecognized tier.
 
 ## What errors may disclose
 

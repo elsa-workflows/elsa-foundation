@@ -19,9 +19,7 @@ internal static class EngineScheduleAuthority
 {
     // The workflow engine limits StartSpec.TypeData and SetHeader to 16 KiB of UTF-8.
     private const int MaxTypeDataBytes = 16 * 1024;
-    private const int LegacyAuthorityVersion = 1;
-    // Private managed-schedule qualification starts with a fresh Foundation store. A v1 Set already
-    // committed at the same revision has different authority bytes. Runtime occurrence receipts still replay v1.
+    // A payload with any other version is refused.
     private const int AuthorityVersion = 2;
 
     /// <summary>Builds a managed header from the selected committed control and immutable publication material.</summary>
@@ -78,14 +76,10 @@ internal static class EngineScheduleAuthority
         return header;
     }
 
-    internal static RuntimeScheduleOccurrence? ReadOffer(ScheduleOccurrence offer, TriggerScope scope, BoundScope actors) =>
-        ReadOffer(offer, scope, actors, out _, out _);
-
-    internal static RuntimeScheduleOccurrence? ReadOffer(ScheduleOccurrence offer, TriggerScope scope, BoundScope actors,
-        out string continuity, out WorkflowExecutableIdentity? material)
+    /// <summary>Verifies the payload of a schedule job against this host's scope and tenant.</summary>
+    /// <returns>Null when the job is malformed or its payload is not one that <see cref="BindAsync"/> wrote for them.</returns>
+    internal static VerifiedScheduleOffer? ReadOffer(ScheduleOccurrence offer, TriggerScope scope, BoundScope actors)
     {
-        continuity = "";
-        material = null;
         if (offer.Tenant != actors.Tenant || !IsReference(offer.Schedule.Id) ||
             offer.TimerDeliveryId is not { Length: 65 } timer || timer[0] != '~' || timer.AsSpan(1).IndexOfAnyExcept("0123456789ABCDEF") >= 0 ||
             offer.ArmGeneration <= 0 || offer.DueAtUnixMilliseconds <= 0 || offer.DueAtUnixMilliseconds >= offer.OfferUntilUnixMilliseconds ||
@@ -95,23 +89,22 @@ internal static class EngineScheduleAuthority
         try
         {
             if (JsonSerializer.Deserialize<Authority>(payload) is not
-                    { Version: LegacyAuthorityVersion or AuthorityVersion, Scope: { Persistence: not null } exactScope,
+                    { Version: AuthorityVersion, Scope: { Persistence: not null } exactScope,
                       Owner: { Executable: { } executable } owner } authority ||
                 CanonicalScope(exactScope) != CanonicalScope(scope) || authority.FoundationTenant != actors.Tenant ||
                 !MatchesClaim(authority.ScheduleKey, executable.DefinitionId, authority.TriggerNode, owner) ||
-                ReadPinnedStart(authority.PinnedStart, authority.FoundationTenant, executable, authority.TriggerNode, authority.ScheduleKey,
-                    out material, allowDurable: authority.Version != LegacyAuthorityVersion) is null ||
-                (authority.Version == AuthorityVersion) != (material is not null))
+                ReadPinnedStart(authority.PinnedStart, authority.FoundationTenant, executable, authority.TriggerNode, authority.ScheduleKey)
+                    is not { Start: var start, Material: var material })
                 return null;
 
             // The payload is read from stored JSON, where a missing member is null whatever its type says.
             if (owner.Continuity is not { } span || !IsReference(span.Stamp) || !IsReference(span.Stimulus) ||
                 span.FoundationActivatedAt <= DateTimeOffset.UnixEpoch)
                 return null;
-            continuity = span.Stamp;
-            return new(exactScope, authority.ScheduleKey, offer.Schedule.Id, owner.SlotName, owner.ActivationId,
+            return new(new(exactScope, authority.ScheduleKey, offer.Schedule.Id, owner.SlotName, owner.ActivationId,
                 owner.PublicationRevision, offer.ArmGeneration, timer, DateTimeOffset.FromUnixTimeMilliseconds(offer.DueAtUnixMilliseconds),
-                DateTimeOffset.FromUnixTimeMilliseconds(offer.OfferUntilUnixMilliseconds), executable, authority.TriggerNode, authority.PinnedStart);
+                DateTimeOffset.FromUnixTimeMilliseconds(offer.OfferUntilUnixMilliseconds), executable, authority.TriggerNode, authority.PinnedStart),
+                span.Stamp, material, start);
         }
         catch (Exception invalid) when (invalid is JsonException or ArgumentException) { return null; }
     }
@@ -134,13 +127,9 @@ internal static class EngineScheduleAuthority
         owner.SourceReferenceId == WorkflowActivationReferenceIdentity.Create(owner.ActivationId);
 
     // Verify the pinned start structurally and retain the original bytes for immutable receipt replay.
-    internal static StartSpec? ReadPinnedStart(string? pinned, string tenant, WorkflowExecutableIdentity executable, string triggerNode, string scheduleKey) =>
-        ReadPinnedStart(pinned, tenant, executable, triggerNode, scheduleKey, out _);
-
-    private static StartSpec? ReadPinnedStart(string? pinned, string tenant, WorkflowExecutableIdentity executable, string triggerNode,
-        string scheduleKey, out WorkflowExecutableIdentity? material, bool allowDurable = true)
+    internal static (StartSpec Start, WorkflowExecutableIdentity Material)? ReadPinnedStart(string? pinned, string tenant,
+        WorkflowExecutableIdentity executable, string triggerNode, string scheduleKey)
     {
-        material = null;
         if (pinned is not { Length: > 0 } || !FitsTypeData(pinned) ||
             JsonSerializer.Deserialize<StartSpec>(pinned) is not
                 { Type: WorkflowActor.ActorType, TypeData.Length: > 0, Input: { } input, Ephemeral: false, History: History.Full } start)
@@ -151,21 +140,17 @@ internal static class EngineScheduleAuthority
             header.TryGetProperty("Version", out var version) && version.ValueKind != JsonValueKind.Null ||
             header.TryGetProperty("Ephemeral", out var ephemeral) && ephemeral.ValueKind != JsonValueKind.False)
             return null;
-        if (header.TryGetProperty("ExecutableSelection", out var selection))
-        {
-            if (selection.ValueKind != JsonValueKind.String ||
-                NativeExecutableMapper.ReadMaterialSelection(selection.GetString(), executable.ArtifactId) is not { } canonical ||
-                canonical.ArtifactHash != executable.ArtifactHash) return null;
-            material = canonical;
-        }
+        if (!header.TryGetProperty("ExecutableSelection", out var selection) || selection.ValueKind != JsonValueKind.String ||
+            NativeExecutableMapper.ReadMaterialSelection(selection.GetString(), executable.ArtifactId) is not { } material ||
+            material.ArtifactHash != executable.ArtifactHash) return null;
         var run = WorkflowActor.DescribeRun(new(default, start.Type, tenant, ActorStatus.Running,
             null, null, null, start.TypeData, new Dictionary<string, string>()));
         var matches = run is { Model: NativeExecutionModel.ModelKey, StartedAt: null, Suspended: false, SubStatus: null, History: History.Full } &&
             run.Workflow == executable.ArtifactId && run.Definition == executable.DefinitionId &&
-            JsonSerializer.Deserialize<NativeStart>(input) is { Input: null, Trigger: System.Text.Json.Nodes.JsonValue key } native &&
-            (native.Mode == Modes.Balanced || allowDurable && native.Mode == Modes.Durable) &&
+            JsonSerializer.Deserialize<NativeStart>(input) is
+                { Input: null, Trigger: System.Text.Json.Nodes.JsonValue key, Mode: Modes.Balanced or Modes.Durable } native &&
             native.TriggerNode == triggerNode && key.TryGetValue<string>(out var value) && value == scheduleKey;
-        return matches ? start : null;
+        return matches ? (start, material) : null;
     }
 
     private static bool FitsTypeData(string json) => json.Length <= MaxTypeDataBytes && Encoding.UTF8.GetByteCount(json) <= MaxTypeDataBytes;
@@ -177,8 +162,20 @@ internal static class EngineScheduleAuthority
         RuntimeScheduleControlOwner Owner, string PinnedStart);
 }
 
+/// <summary>A schedule job whose payload was verified.</summary>
+/// <param name="Occurrence">The occurrence the job offers to the Runtime store.</param>
+/// <param name="Continuity">The stamp of the publication span that owns the schedule.</param>
+/// <param name="Material">The executable that the pinned start names.</param>
+/// <param name="Start">The pinned start.</param>
+internal sealed record VerifiedScheduleOffer(RuntimeScheduleOccurrence Occurrence, string Continuity, WorkflowExecutableIdentity Material,
+    StartSpec Start)
+{
+    /// <summary>The occurrence with the partition group that <paramref name="selectGroup"/> gives its start.</summary>
+    internal RuntimeScheduleOccurrence Place(Func<StartSpec, int> selectGroup) => Occurrence with { Group = selectGroup(Start) };
+}
+
 internal delegate ValueTask<RuntimeScheduleAttemptOutcome> AcceptScheduleOccurrence(RuntimeScheduleOccurrence occurrence,
-    WorkflowExecutableIdentity? material, DateTimeOffset attemptDeadline,
+    WorkflowExecutableIdentity material, DateTimeOffset attemptDeadline,
     Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock, CancellationToken cancellationToken);
 
 internal delegate ValueTask<RuntimeScheduleAttemptOutcome> HandoffScheduleOccurrence(ScheduleOccurrence job,
@@ -191,16 +188,18 @@ internal sealed class EngineScheduleOccurrenceAcceptor : IScheduleOccurrenceAcce
     private readonly TriggerScope _scope;
     private readonly BoundScope _actors;
     private readonly Func<CancellationToken, ValueTask<long>> _readScheduleClock;
+    private readonly Func<StartSpec, int> _selectGroup;
     private readonly AcceptScheduleOccurrence _accept;
     private readonly HandoffScheduleOccurrence? _handoff;
 
     internal EngineScheduleOccurrenceAcceptor(TriggerScope scope, BoundScope actors, Func<CancellationToken, ValueTask<long>> readScheduleClock,
-        AcceptScheduleOccurrence accept, HandoffScheduleOccurrence? handoff = null)
+        Func<StartSpec, int> selectGroup, AcceptScheduleOccurrence accept, HandoffScheduleOccurrence? handoff = null)
     {
         EngineScheduleAuthority.RequireBoundScope(scope, actors);
         _scope = scope;
         _actors = actors;
         _readScheduleClock = readScheduleClock ?? throw new ArgumentNullException(nameof(readScheduleClock));
+        _selectGroup = selectGroup;
         _accept = accept ?? throw new ArgumentNullException(nameof(accept));
         _handoff = handoff;
     }
@@ -212,12 +211,13 @@ internal sealed class EngineScheduleOccurrenceAcceptor : IScheduleOccurrenceAcce
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (attemptDeadline < occurrence.OfferUntilUnixMilliseconds || attemptDeadline > DateTimeOffset.MaxValue.ToUnixTimeMilliseconds() ||
-            EngineScheduleAuthority.ReadOffer(occurrence, _scope, _actors, out var continuity, out var material) is not { } offer)
+            EngineScheduleAuthority.ReadOffer(occurrence, _scope, _actors) is not { } verified)
             return false;
         var deadline = DateTimeOffset.FromUnixTimeMilliseconds(attemptDeadline);
-        var outcome = await _accept(offer, material, deadline, ReadClockAsync, cancellationToken);
+        var offered = verified.Place(_selectGroup);
+        var outcome = await _accept(offered, verified.Material, deadline, ReadClockAsync, cancellationToken);
         if (outcome == RuntimeScheduleAttemptOutcome.Refused && _handoff is not null)
-            outcome = await _handoff(occurrence, offer, continuity, deadline, ReadClockAsync, cancellationToken);
+            outcome = await _handoff(occurrence, offered, verified.Continuity, deadline, ReadClockAsync, cancellationToken);
         return outcome switch
         {
             RuntimeScheduleAttemptOutcome.Accepted => true,

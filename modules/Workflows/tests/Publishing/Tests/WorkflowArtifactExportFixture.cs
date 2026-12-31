@@ -51,13 +51,12 @@ internal sealed class WorkflowArtifactExportFixture
 
     public InMemoryWorkflowExecutableStore Executables { get; } = new();
     public InMemoryWorkflowExecutableSourceReferenceStore SourceReferences { get; } = new();
-    public InMemoryWorkflowTriggerBindingStore TriggerBindings { get; } = new();
     private InMemoryWorkflowActivationAuthority ActivationAuthority { get; } = new();
     private InMemoryPublicationRecordStore PublicationRecords { get; } = new();
     private InMemoryPublicationPolicyStore PublicationPolicies { get; } = new();
 
     public IWorkflowArtifactClosureFactory CreateFactory() =>
-        new WorkflowArtifactClosureFactory(Executables, SourceReferences, TriggerBindings);
+        new WorkflowArtifactClosureFactory(Executables, SourceReferences);
 
     /// <summary>A leaf node in the shape a compiled artifact carries: consumer-keyed descriptor, readable payload.</summary>
     public static ExecutableNode Node(string nodeId, params ExecutableNode[] children) =>
@@ -133,10 +132,11 @@ internal sealed class WorkflowArtifactExportFixture
             State = WorkflowDefinitionState.Empty
         };
         var versionStore = new SingleWorkflowVersionStore(version);
+        var triggerBindings = new InMemoryWorkflowTriggerBindingStore();
         var services = new ServiceCollection()
             .AddSingleton<IWorkflowActivationAuthority>(ActivationAuthority)
             .AddSingleton<IWorkflowExecutableSourceReferenceStore>(SourceReferences)
-            .AddSingleton<IWorkflowTriggerBindingStore>(TriggerBindings);
+            .AddSingleton<IWorkflowTriggerBindingStore>(triggerBindings);
         SlotActivationCoordinator.Register(services);
         WorkflowPublicationDefaults.Add(services);
         using var provider = services.BuildServiceProvider();
@@ -148,7 +148,7 @@ internal sealed class WorkflowArtifactExportFixture
             Executables,
             SourceReferences,
             extractor,
-            TriggerBindings,
+            triggerBindings,
             EmptyWorkflowLayoutStore.Instance,
             ActivationAuthority,
             PublicationPolicies,
@@ -217,33 +217,6 @@ internal sealed class WorkflowArtifactExportFixture
 
         await SourceReferences.SaveAsync(reference);
         return reference;
-    }
-
-    /// <summary>Adds a serving start-trigger binding of the artifact.</summary>
-    public async Task AddTriggerBindingAsync(
-        WorkflowExecutable executable,
-        string executableNodeId,
-        string stimulusType = "Test.Probe")
-    {
-        var stimulusHash = $"sha256:probe-{executableNodeId}";
-        var activationId = $"activation-{executable.Identity.ArtifactId}-{executableNodeId}";
-        var binding = new WorkflowTriggerBinding(
-            TriggerBindingId: WorkflowTriggerBinding.BuildId(activationId, executable.Identity.ArtifactId, executableNodeId, stimulusHash),
-            ArtifactId: executable.Identity.ArtifactId,
-            DefinitionId: executable.Identity.DefinitionId,
-            ArtifactVersion: executable.Identity.ArtifactVersion,
-            ArtifactHash: executable.Identity.ArtifactHash,
-            ExecutableNodeId: executableNodeId,
-            StimulusType: stimulusType,
-            StimulusHash: stimulusHash,
-            CorrelationScope: null,
-            Metadata: new Dictionary<string, string>(StringComparer.Ordinal),
-            CreatedAt: PublishedAt,
-            ActivationId: activationId,
-            SlotId: "Default");
-
-        await TriggerBindings.PrepareActivationAsync(activationId, [binding]);
-        await TriggerBindings.ActivateAsync(activationId, replacedActivationId: null);
     }
 
     public static WorkflowExecutable Build(

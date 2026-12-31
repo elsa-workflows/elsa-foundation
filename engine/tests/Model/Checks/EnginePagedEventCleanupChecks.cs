@@ -33,8 +33,8 @@ internal static partial class EngineAuthoredEventChecks
             await using (var db = open())
             {
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
-                await LockAsync(db);
-                await using var engine = EngineDialect.For(db).Open(db);
+                await EventTicket.LockAsync(db, key, token);
+                await using var engine = db.Open();
                 RootPublicEventPublications.Add(engine, scope.Tenant, key, eventId, occurrence, Guid.NewGuid(), occurrence, body, now - 20_000, receiptUntil, until);
                 engine.Add(new EventDispatchEntity
                 {
@@ -45,7 +45,8 @@ internal static partial class EngineAuthoredEventChecks
                 await transaction.CommitAsync(token);
             }
 
-            var kept = new KeptEvents(new DeliveryStore(open));
+            IDeliveryStore store = new DeliveryStore(open);
+            var kept = new KeptEvents(store);
             Check(!await kept.CleanUpAsync(token) && await CountsAsync() == (1_341, 1),
                 "a dead letter keeps its body and delivery identities through the longer deduplication window");
             await using (var db = open())
@@ -61,7 +62,7 @@ internal static partial class EngineAuthoredEventChecks
             await using (var db = open())
             {
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
-                await using var engine = EngineDialect.For(db).Open(db);
+                await using var engine = db.Open();
                 for (var index = 0; index < small; index++)
                 {
                     var id = $"small-{index:D3}";
@@ -90,7 +91,7 @@ internal static partial class EngineAuthoredEventChecks
             await using (var db = open())
             {
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
-                await using var engine = EngineDialect.For(db).Open(db);
+                await using var engine = db.Open();
                 RootPublicEventPublications.Add(engine, scope.Tenant, key, "awaited", "awaited", Guid.NewGuid(), "awaited", "kept", now - 20_000,
                     receiptUntil: null, until);
                 await engine.SaveChangesAsync(token);
@@ -102,6 +103,21 @@ internal static partial class EngineAuthoredEventChecks
                 await transaction.CommitAsync(token);
             }
             Check(!await kept.CleanUpAsync(token), "an expired event stays for a wait that was there before the deadline and has not looked at it yet");
+            var original = await store.RunAsync((tx, ct) => tx.FindWaitBehindAsync(ct), token, readOnly: true)
+                ?? throw new InvalidOperationException("The unread wait was not found.");
+            await using (var db = open())
+                await db.Database.ExecuteSqlRawAsync("""
+                    UPDATE "elsa_engine_subscription" SET "Registration" = 'replacement' WHERE "Actor" = '0/waiter'
+                    """, token);
+            var replacement = await store.RunAsync(async (tx, ct) =>
+            {
+                await tx.LockEventKeysAsync([key], ct);
+                Check(await tx.HoldWaitBehindAsync(original, ct) is null, "an old registration cannot claim a replacement wait");
+                await tx.ForgetUnseenEventsAsync(original, ct);
+                return await tx.FindWaitBehindAsync(ct);
+            }, token);
+            Check(replacement == (original with { Registration = "replacement" }) && !await kept.CleanUpAsync(token),
+                "forgetting an old registration leaves the replacement and its unread event intact");
             await using (var db = open())
                 await db.Database.ExecuteSqlRawAsync("""
                     UPDATE "elsa_engine_subscription" SET "CatchAfter" = "CatchThrough", "CatchThrough" = NULL WHERE "Actor" = '0/waiter'
@@ -110,7 +126,7 @@ internal static partial class EngineAuthoredEventChecks
             await using (var db = open())
             {
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
-                await using var engine = EngineDialect.For(db).Open(db);
+                await using var engine = db.Open();
                 Check(await RootPublicEventPublications.RetentionThresholdAsync(db, engine, scope.Tenant, until - 5_000, token) == until + 1,
                     "a wait that starts after the clock moved back does not count on events that are already deleted");
             }
@@ -161,13 +177,6 @@ internal static partial class EngineAuthoredEventChecks
                 return string.Join(',', await db.Database.SqlQuery<long>($"""
                     SELECT "Through" AS "Value" FROM "elsa_engine_event_horizon" WHERE "Tenant" LIKE {scope.Tenant + "-%"} ORDER BY "Tenant"
                     """).ToListAsync(token));
-            }
-
-            async Task LockAsync(EngineDb db)
-            {
-                if (!db.Database.IsNpgsql()) return;
-                await EngineDialect.For(db).HoldFormatAsync(db, token);
-                await EngineDialect.For(db).LockKeysAsync(db, [key], token);
             }
         }
         finally { directory.Delete(recursive: true); }

@@ -1,4 +1,4 @@
-import { formatStudioDate } from "../../../sdk/timeZone";
+import { formatStudioDate, formatStudioShortDate } from "../../../sdk/timeZone";
 import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -264,7 +264,7 @@ describe("NotificationCenter sheet", () => {
     flushSync(() => { controller.api.notify({ level: "info", title: "Hello" }); });
     openCenter();
     const time = document.querySelector<HTMLElement>(".studio-notification-time")!;
-    expect(time.textContent).toBe(`5 minutes ago · ${formatStudioDate(1_000_000)}`);
+    expect(time.textContent).toBe(`5 minutes ago · ${formatStudioShortDate(new Date(1_000_000), new Date(1_300_000))}`);
     expect(time.title).toBe(formatStudioDate(1_000_000));
   });
 

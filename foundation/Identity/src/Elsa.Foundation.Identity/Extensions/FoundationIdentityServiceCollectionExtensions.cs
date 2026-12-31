@@ -5,6 +5,7 @@ using Elsa.Foundation.Identity.Core.Authentication;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Core.Iam;
 using Elsa.Foundation.Identity.Core.Ownership;
+using Elsa.Foundation.Identity.Core.Security;
 using Elsa.Foundation.Identity.Iam;
 using Elsa.Foundation.Identity.Ownership;
 using Elsa.Foundation.Identity.Security;
@@ -31,6 +32,10 @@ public static class FoundationIdentityServiceCollectionExtensions
 
         services.TryAddScoped<IAuthenticationProviderResolver, DefaultAuthenticationProviderResolver>();
         services.EnsureReplacementContract<ITokenSubjectResolver, DefaultTokenSubjectResolver>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddLogging();
+        services.TryAddScoped<AuditEventPublisher>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IAuditEventSink, LoggingAuditEventSink>());
         services.TryAddScoped<IOwnershipModeProvider, OptionsOwnershipModeProvider>();
         services.TryAddScoped<IEffectiveCapabilitiesResolver, DefaultEffectiveCapabilitiesResolver>();
         EnsureReplacement<IPermissionEvaluator, ClaimsPermissionEvaluator>(services, ServiceLifetime.Scoped);

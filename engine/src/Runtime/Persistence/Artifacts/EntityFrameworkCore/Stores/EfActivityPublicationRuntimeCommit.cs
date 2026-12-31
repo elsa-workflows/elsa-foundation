@@ -23,11 +23,13 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 /// </remarks>
 public sealed class EfActivityPublicationRuntimeCommit
 {
-    // A racing publication committed first. The next attempt re-reads the winner: the same material is adopted,
+    // A racing publication committed first, or advanced the revisions this one read. Hosts that start together publish
+    // the same activities, so this is ordinary. The next attempt re-reads the winner: the same material is adopted,
     // anything else surfaces as a conflict.
     private static readonly EfWriteRetry Commits = new(
         EfWriteRetry.DefaultMaxAttempts,
-        exception => EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.UniqueKey | EfWriteConflict.Transient));
+        exception => EfRelationalExceptionClassifier.IsSaveConflict(
+            exception, EfWriteConflict.Concurrency | EfWriteConflict.UniqueKey | EfWriteConflict.Transient));
     private readonly RuntimeDbContext context;
     private readonly EfExecutableActivityTemplateStore templates;
     private readonly EfWorkflowExecutableSourceReferenceStore sourceReferences;

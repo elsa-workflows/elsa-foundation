@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Elsa.Workflows.Runtime.Core.Incidents;
 
 namespace Elsa.Workflows.Runtime.Core.Models;
 
@@ -29,6 +30,12 @@ internal sealed record ActivityExecutionInspectionProjection(
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<Elsa.Expressions.Core.Models.ExecutionWarning>? Warnings { get; init; }
+
+    /// <summary>
+    /// The retry that made this execution, or null for a first attempt.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ActivityExecutionRetry? Retry { get; init; }
 }
 
 /// <summary>
@@ -52,6 +59,9 @@ internal sealed record ActivityExecutionInspectionSummaryProjection(
     int IncidentCount,
     IReadOnlyDictionary<string, string> Metadata)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ActivityExecutionRetry? Retry { get; init; }
+
     public static ActivityExecutionInspectionSummaryProjection FromProjection(ActivityExecutionInspectionProjection projection)
     {
         ArgumentNullException.ThrowIfNull(projection);
@@ -72,6 +82,7 @@ internal sealed record ActivityExecutionInspectionSummaryProjection(
             projection.ParentActivityExecutionId,
             projection.OutcomeNames,
             projection.Incidents.Count,
-            projection.Metadata);
+            projection.Metadata)
+        { Retry = projection.Retry };
     }
 }

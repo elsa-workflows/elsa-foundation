@@ -101,6 +101,21 @@ export function formatStudioDateParts(date: Date, preference = getStudioTimeZone
   };
 }
 
+/** A short date for lists and running text: "today, 8:53 PM", "Dec 28, 12:11 AM", with the year only when it isn't this year. Offer the full date in a tooltip. */
+export function formatStudioShortDate(date: Date, now = new Date(), preference = getStudioTimeZonePreference()): string {
+  const timeZone = resolveStudioTimeZone(preference);
+  const [year, month, day] = wallParts(date, timeZone);
+  const [thisYear, thisMonth, today] = wallParts(now, timeZone);
+  const daysFromToday = (Date.UTC(year, month - 1, day) - Date.UTC(thisYear, thisMonth - 1, today)) / 86_400_000;
+  if (Math.abs(daysFromToday) <= 1) {
+    const dayName = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(daysFromToday, "day");
+    return `${dayName}, ${new Intl.DateTimeFormat(undefined, { timeZone, timeStyle: "short" }).format(date)}`;
+  }
+  return new Intl.DateTimeFormat(undefined, {
+    timeZone, month: "short", day: "numeric", year: year === thisYear ? undefined : "numeric", hour: "numeric", minute: "2-digit"
+  }).format(date);
+}
+
 function wallParts(date: Date, timeZone: string): number[] {
   const parts = new Intl.DateTimeFormat("en-US", { calendar: "gregory", timeZone, era: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(date);
   const values = ["year", "month", "day", "hour", "minute", "second"].map(type => Number(parts.find(part => part.type === type)?.value));

@@ -51,13 +51,13 @@ public sealed class RegisteredActivityCatalogTests
     }
 
     [Fact]
-    public async Task A_class_that_declares_no_version_takes_its_assemblys()
+    public async Task A_class_that_declares_no_version_takes_its_assemblys_without_build_metadata()
     {
-        var informational = typeof(UnversionedActivity).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
+        var assembly = typeof(UnversionedActivity).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
 
         Assert.Equal("3.0.0", (await ReadAsync<VersionedActivity>()).Version);
-        Assert.Equal(informational, (await ReadAsync<UnversionedActivity>()).Version);
-        Assert.Equal(informational, (await ReadAsync<DerivedFromVersionedActivity>()).Version);
+        Assert.Equal(assembly, (await ReadAsync<UnversionedActivity>()).Version);
+        Assert.Equal(assembly, (await ReadAsync<DerivedFromVersionedActivity>()).Version);
     }
 
     [Fact]
@@ -224,6 +224,15 @@ public sealed class RegisteredActivityCatalogTests
         Assert.Equal(("valuePerItem", nameof(SendHttpRequest.ExpectedStatusCodes), "Unmatched status code"),
             (perStatus.GetProperty("kind").GetString(), perStatus.GetProperty("source").GetString(), perStatus.GetProperty("unmatched").GetString()));
         Assert.Equal(ValueRepresentation.FormattedContent, model.Outputs.Single(output => output.ReferenceKey == "ResponseBody").SourceRepresentation);
+    }
+
+    [Fact]
+    public async Task SendHttpRequest_declares_the_headers_that_a_definition_may_not_set()
+    {
+        var inputs = await InputsAsync<SendHttpRequest>();
+
+        Assert.Equal(["Authorization", "Proxy-Authorization", "Cookie", "X-Api-Key"], inputs[nameof(SendHttpRequest.RequestHeaders)].CredentialKeys);
+        Assert.All(inputs.Values.Where(input => input.ReferenceKey != nameof(SendHttpRequest.RequestHeaders)), input => Assert.Null(input.CredentialKeys));
     }
 
     private static JsonElement? Facet(ActivityVersionReconciliationModel model, string kind) =>

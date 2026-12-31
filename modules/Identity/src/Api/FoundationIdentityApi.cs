@@ -173,7 +173,8 @@ public static class FoundationIdentityApi
         var result = await context.RequestServices.GetRequiredService<ITokenService>()
             .IssueAsync(
                 new TokenIssueRequest(tokenSubject.UserId ?? tokenSubject.ProviderSubject!, tokenSubject.TenantId, permissions)
-                { CanonicalUserId = tokenSubject.UserId, Provider = tokenSubject.Provider, SubjectIssuer = tokenSubject.Issuer, SessionId = sessionIds.SingleOrDefault()?.Value },
+                { CanonicalUserId = tokenSubject.UserId, Provider = tokenSubject.Provider, SubjectIssuer = tokenSubject.Issuer, SessionId = sessionIds.SingleOrDefault()?.Value,
+                  SessionRoleIds = normalizedPrincipal.FindAll(IdentityClaimTypes.SessionRole).Select(claim => claim.Value).ToArray() },
                 context.RequestAborted);
 
         await Results.Json(new AccessTokenResponse(result.AccessToken, result.ExpiresAt, result.RefreshToken), FoundationIdentityApiJsonContext.WireContext.AccessTokenResponse).ExecuteAsync(context);

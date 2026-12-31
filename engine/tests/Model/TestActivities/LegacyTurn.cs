@@ -31,11 +31,12 @@ internal sealed class LegacyTurn : INativeTurn
     public string Workflow => _turn.Instance.Definition;
     public bool HasExactIdentity => _turn.Instance.Creation > 0;
     public bool SavesWaitRecipes => false;
-    public string OperationOrigin => CreationProtocol.Origin(Actor.Id, _turn.Instance.Creation);
+    public string OperationOrigin => CreationAddress.Origin(Actor.Id, _turn.Instance.Creation);
     public long Now => _turn.Now;
     public long StepTime => Now;
     public NativeState State { get => (NativeState)_turn.State; set => _turn.State = value; }
     public object? Memory { get; set; }
+    public string? JobPool => null;
     public object? Ambient => _turn.Ambient;
     public IReadOnlyList<ActorCore.Message> Items { get; }
     public bool MayHaveRun() => _turn.Inbox.Any(_turn.Redelivered);
@@ -44,10 +45,10 @@ internal sealed class LegacyTurn : INativeTurn
         _turn.Instance.Creation > 0 && _source[message].TargetCreation == _turn.Instance.Creation;
 
     public string TimerWait(ActorCore.Message message) => _source[message].Read<TimerFired>().Wait;
-    public string? EventWait(ActorCore.Message message) => EventRouting.Delivered(_source[message])?.Wait;
+    public string? EventWait(ActorCore.Message message) => SampleSend.EventWait(_source[message]);
 
     public string SendToSelf(string kind, object? payload = null, long? dueAt = null) =>
-        _turn.Send(_turn.Instance.Ref, kind, payload, dueAt is null ? null : new SendOptions(DueAt: dueAt));
+        _turn.Send(_turn.Instance.Ref, kind, payload, dueAt is null ? null : new SampleSend(DueAt: dueAt));
 
     public WaitEntry StartChild(string frame, ChildWorkflowTarget workflow, string mode, JsonObject? input)
     {
@@ -59,7 +60,7 @@ internal sealed class LegacyTurn : INativeTurn
         new(_turn.Start(NativeModel.Spec(workflow.Id, mode, input, correlationId: workflow.CorrelationId), detached: true).Id);
 
     public void CancelChild(WaitEntry child) =>
-        _turn.Send(new InstanceRef(child.Key), NativeKinds.Cancel, options: new SendOptions(TargetCreation: child.Creation > 0 ? child.Creation : null));
+        _turn.Send(new InstanceRef(child.Key), NativeKinds.Cancel, options: new SampleSend(TargetCreation: child.Creation > 0 ? child.Creation : null));
 
     // The in-memory store keeps no job deadlines, so a job here has no time limit.
     public void StartJob(string key, BackgroundArgs arguments, TimeSpan? timeout, string? pool) => _turn.StartJob(key, arguments);

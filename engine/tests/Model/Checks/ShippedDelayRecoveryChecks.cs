@@ -6,7 +6,7 @@ using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -57,7 +57,7 @@ internal static class ShippedDelayRecoveryChecks
                 ? ServerHosting.CreateContext(configuration, PublicActor.ActorType)
                 : new EngineDb(configuration);
 
-            var cold = new EfStore(Open);
+            var cold = new ComposedStore(Open);
             if (server)
             {
                 await using var database = Open();
@@ -124,8 +124,8 @@ internal static class ShippedDelayRecoveryChecks
                 Window = TimeSpan.FromMilliseconds(400)
             };
             await using var db = Open();
-            var marker = await db.StoreVersions.AsNoTracking().SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
-            Check(marker.Format == StoreFormat.Current, "the journey verifies its exact store marker");
+            var marker = await StoreMarker.ReadAsync(db, token);
+            Check(marker.IsCurrent, "the journey verifies its exact store marker");
             var sequencedPrefixes = new Dictionary<ActorCore.ActorRef, ActorCore.ActorSequencedJournalPage>();
             ActorCore.ActorRef nativeRoot, flowRoot;
             ActorCore.Page<ActorCore.JournalEntry> nativePrefix, flowPrefix;
@@ -168,7 +168,7 @@ internal static class ShippedDelayRecoveryChecks
             }
 
             // Represent the missing-footprint recovery case while no owner has cached the timer.
-            Check(await db.Messages.Where(row => row.Target == nativeWait.Actor && row.InboxScope == EfStore.RootSelfScope &&
+            Check(await db.Messages.Where(row => row.Target == nativeWait.Actor && row.InboxScope == StoreProbe.RootSelfScope &&
                 row.Id == nativeWait.PhysicalKey && !row.Done).ExecuteDeleteAsync(token) == 1,
                 "the replacement owner will find the Native actor's saved timer missing");
 
@@ -181,7 +181,7 @@ internal static class ShippedDelayRecoveryChecks
                 "the replacement owner re-arms the exact Native timer at its original due time with a fresh sequence");
 
             var kept = await UntilAsync(async () => await FindTimerAsync(flowWait.Actor, flowWait.PhysicalKey)
-                is { Done: true, KeptBy: (short)ParkKeepReason.Arrived } row ? row : null);
+                is { Done: true, KeptBy: ParkedOperatorRows.Arrived } row ? row : null);
             Check(kept.Due == flowWait.Due && kept.Sequence == flowWait.Sequence,
                 "the mapped Flowchart timer matures into Park with its original due time and sequence");
             var selectedFlow = await reads.GetAsync(scope, flowRoot, token);
@@ -386,7 +386,7 @@ internal static class ShippedDelayRecoveryChecks
                 var next = await AdmitAsync(AfterEndDefinition, "hand-over-after-end");
                 if (owner is not null) await owner.WakeAsync(Elsa.Actors.Addressing.InstanceRef.In(0, next.Id), token);
                 var wait = await WaitingAsync(next, AfterEndDelay);
-                Check(await db.Messages.AsNoTracking().Where(row => row.Target == wait.Actor && row.InboxScope == EfStore.RootSelfScope &&
+                Check(await db.Messages.AsNoTracking().Where(row => row.Target == wait.Actor && row.InboxScope == StoreProbe.RootSelfScope &&
                     row.Id == wait.PhysicalKey).Select(row => row.Seen).SingleAsync(token) == await EpochAsync(),
                     "a timer armed after a Finished end is handed over in memory, written seen at the owner's epoch");
                 await UntilAsync(async () => await cold.ReadFirstRootAsync(scope.Tenant, next.Id, token)
@@ -395,7 +395,7 @@ internal static class ShippedDelayRecoveryChecks
             }
 
             Task<int> LiveTimersAsync(string actor) => db.Messages.AsNoTracking()
-                .CountAsync(row => row.Target == actor && row.InboxScope == EfStore.RootSelfScope && !row.Done, token);
+                .CountAsync(row => row.Target == actor && row.InboxScope == StoreProbe.RootSelfScope && !row.Done, token);
 
             async Task CheckTerminationAsync()
             {
@@ -453,13 +453,10 @@ internal static class ShippedDelayRecoveryChecks
                     is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                     "the provider queues the selected Terminate before an immediate self-send");
 
-                var keeper = new EfStore(Open);
+                var keeper = new ComposedStore(Open);
                 await keeper.PrepareOwnerAsync(token);
-                var issuer = keeper.RootSelfIssuer!;
                 // Place a legitimately issued immediate send behind the command while no owner is polling.
-                var key = FoundationSelfSend.Issue(issuer.Handle, CreationProtocol.Origin(timer.Actor, 1), image.Revision, 1, null);
-                var wire = keeper.EncodeRootSelf(timer.Actor, image.Revision, 1,
-                    FoundationSelfSend.Create(timer.Actor, 1, key, Immediate, null));
+                var wire = keeper.EncodeImmediate(timer.Actor, image.Revision, 1, Immediate);
                 if (server)
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
                         INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Sender", "Payload", "Due",
@@ -477,12 +474,10 @@ internal static class ShippedDelayRecoveryChecks
 
                 var actor = new PublicActor([new NativeExecutionModel(serving.Registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
                 var roots = keeper.BindWorkerNode(actor, null);
-                var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), actor, issuer, rootJobHandle: keeper.RootJobHandle,
-                    rootTimedJobClock: keeper.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true,
-                    supported: WorkflowContributions.Supported);
-                var observed = System.Reflection.DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
-                var proxy = (ServerRootParkOpeningChecks.ObservedCommit)observed;
-                proxy.Store = keeper;
+                var adapter = keeper.Adapter(roots, actor, useChildHandles: false);
+                var observed = System.Reflection.DispatchProxy.Create<IWorkerStore, ObservedCommit>();
+                var proxy = (ObservedCommit)observed;
+                proxy.Store = keeper.WorkerStore;
                 var sampled = false;
                 proxy.Write = async (batch, writeToken) =>
                 {
@@ -494,8 +489,8 @@ internal static class ShippedDelayRecoveryChecks
                     }
                     return committed;
                 };
-                await using var owner = new Worker("retain-immediate", 0, observed, adapter, new WorkerOptions { PassTurnBudget = 1 });
-                Check(await new DurableHost([owner]).ActivateAsync(0, token) == owner, "the witness owner takes the partition");
+                await using var owner = new OwnerDriver("retain-immediate", 0, observed, adapter, new DriverOptions { PassTurnBudget = 1 });
+                Check(await new OwnerHost([owner]).ActivateAsync(0, token) == owner, "the witness owner takes the partition");
                 await UntilAsync(async () =>
                 {
                     await owner.WokenAsync(null, token);
@@ -524,7 +519,7 @@ internal static class ShippedDelayRecoveryChecks
                     if (await cold.ReadFirstRootAsync(scope.Tenant, root.Id, token) is not { Status: InstanceStatus.Running } image ||
                         Json.Read<NativeState>(image.State!).Waits.Values.SingleOrDefault(wait => wait.Kind == "timer") is not { } wait)
                         return null;
-                    var physical = CreationProtocol.Origin(image.Actor.Id, image.Actor.Creation) + "#" + wait.Key;
+                    var physical = CreationAddress.Origin(image.Actor.Id, image.Actor.Creation) + "#" + wait.Key;
                     var timer = await FindTimerAsync(image.Actor.Id, physical);
                     Check(timer is { Done: false } && timer.Due == wait.Due && wait.Due - HostClock.Now > 0 && wait.Due - HostClock.Now <= duration,
                         "the authored Delay checkpoint and its private timer agree on the absolute deadline");
@@ -542,14 +537,14 @@ internal static class ShippedDelayRecoveryChecks
                 ingress.SendAsync(scope, new ActorCore.Target.Ref(parked.Header.Ref), operation, ActorCore.Kinds.Recover,
                     Json.Write(new ActorCore.OperatorCommand(parked.Selection)), cancellationToken: token);
 
-            async Task<EfStore.RootImage?> FinishedAsync(ActorCore.ActorRef actor) =>
+            async Task<StoreProbe.RootSnapshot?> FinishedAsync(ActorCore.ActorRef actor) =>
                 await cold.ReadFirstRootAsync(scope.Tenant, actor.Id, token) is { Status: InstanceStatus.Finished } row ? row : null;
 
             Task<long> EpochAsync() => db.Partitions.AsNoTracking().Select(row => row.Epoch).SingleAsync(token);
 
             Task<PhysicalTimer?> FindTimerAsync(string actor, string id) => db.Database.SqlQuery<PhysicalTimer>($"""
                 SELECT "Due", "Seq" AS "Sequence", "Done", "KeptBy"
-                FROM "elsa_engine_message" WHERE "Target" = {actor} AND "InboxScope" = {EfStore.RootSelfScope} AND "Id" = {id}
+                FROM "elsa_engine_message" WHERE "Target" = {actor} AND "InboxScope" = {StoreProbe.RootSelfScope} AND "Id" = {id}
                 """).SingleOrDefaultAsync(token);
 
             async Task<T> UntilAsync<T>(Func<Task<T?>> read) where T : class

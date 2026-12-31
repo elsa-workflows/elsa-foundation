@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Integrations.Connectors.Slack.Activities;
 
 [Activity("Slack.UpdateMessage", Icon = "pencil")]
-[Version("1.0.0")]
+[Version("1.0.1")]
 [RefusesSecretBinding(nameof(Text), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(Blocks), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class UpdateMessage(
@@ -15,15 +15,17 @@ public sealed class UpdateMessage(
     : SlackActivity<SlackMessageResult>(httpClientFactory, connectionApplicator, loggerFactory)
 {
     [ActivityInput(Tier = InputTier.Essential)]
+    [Required]
     public string Channel { get; set; } = "";
 
     [ActivityInput(Key = nameof(Ts), DisplayName = "Message ts", Tier = InputTier.Essential, Description = "Timestamp of the message to update.")]
+    [Required]
     public string Ts { get; set; } = "";
 
-    [ActivityInput(Tier = InputTier.Essential)]
+    [ActivityInput(Tier = InputTier.Essential, UIHint = ActivityInputUIHints.MultiLine)]
     public string Text { get; set; } = "";
 
-    [ActivityInput(Tier = InputTier.Optional, Description = "Slack Block Kit JSON array.")]
+    [ActivityInput(Tier = InputTier.Optional, Description = "Slack Block Kit JSON array.", UIHint = ActivityInputUIHints.MultiLine)]
     public string? Blocks { get; set; }
 
     protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)

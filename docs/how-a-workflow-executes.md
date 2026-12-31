@@ -82,9 +82,8 @@ A client that may retry a start, for example after a timeout or a `429`, sends a
 - **While the first attempt is in flight.** The attempts race for one receipt, and exactly one of
   them admits the run; every other attempt answers `Duplicate` with that run. An attempt can also
   end without an answer about the run: `429` with `Retry-After` when admission sheds it or its budget
-  runs out; `409` with `reason` `NodeBusy` or `InboxFull` and no `Retry-After` when a node sheds a
-  start it would run first on its own owner; or a `5xx`, such as `504`, when the outcome is unknown.
-  Retry each of these with the same key.
+  runs out; or a `5xx`, such as `504`, when the outcome is unknown. Retry each of these with the same
+  key.
 - **Ephemeral workflows.** An inline start of an Ephemeral workflow keeps no durable receipt, so a
   key cannot be honoured there. Such a request is refused with `409` and
   `reason: "IdempotencyKeyRequiresDurableStart"`. Send Ephemeral starts without a key.

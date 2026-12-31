@@ -132,36 +132,24 @@ public sealed class WorkflowArtifactClosureFactoryTests
     }
 
     [Fact]
-    public async Task Carries_the_published_references_and_trigger_bindings_of_every_member()
+    public async Task Carries_the_published_references_of_every_member()
     {
         var fixture = new WorkflowArtifactExportFixture();
 
         var child = WorkflowArtifactExportFixture.Executable("child", WorkflowArtifactExportFixture.Node("c-root"));
         await fixture.PublishAsync(child);
-        await fixture.AddTriggerBindingAsync(child, "c-root");
 
         var parent = WorkflowArtifactExportFixture.Executable(
             "parent",
             WorkflowArtifactExportFixture.Node("p-root"),
             dependencies: WorkflowArtifactExportFixture.DependencyOn(child, "p-root"));
         await fixture.PublishAsync(parent);
-        await fixture.AddTriggerBindingAsync(parent, "p-root");
-        await fixture.TriggerBindings.PrepareActivationAsync("schedule-activation",
-            [new("schedule-claim", parent.Identity.ArtifactId, parent.Identity.DefinitionId, parent.Identity.ArtifactVersion,
-                parent.Identity.ArtifactHash, "p-root", "engine-schedule-publication-v1", "schedule-key", null,
-                new Dictionary<string, string>(), DateTimeOffset.UnixEpoch, "schedule-activation", "schedule-slot",
-                TriggerCardinality.ReservationOnly)]);
-        await fixture.TriggerBindings.ActivateAsync("schedule-activation", null);
 
         var closure = await fixture.CreateFactory().CreateAsync(parent.Identity.DefinitionVersionId);
 
         Assert.Equal(2, closure.SourceReferences.Count);
         Assert.All(closure.SourceReferences, reference =>
             Assert.Equal(WorkflowExecutableReferenceScope.Published, reference.Scope));
-
-        Assert.Equal(2, closure.TriggerBindings.Count);
-        Assert.Contains(closure.TriggerBindings, binding =>
-            StringComparer.Ordinal.Equals(binding.ArtifactId, child.Identity.ArtifactId));
     }
 
     [Fact]
@@ -417,8 +405,6 @@ public sealed class WorkflowArtifactClosureFactoryTests
                 WorkflowArtifactExportFixture.DependencyOn(other, "p-root"),
             ]);
         await fixture.PublishAsync(parent);
-        await fixture.AddTriggerBindingAsync(parent, "p-root");
-        await fixture.AddTriggerBindingAsync(child, "c-root");
 
         var factory = fixture.CreateFactory();
         var first = await factory.CreateAsync(parent.Identity.DefinitionVersionId);
@@ -432,8 +418,5 @@ public sealed class WorkflowArtifactClosureFactoryTests
         Assert.Equal(
             first.SourceReferences.Select(reference => reference.SourceReferenceId),
             second.SourceReferences.Select(reference => reference.SourceReferenceId));
-        Assert.Equal(
-            first.TriggerBindings.Select(binding => binding.TriggerBindingId),
-            second.TriggerBindings.Select(binding => binding.TriggerBindingId));
     }
 }

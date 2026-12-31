@@ -7,6 +7,7 @@ using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Design.Validations.Core.Models;
+using Elsa.Workflows.Design.Validations.Internal;
 
 namespace Elsa.Workflows.Design.Validations.Services;
 
@@ -108,7 +109,7 @@ internal static class StepVariableWriteValidation
                     targets.Add(new StepVariableWriteTarget(scopeId, reference.ReferenceKey));
             }
 
-            if (scriptReads is not null && ScriptInputKey(version) is { } scriptInput &&
+            if (scriptReads is not null && ScriptInput.KeyOf(version) is { } scriptInput &&
                 ScriptBodyWriteAnalyzer.LiteralScript(node, scriptInput) is { Length: > 0 } script)
             {
                 visibility ??= new ScopedVariableResolver(structures)
@@ -160,18 +161,6 @@ internal static class StepVariableWriteValidation
         }
 
         return (new StepVariableWriteFacts(byNode, workflowKeys.ToArray()), errors);
-    }
-
-    // The script input of a script activity: the elsa.outcomes facet's scriptInput, as the read validator finds it.
-    private static string? ScriptInputKey(IActivityDefinitionVersion version)
-    {
-        var facet = version.DesignFacets.FirstOrDefault(item => item.Kind == "elsa.outcomes")?.Payload;
-        return facet is { ValueKind: JsonValueKind.Object } payload &&
-               payload.TryGetProperty("scriptInput", out var scriptInput) &&
-               scriptInput.ValueKind == JsonValueKind.String &&
-               scriptInput.GetString() is { Length: > 0 } key
-            ? key
-            : null;
     }
 
     // FR-029: a step that writes a variable in its session and also captures an output into it. Both commit; the capture

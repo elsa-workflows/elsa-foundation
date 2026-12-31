@@ -15,12 +15,14 @@ Name the provider and the connection once, for every module of the host, and put
 "WorkflowsRuntimeHosting": { "Provider": "PostgreSql" }
 ```
 
+To connect to Azure without a password in that string, see [Azure databases](azure-database-identity.md).
+
 A module you add later uses them too. A feature that names its own `Provider` or connection keeps it. One that connects to another engine must name both. Workbench's own `shells.json` does that to keep Structured Logs and OpenTelemetry in a SQLite file.
 
 The engine then shares the Runtime store's connection. With a shared connection, the host turns on two things by itself:
 
 - **Atomic admission.** A published start writes its birth in the same transaction that checks its publication and the executable's protection.
-- **The atomic first turn.** An eligible published workflow runs its first turn on a local owner and commits it in that same transaction. The code decides which workflows are eligible (effect-free first bursts); there is no setting for it.
+- **The atomic first turn.** An eligible published workflow that is started by Execute or by an HTTP request runs its first turn on a local owner and commits it in that same transaction. The code decides which workflows are eligible: no activity has an effect outside the workflow, other than a background job, which starts after the commit. There is no setting for it.
 
 At startup the host logs one line that names the path it chose. In a database it shares with the Runtime store, the engine creates its tables beside those of other modules and of the application, in any order. Like every EF module it follows the migration policy: `AutoMigrate` applies its migrations and `Validate` refuses to start when any is pending. It also refuses a database whose [worker indexes](adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md#worker-indexes) are missing or altered, and names the index.
 
@@ -44,7 +46,7 @@ In Foundation Host and Workbench, a persistence resource can select another data
 
 Remove `Provider`, `ConnectionName` and `ConnectionString` from those features: a shell that sets both refuses to start. Workbench's own `shells.json` sets a provider and a connection string on the Structured Logs and OpenTelemetry stores, so remove those too.
 
-While a shell uses a resource, Studio's feature editor refuses to change its features. Edit the configuration and reload the shell instead. The [persistence README](../foundation/Persistence/src/EntityFrameworkCore/README.md#shared-persistence-resources) names the features that take part. The engine still needs its own `Provider`, as above.
+While a shell uses a resource, Studio's feature editor refuses to change its features. Edit the configuration and [reload the shell](host-feeds/updating-packages.md#what-needs-a-restart) instead. The [persistence README](../foundation/Persistence/src/EntityFrameworkCore/README.md#shared-persistence-resources) names the features that take part. The engine still needs its own `Provider`, as above.
 
 ## A separate engine database
 

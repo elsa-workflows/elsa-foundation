@@ -61,6 +61,11 @@
     <ProjectReference Include="../../../modules/Decisions/src/Workflows/Elsa.Decisions.Workflows.csproj" />
     <ProjectReference Include="../../../modules/Decisions/src/Persistence/Core/Elsa.Decisions.Persistence.Core.csproj" />
     <ProjectReference Include="../../../modules/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../modules/PacedCalls/src/Api/Elsa.PacedCalls.Api.csproj" />
+    <ProjectReference Include="../../../modules/PacedCalls/src/Core/Elsa.PacedCalls.Core.csproj" />
+    <ProjectReference Include="../../../modules/PacedCalls/src/Elsa.PacedCalls/Elsa.PacedCalls.csproj" />
+    <ProjectReference Include="../../../modules/PacedCalls/src/Http/Elsa.PacedCalls.Http.csproj" />
+    <ProjectReference Include="../../../modules/PacedCalls/src/Persistence/EntityFrameworkCore/Elsa.PacedCalls.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\modules\Activities\src\Design\Api\Elsa.Activities.Design.Api.csproj" />
     <ProjectReference Include="..\..\..\modules\AI\src\Api\Elsa.AI.Api.csproj" />
     <ProjectReference Include="..\..\..\modules\AI\src\Elsa.AI\Elsa.AI.csproj" />
@@ -102,6 +107,7 @@
     <ProjectReference Include="..\..\..\foundation\Api\src\AspNetCore\Elsa.Api.AspNetCore.csproj" />
     <ProjectReference Include="..\..\..\modules\Identity\src\Api\Elsa.Foundation.Identity.Api.csproj" />
     <ProjectReference Include="..\..\..\foundation\Hosting\src\Elsa.Foundation.Hosting\Elsa.Foundation.Hosting.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Hosting\src\Metrics\Elsa.Foundation.Hosting.Metrics.csproj" />
     <ProjectReference Include="..\..\..\modules\Identity\src\AspNetCoreIdentity\Elsa.Foundation.Identity.AspNetCoreIdentity\Elsa.Foundation.Identity.AspNetCoreIdentity.csproj" />
     <ProjectReference Include="..\..\..\modules\Diagnostics.OpenTelemetry\src\Elsa.Diagnostics.OpenTelemetry\Elsa.Diagnostics.OpenTelemetry.csproj" />
     <ProjectReference Include="..\..\..\foundation\Modularity\src\Api\Elsa.Modularity.Api.csproj" />
@@ -126,7 +132,7 @@
     <ProjectReference Include="..\..\..\modules\Workflows\src\Publishing\Elsa.Workflows.Publishing\Elsa.Workflows.Publishing.csproj" />
     <ProjectReference Include="..\..\..\modules\Workflows\src\Publishing\Api\Elsa.Workflows.Publishing.Api.csproj" />
     <ProjectReference Include="..\..\..\engine\src\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
-    <!-- Core_projects_contain_no_implementation_shaped_types loads every src .Core assembly; these are not otherwise reachable. -->
+    <!-- The provider reference check loads each production Core assembly, including those otherwise unreachable. -->
     <ProjectReference Include="..\..\..\foundation\Cluster\src\Core\Elsa.Cluster.Core.csproj" />
     <ProjectReference Include="..\..\..\modules\Diagnostics.StructuredLogs\src\Core\Elsa.Diagnostics.StructuredLogs.Core.csproj" />
     <!-- Structured Logs composes into the representative host in DomainManagementApiCompositionTests, so its endpoints appear in the committed endpoint-manifest baseline (#1455). -->
@@ -190,6 +196,7 @@
     <ProjectReference Include="..\..\..\modules\Identity\src\OpenIddict\Elsa.Foundation.Identity.OpenIddict\Elsa.Foundation.Identity.OpenIddict.csproj" />
     <ProjectReference Include="..\..\..\modules\Identity\src\OpenIddict\EntityFrameworkCore\Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\foundation\Locking\src\Database\Elsa.Locking.Database.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Persistence\src\AzureIdentity\Elsa.Persistence.AzureIdentity.csproj" />
     <ProjectReference Include="..\..\..\foundation\Locking\src\FileSystem\Elsa.Locking.FileSystem.csproj" />
     <ProjectReference Include="..\..\..\foundation\Modularity\src\EntityFrameworkCore\Elsa.Modularity.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\foundation\Modularity\src\Planning\Elsa.Modularity.Planning.csproj" />
@@ -197,6 +204,7 @@
     <ProjectReference Include="..\..\..\modules\Secrets\src\Nuplane\Elsa.Secrets.Nuplane.csproj" />
     <ProjectReference Include="..\..\..\modules\Secrets\src\Persistence\EntityFrameworkCore\Elsa.Secrets.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\modules\Secrets\src\Workflows\Elsa.Secrets.Workflows.csproj" />
+    <ProjectReference Include="..\..\..\modules\Connections\src\AzureIdentity\Elsa.Connections.AzureIdentity.csproj" />
     <ProjectReference Include="..\..\..\modules\Connections\src\Elsa.Connections\Elsa.Connections.csproj" />
     <ProjectReference Include="..\..\..\modules\Connections\src\Persistence\EntityFrameworkCore\Elsa.Connections.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\modules\Connections\src\Design\Elsa.Connections.Design.csproj" />
@@ -237,6 +245,7 @@
   <ItemGroup>
     <ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication.csproj" />
     <ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/Oidc/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.csproj" />
+    <ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/TokenFile/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.csproj" />
   </ItemGroup>
 
   <ItemGroup>

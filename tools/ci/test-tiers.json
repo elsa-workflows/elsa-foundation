@@ -39,6 +39,11 @@
       "medianMinutes": null
     },
     {
+      "project": "foundation/Actors/tests/Tests/Elsa.Actors.Tests.csproj",
+      "tier": "pr",
+      "medianMinutes": null
+    },
+    {
       "project": "engine/tests/Hosting/Tests/Elsa.Workflows.Engine.Hosting.Tests.csproj",
       "tier": "pr",
       "trait": "child-process",
@@ -431,6 +436,43 @@
       "medianMinutes": 0.0
     },
     {
+      "project": "modules/PacedCalls/tests/Api/Tests/Elsa.PacedCalls.Api.Tests.csproj",
+      "tier": "pr",
+      "medianMinutes": null
+    },
+    {
+      "project": "modules/PacedCalls/tests/Cluster/ProviderTests/Elsa.PacedCalls.Cluster.ProviderTests.csproj",
+      "tier": "integration",
+      "trait": "testcontainers",
+      "medianMinutes": null
+    },
+    {
+      "project": "modules/PacedCalls/tests/Core/Tests/Elsa.PacedCalls.Core.Tests.csproj",
+      "tier": "pr",
+      "medianMinutes": null
+    },
+    {
+      "project": "modules/PacedCalls/tests/Elsa.PacedCalls/Tests/Elsa.PacedCalls.Tests.csproj",
+      "tier": "pr",
+      "medianMinutes": null
+    },
+    {
+      "project": "modules/PacedCalls/tests/Http/Tests/Elsa.PacedCalls.Http.Tests.csproj",
+      "tier": "pr",
+      "medianMinutes": null
+    },
+    {
+      "project": "modules/PacedCalls/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.PacedCalls.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "tier": "integration",
+      "trait": "testcontainers",
+      "medianMinutes": null
+    },
+    {
+      "project": "modules/PacedCalls/tests/Persistence/EntityFrameworkCore/Tests/Elsa.PacedCalls.Persistence.EntityFrameworkCore.Tests.csproj",
+      "tier": "pr",
+      "medianMinutes": null
+    },
+    {
       "project": "modules/Secrets/tests/Nuplane/Tests/Elsa.Secrets.Nuplane.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.44
@@ -773,6 +815,7 @@
           "foundation/Preferences/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Tests.csproj",
           "engine/tests/Runtime/Scheduling/Tests/Elsa.Workflows.Runtime.Scheduling.Tests.csproj",
           "engine/tests/Tests/Elsa.Workflows.Engine.Tests.csproj",
+          "foundation/Actors/tests/Tests/Elsa.Actors.Tests.csproj",
           "foundation/Persistence/tests/EntityFrameworkCore/BindingDriftTests/Elsa.Persistence.EntityFrameworkCore.BindingDriftTests.csproj",
           "modules/Diagnostics.OpenTelemetry/tests/Tests/Elsa.Diagnostics.OpenTelemetry.Tests.csproj",
           "tests/Architecture/Boundaries/Tests/Elsa.Architecture.Boundaries.Tests.csproj",
@@ -823,7 +866,12 @@
           "foundation/Expressions/tests/Tests/Elsa.Expressions.Tests.csproj",
           "modules/Activities/tests/Design/Api/Tests/Elsa.Activities.Design.Api.Tests.csproj",
           "modules/Connections/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Connections.Persistence.EntityFrameworkCore.Tests.csproj",
-          "modules/Decisions/tests/Api/Tests/Elsa.Decisions.Api.Tests.csproj"
+          "modules/Decisions/tests/Api/Tests/Elsa.Decisions.Api.Tests.csproj",
+          "modules/PacedCalls/tests/Api/Tests/Elsa.PacedCalls.Api.Tests.csproj",
+          "modules/PacedCalls/tests/Core/Tests/Elsa.PacedCalls.Core.Tests.csproj",
+          "modules/PacedCalls/tests/Elsa.PacedCalls/Tests/Elsa.PacedCalls.Tests.csproj",
+          "modules/PacedCalls/tests/Http/Tests/Elsa.PacedCalls.Http.Tests.csproj",
+          "modules/PacedCalls/tests/Persistence/EntityFrameworkCore/Tests/Elsa.PacedCalls.Persistence.EntityFrameworkCore.Tests.csproj"
         ]
       },
       {
@@ -901,7 +949,8 @@
           "opentelemetry",
           "publishing",
           "transaction-topology",
-          "connections"
+          "connections",
+          "paced-calls-cluster"
         ]
       },
       {
@@ -929,7 +978,8 @@
           "locking-database",
           "mysql-feasibility",
           "runtime",
-          "secrets-sqlserver"
+          "secrets-sqlserver",
+          "paced-calls"
         ]
       }
     ]
@@ -1059,6 +1109,16 @@
     {
       "suite": "assistant-records",
       "project": "modules/AI/tests/Persistence/ProviderTests/Elsa.AI.Persistence.ProviderTests.csproj",
+      "require": "ELSA_REQUIRE_NATIVE_PROVIDER_MATRIX"
+    },
+    {
+      "suite": "paced-calls",
+      "project": "modules/PacedCalls/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.PacedCalls.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "require": "ELSA_REQUIRE_NATIVE_PROVIDER_MATRIX"
+    },
+    {
+      "suite": "paced-calls-cluster",
+      "project": "modules/PacedCalls/tests/Cluster/ProviderTests/Elsa.PacedCalls.Cluster.ProviderTests.csproj",
       "require": "ELSA_REQUIRE_NATIVE_PROVIDER_MATRIX"
     }
   ],

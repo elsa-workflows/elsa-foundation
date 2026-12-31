@@ -24,7 +24,7 @@ namespace Elsa.Secrets.Nuplane;
 /// feed referencing one by name, exactly as it refuses a reference to any other unregistered provider.
 /// </para>
 /// <para>
-/// <b>A scope per lookup.</b> <see cref="ISecretValueResolver"/> is scoped — the durable repositories behind
+/// <b>A scope per lookup.</b> <see cref="ISecretValueResolver"/> is scoped — the durable record stores behind
 /// it are — while this provider is a shared singleton Nuplane may call concurrently. Each lookup therefore
 /// opens and disposes its own scope, so no two feeds share a resolver and nothing captures a scope that
 /// outlives the call.

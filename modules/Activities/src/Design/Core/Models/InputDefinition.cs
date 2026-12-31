@@ -23,10 +23,8 @@ namespace Elsa.Activities.Design.Core.Models;
 /// </para>
 /// <para>
 /// <see cref="Tier"/> is the presentation-only disclosure group (<c>essential</c>, <c>optional</c>,
-/// <c>setting</c>). It is left out of every serialized form while null. The catalog hasher includes
-/// it when set, so adding or changing a tier re-reconciles the stored version instead of throwing
-/// <c>ActivityVersionHashMismatchException</c>. JSON catalogs and the descriptor/version API set the
-/// same strings; CLR authors set <c>[ActivityInput(Tier = InputTier.Optional)]</c>.
+/// <c>setting</c>). It is left out of every serialized form while null. JSON catalogs and the descriptor/version API set
+/// the same strings; CLR authors set <c>[ActivityInput(Tier = InputTier.Optional)]</c>.
 /// </para>
 /// </remarks>
 public sealed record InputDefinition(
@@ -67,6 +65,13 @@ public sealed record InputDefinition(
             : _defaultValue;
         init => _defaultValue = value;
     }
+
+    /// <summary>
+    /// The keys of a map input that carry a credential (<c>[ActivityInput(CredentialKeys = [...])]</c>), such as the
+    /// Authorization header of an HTTP request. A workflow definition that sets one is refused before it is stored.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? CredentialKeys { get; init; }
 
     /// <summary>Whether the input takes a secret: it is marked as sensitive or as a credential, or it is typed into a password box.</summary>
     public bool HidesValue() => IsSensitive == true || IsCredential == true || PasswordBox.IsHintedBy(UiHint);

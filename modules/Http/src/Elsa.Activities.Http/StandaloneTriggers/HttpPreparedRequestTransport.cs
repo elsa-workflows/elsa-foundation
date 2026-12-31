@@ -38,7 +38,7 @@ internal sealed class HttpPreparedRequestTransport(HttpWorkflowTriggerIndex rout
             !request.TryGetProperty("path", out var path) || path.ValueKind != JsonValueKind.String ||
             string.IsNullOrWhiteSpace(method.GetString()) || string.IsNullOrWhiteSpace(path.GetString()))
             return false;
-        return !requireIndependentTarget || !HasServedRoute(method.GetString()!, "/" + path.GetString()!.TrimStart('/'));
+        return !requireIndependentTarget || routes.MatchWait(method.GetString()!, "/" + path.GetString()!.TrimStart('/')) is null;
     }
 
     public string WaitDeliveryOperationDomain => "elsa.runtime.foundation-http-wait-source.v1";
@@ -51,14 +51,11 @@ internal sealed class HttpPreparedRequestTransport(HttpWorkflowTriggerIndex rout
         return parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty(name, out child) && child.ValueKind == JsonValueKind.Object;
     }
 
-    private bool HasServedRoute(string method, string path) => routes.Match(method, path) is not null;
-
     public IReadOnlyList<RuntimePreparedRequestWait>? ReadWaits(RuntimeStandaloneIngressSource source, bool requireCurrentRoute)
     {
         if (HttpPreparedWaitPlan.Read(source) is not { } plan) return null;
-        if (requireCurrentRoute && routes.Match(plan.Method, plan.Path) is { Route: var route } &&
-            (route.StartsRun || route.Template.Segments.Any(segment => segment.Kind != HttpRouteSegmentKind.Literal) &&
-                route.Template.Text != plan.Template))
+        if (requireCurrentRoute && routes.MatchWait(plan.Method, plan.Path) is { Route.Template: var wait } &&
+            wait.Segments.Any(segment => segment.Kind != HttpRouteSegmentKind.Literal) && wait.Text != plan.Template)
             return null;
         return plan.Deliveries;
     }

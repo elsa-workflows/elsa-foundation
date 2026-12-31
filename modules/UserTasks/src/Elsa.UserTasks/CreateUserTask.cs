@@ -8,7 +8,7 @@ namespace Elsa.UserTasks;
 
 /// <summary>Creates durable human work and waits for its accepted response through one exact invocation-local wait.</summary>
 [Activities.Activity(CreateUserTask.ActivityType, Icon = "ClipboardCheck")]
-[Activities.Version("2.0.2")]
+[Activities.Version("2.0.3")]
 [Activities.ActivityValueOutcomes(nameof(Actions), SelectsOnEveryCompletion = true)]
 [Activities.RefusesSecretBinding(nameof(Title), Activities.SecretBindingRefusalReason.PersistedByActivity)]
 [Activities.RefusesSecretBinding(nameof(Description), Activities.SecretBindingRefusalReason.PersistedByActivity)]
@@ -24,7 +24,7 @@ public sealed class CreateUserTask : Activities.StatefulActivity<UserTaskActivit
     public const string ActivityType = "Elsa.CreateUserTask";
 
     [Activities.ActivityInput(DefaultValue = "User task", DefaultSyntax = "Literal")] public string Title { get; set; } = "User task";
-    [Activities.ActivityInput] public string? Description { get; set; }
+    [Activities.ActivityInput(UIHint = Activities.ActivityInputUIHints.MultiLine)] public string? Description { get; set; }
     [Activities.ActivityInput(UIHint = "user-task-user")] public string? AssigneeId { get; set; }
     [Activities.ActivityInput(UIHint = "user-task-group")] public string? GroupId { get; set; }
     [Activities.ActivityInput(UIHint = "user-task-actions", DefaultValue = "[\"Approve\",\"Reject\"]", DefaultSyntax = "Object")] public ICollection<string> Actions { get; set; } = ["Approve", "Reject"];

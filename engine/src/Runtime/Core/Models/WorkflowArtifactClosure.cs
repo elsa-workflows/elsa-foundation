@@ -11,10 +11,8 @@ namespace Elsa.Workflows.Runtime.Core.Models;
 /// <c>Runtime.Reconciliation</c> consumes it (import).
 /// </para>
 /// <para>
-/// <b>The carried collections are provenance, never rows to persist.</b> <see cref="SourceReferences"/> and
-/// <see cref="TriggerBindings"/> describe what the <em>exporting</em> engine had live; its activation ids are
-/// meaningless on the importing engine. The importer mints its own reference and recomputes its own bindings, and
-/// uses the carried collections only as an integrity cross-check (D4).
+/// <b><see cref="SourceReferences"/> are provenance, never rows to persist.</b> They describe what the
+/// <em>exporting</em> engine published; its activation ids are meaningless on the importing engine.
 /// </para>
 /// </remarks>
 /// <param name="FormatVersion">
@@ -26,14 +24,12 @@ namespace Elsa.Workflows.Runtime.Core.Models;
 /// The root plus every transitive dependency reachable through <c>Dependencies</c>. Complete by contract: an
 /// envelope whose edges only resolve because the target store happens to contain a child is a broken export.
 /// </param>
-/// <param name="SourceReferences">The exporting engine's <c>Published</c>-scope references. Expectations only.</param>
-/// <param name="TriggerBindings">The exporting engine's active bindings for closure members. Expectations only.</param>
+/// <param name="SourceReferences">The exporting engine's <c>Published</c>-scope references. Provenance only.</param>
 public sealed record WorkflowArtifactClosure(
     int FormatVersion,
     string RootArtifactId,
     IReadOnlyList<WorkflowExecutable> Artifacts,
-    IReadOnlyList<WorkflowExecutableSourceReference> SourceReferences,
-    IReadOnlyList<WorkflowTriggerBinding> TriggerBindings)
+    IReadOnlyList<WorkflowExecutableSourceReference> SourceReferences)
 {
     /// <summary>
     /// The root plus every transitive dependency. Never null: an envelope that omits the member entirely
@@ -44,9 +40,6 @@ public sealed record WorkflowArtifactClosure(
 
     /// <summary>The exporting engine's <c>Published</c>-scope references. Provenance only; never persisted.</summary>
     public IReadOnlyList<WorkflowExecutableSourceReference> SourceReferences { get; init; } = SourceReferences ?? [];
-
-    /// <summary>The exporting engine's active bindings. Expectations only; the importer recomputes its own.</summary>
-    public IReadOnlyList<WorkflowTriggerBinding> TriggerBindings { get; init; } = TriggerBindings ?? [];
 
     /// <summary>The declared root, or the empty string when the envelope named none.</summary>
     public string RootArtifactId { get; init; } = RootArtifactId ?? string.Empty;

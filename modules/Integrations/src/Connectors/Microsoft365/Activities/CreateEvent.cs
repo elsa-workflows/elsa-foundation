@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
 using Microsoft.Graph.Models;
@@ -5,7 +7,7 @@ using Microsoft.Graph.Models;
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
 [Activity("Microsoft365.CreateEvent", Icon = "calendar-plus")]
-[Version("1.0.0")]
+[Version("1.0.1")]
 [RefusesSecretBinding(nameof(Subject), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(Body), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class CreateEvent(
@@ -14,6 +16,7 @@ public sealed class CreateEvent(
     : Microsoft365Activity<GraphEvent>(httpClientFactory, connectionApplicator)
 {
     [ActivityInput(Key = nameof(Subject), DisplayName = "Subject", Tier = InputTier.Essential, Description = "Requires Calendars.ReadWrite.")]
+    [Required]
     public string Subject { get; set; } = "";
 
     [ActivityInput(Key = nameof(Start), DisplayName = "Start", Tier = InputTier.Essential)]
@@ -27,13 +30,13 @@ public sealed class CreateEvent(
     [ActivityInput(Key = nameof(TimeZone), DisplayName = "Time zone", Tier = InputTier.Optional, Description = "Windows or IANA time zone. Default UTC. Start and End are converted into this zone before they are sent.")]
     public string? TimeZone { get; set; }
 
-    [ActivityInput(Key = nameof(Body), DisplayName = "Body", Tier = InputTier.Optional)]
+    [ActivityInput(Key = nameof(Body), DisplayName = "Body", Tier = InputTier.Optional, UIHint = ActivityInputUIHints.MultiLine)]
     public string? Body { get; set; }
 
     [ActivityInput(Key = nameof(Location), DisplayName = "Location", Tier = InputTier.Optional)]
     public string? Location { get; set; }
 
-    [ActivityInput(Key = nameof(Attendees), DisplayName = "Attendees", Tier = InputTier.Optional, Description = "JSON array of email addresses or {address, name, type} objects.")]
+    [ActivityInput(Key = nameof(Attendees), DisplayName = "Attendees", Tier = InputTier.Optional, Description = "JSON array of email addresses or {address, name, type} objects.", UIHint = ActivityInputUIHints.MultiLine)]
     public string? Attendees { get; set; }
 
     [ActivityInput(Key = nameof(UserId), DisplayName = "User id", Tier = InputTier.Optional, Description = "User id or UPN for a shared calendar the signed-in user can access. Default /me.")]
@@ -52,6 +55,8 @@ public sealed class CreateEvent(
             var attendees = GraphPayloads.Attendees(Attendees);
             var body = new Event
             {
+                // Graph creates one event for every attempt that sends the same id.
+                TransactionId = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(context.EffectKey)).AsSpan(0, 16)).ToString(),
                 Subject = Subject,
                 Start = GraphPayloads.DateTime(Start, timeZone),
                 End = GraphPayloads.DateTime(End, timeZone),

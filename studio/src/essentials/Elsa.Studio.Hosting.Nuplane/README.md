@@ -13,7 +13,8 @@ directories that do not resolve packages cannot be selected as the upload destin
 
 Nuplane verifies the retained package archive against the hash recorded for the active package. Studio
 reads browser assets and package metadata from that archive, applying entry size and response limits.
-Browser assets from packages use content ETags for revalidation.
+Browser assets from packages use content ETags for revalidation. Scripts, styles and other text are sent with gzip
+to a browser that accepts it, so a package needs no compressed copies of its files.
 Physical static providers pointing into the mutable install root also use the archive reader. Both ordinary
 and coordinated stores can serve these files. Pruning still uses Nuplane's existing coordinated store protocol.
 

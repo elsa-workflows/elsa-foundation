@@ -187,6 +187,7 @@ public sealed partial class EnginePublishedExecuteTests
 
     private sealed class FixtureReadAuthorizer : ICurrentSubjectPermissionAuthorizer
     {
+        internal const string SessionRole = "fixture-reader";
         internal const string Subject = "read-verifier";
         internal const string PayloadSubject = "payload-verifier";
         internal const string OutageSubject = "outage-verifier";
@@ -196,6 +197,9 @@ public sealed partial class EnginePublishedExecuteTests
         {
             if (request.SubjectId == OutageSubject)
                 throw new InvalidOperationException("Likely due to a transient failure.", new TimeoutException());
+            // The fixture user has no saved role, so each live check has to pass on the role of the session.
+            if (!request.SessionRoleIds.Contains(SessionRole))
+                return ValueTask.FromResult(CurrentSubjectPermissionResult.Denied("The role of the session is missing."));
             var canInspect = request is { SubjectId: Subject or PayloadSubject, Permission: WorkflowRuntimePermissions.WorkflowRuntimeRead or
                 HttpContextActivityExecutionInspectionAuthorizationContext.StructurePermission };
             var canResolve = request is { SubjectId: PayloadSubject, Permission:

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Elsa.Expressions.Core.Models;
 using Elsa.Workflows.Design.Core.Models;
 using Xunit;
 
@@ -38,6 +39,16 @@ public sealed class SecretReferencePayloadTests
 
         Assert.Null(reading.Reference);
         Assert.False(string.IsNullOrEmpty(reading.Defect), row);
+    }
+
+    [Theory]
+    [InlineData("""{"connection":"\ud800"}""")]
+    [InlineData("""{"connection":"orders","\ud800":1}""")]
+    public void A_connection_reference_with_half_a_surrogate_pair_is_refused(string payload)
+    {
+        var value = ArgumentValue.FromClr(JsonDocument.Parse(payload), ConnectionInputBinding.ConnectionExpressionType);
+
+        Assert.False(ConnectionInputBinding.IsAccepted(new("connection", value, null, null, null, null)));
     }
 
     [Theory]

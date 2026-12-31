@@ -1,3 +1,6 @@
+using Elsa3.Mapping.Services;
+using Elsa.Workflows.Design.Validations.Core.SuspectedSecrets;
+
 namespace Elsa3.Migration.Tooling.Report;
 
 /// <summary>
@@ -14,6 +17,14 @@ internal static class ReportBuilder
     public const string ConvertWithAdjustments = "convert-with-adjustments";
     public const string Incompatible = "incompatible";
 
+    /// <summary>
+    /// The text in place of a message that can quote a suspected secret or a part of it.
+    /// </summary>
+    public const string WithheldText = "The message is left out because it can quote the definition's content, and this definition appears to hold a secret (see suspectedSecrets).";
+
+    /// <summary>The guidance that goes with <see cref="WithheldText"/>.</summary>
+    public const string WithheldGuidance = "Take the secret out of the Elsa 3 definition and run the migration again to read the message. After a false alarm, look up the code and check the step or property this finding names.";
+
     private const string BehaviourPrefix = "ELS3-BEHAVIOUR-";
 
     public static MigrationReport Build(ReportInput input)
@@ -24,8 +35,9 @@ internal static class ReportBuilder
             .GroupBy(definition => definition.SourceVersionId, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 
+        var secrets = input.SuspectedSecrets.ToLookup(secret => secret.SourceVersionId, StringComparer.Ordinal);
         var definitions = input.Definitions
-            .Select(definition => BuildDefinition(definition, sourceVersions))
+            .Select(definition => BuildDefinition(WithholdQuotes(definition, secrets[definition.SourceVersionId].ToArray()), sourceVersions))
             .OrderBy(definition => definition.DefinitionId, StringComparer.Ordinal)
             .ThenBy(definition => definition.Version)
             .ThenBy(definition => definition.SourceVersionId, StringComparer.Ordinal)
@@ -89,7 +101,17 @@ internal static class ReportBuilder
             new ReportRun(
                 input.Features.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
                 input.SettingKeys.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
-                input.PersistenceOverridden))
+                input.PersistenceOverridden),
+            new ReportSuspectedSecrets(input.SuspectedSecrets
+                // The same version twice in the export gives the same findings twice.
+                .Distinct()
+                .OrderBy(secret => secret.DefinitionId, StringComparer.Ordinal)
+                .ThenBy(secret => secret.Version)
+                .ThenBy(secret => secret.SourceVersionId, StringComparer.Ordinal)
+                .ThenBy(secret => secret.Path, StringComparer.Ordinal)
+                .ThenBy(secret => secret.Kind, StringComparer.Ordinal)
+                .ThenBy(secret => secret.Name, StringComparer.Ordinal)
+                .ToArray()))
         {
             ComputedTargets = input.ComputedTargets.Count == 0
                 ? null
@@ -181,6 +203,31 @@ internal static class ReportBuilder
         FindingStage.Publish => "publish",
         _ => throw new ArgumentOutOfRangeException(nameof(stage), stage, null)
     };
+
+    /// <summary>
+    /// Elsa 4's own message can quote a part of a script, such as the word a parser stopped at. The converter's messages
+    /// quote names only, but in a field for a credential an undeclared name is the credential, typed as a script by mistake.
+    /// </summary>
+    private static CollectedDefinition WithholdQuotes(CollectedDefinition definition, ReportSuspectedSecret[] secrets)
+    {
+        if (secrets.Length == 0)
+            return definition;
+
+        return definition with
+        {
+            Findings = definition.Findings
+                .Select(finding => finding.Elsa4Message || IsUndeclaredNameInCredentialField(finding)
+                    ? finding with { Message = WithheldText, Guidance = WithheldGuidance, ComponentName = null }
+                    : finding)
+                .ToArray()
+        };
+
+        bool IsUndeclaredNameInCredentialField(CollectedFinding finding) =>
+            finding.Code == Elsa3ImportDiagnosticCodes.HostFunctionMissing
+            && secrets.Any(secret => SuspectedSecretSearch.IsCredentialName(secret.Field) && IsWithin(SourcePath(finding.Path), secret.Path));
+
+        static bool IsWithin(string? path, string field) => path?.StartsWith(field, StringComparison.Ordinal) == true && path[field.Length..] is "" or ['.' or '[', ..];
+    }
 
     private static ReportDefinition BuildDefinition(CollectedDefinition definition, IReadOnlyDictionary<string, CollectedDefinition> sourceVersions)
     {

@@ -6,7 +6,6 @@ using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Scopes;
 using Elsa.Secrets.Core.Types;
-using Elsa.Secrets.Persistence;
 using Elsa.Secrets.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -21,23 +20,23 @@ public sealed class SecretsApiReadContractTests
         await using var host = await SecretsCanaryHost.StartMigratedAsync();
         const string marker = "read-contract-sensitive-value";
 
-        using (var create = await host.Client.SendAsync(JsonRequest(
+        using (var create = await host.SendAsync(
                    HttpMethod.Post,
                    "/secrets",
                    "write",
-                   JsonSerializer.Serialize(new { name = "read-contract-secret", displayName = "Tenant A", value = marker, metadata = new { providerMarker = marker }}))))
+                   JsonContent.Create(new { name = "read-contract-secret", displayName = "Tenant A", value = marker, metadata = new { providerMarker = marker } })))
         {
             Assert.Equal(HttpStatusCode.Created, create.StatusCode);
-            await AssertSafeAsync(create, marker);
+            await create.AssertDoesNotContainMarkersAsync(marker);
         }
 
-        using var response = await host.Client.SendAsync(Request(
+        using var response = await host.SendAsync(
             HttpMethod.Get,
             "/secrets?search=read-contract&typeNames=text&typeNames=rsa-key&storeNames=encrypted&status=active&activeOnly=true&page=-1&pageSize=999",
-            "read"));
+            "read");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        await AssertSafeAsync(response, marker);
+        await response.AssertDoesNotContainMarkersAsync(marker);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var items = document.RootElement.GetProperty("items");
         Assert.Contains(items.EnumerateArray(), item => item.GetProperty("name").GetString() == "read-contract-secret");
@@ -51,22 +50,22 @@ public sealed class SecretsApiReadContractTests
         await using var host = await SecretsCanaryHost.StartMigratedAsync();
         const string name = "same-name-read-contract";
 
-        using (var createA = await host.Client.SendAsync(JsonRequest(
+        using (var createA = await host.SendAsync(
                    HttpMethod.Post,
                    "/secrets",
                    "write",
-                   JsonSerializer.Serialize(new { name, displayName = "Tenant A secret", value = "tenant-a-value" }))))
+                   JsonContent.Create(new { name, displayName = "Tenant A secret", value = "tenant-a-value" })))
             Assert.Equal(HttpStatusCode.Created, createA.StatusCode);
 
-        using (var createB = await host.Client.SendAsync(JsonRequest(
+        using (var createB = await host.SendAsync(
                    HttpMethod.Post,
                    "/secrets",
                    "write|tenant-beta",
-                   JsonSerializer.Serialize(new { name, displayName = "Tenant B secret", value = "tenant-b-value" }))))
+                   JsonContent.Create(new { name, displayName = "Tenant B secret", value = "tenant-b-value" })))
             Assert.Equal(HttpStatusCode.Created, createB.StatusCode);
 
-        using var getA = await host.Client.SendAsync(Request(HttpMethod.Get, $"/secrets/{name}", "read"));
-        using var getB = await host.Client.SendAsync(Request(HttpMethod.Get, $"/secrets/{name}", "read|tenant-beta"));
+        using var getA = await host.SendAsync(HttpMethod.Get, $"/secrets/{name}", "read");
+        using var getB = await host.SendAsync(HttpMethod.Get, $"/secrets/{name}", "read|tenant-beta");
         Assert.Equal(HttpStatusCode.OK, getA.StatusCode);
         Assert.Equal(HttpStatusCode.OK, getB.StatusCode);
 
@@ -78,21 +77,21 @@ public sealed class SecretsApiReadContractTests
             aDocument.RootElement.GetProperty("tenantId").GetString(),
             bDocument.RootElement.GetProperty("tenantId").GetString());
 
-        using var picker = await host.Client.SendAsync(JsonRequest(
+        using var picker = await host.SendAsync(
             HttpMethod.Post,
             "/secrets/picker",
             "read",
-            JsonSerializer.Serialize(new { search = name, typeNames = new[] { "text" }, storeNames = new[] { "encrypted" }, activeOnly = true })));
+            JsonContent.Create(new { search = name, typeNames = new[] { "text" }, storeNames = new[] { "encrypted" }, activeOnly = true }));
         Assert.Equal(HttpStatusCode.OK, picker.StatusCode);
         using var pickerDocument = JsonDocument.Parse(await picker.Content.ReadAsStringAsync());
         Assert.True(pickerDocument.RootElement.GetProperty("canCreateInline").GetBoolean());
         Assert.All(pickerDocument.RootElement.GetProperty("items").EnumerateArray(), item =>
             Assert.Equal(SecretsCanaryHost.AlphaTenant, item.GetProperty("tenantId").GetString()));
 
-        using (var delete = await host.Client.SendAsync(Request(HttpMethod.Delete, $"/secrets/{name}", "delete")))
+        using (var delete = await host.SendAsync(HttpMethod.Delete, $"/secrets/{name}", "delete"))
             Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
 
-        using var missing = await host.Client.SendAsync(Request(HttpMethod.Get, $"/secrets/{name}", "read"));
+        using var missing = await host.SendAsync(HttpMethod.Get, $"/secrets/{name}", "read");
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
@@ -101,15 +100,15 @@ public sealed class SecretsApiReadContractTests
     {
         await using var host = await SecretsCanaryHost.StartMigratedAsync();
 
-        using var response = await host.Client.SendAsync(Request(HttpMethod.Get, "/secrets/descriptors", "read|no-tenant"));
+        using var response = await host.SendAsync(HttpMethod.Get, "/secrets/descriptors", "read|no-tenant");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.NotEmpty(document.RootElement.GetProperty("types").EnumerateArray());
-        Assert.NotEmpty(document.RootElement.GetProperty("stores").EnumerateArray());
+        await AssertStudioStoreCapabilitiesAsync(document.RootElement.GetProperty("stores"));
         Assert.Empty(document.RootElement.GetProperty("scopes").EnumerateArray());
 
-        using var forbidden = await host.Client.SendAsync(Request(HttpMethod.Get, "/secrets/descriptors", "write|no-tenant"));
+        using var forbidden = await host.SendAsync(HttpMethod.Get, "/secrets/descriptors", "write|no-tenant");
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
     }
 
@@ -122,7 +121,7 @@ public sealed class SecretsApiReadContractTests
             services.AddSingleton<ISecretScopeProvider, ConnectionsScopeProvider>();
         });
 
-        using var response = await host.Client.SendAsync(Request(HttpMethod.Get, "/secrets/descriptors", "read|no-tenant"));
+        using var response = await host.SendAsync(HttpMethod.Get, "/secrets/descriptors", "read|no-tenant");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -140,11 +139,11 @@ public sealed class SecretsApiReadContractTests
         await using var host = await SecretsCanaryHost.StartMigratedAsync();
         const string scope = "My.CustomScope";
 
-        using var create = await host.Client.SendAsync(JsonRequest(
+        using var create = await host.SendAsync(
             HttpMethod.Post,
             "/secrets",
             "write",
-            JsonSerializer.Serialize(new { name = "custom-scope-secret", value = "custom-scope-value", scope })));
+            JsonContent.Create(new { name = "custom-scope-secret", value = "custom-scope-value", scope }));
 
         Assert.Equal(HttpStatusCode.Created, create.StatusCode);
         using var document = JsonDocument.Parse(await create.Content.ReadAsStringAsync());
@@ -154,11 +153,11 @@ public sealed class SecretsApiReadContractTests
     [Fact]
     public async Task Scope_catalog_does_not_change_runtime_matching_or_existing_custom_and_unset_scopes()
     {
-        var repository = new InMemorySecretRepository();
+        var recordStore = new InMemorySecretRecordStore();
 
         await using (var contributedHost = await SecretsCanaryHost.StartMigratedAsync(services =>
                      {
-                         services.AddSingleton<ISecretRepository>(repository);
+                         services.AddSingleton<ISecretRecordStore>(recordStore);
                          services.AddSingleton<ISecretScopeProvider, ConnectionsScopeProvider>();
                      }))
         {
@@ -175,9 +174,9 @@ public sealed class SecretsApiReadContractTests
             Assert.Equal(SecretResolutionFailureCode.ScopeMismatch, mismatch.FailureCode);
         }
 
-        await using var providerRemovedHost = await SecretsCanaryHost.StartMigratedAsync(services => services.AddSingleton<ISecretRepository>(repository));
+        await using var providerRemovedHost = await SecretsCanaryHost.StartMigratedAsync(services => services.AddSingleton<ISecretRecordStore>(recordStore));
 
-        Assert.Empty(providerRemovedHost.Services.GetRequiredService<ISecretScopeRegistry>().List());
+        Assert.Empty(providerRemovedHost.Services.GetRequiredService<SecretScopeRegistry>().List());
 
         var contributedScopeStillResolves = await ResolveAsync(providerRemovedHost, "contributed-scope-secret", "connections");
         Assert.True(contributedScopeStillResolves.Succeeded);
@@ -197,30 +196,46 @@ public sealed class SecretsApiReadContractTests
     {
         await using var host = await SecretsCanaryHost.StartMigratedAsync();
 
-        using var revokedList = await host.Client.SendAsync(Request(
+        using var revokedList = await host.SendAsync(
             HttpMethod.Get,
             "/secrets?typeName=text&storeName=encrypted&status=revoked&page=0&pageSize=1",
-            "read"));
+            "read");
         Assert.Equal(HttpStatusCode.OK, revokedList.StatusCode);
         using var revokedDocument = JsonDocument.Parse(await revokedList.Content.ReadAsStringAsync());
         Assert.Contains(
             revokedDocument.RootElement.GetProperty("items").EnumerateArray(),
             item => item.GetProperty("name").GetString() == "revoked.secret");
 
-        using var expired = await host.Client.SendAsync(Request(HttpMethod.Get, "/secrets/expired.secret", "read"));
+        using var expired = await host.SendAsync(HttpMethod.Get, "/secrets/expired.secret", "read");
         Assert.Equal(HttpStatusCode.OK, expired.StatusCode);
         using var expiredDocument = JsonDocument.Parse(await expired.Content.ReadAsStringAsync());
         Assert.Equal("active", expiredDocument.RootElement.GetProperty("status").GetString());
 
-        using var activeOnly = await host.Client.SendAsync(Request(
+        using var activeOnly = await host.SendAsync(
             HttpMethod.Get,
             "/secrets?search=expired.secret&activeOnly=true",
-            "read"));
+            "read");
         using var activeOnlyDocument = JsonDocument.Parse(await activeOnly.Content.ReadAsStringAsync());
         Assert.Empty(activeOnlyDocument.RootElement.GetProperty("items").EnumerateArray());
 
-        using var deleted = await host.Client.SendAsync(Request(HttpMethod.Get, "/secrets/deleted.secret", "read"));
+        using var deleted = await host.SendAsync(HttpMethod.Get, "/secrets/deleted.secret", "read");
         Assert.Equal(HttpStatusCode.NotFound, deleted.StatusCode);
+    }
+
+    private static async Task AssertStudioStoreCapabilitiesAsync(JsonElement stores)
+    {
+        Assert.NotEmpty(stores.EnumerateArray());
+        var fixture = Path.Combine(AppContext.BaseDirectory, "storeDescriptors.json");
+        using var studio = JsonDocument.Parse(await File.ReadAllTextAsync(fixture));
+
+        foreach (var descriptor in studio.RootElement.EnumerateObject())
+        {
+            var name = descriptor.Value.GetProperty("name").GetString();
+            var store = Assert.Single(stores.EnumerateArray(), item => item.GetProperty("name").GetString() == name);
+            Assert.Equal(
+                descriptor.Value.GetProperty("capabilities").GetString(),
+                store.GetProperty("capabilities").GetString());
+        }
     }
 
     private static async Task CreateSecretAsync(SecretsCanaryHost host, string name, string value, string? scope)
@@ -233,11 +248,11 @@ public sealed class SecretsApiReadContractTests
         if (scope is not null)
             request["scope"] = scope;
 
-        using var response = await host.Client.SendAsync(JsonRequest(
+        using var response = await host.SendAsync(
             HttpMethod.Post,
             "/secrets",
             "write",
-            JsonSerializer.Serialize(request)));
+            JsonContent.Create(request));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
@@ -249,30 +264,6 @@ public sealed class SecretsApiReadContractTests
         return await resolver.ResolveAsync(
             SecretsCanaryHost.AlphaTenant,
             new SecretReference(name, SecretTypeNames.Text, scope));
-    }
-
-    private static HttpRequestMessage Request(HttpMethod method, string path, string? identity)
-    {
-        var request = new HttpRequestMessage(method, path);
-        if (identity is not null)
-            request.Headers.TryAddWithoutValidation(SecretsCanaryHost.IdentityHeader, identity);
-        return request;
-    }
-
-    private static HttpRequestMessage JsonRequest(HttpMethod method, string path, string? identity, string body)
-    {
-        var request = Request(method, path, identity);
-        request.Content = JsonContent.Create(JsonDocument.Parse(body).RootElement);
-        return request;
-    }
-
-    private static async Task AssertSafeAsync(HttpResponseMessage response, string marker)
-    {
-        var body = await response.Content.ReadAsStringAsync();
-        Assert.DoesNotContain(marker, body, StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            response.Headers.Concat(response.Content.Headers).SelectMany(header => header.Value),
-            value => value.Contains(marker, StringComparison.Ordinal));
     }
 
     private sealed class ConnectionsScopeProvider : ISecretScopeProvider

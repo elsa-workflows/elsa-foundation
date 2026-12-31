@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
+using Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -11,16 +12,30 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.Tests;
 public sealed class SchemaRuleTests
 {
     [Fact]
+    public void Actor_mappings_and_message_numbering_only_add_actor_rows()
+    {
+        var expected = ConstraintRows.Expected;
+        var builder = new ModelBuilder();
+        ActorMappings.Apply(builder);
+        AssertActorRows();
+
+        // Entity<MessageEntity>() would create a missing message type without its key and indexes.
+        ActorMappings.NumberMessages(builder, "Npgsql:ValueGenerationStrategy", "bigserial");
+        AssertActorRows();
+
+        void AssertActorRows() => Assert.Equal(expected.OrderBy(type => type.Name, StringComparer.Ordinal),
+            builder.Model.GetEntityTypes().Select(entity => entity.ClrType).OrderBy(type => type.Name, StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task A_run_keeps_the_revision_it_was_admitted_at()
     {
         await using var context = new EngineSqliteDbContext(
             new DbContextOptionsBuilder<EngineSqliteDbContext>().UseSqlite("Data Source=:memory:").Options);
-        var birth = context.Attach(new RootBirthEntity { Reference = "run", Tenant = "tenant", Actor = "0/run", Creator = "creator", Fingerprint = "f", FirstRevision = 1 }).Entity;
-
-        birth.FirstRevision = 2;
+        var field = ConstraintRows.ChangeFirstRevision(context);
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
-        Assert.Contains(nameof(RootBirthEntity.FirstRevision), error.Message, StringComparison.Ordinal);
+        Assert.Contains(field, error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -9,7 +9,6 @@ namespace Elsa.Activities.Scheduling.Activities;
 [RefusesSecretBinding(nameof(Duration), SecretBindingRefusalReason.PersistedByActivity)]
 [Activity("Elsa.Delay", Icon = "Hourglass")]
 [ActivityOutcome("Done")]
-[WaitsOnTimerOnly]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class Delay : StatefulActivity<ActivityUnit, bool, JsonElement?>
 {

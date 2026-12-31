@@ -11,7 +11,7 @@ internal sealed partial class RootAdmission
     internal async ValueTask<long> ReadTimeAsync(CancellationToken token)
     {
         await using var db = create();
-        return await EngineDialect.For(db).ReadTimeAsync(db, token);
+        return await db.TimeAsync(token);
     }
 
     /// <summary>What seals the selections and the pages that readers of the store get.</summary>

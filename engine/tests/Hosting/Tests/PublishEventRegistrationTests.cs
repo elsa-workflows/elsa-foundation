@@ -16,7 +16,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 public sealed class PublishEventRegistrationTests
 {
     [Fact]
-    public void The_null_guard_requires_an_exact_class_backed_leaf()
+    public void The_null_guard_holds_with_and_without_a_class()
     {
         using var provider = Services().BuildServiceProvider();
         using var scope = provider.CreateScope();
@@ -27,9 +27,7 @@ public sealed class PublishEventRegistrationTests
 
         Assert.Contains("EventName", Map(executable, registered).Root.Hosted!.RequiredNullRefusals.Keys);
         Assert.Contains("EventName", Map(executable, exact).Root.Hosted!.RequiredNullRefusals.Keys);
-        Assert.Empty(Map(executable, new(descriptor, NoActivation)).Root.Hosted!.RequiredNullRefusals);
-        Assert.Empty(Map(executable, new(typeof(Publisher), descriptor with { Kind = Activities.ActivityKind.Waiting }, NoActivation))
-            .Root.Hosted!.RequiredNullRefusals);
+        Assert.Contains("EventName", Map(executable, new(descriptor, (services, _) => NoActivation(services))).Root.Hosted!.RequiredNullRefusals.Keys);
     }
 
     [Fact]
@@ -42,7 +40,7 @@ public sealed class PublishEventRegistrationTests
                 new(nameof(InputPolicies.Optional), "String", true) { IsNullable = true },
                 new(nameof(InputPolicies.Flag), "Boolean", true),
                 new(nameof(InputPolicies.Converted), "String", true)
-            ], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, true, false, null, new("Input policies"));
+            ], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, null, new("Input policies"));
         var registration = new Activities.ActivityRegistration(typeof(InputPolicies), descriptor, NoActivation);
         var executable = Executable(Node("leaf", key, descriptorType: Activities.ActivityRegistry.CatalogConsumer));
 

@@ -1713,6 +1713,8 @@ Elsa.Activities.Design.Core.Models.InputDefinition.Category.get -> string?
 Elsa.Activities.Design.Core.Models.InputDefinition.Category.init -> void
 Elsa.Activities.Design.Core.Models.InputDefinition.ConnectionType.get -> string?
 Elsa.Activities.Design.Core.Models.InputDefinition.ConnectionType.init -> void
+Elsa.Activities.Design.Core.Models.InputDefinition.CredentialKeys.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Activities.Design.Core.Models.InputDefinition.CredentialKeys.init -> void
 Elsa.Activities.Design.Core.Models.InputDefinition.Deconstruct(out string! ReferenceKey, out string! Name, out Elsa.Primitives.Models.TypeReference! Type, out string? StorageDriverType, out string! DisplayName, out string? Category, out bool IsNullable, out bool? IsBrowsable, out bool? IsSerializable, out string? Description, out float Order, out string? UiHint, out System.Text.Json.JsonElement? PropertyInfo, out System.Text.Json.JsonElement? UISpecifications, out bool IsRequired, out System.Text.Json.JsonElement? DefaultValue, out string? DefaultSyntax, out bool? IsSensitive, out bool? IsCredential, out string? Tier, out string? ConnectionType, out string? VariableAccess) -> void
 Elsa.Activities.Design.Core.Models.InputDefinition.DefaultSyntax.get -> string?
 Elsa.Activities.Design.Core.Models.InputDefinition.DefaultSyntax.init -> void

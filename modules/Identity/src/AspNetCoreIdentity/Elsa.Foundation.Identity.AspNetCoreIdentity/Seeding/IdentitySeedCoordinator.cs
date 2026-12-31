@@ -60,7 +60,8 @@ internal sealed class IdentitySeedCoordinator(
     public async Task<SeedResult> EnsureSeededAsync(IdentitySeedOptions seed, CancellationToken cancellationToken = default)
     {
         var validation = await ValidateSeedOptionsAsync(seed, cancellationToken);
-        if (validation is not Valid)
+        // The policy is for new passwords. An administrator who already exists keeps the old one after the policy got stricter.
+        if (validation is not Valid && !(validation is PasswordPolicyRejected && await userManager.FindByNameAsync(seed.UserName) is not null))
             return validation;
 
         var tenantId = identityOptions.Value.DefaultTenantId;
@@ -89,6 +90,10 @@ internal sealed class IdentitySeedCoordinator(
         {
             var existing = (await roleStore.ListAsync(tenantId, cancellationToken))
                 .FirstOrDefault(x => string.Equals(x.Name, seed.RoleName, StringComparison.OrdinalIgnoreCase));
+
+            // It would hand every permission to whoever still has that role.
+            if (existing is not null && ConfiguredRole.Owns(existing))
+                throw new InvalidOperationException($"The administrator role can't be '{seed.RoleName}', because that is a role from the settings of this host, now or earlier.");
 
             if (existing is null)
             {
@@ -267,7 +272,7 @@ internal sealed class IdentitySeedCoordinator(
     }
 
     /// <summary>The outcome of one convergence attempt: <see cref="Done"/> with the converged value, or <see cref="Retry"/> after a conditional-write conflict.</summary>
-    private readonly record struct Attempt<T>
+    internal readonly record struct Attempt<T>
     {
         private readonly bool converged;
         private readonly T? value;
@@ -289,7 +294,7 @@ internal sealed class IdentitySeedCoordinator(
         }
     }
 
-    private static Attempt<bool> Settled => Attempt<bool>.Done(true);
+    internal static Attempt<bool> Settled => Attempt<bool>.Done(true);
 
     /// <summary>
     /// The one bounded convergence loop every seeding step uses. <paramref name="attemptConvergence"/> returns
@@ -299,7 +304,7 @@ internal sealed class IdentitySeedCoordinator(
     /// lost a race together do not retry in lockstep. Running out of attempts reports the last such exception, when there
     /// was one, as the cause.
     /// </summary>
-    private async Task<T> ConvergeAsync<T>(string subject, Func<Task<Attempt<T>>> attemptConvergence, CancellationToken cancellationToken)
+    internal async Task<T> ConvergeAsync<T>(string subject, Func<Task<Attempt<T>>> attemptConvergence, CancellationToken cancellationToken)
     {
         IdentityRevisionConflictException? lastConflict = null;
         for (var attempt = 0; attempt < MaxSeedConvergenceAttempts; attempt++)

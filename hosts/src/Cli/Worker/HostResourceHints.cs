@@ -16,13 +16,8 @@ internal static class HostResourceHints
 
     internal static bool Exist(string hostDirectory, string environment)
     {
-        foreach (var name in new[]
-                 {
-                     "appsettings.json", $"appsettings.{environment}.json",
-                     "shells.json", $"shells.{environment}.json"
-                 })
+        foreach (var path in HostSettingsFiles.All(hostDirectory, environment))
         {
-            var path = Path.Join(hostDirectory, name);
             if (!File.Exists(path))
                 continue;
             try

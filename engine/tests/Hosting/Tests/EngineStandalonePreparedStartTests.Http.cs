@@ -119,10 +119,6 @@ public sealed partial class EngineStandalonePreparedStartTests
             var protectedWait = ExecutableOf("standalone-protected-wait", "standalone-protected-wait", Sequence("sequence",
                 Node("wait", Types.HttpEndpoint, [Literal("Path", FanOutRoute), Literal("SupportedMethods", new[] { "POST" }),
                     Literal("CanStartWorkflow", false), Literal("Authorize", true, "Boolean")])));
-            var laterStart = ExecutableOf("standalone-later-start", "standalone-later-start", Node("start", Types.HttpEndpoint,
-                [Literal("Path", FanOutRoute), Literal("SupportedMethods", new[] { "POST" }), Literal("CanStartWorkflow", true)]));
-            var authoredStart = ExecutableOf("standalone-current-start", "standalone-current-start", Node("start", Types.HttpEndpoint,
-                [Literal("Path", FanOutRoute), Literal("SupportedMethods", new[] { "POST" }), Literal("CanStartWorkflow", true)]));
             var model = ExecutableOf("standalone-held-native", Definition, Sequence("sequence",
                 Wait("observe", Proceed),
                 SetOutput("first-checkpoint", "first", Expression("value", "JavaScript", "'first'", "String")),
@@ -141,11 +137,10 @@ public sealed partial class EngineStandalonePreparedStartTests
             ActorCore.ActorRef? pendingProtectedWait = null;
             string? pendingAsyncSource = null;
 
-            var firstResponseTimeout = TimeSpan.FromMilliseconds(actorWaits ? 1500 : 700);
-            if (!server && actorWaits)
-                firstResponseTimeout = TimeSpan.FromSeconds(3);
+            // A delivery that the response deadline cuts off stays claimed for a minute, so the deadline leaves room for one on a busy machine.
+            var responseTimeout = TimeSpan.FromSeconds(3);
 
-            await using (var host = OpenHost(firstResponseTimeout))
+            await using (var host = OpenHost())
             {
                 await using var operation = await host.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
                 var services = operation.ServiceProvider;
@@ -155,7 +150,6 @@ public sealed partial class EngineStandalonePreparedStartTests
                 await WriteSourceAsync(services, HeldRoute, "WorkflowResponse", publication, heldTemplate);
                 await WriteSourceAsync(services, FanOutRoute, "AsyncFanOut", publication);
                 await WriteSourceAsync(services, SingletonRoute, "WorkflowResponse", await PublishAuthoredAsync(services, singleton));
-                WorkflowActivationSlot? startConflict = null;
                 WorkflowActivationSlot? incompatibleSlot = null;
                 if (actorWaits)
                 {
@@ -163,7 +157,6 @@ public sealed partial class EngineStandalonePreparedStartTests
                     await PublishAuthoredAsync(services, lowercaseWait);
                     incompatibleSlot = await PublishAuthoredAsync(services, incompatibleWait);
                     await WriteSourceAsync(services, IncompatibleRoute, "WorkflowResponse", publication, IncompatibleRoute + "/{order}");
-                    startConflict = await PublishAuthoredAsync(services, authoredStart);
                 }
                 var shell = host.Services.GetRequiredService<EngineShellRuntime>();
                 await shell.StartAsync(token);
@@ -310,18 +303,6 @@ public sealed partial class EngineStandalonePreparedStartTests
                         var firstBirth = await CompleteSourceAsync(services, handoff.Retry.OutboxItemId);
                         Assert.NotEqual(actor.Id, firstBirth.ActorReference);
                     }
-                    if (startConflict is { } startSlot)
-                    {
-                        const string conflictKey = "authored-start-conflict";
-                        var refusedId = RuntimeStandaloneIngressSource.BuildOutboxItemId(Persistence, Persistence.Value, FanOutRoute, "Http", conflictKey);
-                        using var refused = await RequestAsync(client, FanOutRoute, conflictKey);
-                        await ExpectStatusAsync(refused, HttpStatusCode.ServiceUnavailable);
-                        Assert.Null(await ingress.FindDeliveryAsync(DeliveryScope, refusedId, token));
-                        var removed = await services.GetRequiredService<IWorkflowActivationCoordinator>().DeactivateAsync(new(authoredStart,
-                            startSlot.SlotName, WorkflowActivationSource.Publishing, startSlot.Revision), token);
-                        Assert.True(removed.Succeeded, removed.Diagnostic);
-                    }
-
                     if (actorWaits)
                     {
                         // Two waits with different protection cannot serve one route, so only the run of this one stays.
@@ -339,7 +320,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                     var asyncSource = (await accepted.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: token)).GetProperty("deliveryId").GetString()!;
                     if (waitSlot is not null)
                     {
-                        // The async request persists the exact Runtime source but has no in-request processor. Replace
+                        // The async request persists the exact Runtime source but has no in-request processor. Remove
                         // the authored route before the first physical handoff and finish against a cold owner.
                         var saved = Assert.IsType<RuntimePostCommitOutboxItem>(await ingress.FindDeliveryAsync(DeliveryScope, asyncSource, token));
                         Assert.Equal(RuntimeRecipientPhase.Pending, Progress(saved).Phase);
@@ -349,7 +330,6 @@ public sealed partial class EngineStandalonePreparedStartTests
                         var removed = await services.GetRequiredService<IWorkflowActivationCoordinator>().DeactivateAsync(new(asyncWait,
                             waitSlot.SlotName, WorkflowActivationSource.Publishing, waitSlot.Revision), token);
                         Assert.True(removed.Succeeded, removed.Diagnostic);
-                        await PublishAuthoredAsync(services, laterStart);
                         pendingAsyncSource = asyncSource;
                     }
                     else
@@ -371,7 +351,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                 finally { await StopAsync(shell); }
             }
 
-            await using (var host = OpenHost(TimeSpan.FromSeconds(3)))
+            await using (var host = OpenHost())
             {
                 await EnablePreparedRuntimeSchemaAsync(host, token);
                 var shell = host.Services.GetRequiredService<EngineShellRuntime>();
@@ -384,8 +364,8 @@ public sealed partial class EngineStandalonePreparedStartTests
                     var opened = await host.Services.GetRequiredService<EngineShellStorage>().OpenAsync(token);
                     if (pendingAsyncSource is { } saved && pendingAsyncWait is { } historical)
                     {
-                        Assert.Contains(host.Services.GetRequiredService<EngineServing>().Slots, slot =>
-                            slot.DefinitionId == laterStart.Identity.DefinitionId && slot.RequestStarts is { Count: 1 });
+                        Assert.DoesNotContain(host.Services.GetRequiredService<EngineServing>().Slots, slot =>
+                            slot.DefinitionId == asyncWait.Identity.DefinitionId);
                         await using var savedOperation = await host.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
                         var receipt = await CompleteSourceAsync(savedOperation.ServiceProvider, saved);
                         Assert.NotEqual(actor.Id, receipt.ActorReference);
@@ -447,7 +427,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                 finally { await StopAsync(shell); }
             }
 
-            WebApplication OpenHost(TimeSpan timeout)
+            WebApplication OpenHost()
             {
                 var builder = WebApplication.CreateBuilder();
                 builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
@@ -471,11 +451,11 @@ public sealed partial class EngineStandalonePreparedStartTests
                 new HttpFeature().ConfigureServices(services);
                 new StandaloneHttpTriggerAuthoringFeature().ConfigureServices(services);
                 new WorkflowsRuntimeStandaloneHttpFeature().ConfigureServices(services);
-                var activities = new ActivitiesHttpFeature { SyncRequestTimeout = timeout };
+                var activities = new ActivitiesHttpFeature { SyncRequestTimeout = responseTimeout };
                 activities.ConfigureServices(services);
                 if (actorWaits)
                     services.Replace(ServiceDescriptor.Singleton<IOptions<HttpEndpointOptions>>(Microsoft.Extensions.Options.Options.Create(
-                        new HttpEndpointOptions { SyncRequestTimeout = timeout, MaxRequestBodyBytes = 9 * 1024 * 1024 })));
+                        new HttpEndpointOptions { SyncRequestTimeout = responseTimeout, MaxRequestBodyBytes = 9 * 1024 * 1024 })));
                 var hosting = new WorkflowsRuntimeHostingFeature
                 {
                     Provider = provider, SqlitePath = path, ConnectionString = foundation, PreparedStandaloneStarts = true,

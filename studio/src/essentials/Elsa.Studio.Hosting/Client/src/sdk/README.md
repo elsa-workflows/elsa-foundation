@@ -26,15 +26,13 @@ Known host-owned Slot IDs:
 - `studio.navigation`
 - `studio.routes`
 - `studio.dashboard.widgets`
-- `studio.home.sections`
+- `studio.home.actions`
 - `studio.panels`
 - `studio.toolbar.actions`
 - `workflow.activity.editors`
 - `workflow.activity.property-editors`
 - `workflow.expression-editors`
 - `workflow.run-input.editors`
-- `workflow.designer.node-renderers`
-- `workflow.designer.toolbox-items`
 - `workflow.designer.panels`
 - `studio.setting-editors`
 - `studio.diagnostics`
@@ -54,6 +52,23 @@ and the host matches the result's resource module against them instead of the re
 previous match). A result control (`api.assistant.resultControls`) is the resource-owning module's interactive control for
 a result type, such as a designer-history Undo of a change it applied; the host renders every matching control after
 the renderer, so a renderer from another package never needs the owning module's internals.
+
+## Dialogs and screens that load later
+
+Keep large dialogs and screens out of `module.js` with `lazyComponent`, and load them before the user opens them:
+
+```tsx
+const OrderDialog = lazyComponent(() => import("./OrderDialog").then(module => ({ default: module.OrderDialog })));
+
+function OrdersPage() {
+  useEffect(() => preloadWhenIdle(OrderDialog), []);
+  // … open && <Suspense fallback={<span className="orders-visually-hidden" role="status">Loading…</span>}><OrderDialog /></Suspense>
+}
+```
+
+Preload one step ahead: `register()` preloads the module's screens, and a screen preloads what can be opened from it.
+Name every component, also when several share a file. With plain `React.lazy` the first opening always shows the
+fallback for at least 300 ms, even when the code is already there.
 
 ## Activity icons
 
@@ -89,13 +104,10 @@ export function register(api: ElsaStudioModuleApi) {
 
 Then declare `[Activity(Icon = "ext:slack")]` on the activity. An unknown, invalid or
 failed value uses the semantic type/category fallback (or placeholder) and never crashes the
-palette or canvas. `Icon` is presentation only: the `elsa.activity-icon` facet is excluded
-from the descriptor hash, so adding or changing it does not throw
-`ActivityVersionHashMismatchException`.
+palette or canvas. `Icon` is presentation only: changing it needs no new
+activity version, and the catalog takes the icon of the newest build when a host starts.
 
-Existing persisted versions retain their icon facets during duplicate reconciliation.
-Changing the attribute alone does not refresh an already stored version's icon metadata;
-a newly contributed version carries the declaration. Older entries without metadata use
+Older entries without metadata use
 the semantic type/category fallback. No workflow or executable identity changes for icons.
 
 ### Module navigation icons
@@ -179,7 +191,7 @@ editing stay in the expression language's owning module.
 Module-owned Slots may use their own stable IDs and point at a parent Slot ID
 when they expose nested extension targets.
 
-## Home widget and section Contributions
+## Home widget and action Contributions
 
 Home belongs to the shell. Every Studio flavor serves it at `/` (and `/dashboard`, `/overview`), whether or not
 the Dashboard module is installed. Modules fill it through two Slots.
@@ -187,7 +199,7 @@ the Dashboard module is installed. Modules fill it through two Slots.
 `api.homeWidgets` (`studio.dashboard.widgets`; `api.dashboardWidgets` is the same registry) accepts zero, one,
 or many contributions from any module; there is no one-widget-per-module rule. Prefer `registerHomeWidget`,
 which accepts S/M/L size aliases. Contribute only a useful operational or decision-making surface. The shell
-owns the title and frame, semantic small/medium/wide/full placement, accessibility controls, loading and
+owns the title and frame, semantic small/medium/wide/full placement (4, 6, 8 or 12 of 12 columns), accessibility controls, loading and
 failure states, timeout, cache/stale timing, refresh, retry, and the saved layout.
 
 A contribution supplies stable identity and module ownership, supported/default
@@ -198,6 +210,11 @@ card frame. Contributions can provide an `isEmpty` predicate and empty-state
 copy so the shell, rather than module bodies, renders the standard empty
 semantics. A checklist widget can provide `isComplete`: when it returns true
 for a loaded snapshot, Home hides the widget once and the user can add it back.
+`link` names the page with everything the widget shows a part of; the shell puts it
+in the widget's header. `description` appears under Add widget only, so a title must
+say enough on its own. A `frameless` widget draws its own heading and surface: Home adds
+a card and controls only while the user edits Home, and a body that renders nothing takes
+no space. Use it for a status that is one line on a quiet day, such as Needs attention.
 Data-backed widgets use independently authorized and tenant-scoped
 backend resources. Loader-less widgets remain valid and do not participate in
 managed refresh. `requiresFeature` hides a widget unless every listed feature is
@@ -206,10 +223,10 @@ enabled (`isHomeWidgetFeatureEnabled`); slugs match `Elsa.Studio.*` module ids o
 Widgets listed in the built-in default layout show on first visit; others appear
 under Add widget until the user adds them.
 
-`api.homeSections` (`studio.home.sections`) holds fixed content the shell renders
-above the widget grid in `order`, such as the workflow task group. Sections are
-not part of the saved layout and users cannot hide or move them, so use them
-sparingly. A section honors `requiresFeature` and `requiresBackend`.
+`api.homeActions` (`studio.home.actions`) holds buttons for Home's header that start
+something new, such as **New workflow**: a label and the path to open, in `order`. An
+action honors `requiresPermission`, `requiresFeature` and `requiresBackend`. Home leaves
+the actions out while a checklist widget is open, because its steps say what to do next.
 
 With no widget contributed, Home shows an empty state that names the next step.
 

@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Integrations.Connectors.Slack.Activities;
 
 [Activity("Slack.UploadFile", Icon = "upload")]
-[Version("1.0.0")]
+[Version("1.0.1")]
 [RefusesSecretBinding(nameof(Content), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(InitialComment), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class UploadFile(
@@ -21,6 +21,7 @@ public sealed class UploadFile(
     public string? Channel { get; set; }
 
     [ActivityInput(Tier = InputTier.Essential)]
+    [Required]
     public string Filename { get; set; } = "";
 
     [ActivityInput(Tier = InputTier.Essential, Description = "File bytes. The upload POST to Slack's returned URL does not send the connection Authorization header.")]
@@ -29,7 +30,7 @@ public sealed class UploadFile(
     [ActivityInput(Tier = InputTier.Optional)]
     public string? Title { get; set; }
 
-    [ActivityInput(Key = nameof(InitialComment), DisplayName = "Initial comment", Tier = InputTier.Optional)]
+    [ActivityInput(Key = nameof(InitialComment), DisplayName = "Initial comment", Tier = InputTier.Optional, UIHint = ActivityInputUIHints.MultiLine)]
     public string? InitialComment { get; set; }
 
     [ActivityInput(Key = nameof(ThreadTs), DisplayName = "Thread ts", Tier = InputTier.Optional)]

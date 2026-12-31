@@ -82,7 +82,7 @@ internal sealed class RetentionSweepChecks(ActorCore.IActorRetentionPolicies pol
     /// The row that says a run is deleted answers late questions about it for a week. Then <paramref name="store"/> removes the
     /// run's last rows, once no child needs them.
     /// </summary>
-    internal async Task CheckExpiryAsync(EfStore store, ActorCore.ActorRef run)
+    internal async Task CheckExpiryAsync(ComposedStore store, ActorCore.ActorRef run)
     {
         await using var db = open();
         var actor = await ReadActorAsync(db, run);
@@ -114,7 +114,7 @@ internal sealed class RetentionSweepChecks(ActorCore.IActorRetentionPolicies pol
         await PassAsync(db, actor, TimeSpan.FromDays(1), "day");
         await store.SweepAsync(token);
         Require(await CountLastRowsAsync(db, run, actor) == 0, "a week after its deletion nothing is left of a run");
-        Require(await store.Reads.IsDeletedAsync(scope.Tenant, run.Id, token),
+        Require(await store.Snapshot.IsDeletedAsync(scope.Tenant, run.Id, token),
             "a run without any rows still reads as deleted");
     }
 
@@ -139,9 +139,18 @@ internal sealed class RetentionSweepChecks(ActorCore.IActorRetentionPolicies pol
         await store.SweepAsync(token);
         Require(await IsRetiredAsync(db, run), "the last rows of a schedule itself stay");
         await db.Database.ExecuteSqlAsync($"""DELETE FROM "elsa_engine_schedule" WHERE "Reference" = {run.Id}""", token);
+        // A live member of another tenant must neither pin this run nor be swept with it.
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO "elsa_engine_schedule_lineage" ("Tenant", "Reference", "RootReference", "Retired")
+            VALUES ('other-tenant', 'other-descendant', {run.Id}, false)
+            """, token);
         await PassAsync(db, actor, TimeSpan.FromDays(1), "day");
         await store.SweepAsync(token);
         Require(await CountLastRowsAsync(db, run, actor) == 0, "a week after its deletion nothing is left of a scheduled run");
+        Require(await db.Database.ExecuteSqlAsync($"""
+            DELETE FROM "elsa_engine_schedule_lineage" WHERE "Tenant" = 'other-tenant' AND "Reference" = 'other-descendant'
+                AND "RootReference" = {run.Id} AND "Retired" = false
+            """, token) == 1, "an active descendant of another tenant does not keep this run and survives the sweep");
     }
 
     private async Task PassAsync(EngineDb db, string actor, TimeSpan time, string name) =>

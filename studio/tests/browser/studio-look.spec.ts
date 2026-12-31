@@ -97,7 +97,7 @@ for (const mode of modes) test(`a module's plain fields and primary actions are 
   await expect(page.locator("[role='radio']:focus")).toHaveCSS("outline-style", "solid");
 });
 
-for (const brand of ["#0f766e", "#facc15", "#111827", "#f5f5f5"]) for (const mode of modes) {
+for (const brand of ["#0f766e", "#facc15", "#f97316", "#111827", "#f5f5f5"]) for (const mode of modes) {
   test(`brand color ${brand} keeps ${mode} readable`, async ({ page }) => {
     await useMode(page, mode);
     await page.addInitScript(accentColor => { window.__ELSA_STUDIO_RUNTIME__ = { branding: { accentColor } }; }, brand);
@@ -110,6 +110,85 @@ for (const brand of ["#0f766e", "#facc15", "#111827", "#f5f5f5"]) for (const mod
     }
   });
 }
+
+for (const mode of ["light", "dark"] as const) test(`primary buttons keep a bright brand color in ${mode} and stay readable on every hue`, async ({ page }) => {
+  await useMode(page, mode);
+  await page.addInitScript(() => { window.__ELSA_STUDIO_RUNTIME__ = { branding: { accentColor: "#facc15" } }; });
+  await openScreen(page, "appearance");
+  const results = await page.evaluate(() => {
+    const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    const rgb = (color: string) => {
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+    };
+    const luminance = (color: string) => {
+      const [r, g, b] = rgb(color).map(value => value / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+      return r * 0.2126 + g * 0.7152 + b * 0.0722;
+    };
+    const contrast = (one: string, other: string) => {
+      const [dark, light] = [luminance(one), luminance(other)].sort((left, right) => left - right);
+      return (light + 0.05) / (dark + 0.05);
+    };
+    const root = document.documentElement;
+    const token = (name: string) => {
+      const probe = document.body.appendChild(document.createElement("i"));
+      probe.style.color = `var(${name})`;
+      const { color } = getComputedStyle(probe);
+      probe.remove();
+      return color;
+    };
+    // The last two are just below and above the lightness where the text turns dark.
+    const brands = ["#facc15", "#f97316", "#48a2b9", "#49a3ba"];
+    for (let hue = 0; hue < 360; hue += 30) for (let lightness = 10; lightness <= 95; lightness += 5) brands.push(`hsl(${hue} 100% ${lightness}%)`);
+    return brands.map(brand => {
+      root.style.setProperty("--studio-brand", brand);
+      const fill = token("--studio-action-primary-bg");
+      const text = token("--studio-action-primary-fg");
+      return {
+        brand,
+        kept: Math.max(...rgb(fill).map((value, index) => Math.abs(value - rgb(brand)[index]))) <= 1,
+        text: Math.min(contrast(fill, text), contrast(token("--studio-action-primary-bg-hover"), text)),
+        mark: contrast(token("--studio-action-primary-mark"), token("--studio-surface"))
+      };
+    });
+  });
+  expect(results.slice(0, 2).map(result => result.kept)).toEqual([true, true]);
+  expect(results.filter(result => result.text < 4.5)).toEqual([]);
+  expect(results.filter(result => result.mark < 3)).toEqual([]);
+});
+
+for (const theme of ["rose", "orange", "yellow", "green", "violet", "graphite"]) for (const mode of ["light", "dark"] as const) {
+  test(`the ${theme} theme keeps ${mode} readable`, async ({ page }) => {
+    await useMode(page, mode);
+    await page.addInitScript(id => localStorage.setItem("elsa-studio-theme", id), theme);
+    for (const screen of ["appearance", "templates"]) {
+      await openScreen(page, screen);
+      await expect(page.locator("html")).toHaveAttribute("data-studio-theme", new RegExp(`${theme}$`));
+      if (screen === "appearance") await assertPrimaryButtonStates(page);
+      expect(await contrastViolations(page)).toEqual([]);
+    }
+  });
+}
+
+test("a host's theme can be picked, with its own colors", async ({ page }) => {
+  await useMode(page, "light");
+  await page.route("**/northstar.css", route => route.fulfill({
+    contentType: "text/css",
+    body: '[data-studio-theme~="northstar"] { --studio-bg: rgb(240, 250, 255); --studio-nav-active: rgb(83, 48, 105); }'
+  }));
+  await page.addInitScript(() => {
+    window.__ELSA_STUDIO_RUNTIME__ = {
+      branding: { accentColor: "#0f766e" },
+      appearance: { themes: [{ id: "northstar", name: "Northstar", baseTheme: "rose", accentColor: "#facc15", stylesheetUrl: "/northstar.css" }] }
+    };
+  });
+  await openScreen(page, "appearance");
+  await page.getByRole("radio", { name: /^Northstar/ }).check();
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(240, 250, 255)");
+  await expect(page.locator("html")).toHaveCSS("--studio-brand", "#facc15");
+  await expect(page.locator("html")).toHaveCSS("--studio-nav-active", "rgb(83, 48, 105)");
+});
 
 test("a chosen mode applies at once and survives a reload", async ({ page }) => {
   await openScreen(page, "appearance");

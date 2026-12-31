@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Elsa.Actors.Persistence.Conformance.Jobs;
+using Elsa.Actors.Persistence.Conformance.Park;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Model.Migration.SqliteFixture;
 using Elsa.Workflows.Engine.Model;
@@ -98,6 +100,7 @@ if (args is ["root-due-backlog", var backlogProvider and ("server" or "sqlite")]
 if (args is ["root-admission-pressure", var pressureProvider and ("server" or "sqlite")])
     return await RootAdmissionPressureChecks.RunAsync(pressureProvider == "server");
 if (args is ["server-start-brake"]) return await ServerStartBrakeChecks.RunAsync();
+if (args is ["server-partition-groups"]) return await ServerPartitionGroupChecks.RunAsync();
 if (args is ["sqlite-start-brake"]) return await SqliteStartBrakeChecks.RunAsync();
 if (args is ["shipped-delay-recovery", var delayProvider and ("server" or "sqlite")])
     return await ShippedDelayRecoveryChecks.RunAsync(delayProvider == "server");
@@ -143,7 +146,7 @@ if (args is ["worker-completion-staging", var stagingProvider and ("server" or "
 if (args is ["worker-staged-wake"])
     return await WorkerStagedWakeChecks.RunAsync();
 if (args is ["worker-queued-wake"])
-    return await WorkerStagedWakeChecks.RunQueuedWakeAsync();
+    return await WorkerStagedWakeChecks.RunQueuedWakeAsync(ScheduleJobChecks.Create);
 if (args is ["worker-discovery-boundaries", "server"])
     return await WorkerDiscoveryBoundaries.RunAsync();
 if (args is ["worker-discovery-boundaries", "server", "sparse"])
@@ -341,7 +344,7 @@ if (args is ["server-root-timer"])
     return await ServerRootSelfChecks.RunAsync();
 if (args is ["server-root-self-set"])
     return await ServerSelfSetChecks.RunAsync();
-if (args is ["park"]) return await ParkChecks.RunAsync();
+if (args is ["park"]) return await ParkChecks.RunAsync(ParkStore.OpenAsync);
 if (args is ["expr", var text, .. var vars])
 {
     var scope = new Probe(vars.Select(v => v.Split('=')).ToDictionary(p => p[0], p => JsonNode.Parse(p[1])));
@@ -372,7 +375,7 @@ internal static class Memory
         async Task Measure(string name, string mode, Func<Owner, Sizing, int, Task> body)
         {
             var time = 1_000_000L;
-            var sizing = new Sizing(new InMemoryStore(1, () => time));
+            var sizing = new Sizing(new InMemoryFixture(1, () => time).Store);
             var owner = new Owner("n1", 0, sizing, registry, new Network(), () => time);
             await owner.StartAsync();
             for (var i = 0; i < 200; i++) await body(owner, sizing, -i - 1);     // warm up
@@ -392,8 +395,8 @@ internal static class Memory
         {
             await Measure("toy model: ten no-ops (the engine alone)", mode, async (o, _, i) =>
             {
-                var toy = mode switch { Modes.Ephemeral => Elsa.Workflows.Engine.Simulation.Sequence.Ephemeral, Modes.Durable => Elsa.Workflows.Engine.Simulation.Sequence.Durable, _ => Elsa.Workflows.Engine.Simulation.Sequence.Balanced };
-                o.Worker.Post(new Message($"toy-{mode}-{i}", InstanceRef.In(0, $"toy-{mode}-{i}"), Kinds.Start, Start: Elsa.Workflows.Engine.Simulation.Sequence.Spec(10, toy)), fresh: true);
+                var toy = mode switch { Modes.Ephemeral => Elsa.Actors.Simulation.SequenceInput.Ephemeral, Modes.Durable => Elsa.Actors.Simulation.SequenceInput.Durable, _ => Elsa.Actors.Simulation.SequenceInput.Balanced };
+                o.Worker.Post(new Message($"toy-{mode}-{i}", InstanceRef.In(0, $"toy-{mode}-{i}"), Kinds.Start, Start: Elsa.Actors.Simulation.SequenceInput.Spec(10, toy)), fresh: true);
                 await o.PumpAsync();
             });
             foreach (var lines in new[] { 10, 40 })

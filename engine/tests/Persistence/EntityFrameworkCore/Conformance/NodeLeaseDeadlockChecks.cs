@@ -22,7 +22,7 @@ internal static class NodeLeaseDeadlockChecks
     internal static async Task RunMutualTakesAsync(EfDatabase database, bool broken)
     {
         var levels = new TransactionLevels();
-        var store = new EfStore(database.CreateWorker(levels)) { HoldsNodeRead = broken };
+        var store = StoreFixture.Create(database.CreateWorker(levels), holdsNodeRead: broken);
         await SeedJournalAsync(database.Core);
         var (a, b) = (await TakeAsync(store, "a", [1, 2]), await TakeAsync(store, "b", [3, 4]));
         await ExpireAsync();
@@ -80,7 +80,7 @@ internal static class NodeLeaseDeadlockChecks
             var beat = await database.Core.NodeHeartbeatAsync("original", Lease, Window, token);
             Check.That(beat.Owned is [{ Partition: 7 }], "the original owner renews 7 after the contender read its expired lease");
         });
-        var contender = new EfStore(database.CreateWorker(race));
+        var contender = StoreFixture.Create(database.CreateWorker(race));
         var result = await contender.TakeAsync([6, 7], "contender", Lease);
         Check.That(result.Taken is [{ Partition: 7 } next] && next.Epoch == original.Single(f => f.Partition == 7).Epoch + 1,
             "the contender keeps its expiry decision only for the partition whose owner did not change");
@@ -133,7 +133,7 @@ internal static class NodeLeaseDeadlockChecks
         Check.That(!calls.Failed() && await database.Sessions.CountDeadlocksAsync() == deadlocks, "nothing deadlocked or failed");
     }
 
-    private static async Task<IReadOnlyList<PartitionFence>> TakeAsync(EfStore store, string node, int[] partitions)
+    private static async Task<IReadOnlyList<PartitionFence>> TakeAsync(IWorkerStore store, string node, int[] partitions)
     {
         var taken = (await store.TakeAsync(partitions, node, Brief)).Taken;
         return taken.Count == partitions.Length ? taken : throw new InvalidOperationException($"{node} could not take its partitions.");
@@ -142,7 +142,7 @@ internal static class NodeLeaseDeadlockChecks
     private static Task ExpireAsync() => Task.Delay(Brief + TimeSpan.FromMilliseconds(500));
 
     // Gives each partition a position of its own, so that a take that mixes them up shows.
-    private static async Task SeedJournalAsync(EfStore store)
+    private static async Task SeedJournalAsync(IWorkerStore store)
     {
         var seed = await store.TakeAsync([1, 2, 3, 4], "seed", Lease);
         var turns = seed.Taken.SelectMany(fence => Enumerable.Range(0, fence.Partition).Select(row => Make.New($"{fence.Partition}/seed-{row}"))).ToArray();

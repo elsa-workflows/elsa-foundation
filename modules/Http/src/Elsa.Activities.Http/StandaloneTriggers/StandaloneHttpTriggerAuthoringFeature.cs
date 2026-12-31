@@ -1,9 +1,8 @@
 using System.Text.Json;
 using CShells.Features;
-using Elsa.Activities.Http.Receiving;
+using Elsa.Activities.Http.Routing;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
-using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -52,13 +51,8 @@ internal sealed class HttpTriggerConfigurationValidator : ITriggerConfigurationV
             method.GetString() is not ("GET" or "POST" or "PUT" or "PATCH" or "DELETE" or "HEAD" or "OPTIONS"))
             findings.Add(new("InvalidMethod", "Choose a supported HTTP method.", "method"));
         var path = configuration.TryGetProperty("path", out var pathValue) && pathValue.ValueKind == JsonValueKind.String ? pathValue.GetString() : null;
-        if (string.IsNullOrWhiteSpace(path) || HttpEndpointStimulus.NormalizeTemplate(path).Length == 0 || path.Length > 2048 || path.Contains('?') || path.Contains('#') || path.Any(char.IsControl))
-            findings.Add(new("InvalidRoute", "Enter a route without a query, fragment or control characters.", "path"));
-        else
-        {
-            try { _ = RoutePatternFactory.Parse(path); }
-            catch (RoutePatternException) { findings.Add(new("InvalidRoute", "The route template is invalid.", "path")); }
-        }
+        if (path is not { Length: <= HttpPreparedWaitPlan.MaxPathLength } || !IsServable(path))
+            findings.Add(new("InvalidRoute", $"Enter a route such as orders/{{id}}, of at most {HttpPreparedWaitPlan.MaxPathLength} characters: each segment is a parameter, or a text of letters, digits, '-', '.', '_' and '~'.", "path"));
         if (!configuration.TryGetProperty("sourceAccess", out var sourceAccess) || sourceAccess.ValueKind != JsonValueKind.String ||
             sourceAccess.GetString() is not ("Authenticated" or "Anonymous"))
             findings.Add(new("InvalidSourceAccess", "Choose whether this endpoint requires an authenticated caller.", "sourceAccess"));
@@ -73,5 +67,11 @@ internal sealed class HttpTriggerConfigurationValidator : ITriggerConfigurationV
         else if (http.TryGetProperty("admissionPolicy", out _))
             findings.Add(new("UnexpectedAdmissionPolicy", "Admission policy applies to asynchronous HTTP only.", "http.admissionPolicy"));
         return ValueTask.FromResult<IReadOnlyList<TriggerFinding>>(findings);
+    }
+
+    private static bool IsServable(string path)
+    {
+        try { return HttpPreparedWaitPlan.Supports(HttpRouteTemplate.Parse(path)); }
+        catch (HttpRouteTemplateException) { return false; }
     }
 }

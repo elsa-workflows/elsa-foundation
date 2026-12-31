@@ -9,8 +9,8 @@ internal static class HttpConnectionHostGuard
     public static string ReadSetting(IResolvedConnection connection, string key, string fallback) =>
         connection.Settings.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : fallback;
 
-    public static bool AllowsInsecureHttp(IResolvedConnection connection) =>
-        connection.Settings.TryGetValue(HttpConnectionSettingKeys.AllowInsecureHttp, out var flag) &&
+    public static bool AllowsInsecureHttp(IReadOnlyDictionary<string, string> settings) =>
+        settings.TryGetValue(HttpConnectionSettingKeys.AllowInsecureHttp, out var flag) &&
         bool.TryParse(flag, out var allowed) &&
         allowed;
 
@@ -26,7 +26,7 @@ internal static class HttpConnectionHostGuard
         }
 
         if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
-            !AllowsInsecureHttp(connection))
+            !AllowsInsecureHttp(connection.Settings))
         {
             throw new ConnectionUnavailableException(
                 connection.Name,
@@ -43,7 +43,7 @@ internal static class HttpConnectionHostGuard
             {
                 ConnectionName = connection.Name,
                 Hosts = connection.Hosts,
-                AllowInsecureHttp = AllowsInsecureHttp(connection)
+                AllowInsecureHttp = AllowsInsecureHttp(connection.Settings)
             };
             request.Options.Set(HttpConnectionRequestOptionKeys.Applied, applied);
         }

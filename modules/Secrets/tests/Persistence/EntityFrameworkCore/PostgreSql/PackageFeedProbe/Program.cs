@@ -179,15 +179,15 @@ internal static class Program
             if (applied.Length == 0 || !applied.SequenceEqual(context.Database.GetMigrations()))
                 throw new InvalidOperationException("The expected PostgreSQL Secrets EF migrations were not applied.");
 
-            var repository = services.GetRequiredService<ISecretRepository>();
-            if (!string.Equals(repository.GetType().FullName, ModuleAssemblyName + ".Stores.EfSecretRepository", StringComparison.Ordinal) ||
-                !ReferenceEquals(repository.GetType().Assembly, moduleAssembly))
-                throw new InvalidOperationException("The selected repository was not the extracted Secrets EF implementation.");
+            var recordStore = services.GetRequiredService<ISecretRecordStore>();
+            if (!string.Equals(recordStore.GetType().FullName, ModuleAssemblyName + ".Stores.EfSecretRecordStore", StringComparison.Ordinal) ||
+                !ReferenceEquals(recordStore.GetType().Assembly, moduleAssembly))
+                throw new InvalidOperationException("Expected the Secrets EF Core record store.");
 
             if (migratePolicy == EfMigratePolicy.AutoMigrate)
-                await AssertFirstRunAsync(services, repository);
+                await AssertFirstRunAsync(services, recordStore);
             else
-                await AssertValidationRunAsync(services, repository);
+                await AssertValidationRunAsync(services, recordStore);
         }
         finally
         {
@@ -202,7 +202,7 @@ internal static class Program
         return (DbContext)services.GetRequiredService(contextType);
     }
 
-    private static async Task AssertFirstRunAsync(IServiceProvider services, ISecretRepository repository)
+    private static async Task AssertFirstRunAsync(IServiceProvider services, ISecretRecordStore recordStore)
     {
         var manager = services.GetRequiredService<ISecretManager>();
         await manager.CreateAsync(TenantId, new CreateSecretRequest
@@ -219,18 +219,19 @@ internal static class Program
         Assert.True(resolved.Succeeded);
         Assert.Equal(SecretValue, resolved.Value);
 
-        var current = await repository.FindWithRevisionAsync(TenantId, SecretName)
+        var current = await recordStore.FindWithRevisionAsync(TenantId, SecretName)
                       ?? throw new InvalidOperationException("The created secret was not found for the OCC proof.");
         current.Secret.Description = "OCC winner";
         Assert.Equal(SecretRevisionSaveStatus.Saved,
-            (await repository.SaveAsync(current.Secret, current.Revision)).Status);
+            (await recordStore.SaveAsync(current.Secret, current.Revision)).Status);
         current.Secret.Description = "stale overwrite";
         Assert.Equal(SecretRevisionSaveStatus.Conflict,
-            (await repository.SaveAsync(current.Secret, current.Revision)).Status);
+            (await recordStore.SaveAsync(current.Secret, current.Revision)).Status);
 
         var identity = LongNonAsciiIdentity();
-        await repository.TryAddAsync(new Secret
+        await recordStore.TryAddAsync(new Secret
         {
+            Id = "package-id",
             TenantId = TenantId,
             Name = "identity.package-feed",
             DisplayName = "Package feed identity",
@@ -248,11 +249,11 @@ internal static class Program
             ]
         });
 
-        var page = await repository.ListPageAsync(TenantId, IdentityQuery(identity));
+        var page = await recordStore.ListPageAsync(TenantId, IdentityQuery(identity));
         Assert.Equal("identity.package-feed", Assert.Single(page.Items).Name);
     }
 
-    private static async Task AssertValidationRunAsync(IServiceProvider services, ISecretRepository repository)
+    private static async Task AssertValidationRunAsync(IServiceProvider services, ISecretRecordStore recordStore)
     {
         var found = await services.GetRequiredService<ISecretManager>().FindAsync(TenantId, SecretName);
         if (found is null)
@@ -265,7 +266,7 @@ internal static class Program
         Assert.Equal(SecretValue, resolved.Value);
 
         var identity = LongNonAsciiIdentity();
-        var page = await repository.ListPageAsync(TenantId, IdentityQuery(identity));
+        var page = await recordStore.ListPageAsync(TenantId, IdentityQuery(identity));
         var persisted = Assert.Single(page.Items);
         Assert.Equal("identity.package-feed", persisted.Name);
         Assert.Equal(identity.TypeName, persisted.TypeName);
@@ -273,7 +274,7 @@ internal static class Program
         Assert.Equal(identity.Scope, persisted.Scope);
     }
 
-    private static SecretRepositoryListRequest IdentityQuery((string TypeName, string StoreName, string Scope) identity) =>
+    private static SecretRecordStoreListRequest IdentityQuery((string TypeName, string StoreName, string Scope) identity) =>
         new(typeName: identity.TypeName.ToLowerInvariant(), storeName: identity.StoreName.ToLowerInvariant(), scope: identity.Scope.ToLowerInvariant());
 
     private static (string TypeName, string StoreName, string Scope) LongNonAsciiIdentity() =>

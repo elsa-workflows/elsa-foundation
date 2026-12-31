@@ -1,6 +1,7 @@
 #nullable enable
 Elsa.Foundation.Hosting.FoundationHealthEndpoints
 Elsa.Foundation.Hosting.FoundationShellHostingExtensions
+Elsa.Foundation.Hosting.HostPreparationExtensions
 Elsa.Foundation.Hosting.ModuleManagementEndpoints
 Elsa.Foundation.Hosting.ModuleManagementOptions
 Elsa.Foundation.Hosting.ModuleManagementOptions.<Clone>$() -> Elsa.Foundation.Hosting.ModuleManagementOptions!
@@ -63,6 +64,7 @@ static Elsa.Foundation.Hosting.FoundationHealthEndpoints.MapFoundationHealth(thi
 static Elsa.Foundation.Hosting.FoundationShellHostingExtensions.AddFoundationNuplane(this Microsoft.Extensions.Hosting.IHostApplicationBuilder! builder, Microsoft.Extensions.Configuration.IConfiguration? configuration = null) -> void
 static Elsa.Foundation.Hosting.FoundationShellHostingExtensions.AddFoundationShellHosting(this Microsoft.Extensions.Hosting.IHostApplicationBuilder! builder, System.Action<CShells.DependencyInjection.CShellsBuilder!>? configure = null) -> Elsa.Foundation.Hosting.ShellActivationTracker!
 static Elsa.Foundation.Hosting.FoundationShellHostingExtensions.AddNuplaneHostIntegration(this Microsoft.Extensions.Hosting.IHostApplicationBuilder! builder, Microsoft.Extensions.Configuration.IConfiguration? configuration = null) -> void
+static Elsa.Foundation.Hosting.HostPreparationExtensions.AddHostPreparation(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>! add) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Foundation.Hosting.ModuleManagementEndpoints.MapModuleManagementApi(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Elsa.Foundation.Hosting.ModuleManagementOptions! options, string! hostOwner) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
 static Elsa.Foundation.Hosting.ModuleManagementOptions.Read(Microsoft.Extensions.Configuration.IConfiguration! configuration) -> Elsa.Foundation.Hosting.ModuleManagementOptions!
 static Elsa.Foundation.Hosting.ModuleManagementOptions.operator !=(Elsa.Foundation.Hosting.ModuleManagementOptions? left, Elsa.Foundation.Hosting.ModuleManagementOptions? right) -> bool

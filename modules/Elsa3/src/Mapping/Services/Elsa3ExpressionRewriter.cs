@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Acornima;
 using Acornima.Ast;
 using Elsa.Expressions.Core.Models;
@@ -31,7 +32,7 @@ namespace Elsa3.Mapping.Services;
 /// whose member name is that global, <c>lookupCustomer()</c> to <c>acme.lookupCustomer()</c> (#5664). No declaration maps
 /// them: the name after the namespace prefix is the match.
 /// </param>
-internal sealed class Elsa3ExpressionRewriter(
+internal sealed partial class Elsa3ExpressionRewriter(
     IJavaScriptDotNetUsageAnalyzer dotNetUsage,
     Elsa3ConversionOptions? options = null,
     IEnumerable<JavaScriptHostFunctionDeclaration>? hostFunctions = null)
@@ -546,7 +547,7 @@ internal sealed class Elsa3ExpressionRewriter(
         {
             // The parser's own message and position: without them the author has to find the mistake by eye.
             var reason = exception is ParseErrorException error
-                ? $"JavaScript could not be parsed: {error.Description} (line {error.LineNumber}, column {error.Column + 1})."
+                ? $"JavaScript could not be parsed: {WithoutQuotedInput(error.Description)} (line {error.LineNumber}, column {error.Column + 1})."
                 : "JavaScript could not be parsed.";
             return Elsa3ExpressionRewriteResult.Failure(new Elsa3ExpressionRewriteIssue(
                 Elsa3ImportDiagnosticCodes.UnsupportedShape,
@@ -1096,8 +1097,19 @@ internal sealed class Elsa3ExpressionRewriter(
         var reason = error ?? string.Empty;
         var quoted = reason.IndexOf("Source:", StringComparison.Ordinal);
         reason = (quoted < 0 ? reason : reason[..quoted]).Trim().TrimEnd('.');
-        return reason.Length == 0 ? "Liquid could not be parsed." : $"Liquid could not be parsed: {reason}.";
+        return reason.Length == 0 ? "Liquid could not be parsed." : $"Liquid could not be parsed: {QuotedLiquidTag().Replace(reason, "Unknown tag")}.";
     }
+
+    // The JavaScript parser quotes the word or regular expression it stopped at. That can be a part of a password with a
+    // quote in it, so only quoted punctuation stays: "Unexpected token ';'".
+    private static string WithoutQuotedInput(string description) => QuotedJavaScript().Replace(description, "");
+
+    [GeneratedRegex(@"\s*(?:'.*[\w$].*'|/.*/\w*)", RegexOptions.Singleline)]
+    private static partial Regex QuotedJavaScript();
+
+    // Fluid's other messages quote its own words only.
+    [GeneratedRegex("Unknown tag '.*'", RegexOptions.Singleline)]
+    private static partial Regex QuotedLiquidTag();
 
     // The script's last statement decides its result, and that statement gives none Elsa 4 can return.
     private static Elsa3ExpressionRewriteIssue CompletionValueIssue(string message) => new(

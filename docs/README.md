@@ -9,8 +9,11 @@ Start here if you are a developer who wants to run, understand or contribute to 
 - [Try a preview](try-a-preview.md): a matching server and Studio on PostgreSQL, for testing before 4.0.
 - [Docker Hub quickstart](docker-hub-quickstart.md): run the prebuilt images with plain `docker run`, supply your own `shells.json`, and see how Studio feature toggles are saved.
 - [Docker and compose](docker.md): the production image for Elsa.Workbench, and the PostgreSQL + Elsa.Workbench + Elsa Studio reference stack.
+- [Studio themes](../studio/docs/themes.md): create a theme with your own colors and logo, and install it in a Studio host or image. [Branding](../studio/docs/branding.md) covers the product name, the links and the sign-in page.
 - [PostgreSQL tuning](postgresql-tuning.md): one connection string, the defaults it turns on, the settings that override them, and what a host reaches.
 - [SQL Server and MySQL](sql-server-and-mysql.md): selecting either one, and what the database needs first.
+- [Azure databases without a password](azure-database-identity.md): signing in with a managed identity or workload identity.
+- [APIs that need a Microsoft Entra token](../modules/Connections/src/AzureIdentity/README.md): calling them from a workflow as the host's managed identity or workload identity.
 
 ## Understand it
 
@@ -31,6 +34,7 @@ Looking ahead: the [engine walkthrough](https://vowful-mustard-pd8t.here.now/) i
 
 - [Named blocks](named-blocks.md): group steps into named Sequence, Flowchart and BPMN blocks, extract and ungroup them, and promote a block to a reusable activity.
 - [User Tasks](user-tasks.md): browse the task inbox and author reusable forms. Includes the classic workflow-task integration guide.
+- [Pace calls to an external endpoint](paced-calls.md): one limit for the calls of all workflows and hosts, waiting out an outage, and what happens after a lost answer.
 
 ## Rules to follow
 
@@ -38,6 +42,8 @@ Looking ahead: the [engine walkthrough](https://vowful-mustard-pd8t.here.now/) i
 
 ## Operate it
 
+- [Monitor an Elsa host](monitoring.md): sending the metrics of a host to Prometheus, Azure Monitor or another OpenTelemetry tool, and the alerts worth having.
+- [Workload classes](workload-classes.md): keeping other workflows fast while a large batch runs.
 - [Foundation host package feeds](foundation-host-feeds.md): pointing `Elsa.Foundation.Host` at a directory or remote NuGet feed, and why a wildcard include pattern finds nothing on a remote feed.
 - [Secrets key rotation](secrets-key-rotation.md): rotating the key that protects stored secrets.
 

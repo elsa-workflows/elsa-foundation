@@ -25,7 +25,7 @@ internal static class ServerHeldCallerChecks
         EngineDb Open() => ServerHosting.CreateContext(options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         await using (var db = Open())
             Require(await ServerDatabase.IsEmptyAsync(db, stop), "the held-caller check uses an empty database");
-        var store = new EfStore(Open);
+        var store = new ComposedStore(Open);
         await ProductStore.PrepareAsync(Open, stop);
 
         var registry = new WorkflowRegistry()
@@ -266,7 +266,7 @@ internal static class ServerHeldCallerChecks
                 """).SingleAsync(stop);
         }
 
-        async Task<EfStore.RootImage?> SettledAsync(ActorCore.ActorRef root)
+        async Task<StoreProbe.RootSnapshot?> SettledAsync(ActorCore.ActorRef root)
         {
             for (var attempt = 0; attempt < 500; attempt++)
             {
@@ -302,7 +302,7 @@ internal static class ServerHeldCallerChecks
             }
         }
 
-        async Task<EfStore.RootImage> RunningAsync(ActorCore.ActorRef root)
+        async Task<StoreProbe.RootSnapshot> RunningAsync(ActorCore.ActorRef root)
         {
             for (var attempt = 0; ; attempt++)
             {

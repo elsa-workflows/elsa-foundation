@@ -91,12 +91,28 @@ One class means one shape. An input has the type the class declares, and a resul
 returns, written with the activity value JSON profile (`ActivityValueJsonProfile`). The conversion and refusal
 rules of `NativeActivityShapes` have nothing left to convert.
 
-**Type keys.** An activity declares its type key: `[Activity("Elsa.Switch")]`. A class without one is refused
-when it is registered.
+**Attributes are optional.** *Amended 2026-12-29 (owner decision): a class without a type key was refused, and only marked
+properties were inputs and outputs.* An activity class needs no attributes. They add metadata or fix a name.
 
-- A key is `{Owner}.{Name}` in Pascal case, compared ordinally: `Elsa.HttpEndpoint`, `Acme.SendInvoice`. The
+- **Inputs** are the public properties with a public setter. `required` or `[Required]` makes one mandatory. An input that the
+  author leaves out holds no value, so the property keeps what the class gives it, such as `= 10`.
+- **Outputs** are the public properties of the result. A result that is one value, such as text, a number, a list or a type
+  with its own JSON converter, has none. An output by convention is optional, because an activity can complete without a
+  result; `[Output]` promises that it is always there.
+- `[ActivityIgnore]` keeps a property out of both. An input whose type is a callback, or an interface that is no list and has no
+  JSON converter, is refused when the class is registered: it is a service, not a value.
+- The describer, the engine and the generator of the C# workflow methods apply the same rules. In the project it
+  generates for, the generator warns about a text input that is named like a secret and isn't marked as one.
+
+**Type keys.** An activity can declare its type key: `[Activity("Elsa.Switch")]`. A class without one gets the first part of its
+assembly's name and its class name: `Acme.SendInvoice` for `SendInvoice` in `Acme.Billing.dll`. Every built-in activity declares
+its key. Two classes with the same key are versions of one activity only when both declare it; otherwise they are refused.
+
+- A key is `{Owner}.{Name}` in Pascal case, compared ordinally: `Elsa.HttpEndpoint`, `Acme.SendInvoice`. A group can stand
+  between them, for activities that belong together: `Acme.Orders.CreateInvoice` (*amended 2026-12-29, owner decision*). The
   owner prefix `Elsa.` is reserved for packages of this organization.
-- A key never contains a CLR namespace and does not change when the class moves or is renamed.
+- A key never contains a CLR namespace. A declared key does not change when the class moves or is renamed, so a class that is
+  renamed after workflows use it declares its old key. The same holds for the key of an input or an output.
 - The built-ins take `Elsa.Sequence`, `Elsa.Flowchart`, `Elsa.If`, `Elsa.Switch`, `Elsa.For`, `Elsa.ForEach`, `Elsa.ParallelForEach`,
   `Elsa.While`, `Elsa.Do`, `Elsa.Parallel`, `Elsa.Break`, `Elsa.Complete`, `Elsa.WriteLine`, `Elsa.WriteLines`,
   `Elsa.Fault`, `Elsa.Inline`, `Elsa.RunJavaScript`, `Elsa.EvaluateDecision`, `Elsa.CreateUserTask`, `Elsa.Event`,
@@ -148,7 +164,7 @@ by hand, so this form is fixed from 4.0 on. When a host loads a file, it replace
 must be the pinned one or later: unlike a published workflow, a file doesn't say what it uses of each activity. A reusable activity keeps the exact
 version its author gave it. Studio makes its type key from the display name alone, so every host gives the same key, and
 the key never changes after creation (#7203). A host that edits an activity in Studio takes no version of it from a file,
-and a version that is already on a host with other content is refused; nothing is replaced. Source builds carry their line's version (`4.0.0-dev`), which sorts below every preview and
+and a version that is already on a host with another contract is refused ([ADR 0107](0107-an-activity-version-fixes-its-contract-not-its-wording.md)). Source builds carry their line's version (`4.0.0-dev`), which sorts below every preview and
 release of that line, so files they write load there too. An activity's own `[Version]` is part of this contract: its
 major must not change between releases without keeping the earlier major registered and in the catalog. An id has at
 most 128 characters.
@@ -184,9 +200,11 @@ declared traits, with the meaning they have today:
 | Trait | Declared with | The kernel uses it to |
 |---|---|---|
 | Side effects: replay-safe or external | `[ActivitySideEffectProfile]` (exists; replaces `Kernel.Native.[External]`) | Commit an external attempt before it runs in Durable mode |
-| Effect-free | `[EffectFree]` (moves from `Kernel.Native`) | Allow a first burst before the run is recorded |
-| Waits on a timer only | `[WaitsOnTimerOnly]` | Allow the same first burst when it ends on that timer |
-| Background placement | Registered `Elsa.Activities` leaf with `[Background(TimeoutInput, DefaultTimeoutMilliseconds, TimeoutOutcome, MaxAttempts, FirstRetryDelayMilliseconds)]` | Run the leaf as background work after its requesting turn commits, complete on the timeout outcome if configured, and run it again after a retryable fault if it allows more than one attempt |
+| Background placement | Registered `Elsa.Activities` leaf with `[Background(TimeoutInput, DefaultTimeoutMilliseconds, TimeoutOutcome, TimeoutFaultInput, MaxAttempts, FirstRetryDelayMilliseconds)]` | Run the leaf as background work after its requesting turn commits, complete on the timeout outcome if configured, and run it again after a retryable fault if it allows more than one attempt |
+
+(Changed 2026-12-31: the traits `[EffectFree]` and `[WaitsOnTimerOnly]`, which allowed a first burst before the run was recorded, are
+removed. Whether a run and its first burst are stored together now follows from the side effects and the background placement of its
+activities, among other conditions: [Atomic first turn](../../modules/Workflows/src/Runtime/Hosting/README.md#atomic-first-turn).)
 
 **Background timeouts.** The host and modules use `BoundedTimeout` from `Elsa.Primitives` for their shared JSON
 interpretation and one-day bound. The host gives the model a reader, so the model references only its contracts. The
@@ -215,9 +233,23 @@ Primitives registers Event, PublishEvent, WriteLine, WriteLines, Fault, Inline a
 DispatchWorkflow, RunJavaScript, EvaluateDecision and CreateUserTask register from their modules. No package of the
 kernel references an activity package, and an architecture test holds that.
 
-**Activity sources.** A module whose activities are data registers an `IActivitySource`, which returns
-registrations on demand. Provider-published agents use it. A source's registrations are equal to a class's in
-every reader.
+**Activity sources.** A module whose activities are data, such as the operations of an imported API, registers an
+`IActivitySource`, which returns their registrations. No activity needs a class of its own: the factory receives the
+input values, and one implementation can serve all of them.
+
+```csharp
+public IEnumerable<ActivityRegistration> Activities() => operations.Select(operation =>
+    new ActivityRegistration(operation.Describe(), (services, inputs) =>
+        new CallOperation(services.GetRequiredService<HttpClient>(), operation, inputs)));
+```
+
+- The descriptor is all that readers know about such an activity. The toolbox, publication, the result shape in Studio
+  and the engine read it as they read the descriptor of a class, and the feature of the source is the activity's feature.
+- `ActivityInputs` follows the input rules of a class: the same conversion, treatment of null, warnings, secrets,
+  connections and fault codes. A test runs each rule against both. A resumed activity gets the inputs of its first call.
+- Inputs have the built-in types or `Any`. Another .NET type, a converter on a property and children need a class.
+- A source reads what the host already has, never the network, and its activities stay the same while the host runs. Every
+  service scope that resolves the registry reads it, so it keeps what it parsed. An activity whose contract changed needs a new version.
 
 **Availability (absorbs #6757).** A registration can say that its activity does not run on this host, with a
 reason an author can act on:
@@ -251,8 +283,9 @@ about who uses them:
 | `Wait.ForJob(type, arguments, timeout)` | The result of a [background job](../architecture/job-workers.md#a-job-of-a-module) that a module registers | CreateUserTask's task journal, any module |
 
 If `Wait.ForJob` omits its timeout, the host uses five minutes. An explicit timeout must be positive
-and takes precedence. The host commits the deadline from the initial scheduling time. Time waiting
-for a worker slot counts toward the deadline, and reopening the workflow keeps the original budget.
+and takes precedence. It limits each attempt from the moment a worker starts it. Time waiting for a worker, and time that no
+host runs, does not count. A second wait, such as `Wait.For(delay)`, limits how long the
+activity waits, but does not stop the job.
 The work handler receives the host's cancellation token.
 
 The first wait that arrives resumes the activity with its payload; the engine withdraws the others. A resumed
@@ -439,10 +472,10 @@ takes over the declaration attributes and leaf types of `Elsa.Activities.Runtime
 
 **Kept from today, moved into the package.** `IActivity`, `Activity<TResult>`, `ActivityTransition` (complete,
 suspend, fault, cancel), `ActivityFault`, `StatefulActivity<TResult, TState, TEvent>`, and the attributes
-`[Activity]`, `[ActivityInput]`, `[ActivityInputOption]`, `[Output]`, `[Required]`, `[ActivityOutcome]`,
+`[Activity]`, `[ActivityIgnore]` (added 2026-12-29), `[ActivityInput]`, `[ActivityInputOption]`, `[Output]`, `[Required]`, `[ActivityOutcome]`,
 `[ActivityValueOutcomes]`, `[ActivityChildSlot]`, `[ActivityStructure]`, `[ActivityConnection]`,
-`[ActivityPalette]`, `[RefusesSecretBinding]`, `[Version]`, `[TriggerActivity]`, `[ActivitySideEffectProfile]`,
-`[EffectFree]` and `[Background]`.
+`[ActivityPalette]`, `[RefusesSecretBinding]`, `[Version]`, `[TriggerActivity]`, `[ActivitySideEffectProfile]`
+and `[Background]`.
 
 **Removed.** `[ReplacesActivityType]` (no compatibility), `[ResumeTarget]` and `ActivityBookmarkRequest` (waits
 replace them), `[BackgroundExecutionSafe]` (`[Background]` replaces it), `StructuralActivity` and the old core's
@@ -452,12 +485,12 @@ structural protocol (`IRuntimeStructuralActivity` and its companions in `Elsa.Wo
 
 | Type and members | Why it exists |
 |---|---|
-| `ActivityAttribute.Type` (new required member) | The declared type key. Replaces the `ActivityType` constant convention and the CLR-name fallback. |
+| `ActivityAttribute.Type` | The declared type key. Replaces the `ActivityType` constant convention and the CLR-name fallback. |
 | `ActivityInputAttribute.WorkflowReference` (new member) | Marks an input that names a workflow the activity may start, so publication and test runs pin it for any activity. |
-| `WaitsOnTimerOnlyAttribute` | The first-burst trait of section 2, in words that say what it promises. |
-| `ActivityDescriptor`: `Type`, `Version`, `Kind` (leaf, composite, waiting), `Inputs`, `Outputs`, `Outcomes`, `Slots`, `Structure` (kind and schema version), `IsTrigger`, `SideEffects`, `EffectFree`, `WaitsOnTimerOnly`, `Background`, `Presentation` (name, category, description, icon) | The one description of an activity that the toolbox, publication and the kernel read. Its members are what those three read today from attributes, the catalog and marker types. |
-| `ActivityRegistration`: `Descriptor`, `Create(IServiceProvider)`, `Unavailable` (reason or null), `KeyPrefix` (or null), optional `BeforeExecution` and `UsesInvocationIdentity` | One registered activity: what it is, how to make one, whether this host runs it, and which keys it may use. |
+| `ActivityDescriptor`: `Type`, `Version`, `Kind` (leaf, composite, waiting), `Inputs`, `Outputs`, `Outcomes`, `Slots`, `Structure` (kind and schema version), `IsTrigger`, `SideEffects`, `Background`, `Presentation` (name, category, description, icon) | The one description of an activity that the toolbox, publication and the kernel read. Its members are what those three read today from attributes, the catalog and marker types. |
+| `ActivityRegistration`: `Descriptor`, `Create(IServiceProvider, ActivityInputs?)`, `ProvidedBy` (the class or the source), `Unavailable` (reason or null), `KeyPrefix` (or null), optional `BeforeExecution` and `UsesInvocationIdentity` | One registered activity: what it is, how to make one, whether this host runs it, and which keys it may use. |
 | `IActivityRegistry`: `All`, `Find(type, version)` | The single resolver. Two members because readers either list or resolve a pin. |
+| `ActivityInputs`: `Values`, `Get<T>(key)` | The input values that the factory of an activity without a class receives. |
 | `IActivitySource`: `Activities()` | Lets a module register activities that are data. One member. Named apart from the design catalog's existing `IActivityProvider`. |
 | `AddActivity<T>(configure)` with `UnavailableWhen(reason)` and `UsesKeys(prefix)`; `AddActivitySource<T>()`; `AddActivityKeys(prefix, allowsTestDelivery, tracksResumption)`; `AddJob<TArguments, TResult, THandler>(type, retry)`; `AddTriggerIndex<T>()` | The registration calls. One per thing a module can contribute. |
 | `ActivityExecutionContext`: `RunId`, `ActivityId`, `IterationPath`, `Attempt`, `EffectKey`, `CancellationToken` | What a callback may know about where it runs. Services come through the constructor, so the context names none. `Http`, `Scripts` and `Decisions` are removed from it. |

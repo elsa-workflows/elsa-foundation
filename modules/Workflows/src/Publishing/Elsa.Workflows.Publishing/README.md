@@ -58,7 +58,7 @@ coordinator yields a fully wired publish surface with zero transport.
 
 ## Cross-domain contributions
 
-This feature satisfies two Design-owned contracts:
+This feature satisfies these Design-owned contracts:
 
 - `PublishedWorkflowDeletionGuard : IWorkflowDefinitionPublicationDeletionGuard` (and the base
   `IWorkflowDefinitionPermanentDeletionGuard`) — the publication check that vetoes permanently deleting a
@@ -68,6 +68,10 @@ This feature satisfies two Design-owned contracts:
   check is composed, so composing this feature is what makes permanent deletion available at all.
   Contract semantics are on
   [the interface](../../Design/Persistence/Core/Contracts/IWorkflowDefinitionPublicationDeletionGuard.cs).
+- `WorkflowDefinitionUnpublisher : IWorkflowDefinitionUnpublisher` — unpublishes a workflow that is moved to the recycle
+  bin from every slot, so no trigger starts it anymore. Runs in progress go on to their end. Restoring the workflow does not
+  publish it again. `UnpublishDeletedWorkflowsStartupTask` does the same at shell start for workflows that a source (JSON
+  files, Git) deleted, and for what a stopped process left.
 - `WorkflowVersionDeletionGuard : IWorkflowVersionDeletionGuard` — refuses to delete a version that a publication, an
   unfinished run or another workflow still uses. It needs the runtime's `IUnfinishedWorkflowRunReader`; without it,
   deleting a version answers 501.
@@ -96,8 +100,8 @@ The authority transition is one coordinated operation (identical to what the API
 
 1. Resolve intent using `explicit request > workflow policy > host policy`. With no override, publishing
    replaces the `default` slot; side-by-side publication requires an explicit non-default slot.
-2. Compile the candidate and preflight its publication-scoped trigger claims. `Exclusive` claims conflict
-   with authoritative claims in other slots; `FanOut` claims may coexist.
+2. Compile the candidate and check the owner of the slot. The engine checks HTTP routes when it activates the
+   candidate, so a preflight on an engine host lists no trigger claims and no route conflicts (#7676).
 3. Prepare inactive trigger-binding and recurring-schedule projections (invisible to new starts, the HTTP
    route table, and the recurring pump).
 4. Activate the slot with compare-and-swap on its expected revision, then switch the prepared serving

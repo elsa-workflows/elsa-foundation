@@ -16,7 +16,7 @@ Contracts live in `Elsa.Workflows.Publishing.Core`. The authority and failure in
 `GET publishing/incident-strategies` is the permission-protected authoring discovery surface. It returns the
 descriptor-only `IIncidentStrategyCatalog` in deterministic order together with the exact effective publishing
 default. It never constructs scoped strategy implementations and never exposes CLR type names. The compiler validates and pins the selected alias/version into each executable. An engine host runs only
-`Fault` and `ContinueWithIncidents` (version 1) and refuses any other strategy at publication, including one added with
+`Fault`, `ContinueWithIncidents` and `WaitForRetry` (version 1) and refuses any other strategy at publication, including one added with
 `AddIncidentStrategy<TStrategy>`.
 
 ## Overridable contracts (transport + activity-draft)
@@ -25,8 +25,6 @@ default. It never constructs scoped strategy implementations and never exposes C
 |---|---|---|
 | `IActivityPublishingAuthorizationContext` | `HttpContextActivityPublishingAuthorizationContext` (scoped) | A host authenticates activity publish/test-run requests through another transport. Authorization is a transport concern; the engine neither registers nor depends on this contract. |
 | `IWorkflowTestRunStarter` *(this project, `Elsa.Workflows.Publishing.Api.Handlers`)* | `WorkflowTestRunStarter` (scoped) | A host starts versioned and workflow draft test runs another way: `StartAsync`, `StartDraftAsync` and `GetDraftOptionsAsync` serve the test-run endpoints. A replacement keeps the draft-snapshot refusal in [Workflow draft Test Runs](#workflow-draft-test-runs). |
-| `IPublicationSlotUnpublisher` *(this project, `Elsa.Workflows.Publishing.Api.Handlers`)* | `PublicationSlotUnpublisher` (scoped) | Normally called rather than replaced: a host takes a published workflow out of service from its own code. `UnpublishAsync` withdraws whatever is published; `UnpublishAtRevisionAsync` refuses when the slot changed since the given revision. The unpublish endpoints use it. |
-| `IPublicationSlotRestorer` *(this project, `Elsa.Workflows.Publishing.Api.Handlers`)* | `PublicationSlotRestorer` (scoped) | Normally called rather than replaced: `RestoreAsync` puts a withdrawn workflow back into service. The restore endpoint uses it. |
 | `IWorkflowTestRunStore` | `InMemoryWorkflowTestRunStore` (singleton) | Test-run projections need shared/durable retention. Runtime owns the matching scope lifecycle; expiry opens an operation scope and closes Runtime before removing the projection. |
 | `IActivityDraftTestRunStore` | `InMemoryActivityDraftTestRunStore` (singleton) | Activity draft Test Run receipts, idempotency, and status lookup must survive restart. The Publishing EF Core package replaces this default. |
 | `IActivityDraftTestRunCancellationPolicy` | `DefaultActivityDraftTestRunCancellationPolicy` (singleton) | A host needs to suppress or further constrain cancellation while advertising the effective capability truthfully. |

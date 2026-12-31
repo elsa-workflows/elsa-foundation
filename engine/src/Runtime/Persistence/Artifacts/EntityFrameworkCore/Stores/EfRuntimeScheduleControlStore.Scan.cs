@@ -11,8 +11,8 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
 internal sealed partial class EfRuntimeScheduleControlStore
 {
-    // The ordinary and adoption publication paths have both written their slot, source and claims before
-    // either can acquire the shared ordinal row. Keep the lock through their common transaction commit.
+    // A publication has written its slot, source and claims before it can acquire the shared ordinal row.
+    // Keep the lock through its transaction commit.
     internal static Func<CancellationToken, Task>? AssignOrdinalsAfterSave(RuntimeDbContext db, string persistence)
     {
         var added = db.ChangeTracker.Entries<RuntimeScheduleControlEntity>().Where(entry => entry.State == EntityState.Added)
@@ -105,7 +105,7 @@ internal sealed partial class EfRuntimeScheduleControlStore
             var position = Position(state);
             return await context.TryCommitAndClearAsync(transaction, SerializableTransactions, operation, token) is { } conflict
                 ? EfWriteAttempt<ScanPosition?>.Retry(conflict) : position;
-        }, conflict => throw CommitFailure(operation, conflict), token);
+        }, conflict => throw CommitFailure(operation, conflict!), token);
     }
 
     private static IQueryable<RuntimeScheduleControlScanEntity> ScanState(RuntimeDbContext db, string scopeHash, string tenantHash) =>

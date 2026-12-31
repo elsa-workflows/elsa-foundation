@@ -23,16 +23,17 @@
     <ProjectReference Include="../../../../../src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
     <ProjectReference Include="../../../../../src/Serving/Elsa.Workflows.Engine.Serving.csproj" />
     <ProjectReference Include="../../../../../../modules/Activities/src/Primitives/Elsa.Activities.Primitives.csproj" />
-    <!-- RecordingLogger, for the crash-repair contract's leaked-reference errors (#2251). -->
+    <!-- RecordingLogger, for the crash contract's leaked-reference errors (#2251). -->
     <ProjectReference Include="..\..\..\..\..\..\tests\Testing\Elsa.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Tests\BeforeTableRead.cs" Link="BeforeTableRead.cs" />
     <Compile Include="../Tests/ClaimWriteRendezvous.cs" Link="ClaimWriteRendezvous.cs" />
     <Compile Include="../Tests/RuntimeTestDoubles.cs" Link="RuntimeTestDoubles.cs" />
-    <Compile Include="..\Tests\WorkflowActivationCrashRepairContract.cs" Link="WorkflowActivationCrashRepairContract.cs" />
-    <Compile Include="..\Tests\WorkflowActivationCrashRepairContract.ConcurrentSwitches.cs" Link="WorkflowActivationCrashRepairContract.ConcurrentSwitches.cs" />
+    <Compile Include="..\Tests\WorkflowActivationCrashContract.cs" Link="WorkflowActivationCrashContract.cs" />
+    <Compile Include="..\Tests\WorkflowActivationCrashContract.ConcurrentSwitches.cs" Link="WorkflowActivationCrashContract.ConcurrentSwitches.cs" />
     <Compile Include="..\Tests\ProjectionSwitchContract.cs" Link="ProjectionSwitchContract.cs" />
+    <Compile Include="..\Tests\ProjectionSteps.cs" Link="ProjectionSteps.cs" />
     <!-- Injects provider failures into the projection switch scenarios, such as a deadlock wrapped by SQL Server's execution strategy. -->
     <Compile Include="..\..\..\..\..\..\foundation\Persistence\tests\EntityFrameworkCore\Tests\ProviderFailures.cs" Link="ProviderFailures.cs" />
     <Compile Include="..\Tests\PauseAfterSwitch.cs" Link="PauseAfterSwitch.cs" />
@@ -44,11 +45,10 @@
     <Compile Include="..\Tests\EngineExecutableProtectionContract.cs" Link="EngineExecutableProtectionContract.cs" />
     <Compile Include="..\Tests\UnusedExecutableContract.cs" Link="UnusedExecutableContract.cs" />
     <Compile Include="..\Tests\EngineScheduleOccurrenceContract.cs" Link="EngineScheduleOccurrenceContract.cs" />
-    <Compile Include="..\Tests\EngineScheduleOccurrenceContract.Adoption.cs" Link="EngineScheduleOccurrenceContract.Adoption.cs" />
     <Compile Include="..\Tests\EngineScheduleOccurrenceContract.ControlScan.cs" Link="EngineScheduleOccurrenceContract.ControlScan.cs" />
     <Compile Include="..\Tests\EngineEventPublicationScanContract.cs" Link="EngineEventPublicationScanContract.cs" />
     <Compile Include="..\Tests\RuntimeEventExecutableTestFixture.cs" Link="RuntimeEventExecutableTestFixture.cs" />
-    <!-- The crash-repair contract's concurrent calls through real root-write leases (#2274). -->
-    <Compile Include="..\Tests\WorkflowActivationCrashRepairContract.ConcurrentCalls.cs" Link="WorkflowActivationCrashRepairContract.ConcurrentCalls.cs" />
+    <!-- The crash contract's concurrent calls through real root-write leases (#2274). -->
+    <Compile Include="..\Tests\WorkflowActivationCrashContract.ConcurrentCalls.cs" Link="WorkflowActivationCrashContract.ConcurrentCalls.cs" />
   </ItemGroup>
 </Project>

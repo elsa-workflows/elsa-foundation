@@ -27,7 +27,7 @@ internal static class RootSelfTimedParkChecks
 
             var eventHost = new RootPublicEventHost(Probe.ActorType);
             EngineDb Open() => new EngineDb(options.Options, eventHost);
-            var store = new EfStore(Open);
+            var store = new ComposedStore(Open);
             await using var db = Open();
             var scope = EmbeddedActorTenant.Bind("mixed-park");
             var admission = new RootAdmission(Open, TimeSpan.FromMinutes(1));
@@ -37,16 +37,15 @@ internal static class RootSelfTimedParkChecks
 
             await store.PrepareOwnerAsync(token);
             var probe = new Probe(rearm);
-            var roots = store.BindWorkerNode(probe.Withholds);
-            var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), probe, store.RootSelfIssuer,
-                rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
+            var roots = store.BindWorkerNode();
+            var adapter = store.Adapter(roots, probe, heldReplies: false, useChildHandles: false, contributions: false);
             var reads = server ? await ProductStore.OpenReadsAsync(store, Open, token)
-                : store.OpenRootReads((await StoreIssuer.ReadAsync(db, token)).CreateReadCursor(), 8);
+                : store.OpenRootReads(await HistoryFixture.OpenCursorAsync(db, token), 8);
             var spec = new StartSpec(Probe.ActorType, "{}");
             var root = server ? new ActorCore.ActorRef((await admission.AdmitAsync(scope.Tenant, "start", spec, cancellationToken: token)).Reference)
                 : (await sqlite.StartAsync(scope.Tenant, "start", spec, null, null, token)).Actor!.Value;
 
-            EfStore.RootImage parked;
+            StoreProbe.RootSnapshot parked;
             PhysicalTimer[] before;
             PhysicalTimer[] originals = [];
             long firstEpoch;
@@ -56,26 +55,26 @@ internal static class RootSelfTimedParkChecks
                 if (rearm)
                 {
                     var recipes = DurableKeyJson.Read<ActorCore.TimerSpec[]>(starting.State);
-                    var origin = CreationProtocol.Origin(starting.Actor.Id, 1);
+                    var origin = CreationAddress.Origin(starting.Actor.Id, 1);
                     originals = (await TimersAsync(starting.Actor.Id)).Where(row => recipes.Skip(3)
                         .Any(recipe => row.Id == origin + "#" + recipe.Id)).ToArray();
                     Check(originals.Length == 2, "the committed checkpoint retains both timers' original recipes");
                     Check(await SendAsync("drop", "drop", null, null) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                         "the fixture admits a turn that recalls two timers but retains their waits");
                     await DriveAsync(owner, row => row.Revision > starting.Revision);
-                    var foreign = CreationProtocol.Origin(starting.Actor.Id + "-foreign", 1);
-                    probe.ForeignTimer = FoundationSelfSend.Issue(store.RootSelfIssuer!.Handle, foreign, 1, 0, recipes[3].Due);
+                    var foreign = CreationAddress.Origin(starting.Actor.Id + "-foreign", 1);
+                    probe.ForeignTimer = store.IssueSelf(foreign, 1, 0, recipes[3].Due);
                 }
                 parked = await DriveAsync(owner, row => row.Status == InstanceStatus.Faulted);
                 Check(await SendAsync("outside", "outside", null, null) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                     "the parked root accepts a direct arrival beside its private timer");
                 parked = await DriveAsync(owner, row => row.Status == InstanceStatus.Faulted && row.Revision >= parked.Revision + 2);
                 before = await TimersAsync(parked.Actor.Id);
-                Check(before.Count(row => row.KeptBy == (short)ParkKeepReason.Consumed && row.Done) == 1 &&
-                      before.Count(row => row.KeptBy == (short)ParkKeepReason.Arrived && row.Done) == 1 &&
+                Check(before.Count(row => row.KeptBy == ParkedOperatorRows.Consumed && row.Done) == 1 &&
+                      before.Count(row => row.KeptBy == ParkedOperatorRows.Arrived && row.Done) == 1 &&
                       before.Count(row => row.KeptBy is null && !row.Done) == 1 &&
                       probe.Arrivals.Count == 0 && probe.Invocations == 1 &&
-                      JobRegistry.Read(parked.Jobs) is [{ Generation: 0 }],
+                      StateFamilyFixture.ReadJobs(parked.Jobs) is [{ Generation: 0 }],
                     "Park keeps the poison and matured timer with distinct reasons, and preserves the future timer and live job");
                 firstEpoch = owner.Epoch;
             }
@@ -88,7 +87,7 @@ internal static class RootSelfTimedParkChecks
             Check(successor.Epoch > firstEpoch, "the new owner takes the parked root at a newer epoch");
             if (retryFailed)
             {
-                var poison = before.Single(timer => timer.KeptBy == (short)ParkKeepReason.Consumed);
+                var poison = before.Single(timer => timer.KeptBy == ParkedOperatorRows.Consumed);
                 Check(await ((ActorCore.IActorParkInboxReads)reads).CanRecoverAsync(scope, root, selection, ActorCore.RecoverMode.Retry, token),
                     "the stopped and reopened store offers Retry for the one consumed timer");
                 Check(await RecoverAsync("stale", selection + "x", retry: true) is { Outcome: ActorCore.AdmissionOutcome.Refused },
@@ -139,7 +138,7 @@ internal static class RootSelfTimedParkChecks
             Check(recovered.Jobs == parked.Jobs && recovered.NextJobGeneration == parked.NextJobGeneration &&
                   released.Length == (rearm ? 4 : 2) &&
                   released.Any(row => row == before.Single(timer => !timer.Done)) &&
-                  released.Any(row => row == before.Single(timer => timer.KeptBy == (short)ParkKeepReason.Arrived)
+                  released.Any(row => row == before.Single(timer => timer.KeptBy == ParkedOperatorRows.Arrived)
                         with { Done = false, KeptBy = null }) && probe.PoisonCalls == 1,
                 "Recover restores the matured timer with its original sequence and due time, leaves the future timer and clears the poison");
             if (rearm)
@@ -156,7 +155,7 @@ internal static class RootSelfTimedParkChecks
             var finished = await DriveAsync(successor, row => row.Status == InstanceStatus.Finished);
             Check(probe.Arrivals.Count == expectedArrivals && probe.PoisonCalls == 1 && probe.Results == 1 &&
                   (await TimersAsync(parked.Actor.Id)).Length == 0 &&
-                  !await db.Messages.AnyAsync(row => row.Target == finished.Actor.Id && row.InboxScope == EfStore.RootTimedJobScope, token),
+                  !await db.Messages.AnyAsync(row => row.Target == finished.Actor.Id && row.InboxScope == StoreProbe.RootTimedJobScope, token),
                 "the successor delivers the mixed arrivals and one timed result, and recalls the remaining timer");
             return 0;
 
@@ -175,22 +174,22 @@ internal static class RootSelfTimedParkChecks
 
             Task<PhysicalTimer[]> TimersAsync(string actor) => db.Database.SqlQuery<PhysicalTimer>($"""
                 SELECT "Id", "Seq", "Due", "Done", "KeptBy"
-                FROM "elsa_engine_message" WHERE "Target" = {actor} AND "InboxScope" = {EfStore.RootSelfScope} ORDER BY "Seq"
+                FROM "elsa_engine_message" WHERE "Target" = {actor} AND "InboxScope" = {StoreProbe.RootSelfScope} ORDER BY "Seq"
                 """).ToArrayAsync(token);
 
-            async Task<Worker> OwnAsync(string name)
+            async Task<OwnerDriver> OwnAsync(string name)
             {
-                var worker = new Worker(name, 0, store, adapter, new WorkerOptions
+                var worker = new OwnerDriver(name, 0, store.WorkerStore, adapter, new DriverOptions
                 {
                     Lease = TimeSpan.FromSeconds(30), PassTurnBudget = 1, MaxAttempts = 1
                 });
-                Check(await new DurableHost([worker]).ActivateAsync(0, token) == worker, "the fixture takes its partition");
+                Check(await new OwnerHost([worker]).ActivateAsync(0, token) == worker, "the fixture takes its partition");
                 return worker;
             }
 
-            async Task<EfStore.RootImage> DriveAsync(Worker owner, Func<EfStore.RootImage, bool> ready)
+            async Task<StoreProbe.RootSnapshot> DriveAsync(OwnerDriver owner, Func<StoreProbe.RootSnapshot, bool> ready)
             {
-                await using var jobs = CheckJobWorkers.Run(store, owner, adapter, scope.Tenant, probe);
+                await using var jobs = owner.StartJobs(store, adapter, scope.Tenant, probe);
                 while (true)
                 {
                     if (await store.ReadFirstRootAsync(scope.Tenant, root.Id, token) is { } row && ready(row)) return row;

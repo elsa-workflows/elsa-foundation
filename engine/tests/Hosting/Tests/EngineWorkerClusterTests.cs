@@ -4,6 +4,7 @@ using System.Linq.Expressions;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Elsa.Integrations.Sdk.Delivery;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Persistence.Core.Models;
@@ -79,8 +80,8 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         Assert.True(await cluster.Receiver.TryWaitForAsync(calls => calls.Length == 12, TimeSpan.FromSeconds(12)), "The free host left jobs waiting.");
         await using (var engine = cluster.OpenEngine())
         {
-            var owners = await engine.Set<PartitionEntity>()
-                .Where(partition => engine.Set<WorkerAssignmentEntity>().Any(job => job.Partition == partition.Id))
+            var owners = await engine.PartitionRows()
+                .Where(partition => engine.WorkerAssignmentRows().Any(job => job.Partition == partition.Id))
                 .GroupBy(partition => partition.Owner).Select(owned => $"{owned.Key} {owned.Count()}").ToListAsync(cluster.Token);
             output.WriteLine("  workflow owners: " + string.Join(", ", owners));
         }
@@ -162,7 +163,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         } while (run.Status != "Accepted");
         await cluster.Receiver.TryWaitForAsync(calls => calls.Length == 3, TimeSpan.FromSeconds(10));
         await using (var engine = cluster.OpenEngine())
-            foreach (var job in await engine.Set<WorkerAssignmentEntity>().ToListAsync(cluster.Token))
+            foreach (var job in await engine.WorkerAssignmentRows().ToListAsync(cluster.Token))
                 output.WriteLine($"  assignment tenant {job.Tenant} key {job.JobKey} slot {job.Slot} attempt {job.AttemptNumber}");
         EngineWorkerClusterNode.TestRun state;
         do
@@ -285,9 +286,57 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         await cluster.ReportAsync("failed for good");
         Assert.Equal(["one", "two", "two"], cluster.Receiver.Calls.Select(call => call.Node));
         Assert.Single(cluster.Receiver.Calls.Select(call => call.EffectKey).Distinct());
+        Assert.All(cluster.Receiver.Calls, call => Assert.Equal("0", call.LostAttempts));
     }
 
-    internal sealed record Call(string Workflow, string Branch, string Node, TimeSpan At, string? EffectKey);
+    /// <summary>Only the attempt after a lost host is told that an earlier one may have reached the service. Reported failures don't count.</summary>
+    [Trait("Database", "Server")]
+    [SkippableTheory]
+    [InlineData(CallService.Type)]
+    [InlineData(RequestServiceCall.Type)]
+    public async Task A_job_learns_that_an_earlier_attempt_was_lost_with_its_host(string activity)
+    {
+        await using var cluster = await Cluster.CreateAsync(output, TimeSpan.FromSeconds(90), 1,
+            (id, receiver) => EngineWorkerClusterNode.ServiceCall(id, receiver, PersistenceMode.Balanced, activity));
+        cluster.Receiver.Answer = (call, earlier) => call.Branch == "service" && earlier == 0 ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK;
+        var one = await cluster.StartNodeAsync("one");
+        await cluster.ExecuteAsync(one, 0);
+        await cluster.Receiver.WaitForAsync(calls => calls.Length == 1);
+        cluster.Receiver.Release(_ => true);
+        await cluster.Receiver.WaitForAsync(calls => calls.Length == 2);
+        await cluster.StartNodeAsync("two");
+        one.Kill();
+        cluster.Mark("host one killed during its second attempt");
+        await cluster.Receiver.WaitForAsync(calls => calls.Length == 3);
+        cluster.Receiver.ReleaseAll();
+        await cluster.WaitForFinishedAsync(1);
+        Assert.Equal(["one:0", "one:0", "two:1"],
+            cluster.Receiver.Calls.Where(call => call.Branch == "service").Select(call => $"{call.Node}:{call.LostAttempts}"));
+    }
+
+    /// <summary>The host dies after the service got the message and before the host has its answer.</summary>
+    [Trait("Database", "Server")]
+    [SkippableTheory]
+    [InlineData(UncertainDelivery.SendAgain, new[] { "one", "two" })]
+    [InlineData(UncertainDelivery.ContinueAsUnknown, new[] { "one" })]
+    public async Task The_author_decides_whether_a_message_is_sent_again_when_its_host_is_killed(UncertainDelivery ifUncertain, string[] senders)
+    {
+        await using var cluster = await Cluster.CreateAsync(output, TimeSpan.FromSeconds(90), 1,
+            (id, receiver) => EngineWorkerClusterNode.Message(id, receiver, ifUncertain));
+        var one = await cluster.StartNodeAsync("one");
+        await cluster.ExecuteAsync(one, 0);
+        await cluster.Receiver.WaitForAsync(calls => calls.Length == 1);
+        await cluster.StartNodeAsync("two");
+        one.Kill();
+        cluster.Mark("host one killed while the service has its message");
+        cluster.Receiver.ReleaseAll();
+        await cluster.WaitForFinishedAsync(1);
+
+        Assert.Equal(senders, cluster.Receiver.Calls.Where(call => call.Branch == "message").Select(call => call.Node));
+        Assert.Equal("two", Assert.Single(cluster.Receiver.Calls, call => call.Branch == "downstream").Node);
+    }
+
+    internal sealed record Call(string Workflow, string Branch, string Node, TimeSpan At, string? EffectKey, string? LostAttempts);
 
     /// <summary>The service the jobs call. It holds every request until the test releases it.</summary>
     internal sealed class HeldReceiver : IAsyncDisposable
@@ -315,7 +364,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
             {
                 var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 var call = new Call(workflow, branch, context.Request.Headers[EngineWorkerClusterNode.NodeHeader].ToString(), clock(),
-                    context.Request.Headers[CallService.EffectKeyHeader]);
+                    context.Request.Headers[CallService.EffectKeyHeader], context.Request.Headers[CallService.LostAttemptsHeader]);
                 var earlier = receiver.Calls.Count(other => other.Workflow == workflow && other.Branch == branch);
                 receiver._calls.Enqueue((call, release));
                 if (receiver._open || branch == "downstream") release.TrySetResult();
@@ -489,17 +538,17 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
 
         internal Task ExecuteAsync(HostProcess host, int workflow) => EngineWorkerClusterNode.ExecuteAsync(host.Http, "jobs-" + workflow, Token);
 
-        internal async Task<int> CountJobsAsync(Expression<Func<WorkerAssignmentEntity, bool>> jobs)
+        internal async Task<int> CountJobsAsync(Expression<Func<ActorTables.WorkerAssignmentRow, bool>> jobs)
         {
             await using var engine = OpenEngine();
-            return await engine.Set<WorkerAssignmentEntity>().CountAsync(jobs, Token);
+            return await engine.WorkerAssignmentRows().CountAsync(jobs, Token);
         }
 
         internal async Task WaitForFinishedAsync(int workflows)
         {
             // The root row stays until retention removes it.
             await using var engine = OpenEngine();
-            while (await engine.Set<ActorListItemEntity>().CountAsync(run => run.Status == (int)Elsa.Actors.Core.ActorStatus.Finished, Token) < workflows)
+            while (await engine.ActorListItemRows().CountAsync(run => run.Status == (int)Elsa.Actors.Core.ActorStatus.Finished, Token) < workflows)
                 await Task.Delay(50, Token);
         }
 
@@ -512,10 +561,10 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
             Mark("--- " + title);
             foreach (var call in Receiver.Calls) _output.WriteLine($"  call {call.At.TotalSeconds,7:0.000} {call.Workflow}/{call.Branch} from {call.Node}");
             await using var engine = OpenEngine();
-            foreach (var job in await engine.Set<WorkerAssignmentEntity>().AsNoTracking().OrderBy(job => job.Slot == null).ThenBy(job => job.Slot).ThenBy(job => job.Partition).Take(24).ToListAsync(Token))
+            foreach (var job in await engine.WorkerAssignmentRows().AsNoTracking().OrderBy(job => job.Slot == null).ThenBy(job => job.Slot).ThenBy(job => job.Partition).Take(24).ToListAsync(Token))
                 _output.WriteLine($"  job partition {job.Partition} actor {job.Actor} key {job.JobKey} slot {job.Slot} worker {job.Worker} attempt {job.AttemptNumber} " +
                     $"entered {job.EnteredAt != null} staged {job.PendingResult != null} accepted {job.ReceiptUntil != null}");
-            foreach (var owner in await engine.Set<PartitionEntity>().GroupBy(partition => partition.Owner)
+            foreach (var owner in await engine.PartitionRows().GroupBy(partition => partition.Owner)
                 .Select(owned => new { owned.Key, Count = owned.Count(), Epoch = owned.Max(partition => partition.Epoch) }).ToListAsync(Token))
                 _output.WriteLine($"  owner {owner.Key} holds {owner.Count} partitions, highest epoch {owner.Epoch}");
         }

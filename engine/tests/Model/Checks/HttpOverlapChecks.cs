@@ -12,7 +12,7 @@ internal static class HttpOverlapChecks
             var registry = new WorkflowRegistry()
                 .Add(Wf.Workflow("fast", TestWf.Sequence("root", PrototypeHttp.HttpEndpoint("in", "fast"), PrototypeHttp.Respond("out", "fast"))))
                 .Add(Wf.Workflow("slow", TestWf.Sequence("root", PrototypeHttp.HttpEndpoint("in", "slow"), TestWf.Delay("wait", 1000), PrototypeHttp.Respond("out", "slow"))));
-            var owner = new Owner("one", 0, new InMemoryStore(1, () => now), registry, network, monotonic: () => now);
+            var owner = new Owner("one", 0, new InMemoryFixture(1, () => now).Store, registry, network, monotonic: () => now);
             await using var worker = owner.Worker;
             await owner.StartAsync();
             var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -39,7 +39,7 @@ internal static class HttpOverlapChecks
             for (var i = worker; i < calls.Length; i += workers)
             {
                 barrier.SignalAndWait();
-                link.Send("receiver", new Reply(calls[i].Registration, "issued", Request.Response, i));
+                link.Send("receiver", new Reply(calls[i].Registration, "issued", PendingRequest.Response, i));
             }
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)));
         check(accepted == deliveries && routes.Sent == deliveries && routes.Answers == deliveries && routes.Hops == deliveries &&

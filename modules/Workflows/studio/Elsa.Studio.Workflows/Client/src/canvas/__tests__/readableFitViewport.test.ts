@@ -1,6 +1,6 @@
 import { getViewportForBounds, type Node } from "@xyflow/react";
 import { describe, expect, it } from "vitest";
-import { getReadableFitViewport, pickReadOnlyFocusNode, READ_ONLY_READABLE_ZOOM, readableEdgeMargin, readableMinimapEdgeMargin } from "../readableFitViewport";
+import { getReadableFitViewport, pickReadOnlyFocusNode, readableEdgeMargin, readableMinimapEdgeMargin } from "../readableFitViewport";
 import {
   getReadOnlyFitViewOptions,
   READ_ONLY_CONTROLS_BUTTON_SIZE,
@@ -22,16 +22,23 @@ function node(id: string, x: number, y: number, extra: Partial<Node> = {}, runti
 }
 
 describe("getReadableFitViewport", () => {
-  it("keeps the whole-graph fit when it is already readable", () => {
-    const input = { graph, focus: task, width: 1100, height: 700, padding, minZoom: 0.1, maxZoom: 2, readableZoom: READ_ONLY_READABLE_ZOOM };
-    const view = getReadableFitViewport(input);
-    expect(view).toEqual(getViewportForBounds(graph, 1100, 700, 0.1, 2, padding));
-    expect(view.zoom).toBeGreaterThanOrEqual(1);
+  it("shows the whole graph while its activities stay recognisable, below full size too", () => {
+    const view = getReadableFitViewport({ graph, focus: task, width: 700, height: 700, padding, minZoom: 0.1, maxZoom: 2 });
+    expect(view).toEqual(getViewportForBounds(graph, 700, 700, 0.1, 2, padding));
+    expect(view.zoom).toBeLessThan(1);
   });
 
-  it("uses the readable zoom on a narrow pane and keeps the focus activity and its labels in view", () => {
+  it("shows a large graph's start at full size", () => {
+    const large = { x: 0, y: 0, width: 4200, height: 96 };
+    const view = getReadableFitViewport({ graph: large, focus: task, width: 1100, height: 700, padding, minZoom: 0.1, maxZoom: 2 });
+    expect(view.zoom).toBe(1);
+    expect(task.x + view.x).toBeGreaterThanOrEqual(0);
+    expect(task.x + task.width + view.x).toBeLessThanOrEqual(1100);
+  });
+
+  it("uses full size on a narrow pane and keeps the focus activity and its labels in view", () => {
     const width = 340;
-    const view = getReadableFitViewport({ graph, focus: task, width, height: 600, padding, minZoom: 0.1, maxZoom: 2, readableZoom: READ_ONLY_READABLE_ZOOM });
+    const view = getReadableFitViewport({ graph, focus: task, width, height: 600, padding, minZoom: 0.1, maxZoom: 2 });
     expect(getViewportForBounds(graph, width, 600, 0.1, 2, padding).zoom).toBeLessThan(0.4);
     expect(view.zoom).toBe(1);
     const left = task.x * view.zoom + view.x;
@@ -42,8 +49,8 @@ describe("getReadableFitViewport", () => {
     expect(left + task.width * view.zoom + 90).toBeLessThanOrEqual(width);
   });
 
-  it("centres vertically when the graph fits that axis at the readable zoom", () => {
-    const view = getReadableFitViewport({ graph, focus: task, width: 340, height: 600, padding, minZoom: 0.1, maxZoom: 2, readableZoom: 1 });
+  it("centres vertically when the graph fits that axis at full size", () => {
+    const view = getReadableFitViewport({ graph, focus: task, width: 340, height: 600, padding, minZoom: 0.1, maxZoom: 2 });
     const top = graph.y * view.zoom + view.y;
     const bottom = (graph.y + graph.height) * view.zoom + view.y;
     expect(Math.abs((top - 24) - (600 - readableEdgeMargin.bottom - bottom))).toBeLessThan(1);
@@ -51,7 +58,7 @@ describe("getReadableFitViewport", () => {
 
   it("does not scroll past the graph's far edge when the focus activity is the last one", () => {
     const width = 340;
-    const view = getReadableFitViewport({ graph, focus: output, width, height: 600, padding, minZoom: 0.1, maxZoom: 2, readableZoom: 1 });
+    const view = getReadableFitViewport({ graph, focus: output, width, height: 600, padding, minZoom: 0.1, maxZoom: 2 });
     const right = (graph.x + graph.width) * view.zoom + view.x;
     expect(right).toBeGreaterThanOrEqual(width - 112);
     const outputLeft = output.x * view.zoom + view.x;
@@ -65,7 +72,7 @@ describe("getReadableFitViewport", () => {
     const first = { x: 0, y: 160, width: 240, height: 96 };
     const width = 360, height = 245;
     const input = { graph: graph3, focus: first, width, height, padding: readOnlyMinimapFitViewOptions.padding,
-      minZoom: 0.1, maxZoom: 2, readableZoom: 1 };
+      minZoom: 0.1, maxZoom: 2 };
     // The MiniMap's rendered box sits its panel offset from the bottom-right corner.
     const minimapLeft = width - READ_ONLY_PANEL_OFFSET - READ_ONLY_MINIMAP_OUTER_WIDTH;
     const minimapTop = height - READ_ONLY_PANEL_OFFSET - READ_ONLY_MINIMAP_OUTER_HEIGHT;
@@ -79,7 +86,7 @@ describe("getReadableFitViewport", () => {
   });
 
   it("falls back to the whole-graph fit when there is no focus activity", () => {
-    const view = getReadableFitViewport({ graph, focus: null, width: 340, height: 600, padding, minZoom: 0.1, maxZoom: 2, readableZoom: 1 });
+    const view = getReadableFitViewport({ graph, focus: null, width: 340, height: 600, padding, minZoom: 0.1, maxZoom: 2 });
     expect(view).toEqual(getViewportForBounds(graph, 340, 600, 0.1, 2, padding));
   });
 });
@@ -97,7 +104,7 @@ describe("pickReadOnlyFocusNode", () => {
 
 it("keeps the start of a focus activity wider than the pane in view", () => {
   const wide = { x: 0, y: 0, width: 300, height: 96 };
-  const view = getReadableFitViewport({ graph: { x: 0, y: 0, width: 720, height: 96 }, focus: wide, width: 320, height: 600, padding, minZoom: 0.1, maxZoom: 2, readableZoom: 1 });
+  const view = getReadableFitViewport({ graph: { x: 0, y: 0, width: 720, height: 96 }, focus: wide, width: 320, height: 600, padding, minZoom: 0.1, maxZoom: 2 });
   expect(wide.x * view.zoom + view.x).toBe(8);
 });
 
@@ -111,7 +118,7 @@ describe("readable first view on a short phone pane (#4196)", () => {
     ["with the MiniMap", 3, readableMinimapEdgeMargin]
   ] as const)("keeps the graph above the controls row %s", (_name, nodeCount, margin) => {
     const view = getReadableFitViewport({ graph, focus: task, width, height, padding: getReadOnlyFitViewOptions(nodeCount).padding,
-      minZoom: 0.1, maxZoom: 2, readableZoom: 1, margin });
+      minZoom: 0.1, maxZoom: 2, margin });
     expect(view.zoom).toBe(1);
     expect(graph.y * view.zoom + view.y).toBeGreaterThanOrEqual(0);
     expect((graph.y + graph.height) * view.zoom + view.y).toBeLessThanOrEqual(controlsTop - READ_ONLY_PANEL_CLEARANCE);

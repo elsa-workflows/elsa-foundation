@@ -200,20 +200,22 @@ server outside Docker; the compose file adds the Studio container origin.
 | Container path | Purpose |
 |---|---|
 | `/app/shells.json` (ro) | Shell composition. The compose stack mounts `elsa-workbench.shells.json`. |
-| `/app/packages` | Nuplane directory feed — drop `.nupkg` activity/extension packages here to load them at runtime (watched). Backed by a named volume in compose. |
+| `/app/packages` | Nuplane directory feed — drop `.nupkg` activity/extension packages here (watched). With the engine on SQLite, the default shell uses them after a [restart](host-feeds/updating-packages.md#what-needs-a-restart); on another database after a reload. Backed by a named volume in compose. |
 | `/app/workflow-definitions` (ro) | Workflow definition JSON files deployed at startup by the `JsonWorkflowReconciliation` feature (`FolderPath` + optional `PublishOnReconcile`). Path is conventional — it is whatever the feature's `FolderPath` points at. See [Deploying workflow definitions from files](docker-hub-quickstart.md#deploying-workflow-definitions-from-files). |
 | `/app/data` | SQLite files meant to outlive the container; the image creates it writable by its runtime user. The published-images stack puts the engine database, shared platform database, and Data Protection key ring on the `elsa-data` volume there. See [Data Protection keys](#data-protection-keys). |
 
 ### Data Protection keys
 
-ASP.NET Core Data Protection signs and encrypts the sign-in cookie and the antiforgery tokens. Its key ring is the
-host's, composed once on the host container and shared with every shell. Without configuration ASP.NET Core keeps it
-in the runtime user's home directory inside the container, which no volume covers. Two things then fail:
+ASP.NET Core Data Protection signs and encrypts the sign-in cookie, the antiforgery tokens, the sessions of an external
+identity provider and the continuation tokens of paged run history. Its key ring is the host's, composed once on the
+host container and shared with every shell. Without configuration ASP.NET Core keeps it in the runtime user's home
+directory inside the container, which no volume covers. Two things then fail:
 
 - **A recreated container signs everyone out.** It starts with an empty key ring, so every cookie the old one issued is
   refused.
 - **Two containers behind one load balancer refuse each other's cookies.** Without sticky sessions, a sign-in on one
-  container fails on the next request that reaches the other, and so does a form post's antiforgery check.
+  container fails on the next request that reaches the other, and so do a form post's antiforgery check and the next page
+  of a run's history.
 
 The reference stack keeps the key ring in its PostgreSQL database instead (`Elsa__DataProtection__EntityFrameworkCore__Enabled`
 in `docker-compose.yml`), in the `elsa_data_protection_keys` table of the `DataProtection.Keys` EF module. Every container
@@ -231,13 +233,12 @@ Elsa__DataProtection__Certificate__Password: "…"                     # a secre
   PKCS#12 certificate with its private key. A relative path is read from the content root, `/app`. A certificate that
   cannot be loaded, or holds no private key, stops the container at startup, naming the key.
 - **Migrations.** The key table is an EF module of its own. Under `AutoMigrate`, as in the compose stacks, the container
-  creates it as it starts; under `Validate` it refuses to start until `dotnet elsa persistence apply --modules DataProtection.Keys`
-  has created it, like any other module.
+  creates it as it starts; under `Validate` it stays up and not ready until `dotnet elsa persistence apply --modules DataProtection.Keys`
+  has created it, and then gets ready without a restart.
 - **Half a configuration is refused.** Settings under `Elsa__DataProtection__EntityFrameworkCore__` without `Enabled`, and
   a certificate without the key store, stop the container at startup, naming the key.
 - **A cluster without it is warned about.** A host that enables durable cluster membership but keeps its key ring to
-  itself logs a warning as it starts, naming the switch to set. It still starts: a cluster whose features sign nobody in
-  has nothing to share.
+  itself logs a warning as it starts, naming the switch to set. It still starts.
 - **Separate deployments need separate names or separate stores.** The key table records no application, so two
   deployments that share a database, or containers that share a mounted home directory without the key store, read each
   other's cookies when their application names match. Give a deployment that must stay apart, staging beside
@@ -273,7 +274,7 @@ container if you still need its data.
 
 These stacks migrate as they start
 (`Elsa__Persistence__EntityFramework__Migrate__Policy=AutoMigrate`). Under the image's own `Validate` policy a container
-on an empty volume exits as it starts, with `EfPendingMigrationsException: EF module 'DataProtection.Keys' has pending
+on an empty volume is not ready, and its log says `EF module 'DataProtection.Keys' has pending
 migrations`, until the table exists: run `dotnet elsa persistence apply --host "<host directory>" --modules
 DataProtection.Keys --provider Sqlite --connection-env ELSA_EF_CONNECTION` against that file first, or set the policy.
 

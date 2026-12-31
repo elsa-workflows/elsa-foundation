@@ -14,7 +14,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace Elsa.Foundation.Identity.Tests.ManagedOidc;
 
 /// <summary>Owned HTTP protocol fixture with real signed tokens, client authentication and single-use PKCE codes.</summary>
-internal sealed class ControlledOidcServer : IAsyncDisposable
+internal sealed class ControlledOidcServer(TimeProvider clock) : IAsyncDisposable
 {
     private WebApplication application = null!;
     private RSA key = RSA.Create(2048);
@@ -29,7 +29,9 @@ internal sealed class ControlledOidcServer : IAsyncDisposable
     public Action<Dictionary<string, object>>? ChangeMetadata { get; set; }
     public string TokenScenario { get; set; } = "valid";
     public string Authentication { get; set; } = "client_secret_basic";
+    public string? ClientAssertion { get; set; }
     public string Subject { get; set; } = "opaque-Subject";
+    public string[] Roles { get; set; } = ["external-admin"];
     public bool RedirectDiscovery { get; set; }
     public bool DelayDiscovery { get; set; }
     public bool RotateOnToken { get; set; }
@@ -38,9 +40,9 @@ internal sealed class ControlledOidcServer : IAsyncDisposable
     private int denyNextAuthorization;
     public void DenyNextAuthorization() => Interlocked.Exchange(ref denyNextAuthorization, 1);
 
-    public static async Task<ControlledOidcServer> Start()
+    public static async Task<ControlledOidcServer> Start(TimeProvider? clock = null)
     {
-        var server = new ControlledOidcServer();
+        var server = new ControlledOidcServer(clock ?? TimeProvider.System);
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         builder.Logging.ClearProviders();
         builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");
@@ -56,7 +58,7 @@ internal sealed class ControlledOidcServer : IAsyncDisposable
                 ["response_types_supported"] = new[] { "code" }, ["grant_types_supported"] = new[] { "authorization_code" },
                 ["id_token_signing_alg_values_supported"] = new[] { "RS256", "HS256" },
                 ["code_challenge_methods_supported"] = new[] { "S256" },
-                ["token_endpoint_auth_methods_supported"] = new[] { "client_secret_basic", "client_secret_post", "none" },
+                ["token_endpoint_auth_methods_supported"] = new[] { "client_secret_basic", "client_secret_post", "private_key_jwt", "none" },
                 ["authorization_response_iss_parameter_supported"] = true
             };
             server.ChangeMetadata?.Invoke(metadata);
@@ -111,7 +113,9 @@ internal sealed class ControlledOidcServer : IAsyncDisposable
         if (client != ClientId ||
             (Authentication == "client_secret_basic" && !basic.StartsWith("Basic ", StringComparison.Ordinal)) ||
             (Authentication == "client_secret_post" && (basic.Length != 0 || form["client_secret"].Count != 1)) ||
-            (Authentication == "none" ? secret.Length != 0 || basic.Length != 0 : secret != ClientSecret))
+            (Authentication == "private_key_jwt" && (form["client_assertion"] != ClientAssertion ||
+                form["client_assertion_type"] != "urn:ietf:params:oauth:client-assertion-type:jwt-bearer")) ||
+            (Authentication is "none" or "private_key_jwt" ? secret.Length != 0 || basic.Length != 0 : secret != ClientSecret))
             return Results.Json(new { error = "invalid_client", error_description = ClientSecret }, statusCode: 400);
         var code = form["code"].ToString();
         var challenge = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(form["code_verifier"].ToString())));
@@ -119,23 +123,26 @@ internal sealed class ControlledOidcServer : IAsyncDisposable
             grant.Challenge != challenge || !codes.TryRemove(new KeyValuePair<string, Grant>(code, grant)))
             return Results.Json(new { error = "invalid_grant", error_description = "sensitive upstream diagnostic" }, statusCode: 400);
         if (RotateOnToken) { RotateKey(); RotateOnToken = false; }
+        // Elsa checks issued-at against the host clock. The JWT library checks the validity window against wall time.
+        var issuedAt = clock.GetUtcNow();
+        var now = TimeProvider.System.GetUtcNow();
         var payload = new Dictionary<string, object>
         {
             ["iss"] = Issuer, ["sub"] = grant.Subject, ["aud"] = ClientId,
-            ["iat"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), ["nbf"] = DateTimeOffset.UtcNow.AddSeconds(-1).ToUnixTimeSeconds(),
-            ["exp"] = DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds(), ["nonce"] = grant.Nonce,
-            ["email"] = "ada@example.test", ["email_verified"] = true, ["name"] = "Ada", ["roles"] = new[] { "external-admin" }
+            ["iat"] = issuedAt.ToUnixTimeSeconds(), ["nbf"] = now.AddSeconds(-1).ToUnixTimeSeconds(),
+            ["exp"] = now.AddMinutes(5).ToUnixTimeSeconds(), ["nonce"] = grant.Nonce,
+            ["email"] = "ada@example.test", ["email_verified"] = true, ["name"] = "Ada", ["roles"] = Roles
         };
         switch (TokenScenario)
         {
             case "nonce": payload["nonce"] = "wrong-nonce"; break;
             case "audience": payload["aud"] = "another-client"; break;
             case "issuer": payload["iss"] = Issuer + "/"; break;
-            case "expired": payload["exp"] = DateTimeOffset.UtcNow.AddMinutes(-2).ToUnixTimeSeconds(); break;
+            case "expired": payload["exp"] = now.AddMinutes(-2).ToUnixTimeSeconds(); break;
             case "missing-subject": payload.Remove("sub"); break;
             case "missing-nonce": payload.Remove("nonce"); break;
             case "missing-iat": payload.Remove("iat"); break;
-            case "future-iat": payload["iat"] = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds(); break;
+            case "future-iat": payload["iat"] = issuedAt.AddHours(1).ToUnixTimeSeconds(); break;
             case "string-iat": payload["iat"] = "not-a-number"; break;
             case "string-exp": payload["exp"] = "not-a-number"; break;
             case "azp": payload["azp"] = "another-client"; break;

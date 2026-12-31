@@ -1,3 +1,6 @@
+using Elsa.Actors.Admissions;
+using Elsa.Actors.Durable;
+using Elsa.Actors.Partitions;
 using JobWorkerSettings = Elsa.Workflows.Engine.Durable.JobWorkerSettings;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
@@ -35,12 +38,21 @@ public interface IEngineStoreProvider
 public sealed record EngineStoreHost(string Node, string ActorType, string ScheduleActorType, BoundScope? PublisherScope,
     int TenantRequestsPerSecond)
 {
+    /// <summary>
+    /// The partition groups that this host serves beside the ordinary partitions. A store of several hosts gets their partitions when it is
+    /// prepared; a store of one host ignores groups.
+    /// </summary>
+    public IReadOnlyList<PartitionGroup> Groups { get; init; } = [];
+
+    /// <summary>Says in which of the <see cref="Groups"/> a start runs. Without it every start goes to the ordinary partitions.</summary>
+    public SelectStartGroup? SelectGroup { get; init; }
+
     internal void RequireOwner(EngineOwnerSettings settings)
     {
         // JobWorkers routes by schedule key even on a host that does not start a schedule actor.
         if (ActorType == ScheduleActorType)
             throw new ArgumentException("The primary and schedule actor keys must be distinct.", nameof(ScheduleActorType));
-        Durable.ActorAdapter.RequireRootActors(settings.Actor, settings.Schedule, WorkflowContributions.Supported);
+        ContributionRule.Validate(settings.Actor, settings.Schedule, WorkflowContributions.Supported);
         if (settings.Actor.Type != ActorType)
             throw new ArgumentException("The primary actor must match the store's configured actor type.", nameof(settings));
         if (settings.InlineStarts.ActorType != ActorType)
@@ -58,7 +70,7 @@ public sealed record EngineStoreHost(string Node, string ActorType, string Sched
 /// </summary>
 /// <remarks>
 /// Experimental in Elsa 4.0: it may change in a minor release, together with the storage contract behind it
-/// (<see cref="Elsa.Workflows.Engine.Durable.IWorkerStore"/>).
+/// (<see cref="Elsa.Actors.Durable.IWorkerStore"/>).
 /// </remarks>
 [Experimental("ELSAEXP001")]
 public interface IEngineStore
@@ -88,7 +100,7 @@ public interface IEngineStore
     ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(BoundScope scope, ActorRef actor, string issuance, CancellationToken token);
 
     /// <summary>
-    /// Takes <paramref name="exclusiveKey"/> (<see cref="StartSpec.ExclusiveKey"/>) for an actor that was started without it. Returns the
+    /// Takes <paramref name="exclusiveKey"/> (<see cref="Elsa.Actors.Core.StartSpec.ExclusiveKey"/>) for an actor that was started without it. Returns the
     /// active actor that holds the key, or null when <paramref name="actor"/> holds it now. The same actor can ask again.
     /// </summary>
     Task<ActorRef?> ClaimExclusiveKeyAsync(BoundScope scope, ActorRef actor, string exclusiveKey, CancellationToken token);
@@ -131,7 +143,7 @@ public sealed record EngineStoreAccess(IIngress Ingress, IActorReads Reads, IAct
 public interface IEngineOwner : IHostedService, IAsyncDisposable
 {
     /// <summary>
-    /// Runs the job of a <see cref="Elsa.Workflows.Engine.Durable.JobOffer"/> on this host, unless the offer was used before or ended. Returns when the attempt is over,
+    /// Runs the job of a <see cref="Elsa.Actors.Durable.JobOffer"/> on this host, unless the offer was used before or ended. Returns when the attempt is over,
     /// whatever its result. Fails without using the offer when this host cannot run the job.
     /// </summary>
     /// <param name="abandon">Gives the job back, so that it is offered again.</param>

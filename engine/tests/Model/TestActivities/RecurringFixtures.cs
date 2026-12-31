@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>
-/// How a Timer's interval reads, as on the old core: text that starts with <c>P</c> is an ISO 8601 duration (<c>PT5M</c>),
+/// How a Timer's interval reads: text that starts with <c>P</c> is an ISO 8601 duration (<c>PT5M</c>),
 /// anything else a time span (<c>00:05:00</c>, or <c>1</c> for a day); at least <see cref="MinInterval"/>. The schedule actor
 /// reads it with the same rule (its <c>RecurringSchedule.TryParseInterval</c>; layer 3 shares no project between the two).
 /// </summary>
@@ -30,9 +30,9 @@ internal static class ScheduleIntervals
 internal sealed record TimerResult(string Interval);
 
 /// <summary>
-/// The old core's Timer: a recurring start trigger that starts a new run every <see cref="Interval"/>, counted from each
+/// A recurring start trigger that starts a new run every <see cref="Interval"/>, counted from each
 /// occurrence. The host's schedule actor fires it; the run completes it at once with its interval. A definition with one
-/// away from where a run begins is refused, as on the old core (NativeSchedules).
+/// away from where a run begins is refused (PrototypeSchedules).
 /// </summary>
 internal sealed class Timer : StatefulActivity<TimerResult, Unit, JsonNode?>
 {
@@ -49,9 +49,9 @@ internal sealed class Timer : StatefulActivity<TimerResult, Unit, JsonNode?>
 internal sealed record CronResult(string Expression);
 
 /// <summary>
-/// The old core's Cron: a recurring start trigger that starts a new run at each occurrence of its <see cref="Expression"/>,
+/// A recurring start trigger that starts a new run at each occurrence of its <see cref="Expression"/>,
 /// in UTC. The host's schedule actor fires it; the run completes it at once with its expression. A definition with one away
-/// from where a run begins is refused, as on the old core (NativeSchedules).
+/// from where a run begins is refused (PrototypeSchedules).
 /// </summary>
 internal sealed class Cron : StatefulActivity<CronResult, Unit, JsonNode?>
 {

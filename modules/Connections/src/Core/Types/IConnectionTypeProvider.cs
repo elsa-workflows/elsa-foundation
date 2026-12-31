@@ -17,5 +17,11 @@ public interface IConnectionTypeProvider
     /// </summary>
     AllowedHostsPolicy ResolveHosts(IReadOnlyDictionary<string, string> settings) => Descriptor.Hosts;
 
+    /// <summary>
+    /// The URLs in <paramref name="settings"/> that the connection sends its credential to. A type with such a setting must
+    /// return it: moving it to another port or host then needs the permission to bind secrets.
+    /// </summary>
+    IReadOnlyList<Uri> EndpointsOf(IReadOnlyDictionary<string, string> settings) => [];
+
     Task<ConnectionTestResult> TestAsync(IResolvedConnection connection, CancellationToken cancellationToken = default);
 }

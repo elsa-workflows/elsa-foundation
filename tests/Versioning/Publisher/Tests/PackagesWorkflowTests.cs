@@ -54,10 +54,10 @@ public sealed class PackagesWorkflowTests
 
     /// <summary>
     /// Only the publish job holds the feed's key or may write to the repository. An explicit manual input
-    /// must match the plan from main before publication can run.
+    /// must match the plan from main, or from a preview fix, before publication can run.
     /// </summary>
     [Fact]
-    public void Only_an_explicit_manual_main_publish_can_write()
+    public void Only_an_explicit_manual_publish_can_write()
     {
         var serializer = new SerializerBuilder().Build();
         Assert.Equal(["publish"], Jobs.Where(job => serializer.Serialize(job.Value).Contains("secrets.", StringComparison.Ordinal)).Select(job => job.Key));
@@ -66,10 +66,10 @@ public sealed class PackagesWorkflowTests
         Assert.Equal("read", Map(Workflow, "permissions")["contents"]);
 
         var condition = (string)Jobs["publish"]["if"];
-        Assert.Equal("${{ github.repository == 'elsa-workflows/elsa-foundation' && github.ref == 'refs/heads/main' " +
-                     "&& github.event_name == 'workflow_dispatch' " +
+        Assert.Equal("${{ github.repository == 'elsa-workflows/elsa-foundation' && github.event_name == 'workflow_dispatch' " +
+                     "&& ((inputs.publish == true && needs.pack.outputs.mode == 'preview-fix') || (github.ref == 'refs/heads/main' " +
                      "&& ((inputs.publish == true && needs.pack.outputs.mode == 'publish') " +
-                     "|| (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap')) " +
+                     "|| (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap')))) " +
                      "&& needs.pack.outputs.affected != '0' }}", condition);
     }
 

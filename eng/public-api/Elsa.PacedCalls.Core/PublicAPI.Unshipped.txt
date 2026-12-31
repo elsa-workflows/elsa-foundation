@@ -1,0 +1,314 @@
+#nullable enable
+Elsa.PacedCalls.Core.Backoff
+Elsa.PacedCalls.Core.Backoff.<Clone>$() -> Elsa.PacedCalls.Core.Backoff!
+Elsa.PacedCalls.Core.Backoff.Backoff(System.TimeSpan Initial, double Factor, System.TimeSpan Maximum) -> void
+Elsa.PacedCalls.Core.Backoff.Deconstruct(out System.TimeSpan Initial, out double Factor, out System.TimeSpan Maximum) -> void
+Elsa.PacedCalls.Core.Backoff.Delay(int step) -> System.TimeSpan
+Elsa.PacedCalls.Core.Backoff.Equals(Elsa.PacedCalls.Core.Backoff? other) -> bool
+Elsa.PacedCalls.Core.Backoff.Factor.get -> double
+Elsa.PacedCalls.Core.Backoff.Factor.init -> void
+Elsa.PacedCalls.Core.Backoff.Initial.get -> System.TimeSpan
+Elsa.PacedCalls.Core.Backoff.Initial.init -> void
+Elsa.PacedCalls.Core.Backoff.Maximum.get -> System.TimeSpan
+Elsa.PacedCalls.Core.Backoff.Maximum.init -> void
+Elsa.PacedCalls.Core.CallChange
+Elsa.PacedCalls.Core.CallChange.<Clone>$() -> Elsa.PacedCalls.Core.CallChange!
+Elsa.PacedCalls.Core.CallChange.Call.get -> Elsa.PacedCalls.Core.WaitingCall?
+Elsa.PacedCalls.Core.CallChange.Equals(Elsa.PacedCalls.Core.CallChange? other) -> bool
+Elsa.PacedCalls.Core.CallChange.Status.get -> Elsa.PacedCalls.Core.CallChangeStatus
+Elsa.PacedCalls.Core.CallChangeStatus
+Elsa.PacedCalls.Core.CallChangeStatus.Changed = 2 -> Elsa.PacedCalls.Core.CallChangeStatus
+Elsa.PacedCalls.Core.CallChangeStatus.NotFound = 0 -> Elsa.PacedCalls.Core.CallChangeStatus
+Elsa.PacedCalls.Core.CallChangeStatus.NotWaiting = 1 -> Elsa.PacedCalls.Core.CallChangeStatus
+Elsa.PacedCalls.Core.CallResult
+Elsa.PacedCalls.Core.CallResult.<Clone>$() -> Elsa.PacedCalls.Core.CallResult!
+Elsa.PacedCalls.Core.CallResult.CallResult(Elsa.PacedCalls.Core.CallResultKind Kind, string? Response, string? Reason) -> void
+Elsa.PacedCalls.Core.CallResult.Deconstruct(out Elsa.PacedCalls.Core.CallResultKind Kind, out string? Response, out string? Reason) -> void
+Elsa.PacedCalls.Core.CallResult.Equals(Elsa.PacedCalls.Core.CallResult? other) -> bool
+Elsa.PacedCalls.Core.CallResult.IsAnswer.get -> bool
+Elsa.PacedCalls.Core.CallResult.Kind.get -> Elsa.PacedCalls.Core.CallResultKind
+Elsa.PacedCalls.Core.CallResult.Kind.init -> void
+Elsa.PacedCalls.Core.CallResult.Reason.get -> string?
+Elsa.PacedCalls.Core.CallResult.Reason.init -> void
+Elsa.PacedCalls.Core.CallResult.Response.get -> string?
+Elsa.PacedCalls.Core.CallResult.Response.init -> void
+Elsa.PacedCalls.Core.CallResultKind
+Elsa.PacedCalls.Core.CallResultKind.Accepted = 0 -> Elsa.PacedCalls.Core.CallResultKind
+Elsa.PacedCalls.Core.CallResultKind.Invalid = 2 -> Elsa.PacedCalls.Core.CallResultKind
+Elsa.PacedCalls.Core.CallResultKind.Rejected = 1 -> Elsa.PacedCalls.Core.CallResultKind
+Elsa.PacedCalls.Core.CallResultKind.Unavailable = 3 -> Elsa.PacedCalls.Core.CallResultKind
+Elsa.PacedCalls.Core.CallResultKind.Unknown = 4 -> Elsa.PacedCalls.Core.CallResultKind
+Elsa.PacedCalls.Core.EndpointBacklog
+Elsa.PacedCalls.Core.EndpointBacklog.<Clone>$() -> Elsa.PacedCalls.Core.EndpointBacklog!
+Elsa.PacedCalls.Core.EndpointBacklog.ClosedAt.get -> System.DateTimeOffset?
+Elsa.PacedCalls.Core.EndpointBacklog.ClosedAt.init -> void
+Elsa.PacedCalls.Core.EndpointBacklog.Deconstruct(out string! Endpoint, out System.DateTimeOffset? ClosedAt, out System.DateTimeOffset? PausedAt, out int Waiting, out int UnderWay, out System.DateTimeOffset? OldestAt) -> void
+Elsa.PacedCalls.Core.EndpointBacklog.Endpoint.get -> string!
+Elsa.PacedCalls.Core.EndpointBacklog.Endpoint.init -> void
+Elsa.PacedCalls.Core.EndpointBacklog.EndpointBacklog(string! Endpoint, System.DateTimeOffset? ClosedAt, System.DateTimeOffset? PausedAt, int Waiting, int UnderWay, System.DateTimeOffset? OldestAt) -> void
+Elsa.PacedCalls.Core.EndpointBacklog.Equals(Elsa.PacedCalls.Core.EndpointBacklog? other) -> bool
+Elsa.PacedCalls.Core.EndpointBacklog.OldestAt.get -> System.DateTimeOffset?
+Elsa.PacedCalls.Core.EndpointBacklog.OldestAt.init -> void
+Elsa.PacedCalls.Core.EndpointBacklog.PausedAt.get -> System.DateTimeOffset?
+Elsa.PacedCalls.Core.EndpointBacklog.PausedAt.init -> void
+Elsa.PacedCalls.Core.EndpointBacklog.UnderWay.get -> int
+Elsa.PacedCalls.Core.EndpointBacklog.UnderWay.init -> void
+Elsa.PacedCalls.Core.EndpointBacklog.Waiting.get -> int
+Elsa.PacedCalls.Core.EndpointBacklog.Waiting.init -> void
+Elsa.PacedCalls.Core.EndpointGate
+Elsa.PacedCalls.Core.EndpointGate.<Clone>$() -> Elsa.PacedCalls.Core.EndpointGate!
+Elsa.PacedCalls.Core.EndpointGate.ClosedAt.get -> System.DateTimeOffset?
+Elsa.PacedCalls.Core.EndpointGate.ClosedAt.init -> void
+Elsa.PacedCalls.Core.EndpointGate.Endpoint.get -> string!
+Elsa.PacedCalls.Core.EndpointGate.Endpoint.init -> void
+Elsa.PacedCalls.Core.EndpointGate.EndpointGate() -> void
+Elsa.PacedCalls.Core.EndpointGate.Equals(Elsa.PacedCalls.Core.EndpointGate? other) -> bool
+Elsa.PacedCalls.Core.EndpointGate.FailedTests.get -> int
+Elsa.PacedCalls.Core.EndpointGate.FailedTests.init -> void
+Elsa.PacedCalls.Core.EndpointGate.FailuresInARow.get -> int
+Elsa.PacedCalls.Core.EndpointGate.FailuresInARow.init -> void
+Elsa.PacedCalls.Core.EndpointGate.IsClosed.get -> bool
+Elsa.PacedCalls.Core.EndpointGate.NextStartAt.get -> System.DateTimeOffset
+Elsa.PacedCalls.Core.EndpointGate.NextStartAt.init -> void
+Elsa.PacedCalls.Core.EndpointGate.ParallelCalls.get -> int
+Elsa.PacedCalls.Core.EndpointGate.ParallelCalls.init -> void
+Elsa.PacedCalls.Core.EndpointGate.PausedAt.get -> System.DateTimeOffset?
+Elsa.PacedCalls.Core.EndpointGate.PausedAt.init -> void
+Elsa.PacedCalls.Core.IPacedCallBacklog
+Elsa.PacedCalls.Core.IPacedCallBacklog.GetEndpointsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.PacedCalls.Core.EndpointBacklog!>!>!
+Elsa.PacedCalls.Core.IPacedCallBacklog.GetWaitingAsync(string! endpoint, int count, Elsa.PacedCalls.Core.WaitingCallPosition? after = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.PacedCalls.Core.WaitingCall!>?>!
+Elsa.PacedCalls.Core.IPacedCallBacklog.PauseAsync(string! endpoint, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.PacedCalls.Core.IPacedCallBacklog.RejectAsync(string! callId, string! reason, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.PacedCalls.Core.CallChange!>!
+Elsa.PacedCalls.Core.IPacedCallBacklog.ResumeAsync(string! endpoint, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.PacedCalls.Core.IPacedCallBacklog.RetryNowAsync(string! callId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.PacedCalls.Core.CallChange!>!
+Elsa.PacedCalls.Core.IPacedCallHandler
+Elsa.PacedCalls.Core.IPacedCallHandler.SendAsync(Elsa.PacedCalls.Core.PacedCall! call, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.PacedCalls.Core.CallResult!>!
+Elsa.PacedCalls.Core.IPacedCallLookup
+Elsa.PacedCalls.Core.IPacedCallLookup.FindAsync(Elsa.PacedCalls.Core.PacedCall! call, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.PacedCalls.Core.CallResult?>!
+Elsa.PacedCalls.Core.IPacedCallStore
+Elsa.PacedCalls.Core.IPacedCallStore.AddAsync(Elsa.PacedCalls.Core.NewPacedCall! call, Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.PacedCalls.Core.IPacedCallStore.CleanUpAsync(Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Elsa.PacedCalls.Core.IPacedCallStore.ExpireAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Elsa.PacedCalls.Core.IPacedCallStore.FindAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.PacedCalls.Core.PacedCall?>!
+Elsa.PacedCalls.Core.IPacedCallStore.RemoveAsync(Elsa.PacedCalls.Core.PacedCall! call, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.PacedCalls.Core.IPacedCallStore.SettleAsync(Elsa.PacedCalls.Core.PacedCall! started, Elsa.PacedCalls.Core.CallResult! result, Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.PacedCalls.Core.PacedCall?>!
+Elsa.PacedCalls.Core.IPacedCallStore.SettleHealthCheckAsync(Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.DateTimeOffset turn, bool isUp, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.PacedCalls.Core.IPacedCallStore.StartHealthCheckAsync(Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.DateTimeOffset?>!
+Elsa.PacedCalls.Core.IPacedCallStore.StartNextAsync(Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.PacedCalls.Core.PacedCall?>!
+Elsa.PacedCalls.Core.IPacedCallStore.TakeFinishedAsync(int count, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.PacedCalls.Core.PacedCall!>!>!
+Elsa.PacedCalls.Core.IPacedHealthCheck
+Elsa.PacedCalls.Core.IPacedHealthCheck.IsUpAsync(Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+Elsa.PacedCalls.Core.IPacingRule
+Elsa.PacedCalls.Core.IPacingRule.Settle(Elsa.PacedCalls.Core.EndpointGate! gate, Elsa.PacedCalls.Core.CallResult! result, bool isTest, Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.DateTimeOffset now) -> Elsa.PacedCalls.Core.EndpointGate!
+Elsa.PacedCalls.Core.IPacingRule.SettleHealthCheck(Elsa.PacedCalls.Core.EndpointGate! gate, bool isUp, Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.DateTimeOffset now) -> Elsa.PacedCalls.Core.EndpointGate!
+Elsa.PacedCalls.Core.IPacingRule.TryStart(Elsa.PacedCalls.Core.EndpointGate! gate, int callsUnderWay, Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.DateTimeOffset now) -> Elsa.PacedCalls.Core.EndpointGate?
+Elsa.PacedCalls.Core.IPacingRule.TryStartHealthCheck(Elsa.PacedCalls.Core.EndpointGate! gate, int callsUnderWay, Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.DateTimeOffset now) -> Elsa.PacedCalls.Core.EndpointGate?
+Elsa.PacedCalls.Core.IRetryRule
+Elsa.PacedCalls.Core.IRetryRule.DelayAfter(Elsa.PacedCalls.Core.PacedCall! failed, Elsa.PacedCalls.Core.PacedEndpoint! endpoint) -> System.TimeSpan?
+Elsa.PacedCalls.Core.NewPacedCall
+Elsa.PacedCalls.Core.NewPacedCall.<Clone>$() -> Elsa.PacedCalls.Core.NewPacedCall!
+Elsa.PacedCalls.Core.NewPacedCall.Deconstruct(out string! Id, out string! RunId, out string! WaitId, out string! Request) -> void
+Elsa.PacedCalls.Core.NewPacedCall.Equals(Elsa.PacedCalls.Core.NewPacedCall? other) -> bool
+Elsa.PacedCalls.Core.NewPacedCall.Id.get -> string!
+Elsa.PacedCalls.Core.NewPacedCall.Id.init -> void
+Elsa.PacedCalls.Core.NewPacedCall.NewPacedCall(string! Id, string! RunId, string! WaitId, string! Request) -> void
+Elsa.PacedCalls.Core.NewPacedCall.Request.get -> string!
+Elsa.PacedCalls.Core.NewPacedCall.Request.init -> void
+Elsa.PacedCalls.Core.NewPacedCall.RunId.get -> string!
+Elsa.PacedCalls.Core.NewPacedCall.RunId.init -> void
+Elsa.PacedCalls.Core.NewPacedCall.WaitId.get -> string!
+Elsa.PacedCalls.Core.NewPacedCall.WaitId.init -> void
+Elsa.PacedCalls.Core.PacedCall
+Elsa.PacedCalls.Core.PacedCall.<Clone>$() -> Elsa.PacedCalls.Core.PacedCall!
+Elsa.PacedCalls.Core.PacedCall.Attempt.get -> int
+Elsa.PacedCalls.Core.PacedCall.Attempt.init -> void
+Elsa.PacedCalls.Core.PacedCall.CanSettle(int attempt, Elsa.PacedCalls.Core.CallResult! result) -> bool
+Elsa.PacedCalls.Core.PacedCall.CreatedAt.get -> System.DateTimeOffset
+Elsa.PacedCalls.Core.PacedCall.CreatedAt.init -> void
+Elsa.PacedCalls.Core.PacedCall.DueAt.get -> System.DateTimeOffset
+Elsa.PacedCalls.Core.PacedCall.DueAt.init -> void
+Elsa.PacedCalls.Core.PacedCall.Endpoint.get -> string!
+Elsa.PacedCalls.Core.PacedCall.Endpoint.init -> void
+Elsa.PacedCalls.Core.PacedCall.Equals(Elsa.PacedCalls.Core.PacedCall? other) -> bool
+Elsa.PacedCalls.Core.PacedCall.Expire(System.DateTimeOffset now) -> Elsa.PacedCalls.Core.PacedCall!
+Elsa.PacedCalls.Core.PacedCall.ExpiresAt.get -> System.DateTimeOffset
+Elsa.PacedCalls.Core.PacedCall.ExpiresAt.init -> void
+Elsa.PacedCalls.Core.PacedCall.FailedAttempts.get -> int
+Elsa.PacedCalls.Core.PacedCall.FailedAttempts.init -> void
+Elsa.PacedCalls.Core.PacedCall.Id.get -> string!
+Elsa.PacedCalls.Core.PacedCall.Id.init -> void
+Elsa.PacedCalls.Core.PacedCall.IsTest.get -> bool
+Elsa.PacedCalls.Core.PacedCall.IsTest.init -> void
+Elsa.PacedCalls.Core.PacedCall.MayHaveArrived.get -> bool
+Elsa.PacedCalls.Core.PacedCall.MayHaveArrived.init -> void
+Elsa.PacedCalls.Core.PacedCall.Outcome.get -> Elsa.PacedCalls.Core.PacedCallOutcome?
+Elsa.PacedCalls.Core.PacedCall.Outcome.init -> void
+Elsa.PacedCalls.Core.PacedCall.PacedCall() -> void
+Elsa.PacedCalls.Core.PacedCall.Reason.get -> string?
+Elsa.PacedCalls.Core.PacedCall.Reason.init -> void
+Elsa.PacedCalls.Core.PacedCall.Reject(string! reason, System.DateTimeOffset now) -> Elsa.PacedCalls.Core.PacedCall!
+Elsa.PacedCalls.Core.PacedCall.Request.get -> string!
+Elsa.PacedCalls.Core.PacedCall.Request.init -> void
+Elsa.PacedCalls.Core.PacedCall.Response.get -> string?
+Elsa.PacedCalls.Core.PacedCall.Response.init -> void
+Elsa.PacedCalls.Core.PacedCall.RetryNow(System.DateTimeOffset now) -> Elsa.PacedCalls.Core.PacedCall!
+Elsa.PacedCalls.Core.PacedCall.RunId.get -> string!
+Elsa.PacedCalls.Core.PacedCall.RunId.init -> void
+Elsa.PacedCalls.Core.PacedCall.Settle(Elsa.PacedCalls.Core.CallResult! result, Elsa.PacedCalls.Core.PacedEndpoint! endpoint, Elsa.PacedCalls.Core.IRetryRule! retries, System.DateTimeOffset now) -> Elsa.PacedCalls.Core.PacedCall!
+Elsa.PacedCalls.Core.PacedCall.SlotUntil.get -> System.DateTimeOffset?
+Elsa.PacedCalls.Core.PacedCall.SlotUntil.init -> void
+Elsa.PacedCalls.Core.PacedCall.Start(Elsa.PacedCalls.Core.PacedEndpoint! endpoint, bool isTest, System.DateTimeOffset now) -> Elsa.PacedCalls.Core.PacedCall!
+Elsa.PacedCalls.Core.PacedCall.Status.get -> Elsa.PacedCalls.Core.PacedCallStatus
+Elsa.PacedCalls.Core.PacedCall.Status.init -> void
+Elsa.PacedCalls.Core.PacedCall.StopWaiting(System.DateTimeOffset now) -> Elsa.PacedCalls.Core.PacedCall!
+Elsa.PacedCalls.Core.PacedCall.WaitId.get -> string!
+Elsa.PacedCalls.Core.PacedCall.WaitId.init -> void
+Elsa.PacedCalls.Core.PacedCallOutcome
+Elsa.PacedCalls.Core.PacedCallOutcome.Accepted = 0 -> Elsa.PacedCalls.Core.PacedCallOutcome
+Elsa.PacedCalls.Core.PacedCallOutcome.GaveUp = 2 -> Elsa.PacedCalls.Core.PacedCallOutcome
+Elsa.PacedCalls.Core.PacedCallOutcome.Rejected = 1 -> Elsa.PacedCalls.Core.PacedCallOutcome
+Elsa.PacedCalls.Core.PacedCallOutcome.Unknown = 3 -> Elsa.PacedCalls.Core.PacedCallOutcome
+Elsa.PacedCalls.Core.PacedCallStatus
+Elsa.PacedCalls.Core.PacedCallStatus.Done = 2 -> Elsa.PacedCalls.Core.PacedCallStatus
+Elsa.PacedCalls.Core.PacedCallStatus.UnderWay = 1 -> Elsa.PacedCalls.Core.PacedCallStatus
+Elsa.PacedCalls.Core.PacedCallStatus.Waiting = 0 -> Elsa.PacedCalls.Core.PacedCallStatus
+Elsa.PacedCalls.Core.PacedCallsServiceCollectionExtensions
+Elsa.PacedCalls.Core.PacedEndpoint
+Elsa.PacedCalls.Core.PacedEndpoint.<Clone>$() -> Elsa.PacedCalls.Core.PacedEndpoint!
+Elsa.PacedCalls.Core.PacedEndpoint.CallTimeout.get -> System.TimeSpan
+Elsa.PacedCalls.Core.PacedEndpoint.CallTimeout.init -> void
+Elsa.PacedCalls.Core.PacedEndpoint.CanLookUpCalls.get -> bool
+Elsa.PacedCalls.Core.PacedEndpoint.CanLookUpCalls.init -> void
+Elsa.PacedCalls.Core.PacedEndpoint.CanRepeat.get -> bool
+Elsa.PacedCalls.Core.PacedEndpoint.Equals(Elsa.PacedCalls.Core.PacedEndpoint? other) -> bool
+Elsa.PacedCalls.Core.PacedEndpoint.FailuresBeforeClosing.get -> int
+Elsa.PacedCalls.Core.PacedEndpoint.FailuresBeforeClosing.init -> void
+Elsa.PacedCalls.Core.PacedEndpoint.HasHealthCheck.get -> bool
+Elsa.PacedCalls.Core.PacedEndpoint.HasHealthCheck.init -> void
+Elsa.PacedCalls.Core.PacedEndpoint.MaxAge.get -> System.TimeSpan
+Elsa.PacedCalls.Core.PacedEndpoint.MaxAge.init -> void
+Elsa.PacedCalls.Core.PacedEndpoint.MaxAttempts.get -> int
+Elsa.PacedCalls.Core.PacedEndpoint.MaxAttempts.init -> void
+Elsa.PacedCalls.Core.PacedEndpoint.MaxParallelCalls.get -> int
+Elsa.PacedCalls.Core.PacedEndpoint.MaxParallelCalls.init -> void
+Elsa.PacedCalls.Core.PacedEndpoint.MinInterval.get -> System.TimeSpan
+Elsa.PacedCalls.Core.PacedEndpoint.MinInterval.init -> void
+Elsa.PacedCalls.Core.PacedEndpoint.Name.get -> string!
+Elsa.PacedCalls.Core.PacedEndpoint.Name.init -> void
+Elsa.PacedCalls.Core.PacedEndpoint.PacedEndpoint() -> void
+Elsa.PacedCalls.Core.PacedEndpoint.RecognizesRepeats.get -> bool
+Elsa.PacedCalls.Core.PacedEndpoint.RecognizesRepeats.init -> void
+Elsa.PacedCalls.Core.PacedEndpoint.RetryDelay.get -> Elsa.PacedCalls.Core.Backoff!
+Elsa.PacedCalls.Core.PacedEndpoint.RetryDelay.init -> void
+Elsa.PacedCalls.Core.PacedEndpoint.TestDelay.get -> Elsa.PacedCalls.Core.Backoff!
+Elsa.PacedCalls.Core.PacedEndpoint.TestDelay.init -> void
+Elsa.PacedCalls.Core.PacedEndpointRegistration
+Elsa.PacedCalls.Core.PacedEndpointRegistration.<Clone>$() -> Elsa.PacedCalls.Core.PacedEndpointRegistration!
+Elsa.PacedCalls.Core.PacedEndpointRegistration.Deconstruct(out Elsa.PacedCalls.Core.PacedEndpoint! Endpoint, out System.Type! Handler) -> void
+Elsa.PacedCalls.Core.PacedEndpointRegistration.Endpoint.get -> Elsa.PacedCalls.Core.PacedEndpoint!
+Elsa.PacedCalls.Core.PacedEndpointRegistration.Endpoint.init -> void
+Elsa.PacedCalls.Core.PacedEndpointRegistration.Equals(Elsa.PacedCalls.Core.PacedEndpointRegistration? other) -> bool
+Elsa.PacedCalls.Core.PacedEndpointRegistration.Handler.get -> System.Type!
+Elsa.PacedCalls.Core.PacedEndpointRegistration.Handler.init -> void
+Elsa.PacedCalls.Core.PacedEndpointRegistration.PacedEndpointRegistration(Elsa.PacedCalls.Core.PacedEndpoint! Endpoint, System.Type! Handler) -> void
+Elsa.PacedCalls.Core.WaitingCall
+Elsa.PacedCalls.Core.WaitingCall.<Clone>$() -> Elsa.PacedCalls.Core.WaitingCall!
+Elsa.PacedCalls.Core.WaitingCall.Attempts.get -> int
+Elsa.PacedCalls.Core.WaitingCall.Attempts.init -> void
+Elsa.PacedCalls.Core.WaitingCall.CreatedAt.get -> System.DateTimeOffset
+Elsa.PacedCalls.Core.WaitingCall.CreatedAt.init -> void
+Elsa.PacedCalls.Core.WaitingCall.Deconstruct(out string! Id, out string! Endpoint, out string! RunId, out System.DateTimeOffset CreatedAt, out System.DateTimeOffset ExpiresAt, out System.DateTimeOffset DueAt, out int Attempts, out bool MayHaveArrived, out string? Reason) -> void
+Elsa.PacedCalls.Core.WaitingCall.DueAt.get -> System.DateTimeOffset
+Elsa.PacedCalls.Core.WaitingCall.DueAt.init -> void
+Elsa.PacedCalls.Core.WaitingCall.Endpoint.get -> string!
+Elsa.PacedCalls.Core.WaitingCall.Endpoint.init -> void
+Elsa.PacedCalls.Core.WaitingCall.Equals(Elsa.PacedCalls.Core.WaitingCall? other) -> bool
+Elsa.PacedCalls.Core.WaitingCall.ExpiresAt.get -> System.DateTimeOffset
+Elsa.PacedCalls.Core.WaitingCall.ExpiresAt.init -> void
+Elsa.PacedCalls.Core.WaitingCall.Id.get -> string!
+Elsa.PacedCalls.Core.WaitingCall.Id.init -> void
+Elsa.PacedCalls.Core.WaitingCall.MayHaveArrived.get -> bool
+Elsa.PacedCalls.Core.WaitingCall.MayHaveArrived.init -> void
+Elsa.PacedCalls.Core.WaitingCall.Reason.get -> string?
+Elsa.PacedCalls.Core.WaitingCall.Reason.init -> void
+Elsa.PacedCalls.Core.WaitingCall.RunId.get -> string!
+Elsa.PacedCalls.Core.WaitingCall.RunId.init -> void
+Elsa.PacedCalls.Core.WaitingCall.WaitingCall(string! Id, string! Endpoint, string! RunId, System.DateTimeOffset CreatedAt, System.DateTimeOffset ExpiresAt, System.DateTimeOffset DueAt, int Attempts, bool MayHaveArrived, string? Reason) -> void
+Elsa.PacedCalls.Core.WaitingCallPosition
+Elsa.PacedCalls.Core.WaitingCallPosition.<Clone>$() -> Elsa.PacedCalls.Core.WaitingCallPosition!
+Elsa.PacedCalls.Core.WaitingCallPosition.Deconstruct(out System.DateTimeOffset DueAt, out string! Id) -> void
+Elsa.PacedCalls.Core.WaitingCallPosition.DueAt.get -> System.DateTimeOffset
+Elsa.PacedCalls.Core.WaitingCallPosition.DueAt.init -> void
+Elsa.PacedCalls.Core.WaitingCallPosition.Equals(Elsa.PacedCalls.Core.WaitingCallPosition? other) -> bool
+Elsa.PacedCalls.Core.WaitingCallPosition.Id.get -> string!
+Elsa.PacedCalls.Core.WaitingCallPosition.Id.init -> void
+Elsa.PacedCalls.Core.WaitingCallPosition.WaitingCallPosition(System.DateTimeOffset DueAt, string! Id) -> void
+const Elsa.PacedCalls.Core.PacedEndpoint.MaxNameLength = 128 -> int
+override Elsa.PacedCalls.Core.Backoff.Equals(object? obj) -> bool
+override Elsa.PacedCalls.Core.Backoff.GetHashCode() -> int
+override Elsa.PacedCalls.Core.Backoff.ToString() -> string!
+override Elsa.PacedCalls.Core.CallChange.Equals(object? obj) -> bool
+override Elsa.PacedCalls.Core.CallChange.GetHashCode() -> int
+override Elsa.PacedCalls.Core.CallChange.ToString() -> string!
+override Elsa.PacedCalls.Core.CallResult.Equals(object? obj) -> bool
+override Elsa.PacedCalls.Core.CallResult.GetHashCode() -> int
+override Elsa.PacedCalls.Core.CallResult.ToString() -> string!
+override Elsa.PacedCalls.Core.EndpointBacklog.Equals(object? obj) -> bool
+override Elsa.PacedCalls.Core.EndpointBacklog.GetHashCode() -> int
+override Elsa.PacedCalls.Core.EndpointBacklog.ToString() -> string!
+override Elsa.PacedCalls.Core.EndpointGate.Equals(object? obj) -> bool
+override Elsa.PacedCalls.Core.EndpointGate.GetHashCode() -> int
+override Elsa.PacedCalls.Core.EndpointGate.ToString() -> string!
+override Elsa.PacedCalls.Core.NewPacedCall.Equals(object? obj) -> bool
+override Elsa.PacedCalls.Core.NewPacedCall.GetHashCode() -> int
+override Elsa.PacedCalls.Core.NewPacedCall.ToString() -> string!
+override Elsa.PacedCalls.Core.PacedCall.Equals(object? obj) -> bool
+override Elsa.PacedCalls.Core.PacedCall.GetHashCode() -> int
+override Elsa.PacedCalls.Core.PacedCall.ToString() -> string!
+override Elsa.PacedCalls.Core.PacedEndpoint.Equals(object? obj) -> bool
+override Elsa.PacedCalls.Core.PacedEndpoint.GetHashCode() -> int
+override Elsa.PacedCalls.Core.PacedEndpoint.ToString() -> string!
+override Elsa.PacedCalls.Core.PacedEndpointRegistration.Equals(object? obj) -> bool
+override Elsa.PacedCalls.Core.PacedEndpointRegistration.GetHashCode() -> int
+override Elsa.PacedCalls.Core.PacedEndpointRegistration.ToString() -> string!
+override Elsa.PacedCalls.Core.WaitingCall.Equals(object? obj) -> bool
+override Elsa.PacedCalls.Core.WaitingCall.GetHashCode() -> int
+override Elsa.PacedCalls.Core.WaitingCall.ToString() -> string!
+override Elsa.PacedCalls.Core.WaitingCallPosition.Equals(object? obj) -> bool
+override Elsa.PacedCalls.Core.WaitingCallPosition.GetHashCode() -> int
+override Elsa.PacedCalls.Core.WaitingCallPosition.ToString() -> string!
+static Elsa.PacedCalls.Core.Backoff.operator !=(Elsa.PacedCalls.Core.Backoff? left, Elsa.PacedCalls.Core.Backoff? right) -> bool
+static Elsa.PacedCalls.Core.Backoff.operator ==(Elsa.PacedCalls.Core.Backoff? left, Elsa.PacedCalls.Core.Backoff? right) -> bool
+static Elsa.PacedCalls.Core.CallChange.Changed(Elsa.PacedCalls.Core.WaitingCall! before) -> Elsa.PacedCalls.Core.CallChange!
+static Elsa.PacedCalls.Core.CallChange.NotFound.get -> Elsa.PacedCalls.Core.CallChange!
+static Elsa.PacedCalls.Core.CallChange.NotWaiting.get -> Elsa.PacedCalls.Core.CallChange!
+static Elsa.PacedCalls.Core.CallChange.operator !=(Elsa.PacedCalls.Core.CallChange? left, Elsa.PacedCalls.Core.CallChange? right) -> bool
+static Elsa.PacedCalls.Core.CallChange.operator ==(Elsa.PacedCalls.Core.CallChange? left, Elsa.PacedCalls.Core.CallChange? right) -> bool
+static Elsa.PacedCalls.Core.CallResult.Accepted(string? response) -> Elsa.PacedCalls.Core.CallResult!
+static Elsa.PacedCalls.Core.CallResult.Invalid(string! reason) -> Elsa.PacedCalls.Core.CallResult!
+static Elsa.PacedCalls.Core.CallResult.Rejected(string! reason, string? response = null) -> Elsa.PacedCalls.Core.CallResult!
+static Elsa.PacedCalls.Core.CallResult.Unavailable(string! reason) -> Elsa.PacedCalls.Core.CallResult!
+static Elsa.PacedCalls.Core.CallResult.Unknown(string! reason) -> Elsa.PacedCalls.Core.CallResult!
+static Elsa.PacedCalls.Core.CallResult.operator !=(Elsa.PacedCalls.Core.CallResult? left, Elsa.PacedCalls.Core.CallResult? right) -> bool
+static Elsa.PacedCalls.Core.CallResult.operator ==(Elsa.PacedCalls.Core.CallResult? left, Elsa.PacedCalls.Core.CallResult? right) -> bool
+static Elsa.PacedCalls.Core.EndpointBacklog.operator !=(Elsa.PacedCalls.Core.EndpointBacklog? left, Elsa.PacedCalls.Core.EndpointBacklog? right) -> bool
+static Elsa.PacedCalls.Core.EndpointBacklog.operator ==(Elsa.PacedCalls.Core.EndpointBacklog? left, Elsa.PacedCalls.Core.EndpointBacklog? right) -> bool
+static Elsa.PacedCalls.Core.EndpointGate.Open(Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.DateTimeOffset now) -> Elsa.PacedCalls.Core.EndpointGate!
+static Elsa.PacedCalls.Core.EndpointGate.operator !=(Elsa.PacedCalls.Core.EndpointGate? left, Elsa.PacedCalls.Core.EndpointGate? right) -> bool
+static Elsa.PacedCalls.Core.EndpointGate.operator ==(Elsa.PacedCalls.Core.EndpointGate? left, Elsa.PacedCalls.Core.EndpointGate? right) -> bool
+static Elsa.PacedCalls.Core.NewPacedCall.operator !=(Elsa.PacedCalls.Core.NewPacedCall? left, Elsa.PacedCalls.Core.NewPacedCall? right) -> bool
+static Elsa.PacedCalls.Core.NewPacedCall.operator ==(Elsa.PacedCalls.Core.NewPacedCall? left, Elsa.PacedCalls.Core.NewPacedCall? right) -> bool
+static Elsa.PacedCalls.Core.PacedCall.operator !=(Elsa.PacedCalls.Core.PacedCall? left, Elsa.PacedCalls.Core.PacedCall? right) -> bool
+static Elsa.PacedCalls.Core.PacedCall.operator ==(Elsa.PacedCalls.Core.PacedCall? left, Elsa.PacedCalls.Core.PacedCall? right) -> bool
+static Elsa.PacedCalls.Core.PacedCallsServiceCollectionExtensions.AddPacedCallRules(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.PacedCalls.Core.PacedCallsServiceCollectionExtensions.AddPacedEndpoint<THandler>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.PacedCalls.Core.PacedEndpoint! endpoint) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.PacedCalls.Core.PacedEndpoint.operator !=(Elsa.PacedCalls.Core.PacedEndpoint? left, Elsa.PacedCalls.Core.PacedEndpoint? right) -> bool
+static Elsa.PacedCalls.Core.PacedEndpoint.operator ==(Elsa.PacedCalls.Core.PacedEndpoint? left, Elsa.PacedCalls.Core.PacedEndpoint? right) -> bool
+static Elsa.PacedCalls.Core.PacedEndpointRegistration.operator !=(Elsa.PacedCalls.Core.PacedEndpointRegistration? left, Elsa.PacedCalls.Core.PacedEndpointRegistration? right) -> bool
+static Elsa.PacedCalls.Core.PacedEndpointRegistration.operator ==(Elsa.PacedCalls.Core.PacedEndpointRegistration? left, Elsa.PacedCalls.Core.PacedEndpointRegistration? right) -> bool
+static Elsa.PacedCalls.Core.WaitingCall.operator !=(Elsa.PacedCalls.Core.WaitingCall? left, Elsa.PacedCalls.Core.WaitingCall? right) -> bool
+static Elsa.PacedCalls.Core.WaitingCall.operator ==(Elsa.PacedCalls.Core.WaitingCall? left, Elsa.PacedCalls.Core.WaitingCall? right) -> bool
+static Elsa.PacedCalls.Core.WaitingCallPosition.operator !=(Elsa.PacedCalls.Core.WaitingCallPosition? left, Elsa.PacedCalls.Core.WaitingCallPosition? right) -> bool
+static Elsa.PacedCalls.Core.WaitingCallPosition.operator ==(Elsa.PacedCalls.Core.WaitingCallPosition? left, Elsa.PacedCalls.Core.WaitingCallPosition? right) -> bool
+static readonly Elsa.PacedCalls.Core.PacedCall.HandBackInterval -> System.TimeSpan
+static readonly Elsa.PacedCalls.Core.PacedCall.LatestSend -> System.TimeSpan

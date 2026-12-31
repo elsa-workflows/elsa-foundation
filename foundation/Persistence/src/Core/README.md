@@ -12,6 +12,14 @@ Provider-neutral persistence-scope primitives and source revision contracts.
 `Elsa.Workflows.Runtime.Core` (#4136) so that Identity, Design and other domains reach them without a Runtime reference.
 A persistence scope is a storage partition, not a source revision `SourceScope`.
 
+## PostgreSQL connections without a password
+
+A host whose PostgreSQL password is a short-lived token registers an `IPostgreSqlDataSources`
+(`Elsa.Persistence.Core.PostgreSql`), as an instance on its own container so that all shells share its connection pools. EF
+contexts, the workflow engine and the database locks then take their connections from it, and keep their connection string:
+that string decides which stores can share a transaction. `Elsa.Persistence.AzureIdentity` is the implementation for
+[Azure](../../../../docs/azure-database-identity.md).
+
 ## Source revision contracts
 
 Provider-neutral working-copy, snapshot and retained-reference contracts shared by typed authoring

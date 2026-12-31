@@ -8,8 +8,8 @@ using Elsa.Workflows.Design.Tests.Unit.BaselineValidatorTests;
 namespace Elsa.Workflows.Design.Tests.Infrastructure;
 
 /// <summary>
-/// One cataloged activity with a credential input, a sensitive input that is not a credential and a plain input, and the
-/// bindings the credential-literal rule judges, for the tests of every entry point.
+/// One cataloged activity with a credential input, a sensitive input that is not a credential, a plain input and a map
+/// input with a credential key, and the bindings the credential-literal rule judges, for the tests of every entry point.
 /// </summary>
 /// <remarks>
 /// The Design API test project compiles this file too (a linked <c>Compile</c> item, with
@@ -24,6 +24,8 @@ internal static partial class CredentialLiteralTestSupport
     public const string CredentialName = "ApiKey";
     public const string SensitiveKey = "note";
     public const string PlainKey = "label";
+    public const string MapKey = "headers";
+    public const string MapName = "Headers";
     public const string NodeId = "send";
 
     /// <summary>A literal no refusal may echo. Built at run time, never credential-shaped.</summary>
@@ -33,7 +35,8 @@ internal static partial class CredentialLiteralTestSupport
     [
         Input(CredentialKey, CredentialName) with { IsSensitive = true, IsCredential = true },
         Input(SensitiveKey, "Note") with { IsSensitive = true },
-        Input(PlainKey, "Label")
+        Input(PlainKey, "Label"),
+        Input(MapKey, MapName) with { CredentialKeys = ["Authorization"] }
     ];
 
     /// <summary>A catalog holding the credential activity, and the root the baseline validator helpers wrap nodes in.</summary>
@@ -50,8 +53,8 @@ internal static partial class CredentialLiteralTestSupport
     /// A binding of <paramref name="inputKey"/>: <c>Literal</c> carries <paramref name="literal"/>, or <see cref="Literal"/>
     /// when it is null; <c>Secret</c> is a secret reference; <c>SecretText</c> the literal as the payload of a
     /// <c>Secret</c> binding; <c>SecretWithExtraMember</c> a reference with the literal in a member outside the reference;
-    /// <c>UnpickedSecret</c> a <c>Secret</c> binding with no payload; <c>EmptyLiteral</c> an empty string; the rest are
-    /// the other authored kinds.
+    /// <c>CredentialEntry</c> a map with the literal under a credential key; <c>UnpickedSecret</c> a <c>Secret</c> binding
+    /// with no payload; <c>EmptyLiteral</c> an empty string; the rest are the other authored kinds.
     /// </summary>
     public static ArgumentState Bind(string inputKey, string binding, string? literal = null) =>
         new(inputKey, binding switch
@@ -63,6 +66,7 @@ internal static partial class CredentialLiteralTestSupport
             "UnpickedSecret" => ArgumentValue.FromClr(null, "Secret"),
             "EmptyLiteral" => ArgumentValue.FromClr(JsonSerializer.SerializeToElement(string.Empty), "Literal"),
             "Object" => ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { note = Literal }), "Object"),
+            "CredentialEntry" => ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { Authorization = Literal }), "Object"),
             "Variable" => ArgumentValue.FromClr(JsonSerializer.SerializeToElement("variable-reference"), "Variable"),
             "JavaScript" => ArgumentValue.FromClr(JsonSerializer.SerializeToElement($"'{Literal}'"), "JavaScript"),
             _ => throw new ArgumentOutOfRangeException(nameof(binding), binding, null)

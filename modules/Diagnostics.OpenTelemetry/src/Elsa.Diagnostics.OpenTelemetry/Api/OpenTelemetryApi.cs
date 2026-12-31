@@ -189,11 +189,12 @@ public static class OpenTelemetryApi
 
         var feed = services.GetRequiredService<IOpenTelemetryLiveFeed>();
         var writer = services.GetRequiredService<OpenTelemetrySseStreamWriter>();
+        using var live = context.CreateLiveStreamSource();
         try
         {
-            await writer.StreamAsync(response, feed.SubscribeAsync(filter, context.RequestAborted), context.RequestAborted);
+            await writer.StreamAsync(response, feed.SubscribeAsync(filter, live.Token), live.Token);
         }
-        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        catch (OperationCanceledException) when (live.IsCancellationRequested)
         {
         }
     }

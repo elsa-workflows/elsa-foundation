@@ -98,7 +98,6 @@ const activityGraphAuthoringFixture = searchParams.get("mode") === "activity-def
 const activityIconsFixture = searchParams.get("mode") === "activity-icons";
 const activityDuplicateEditorFixture = searchParams.get("mode") === "activity-duplicate-editor";
 const navPlacementFixture = searchParams.get("mode") === "nav-placement";
-const homeDashboardFixture = searchParams.get("mode") === "home-dashboard";
 const homeFixture = searchParams.get("mode") === "home";
 const settingsFixture = searchParams.get("mode") === "settings";
 const userMenuFixture = searchParams.get("mode") === "user-menu";
@@ -306,7 +305,7 @@ function browserGraphAuthoringDraft(): ActivityDefinitionDraftView {
 
 const expressionDescriptors: StudioExpressionDescriptor[] = [
   { type: "Input", displayName: "Input", editingMode: "reference" },
-  { type: "JavaScript", displayName: "JavaScript", editingMode: "text" },
+  { type: "JavaScript", displayName: "JavaScript", shortName: "JS", editingMode: "text" },
   { type: "Liquid", displayName: "Liquid", editingMode: "text" },
   { type: "Literal", displayName: "Literal", editingMode: "literal" },
   { type: "Object", displayName: "Object", editingMode: "structured" },
@@ -492,6 +491,7 @@ const scalarInputDescriptor: StudioActivityDescriptor = {
     { name: "Rate", displayName: "Rate", typeName: "System.Double" },
     { name: "Duration", displayName: "Duration", typeName: "System.TimeSpan" },
     { name: "Priority", displayName: "Priority", typeName: "System.String", uiSpecifications: { options: [{ label: "Normal", value: "normal" }, { label: "High", value: "high" }] } },
+    { name: "ContentType", displayName: "Content type", typeName: "System.String", uiHint: "combobox", uiSpecifications: { options: ["application/json", "text/plain", "text/html"].map(value => ({ label: value, value })) } },
     { name: "Identifier", displayName: "Identifier", typeName: "System.Guid" },
     { name: "Notes", displayName: "Notes", typeName: "System.String", uiHint: "multiline" },
     { name: "References", displayName: "References", typeName: "System.String", collectionKind: "List", uiHint: "singleline" }
@@ -527,7 +527,7 @@ const connectionPickerExpressionEditor: StudioExpressionEditorContribution = {
 
 const scalarInputValues: Record<string, unknown> = {
   PolicyReference: "abc", ProposedPremium: 100.5, RenewalCount: 1, Rate: 0.5,
-  Duration: "00:00:30", Priority: "normal", Identifier: "", Notes: "", References: []
+  Duration: "00:00:30", Priority: "normal", ContentType: "", Identifier: "", Notes: "", References: []
 };
 
 const secretPickerExpressionEditor: StudioExpressionEditorContribution = {
@@ -612,7 +612,7 @@ function Fixture() {
           <ActivityPropertiesPanel
             activity={activity}
             descriptor={activeDescriptor}
-            editors={scalarInputsFixture || referenceFixture ? builtInPropertyEditors : []}
+            editors={scalarInputsFixture || referenceFixture || dictionaryFixture ? builtInPropertyEditors : []}
             expressionEditors={connectionReferenceFixture ? [connectionPickerExpressionEditor]
               : secretReferenceFixture ? [secretPickerExpressionEditor] : []}
             expressionDescriptors={connectionReferenceFixture
@@ -1232,8 +1232,6 @@ function publicationReview(): PublicationReviewState {
       policySource: "host",
       policyRevision: 12,
       canActivate: !conflictOutcome,
-      claims: [{ key: triggerKey, cardinality: "exclusive" }],
-      triggers: [{ change: "added", key: triggerKey, cardinality: "exclusive" }],
       conflicts: conflict ? [conflict] : []
     },
     versionPreflight: {
@@ -1423,11 +1421,6 @@ async function renderRequestedFixture() {
   if (homeFixture) {
     const { HomeFixture } = await import("./homeFixture");
     root.render(<HomeFixture />);
-    return;
-  }
-  if (homeDashboardFixture) {
-    const { HomeDashboardFixture } = await import("./homeDashboardFixture");
-    root.render(<HomeDashboardFixture />);
     return;
   }
   if (searchParams.get("mode") === "workflow-templates") {

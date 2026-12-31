@@ -1,13 +1,12 @@
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
-using Elsa.Secrets.Core.Encryption;
-using Elsa.Secrets.Encryption;
 using Elsa.AI.Core.Storage;
 using Elsa.AI.Persistence.EntityFrameworkCore;
 using Elsa.AI.Persistence.EntityFrameworkCore.Services;
 using Elsa.AI.Persistence.EntityFrameworkCore.Stores;
 using Elsa.AI.Tests;
 using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Secrets.Core.Encryption;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 

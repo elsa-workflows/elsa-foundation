@@ -6,8 +6,8 @@ using static Elsa.Workflows.Engine.Model.TestWf;
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 /// <summary>
-/// The release 1 port of the old core's GraphActivity and Complete (K6; GA test drive card 3): a reusable activity's
-/// boundary, its inputs, variables and outputs, its outcome mappings, and the Complete exit from any depth of its body.
+/// GraphActivity and Complete, listed with the "activity ports" in the check output: a reusable activity's boundary,
+/// its inputs, variables and outputs, its outcome mappings, and the Complete exit from any depth of its body.
 /// </summary>
 internal static class GraphChecks
 {
@@ -160,8 +160,8 @@ internal static class GraphChecks
 
         foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })
         {
-            var store = new InMemoryStore(1, () => Environment.TickCount64);
-            var owner = new Owner("graph", 0, store, registry, new Network());
+            var store = new InMemoryFixture(1, () => Environment.TickCount64);
+            var owner = new Owner("graph", 0, store.Store, registry, new Network());
             await owner.StartAsync();
 
             async Task<NativeState?> Run(string workflow)

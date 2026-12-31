@@ -30,6 +30,8 @@ Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.Blocks.get -> string
 Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.Blocks.set -> void
 Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.Channel.get -> string!
 Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.Channel.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.IfUncertain.get -> Elsa.Integrations.Sdk.Delivery.UncertainDelivery
+Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.IfUncertain.set -> void
 Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.ReplyBroadcast.get -> bool?
 Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.ReplyBroadcast.set -> void
 Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.ReplyInThread(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
@@ -42,6 +44,8 @@ Elsa.Integrations.Connectors.Slack.Activities.SendMessage.Blocks.get -> string?
 Elsa.Integrations.Connectors.Slack.Activities.SendMessage.Blocks.set -> void
 Elsa.Integrations.Connectors.Slack.Activities.SendMessage.Channel.get -> string!
 Elsa.Integrations.Connectors.Slack.Activities.SendMessage.Channel.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.SendMessage.IfUncertain.get -> Elsa.Integrations.Sdk.Delivery.UncertainDelivery
+Elsa.Integrations.Connectors.Slack.Activities.SendMessage.IfUncertain.set -> void
 Elsa.Integrations.Connectors.Slack.Activities.SendMessage.SendMessage(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
 Elsa.Integrations.Connectors.Slack.Activities.SendMessage.Text.get -> string!
 Elsa.Integrations.Connectors.Slack.Activities.SendMessage.Text.set -> void

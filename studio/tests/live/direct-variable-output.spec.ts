@@ -4,6 +4,7 @@ import { signIn } from "./support/journey";
 import type { ActivityDefinitionDraftView } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionTypes";
 import type { ActivityNode } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import { activityEditorViews, expectSaved, reviewPublication } from "../workflowEditor";
+import { chooseVariable, variableField } from "../workflowData";
 
 test.skip(process.env.VARIABLE_OUTPUT_VALIDATION !== "owned", "Requires an explicitly owned separate validation store.");
 const backend = process.env.ELSA_WORKBENCH_URL!;
@@ -52,13 +53,12 @@ test("direct graph Variable source survives Studio publication and returns the f
   await source.getByRole("button", { name: "Change value source", exact: true }).click();
   const syntax = source.getByRole("combobox", { name: "Expression type", exact: true });
   await syntax.focus(); await syntax.press("v"); await syntax.press("Enter"); await expect(syntax).toHaveValue("Variable");
-  const picker = source.getByRole("combobox", { name: "Sum", exact: true });
-  await expect(picker.locator('option[value="workflow::running-total"]')).toBeEnabled();
-  await picker.focus(); await picker.press("r"); await picker.press("Enter"); await expect(picker).toHaveValue("workflow::running-total");
+  const picker = variableField(source, "Sum");
+  await chooseVariable(page, picker, "RunningTotal");
   await expectSaved(page); await capture(page, info, "variable-source-selected-light");
   const saved = await api<ActivityDefinitionDraftView>(`/design/activities/drafts/${outer.draft.draftId}`);
   expect((saved.provider.payload as { outputMappings: unknown[] }).outputMappings).toEqual([{ outputReferenceKey: "sum", source: { syntax: "Variable", value: reference } }]);
-  await page.reload(); await views.getByRole("tab", { name: /^Outputs/ }).click(); await expect(picker).toHaveValue("workflow::running-total");
+  await page.reload(); await views.getByRole("tab", { name: /^Outputs/ }).click(); await expect(picker).toContainText("RunningTotal");
   await page.getByRole("radio", { name: "Dark", exact: true }).check(); await page.setViewportSize({ width: 360, height: 1000 }); await source.scrollIntoViewIfNeeded(); await capture(page, info, "variable-source-reopened-dark-narrow");
   await page.setViewportSize({ width: 1440, height: 1000 });
   await reviewPublication(page);

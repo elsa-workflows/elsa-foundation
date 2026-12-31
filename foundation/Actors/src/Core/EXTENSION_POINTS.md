@@ -67,6 +67,13 @@ of an actor known to have existed.
 ValueTask<bool> HasCommittedRetirementAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default);
 ```
 
+[`IActorLabelCounts`](Reads.cs) *(Core — Elsa.Actors.Core)*. Count a tenant's actors by the value of a label
+without reading each actor. Actors without the label are returned.
+
+```csharp
+ValueTask<ActorLabelCounts> CountByLabelAsync(BoundScope scope, string type, string label, CancellationToken cancellationToken = default);
+```
+
 [`IActorSequencedJournalReads`](Reads.cs) *(Core — Elsa.Actors.Core)*. Supply sequence bounds and
 retained journal entries together for readers that need a stable snapshot.
 
@@ -87,10 +94,11 @@ ValueTask<ActorRetentionPage> DeleteExpiredAsync(BoundScope scope, IActorType ac
     CancellationToken cancellationToken = default);
 ```
 
-**Known implementations** (cross-domain, workflow engine)
+**Known implementations**
 
-- [`RootReads`](../../../../engine/src/Elsa.Workflows.Engine/Actors/RootReads.cs) in `Elsa.Workflows.Engine`
-  implements the five read interfaces shared by the following providers.
+- [`ActorReads`](../Actors/Admissions/ActorReads.cs) in `Elsa.Actors` implements the five shared read interfaces.
+  [`RootReads`](../../../../engine/src/Elsa.Workflows.Engine/Actors/RootReads.cs) in `Elsa.Workflows.Engine`
+  delegates those reads to it for both providers.
 - [`RootRetention`](../../../../engine/src/Elsa.Workflows.Engine/Actors/RootRetention.cs) in `Elsa.Workflows.Engine`
   implements the retention operations for both providers.
 - [SQLite reads](../../../../engine/src/Persistence/Sqlite/SqliteEmbeddedReads.cs) supply the read interfaces.
@@ -129,10 +137,10 @@ Both SQLite and server providers use this entry point.
 A qualified, persisted root calls `void RetainFirstResponse(string key, string? payload)` to stage the
 first response under a host-owned key. A null payload records completion without a response.
 
-**Known implementation** (cross-domain, `Elsa.Workflows.Engine`)
+**Known implementation** (built-in actor runtime)
 
-- [`ActorAdapter.ActorTurn`](../../../../engine/src/Elsa.Workflows.Engine/Durable/ActorTurn.cs)
-  stages the response in the turn commit. [`WorkflowActor`](../../../../engine/src/Model/WorkflowActors/WorkflowActor.cs)
+- [`ActorAdapter.ActorTurn`](../Actors/Durable/ActorTurn.cs)
+  stages the response in the turn commit. The engine's [`WorkflowActor`](../../../../engine/src/Model/WorkflowActors/WorkflowActor.cs)
   requests this capability when the host supplies a retained response key.
 
 ### Provider mappings
@@ -143,15 +151,16 @@ The provider selects exactly one mapper by actor key and contribution type. The 
 - [`IActorContributionMapper<T>`](Contributions.cs) maps one contribution through
   `void Map(T data, ActorContributionContext context, IActorRowStager rows)`. The provider supplies the tenant,
   exact reference, revision, store time and one-based ordinal for that contribution type.
-  [`EfStore.BindWorkerNode`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RootWorker.cs)
-  selects each declared type through `WorkflowMappers` and `ContributionMapper.For<T, TRow>`. `ContributionBindings.Stage` dispatches the call.
+  [`ActorOwners`](../Persistence/EntityFrameworkCore/Commits/ActorOwners.cs) selects a mapping for each declared type
+  through [`ContributionMapping.Bind`](../Persistence/EntityFrameworkCore/ContributionMapping.cs).
+  `ContributionBindings.Stage` dispatches the call.
 - [`IActorJournalProjector`](Contributions.cs) receives one `ActorJournalRow` at a time in append order through
   `void Project(ActorJournalRow journal, IActorRowStager rows)`. The entry count includes gaps.
   The provider binds the stager to the assigned journal address before each call. The projector sees the
   original entry slots and cannot read or change the storage address.
-  [`EfStore.CommitOwnedAsync`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.Owned.cs)
-  passes `PlaybackBatch.Write` to `RowGroups`. The batch uses a fixed `WorkflowJournalProjector` and adds
-  its staged playback rows to the same set-based command as the journal insert.
+  [`EfStore.CommitOwnedAsync`](../Persistence/EntityFrameworkCore/Commits/EfStore.Owned.cs)
+  passes the configured [`JournalProjection.Write`](../Persistence/EntityFrameworkCore/Commits/JournalMapping.cs)
+  to `RowGroups` to add the staged rows to the same set-based command as the journal insert.
 - [`IActorRowStager`](Contributions.cs) accepts a registered row through
   `void Stage<TRow>(TRow row) where TRow : notnull`. Each mapper or projector call gets a fresh stager.
   Only the calling thread can stage rows, and returning or throwing closes the stager.
@@ -159,20 +168,21 @@ The provider selects exactly one mapper by actor key and contribution type. The 
 
 **Known implementations**
 
-- [`EfStore.RecordedValueMapper`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RecordedValues.cs)
+- [`WorkflowContributionMappings.RecordedValueMapper`](../../../../engine/src/Persistence/EntityFrameworkCore/WorkflowContributionMappings.cs)
   *(cross-domain)* maps recorded values for worker turns and inline promotion.
-- [`EfStore.WorkflowOutputMapper`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RootTerminalOutput.cs)
+- [`WorkflowContributionMappings.WorkflowOutputMapper`](../../../../engine/src/Persistence/EntityFrameworkCore/WorkflowContributionMappings.cs)
   *(cross-domain)* stages filtered terminal output with its finished checkpoint.
-- [`InMemoryWorkflowContributions.WorkflowOutputMapper`](../../../../engine/src/Elsa.Workflows.Engine/Actors/InMemoryWorkflowContributions.cs)
+- [`InMemoryWorkflowContributions.WorkflowOutputMapper`](../../../../engine/tests/Persistence/InMemory.Testing/InMemoryWorkflowContributions.cs)
   *(cross-domain)* stages an immutable copy of the named output.
-- [`InMemoryWorkflowContributions.RecordedValueMapper`](../../../../engine/src/Elsa.Workflows.Engine/Actors/InMemoryWorkflowContributions.cs)
-  *(cross-domain)* stages immutable recorded values for the reference store. The host supplies both mappings
+- [`InMemoryWorkflowContributions.RecordedValueMapper`](../../../../engine/tests/Persistence/InMemory.Testing/InMemoryWorkflowContributions.cs)
+  *(cross-domain)* stages immutable recorded values for the reference store. The test host supplies both mappings
   to `ActorAdapter`, which binds only the types each actor declares.
 - [`WorkflowJournalProjector`](../../../../engine/src/Persistence/EntityFrameworkCore/WorkflowJournalProjector.cs)
-  *(cross-domain)* classifies workflow observations and gaps. [`PlaybackBatch`](../../../../engine/src/Persistence/EntityFrameworkCore/PlaybackBatch.cs)
-  stages them in the provider's existing command.
-- [`ActorRowStager`](../../../../engine/src/Elsa.Workflows.Engine/Durable/ContributionBindings.cs)
-  *(cross-domain)* implements the restricted row stager.
+  *(cross-domain)* classifies workflow observations and gaps.
+  [`WorkflowJournalMapping`](../../../../engine/src/Persistence/EntityFrameworkCore/WorkflowJournalMapping.cs)
+  binds the projector and its playback row mappings for the composed store.
+- [`ActorRowStager`](../Actors/Durable/ContributionBindings.cs)
+  in `Elsa.Actors` implements the restricted row stager.
 
 ## Events
 

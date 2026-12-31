@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioActivityDescriptor, StudioExpressionDescriptor } from "@elsa-workflows/studio-sdk";
 import { builtInPropertyEditors } from "../../../../../../../../studio/src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
 import { IntrinsicInspector } from "../IntrinsicInspector";
+import { chosenVariable, offeredVariables, pickVariable } from "../../variables/__tests__/pickVariable";
 import { createActivityNode } from "../../workflow-model/workflowAdapter";
 import { readIntrinsicDescriptor } from "../../workflow-model/intrinsicActivities";
 import type { ActivityNode, VisibleVariableView } from "../../workflow-model/workflowTypes";
@@ -74,7 +75,7 @@ function renderInspector(activity: typeof setVariableActivity, node: ActivityNod
 
 it.each([["Set Variable", setVariableActivity], ["Set Output", setOutputActivity]])("lets a reader of %s change nothing", (_name, activity) => {
   const container = render(React.cloneElement(inspector(activity, createActivityNode(activity, "node-1")), { readOnly: true }));
-  const controls = [...container.querySelectorAll<HTMLInputElement>("select, input, textarea")];
+  const controls = [...container.querySelectorAll<HTMLInputElement>("select, input, textarea, .wf-picker-trigger")];
   expect(controls.length).toBeGreaterThan(1);
   expect(controls.filter(control => !control.disabled && !control.readOnly)).toEqual([]);
 });
@@ -110,7 +111,7 @@ describe("IntrinsicInspector", () => {
     const retargeted: ActivityNode = { ...node, intrinsic: { ...node.intrinsic!, variable: { referenceKey: "row", declaringScopeId: "container-1" } } };
     flushSync(() => active!.root.render(inspector(setVariableActivity, retargeted, vi.fn(), changed)));
     expect(expectedType(container)).toBe("Expected type: String");
-    expect(container.querySelector('input[type="text"]')).not.toBeNull();
+    expect(container.querySelector('textarea')).not.toBeNull();
     expect(container.querySelector('input[type="checkbox"]')).toBeNull();
   });
 
@@ -132,13 +133,7 @@ describe("IntrinsicInspector", () => {
     const node = createActivityNode(setVariableActivity, "set-1");
     const { container } = renderInspector(setVariableActivity, node);
 
-    const picker = container.querySelector<HTMLSelectElement>(".wf-intrinsic-variable select");
-    expect(picker).not.toBeNull();
-    expect([...picker!.options].map(option => option.textContent)).toEqual([
-      "Select a variable…",
-      "Counter · workflow",
-      "Row · container"
-    ]);
+    expect(offeredVariables(container).map(option => option.textContent)).toEqual(["Counter", "Row container"]);
 
     // The value input renders in the properties panel; the "variable" pseudo-input does NOT (it is
     // authored by the picker instead), so "Variable" appears exactly once — as the picker label.
@@ -151,9 +146,7 @@ describe("IntrinsicInspector", () => {
     const node = createActivityNode(setVariableActivity, "set-1");
     const { container, onChange } = renderInspector(setVariableActivity, node);
 
-    const picker = container.querySelector<HTMLSelectElement>(".wf-intrinsic-variable select")!;
-    picker.value = "container-1::row";
-    flushSync(() => picker.dispatchEvent(new Event("change", { bubbles: true })));
+    pickVariable(container, "Row");
 
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
       nodeId: "set-1",
@@ -174,7 +167,7 @@ describe("IntrinsicInspector", () => {
       }
     };
     const { container } = renderInspector(setVariableActivity, node);
-    expect(container.querySelector<HTMLSelectElement>(".wf-intrinsic-variable select")!.value).toBe("workflow::counter");
+    expect(chosenVariable(container)).toBe("Counter");
   });
 
   it("uses the selected output's declared JSON type for compatible variable editing", () => {

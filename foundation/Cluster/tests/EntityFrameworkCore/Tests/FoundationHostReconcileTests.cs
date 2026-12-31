@@ -236,7 +236,7 @@ public sealed class FoundationHostReconcileTests(FoundationHostFeed feed, ITestO
 
         Assert.True(DateTimeOffset.UtcNow < nextAttemptAt, "External activation must precede the retry deadline.");
         var originalFailureLog = "Eager activation of shell 'default' failed";
-        var ownSuccessLog = "Eagerly activated shell 'default' at boot.";
+        var ownSuccessLog = "Eagerly activated shell 'default' at boot in";
         var failureCountAfterExternalActivation = CountOccurrences(_host.Output, originalFailureLog);
         var successCountAfterExternalActivation = CountOccurrences(_host.Output, ownSuccessLog);
         Assert.Equal(1, failureCountAfterExternalActivation);

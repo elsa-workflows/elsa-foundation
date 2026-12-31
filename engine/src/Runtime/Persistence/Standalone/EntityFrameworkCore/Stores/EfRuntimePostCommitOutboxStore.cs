@@ -26,8 +26,14 @@ internal sealed class EfRuntimePostCommitOutboxStore(RuntimeDbContext context, I
         var scope = EfRuntimeOperationalStoreSupport.RequireScope(accessContextAccessor);
         var scopeHash = EfRuntimeOperationalStoreSupport.Hash(scope);
         var nowTicks = request.Now.UtcTicks;
-        var candidates = await context.RuntimePostCommitOutbox
-            .Where(row => row.ScopeKeyHash == scopeHash && row.ClaimableIsEligible && row.ClaimableAtUtcTicks <= nowTicks)
+        var due = context.RuntimePostCommitOutbox
+            .Where(row => row.ScopeKeyHash == scopeHash && row.ClaimableIsEligible && row.ClaimableAtUtcTicks <= nowTicks);
+        if (request.OutboxItemId is { } outboxItemId)
+        {
+            var id = RowId(scope, outboxItemId);
+            due = due.Where(row => row.Id == id);
+        }
+        var candidates = await due
             .OrderBy(row => row.ClaimableAtUtcTicks)
             .ThenBy(row => row.RecordedAtUtcTicks)
             .ThenBy(row => row.Id)

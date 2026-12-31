@@ -1,3 +1,4 @@
+using Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
 using System.Text.RegularExpressions;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Persistence.EntityFrameworkCore;
@@ -37,38 +38,18 @@ public sealed class EngineMySqlDbContext(DbContextOptions<EngineMySqlDbContext> 
         SELECT EXISTS (SELECT * FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = '{EngineStorePrecondition.MarkerTable}') AS `Value`
         """, cancellationToken);
 
-    /// <summary>Whether a JSON document contains another one.</summary>
-    internal static bool JsonContains(string document, string part) => throw new NotSupportedException("Only a query can call this.");
-
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
-        modelBuilder.HasDbFunction(() => JsonContains("", "")).HasName("json_contains").IsBuiltIn();
+        ActorMappings.MapJsonContains(modelBuilder);
         NumberRows(modelBuilder, "MySQL:ValueGenerationStrategy", "bigint AUTO_INCREMENT");
         AddNodeSignals(modelBuilder, "bigint AUTO_INCREMENT");
-        modelBuilder.Entity<NameLockEntity>(b =>
-        {
-            b.ToTable("elsa_engine_name_lock");
-            b.HasKey(x => x.Id);
-            b.Property(x => x.Id).ValueGeneratedNever();
-        });
-        IndexOperatorCommands(modelBuilder);
-        modelBuilder.Entity<MessageEntity>(b =>
-        {
-            // MySQL numbers a column only when the table is created with a key on it.
-            b.HasAlternateKey(x => x.Seq);
-            b.HasIndex(x => new { x.Partition, x.Seq }, "IX_elsa_engine_message_Partition_Seq");
-        });
-
+        ActorMappings.MySqlIndexes(modelBuilder);
         // The filters of these four ask for a value in a column that the index doesn't hold. Only publications with a receipt are unique:
         // a unique index leaves out the rows where a column is null.
         modelBuilder.Entity<EventPublicationEntity>().Property<bool?>(HasReceipt).HasComputedColumnSql("CASE WHEN `ReceiptUntil` IS NOT NULL THEN 1 END");
         ReplaceIndex<EventPublicationEntity>("Replay", nameof(EventPublicationEntity.Tenant), nameof(EventPublicationEntity.Key),
             nameof(EventPublicationEntity.Operation), HasReceipt).IsUnique();
-        modelBuilder.Entity<WorkerAssignmentEntity>().Property<bool>(HasPendingResult).HasComputedColumnSql("`PendingResult` IS NOT NULL");
-        ReplaceIndex<WorkerAssignmentEntity>("PendingResult", HasPendingResult, nameof(WorkerAssignmentEntity.Partition), nameof(WorkerAssignmentEntity.Tenant),
-            nameof(WorkerAssignmentEntity.Actor), nameof(WorkerAssignmentEntity.Creation), nameof(WorkerAssignmentEntity.Generation));
-        ReplaceIndex<SubscriptionEntity>("CatchUp", nameof(SubscriptionEntity.CatchThrough));
-
+        ActorMappings.MySqlAssignments(modelBuilder);
         foreach (var entity in modelBuilder.Model.GetEntityTypes())
         {
             RewriteCheckConstraints(entity, sql => Translate(entity, sql));
@@ -81,11 +62,7 @@ public sealed class EngineMySqlDbContext(DbContextOptions<EngineMySqlDbContext> 
         // MySQL refuses a constraint on a column it numbers.
         modelBuilder.Entity<EventStartTargetEntity>().Metadata.RemoveCheckConstraint("CK_elsa_engine_event_start_target_Ordinal");
 
-        CheckTenants(modelBuilder, "char_length(`Tenant`) BETWEEN 1 AND 64 AND NOT regexp_like(`Tenant`, '[^a-z0-9-]', 'c')");
-        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_elsa_engine_child_cascade_Children",
-            "json_type(`Children`) = 'ARRAY' AND `Cursor` < json_length(`Children`) + coalesce(json_length(`Jobs`, '$.Entries'), 0)"));
-        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_elsa_engine_child_cascade_Jobs",
-            "`Jobs` IS NULL OR coalesce(json_type(json_extract(`Jobs`, '$.Entries')) = 'ARRAY' AND json_length(`Jobs`, '$.Entries') > 0, false)"));
+        ActorMappings.MySqlTenants(modelBuilder);
         ApplyOrdinalCollation(modelBuilder, ExpectedProviderName);
         MapDocuments(modelBuilder, "json");
 
@@ -98,7 +75,7 @@ public sealed class EngineMySqlDbContext(DbContextOptions<EngineMySqlDbContext> 
         }
     }
 
-    private const string HasReceipt = "HasReceipt", HasPendingResult = "HasPendingResult";
+    private const string HasReceipt = "HasReceipt";
 
     /// <summary>The model writes its constraints for PostgreSQL and SQLite. MySQL quotes names in its own way, and its <c>length</c> counts bytes.</summary>
     private static string Translate(IMutableEntityType entity, string sql)

@@ -55,7 +55,7 @@ internal static class ScheduleChecks
               // Deeper than a Flowchart's direct children, a trigger counts only through the start node: here the run begins at 'a'.
               Refused(() => new PrototypeSchedules(new WorkflowRegistry().Add(Workflow("deep", Flowchart("flow",
                   [Event("a", "never"), Sequence("s", Timer("t", "PT1M"), Set("o", "x", 1))], []))))),
-            "a Timer away from where a run begins is refused, as the old core refuses to publish it, also one below a Flowchart child that is not its start");
+            "a Timer away from where a run begins is refused, also one below a Flowchart child that is not its start");
         check(Refused(() => new PrototypeSchedules(new WorkflowRegistry().Add(Workflow("zero", Timer("t", "PT0S"))))) &&
               Refused(() => new PrototypeSchedules(new WorkflowRegistry().Add(Workflow("tiny", Timer("t", "PT0.0001S"))))) &&
               Refused(() => new PrototypeSchedules(new WorkflowRegistry().Add(Workflow("huge", Timer("t", "P99999999Y"))))) &&
@@ -457,19 +457,19 @@ internal static class ScheduleChecks
     {
         const long initial = 1_703_010_000_000;
         var now = initial;
-        var store = new InMemoryStore(1, () => now);
+        var store = new InMemoryFixture(1, () => now);
         var scope = ContractScopes.Bind("parked-schedule");
         var acceptor = new ParkedAcceptor();
         var actor = new ObservedSchedule(new ScheduleActor(null, acceptor))
         {
             ObserveJob = job => acceptor.Deadlines.Enqueue(job.Deadline)
         };
-        var edge = new InMemoryIngress(store, new Requests("schedule-park"), "schedule-park", (_, kind) => kind == ActorCore.Kinds.Recover);
-        var reads = new ActorList(store, 7);
-        Worker NewWorker(string node) => new(node, 0, store, new ActorAdapter(store, actor),
-            new WorkerOptions { Monotonic = () => now - initial, MaxAttempts = 2 });
+        var edge = store.Ingress(new RequestLog("schedule-park"), "schedule-park", (_, kind) => kind == ActorCore.Kinds.Recover);
+        var reads = store.Reads(7);
+        SimulatedOwner NewWorker(string node) => new(node, 0, store.Store, store.Bind(actor),
+            new OwnerSettings { Monotonic = () => now - initial, MaxAttempts = 2 });
         var first = NewWorker("before-schedule-Park");
-        await using var original = (await new DurableHost([first]).ActivateAsync(0))!;
+        await using var original = (await first.ActivateAsync(0))!;
         var header = new ScheduleHeader(new(RecurringSchedule.Interval, "PT1S"), "unused", 1) { Authority = "pinned" };
         var started = await edge.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, JsonSerializer.Serialize(header))),
             "schedule-birth", ActorCore.Kinds.Start);
@@ -489,7 +489,7 @@ internal static class ScheduleChecks
         await original.DisposeAsync();
 
         var next = NewWorker("after-schedule-Park");
-        await using var replacement = (await new DurableHost([next]).ActivateAsync(0))!;
+        await using var replacement = (await next.ActivateAsync(0))!;
         await Pump(replacement);
         var admitted = await edge.SendAsync(scope, target, "recover-schedule", ActorCore.Kinds.Recover,
             JsonSerializer.Serialize(new ActorCore.OperatorCommand(selected)));
@@ -499,7 +499,7 @@ internal static class ScheduleChecks
               acceptor.Offered.SequenceEqual([offer, offer]) && acceptor.Deadlines.SequenceEqual([job.Deadline, job.Deadline]),
             "Recover restarts the exact parked offer with the original timed-job deadline on the replacement owner");
 
-        static async Task Pump(IScopeActivation owner)
+        static async Task Pump(SimulatedActivation owner)
         {
             for (var i = 0; i < 12; i++)
             {

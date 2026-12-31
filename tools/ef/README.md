@@ -39,9 +39,11 @@ model no longer matches its migration. So a model change that needs another tabl
 - A class, namespace or context may still get another name, and a module may move. Leave the class names inside the
   snapshots as they are: EF compares tables, not classes.
 - If 4.0 can't ship without a schema change, the owner of the release decides. That pull request takes the check out of
-  `ci.yml` and regenerates the context on all four providers, `bash tools/ef/generate-module-migrations.sh
-  'Secrets.*DbContext'`; the next one puts the check back. A regenerated `Initial` has a new id, so every database of
-  an earlier build has to be created again.
+  `ci.yml` and regenerates the context on the providers whose schema changes, `bash tools/ef/generate-module-migrations.sh
+  'EngineMySqlDbContext'`; the next one puts the check back. A regenerated `Initial` has a new id, so every database of
+  an earlier build on such a provider has to be created again.
+- Paced Calls is a preview module that 4.0 doesn't ship, so it isn't frozen: `PREVIEW_MODULES` in the check names it.
+  Take it out there when the module becomes stable.
 - The OpenIddict contexts of Identity are frozen too. The generator doesn't know them: run `dotnet ef` with their own
   design-time factories. `OpenIddictStoreEnginesTests` compares their models with their migrations, also after an update
   of the OpenIddict packages.

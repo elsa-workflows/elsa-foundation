@@ -15,7 +15,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 /// </summary>
 internal sealed class Network
 {
-    private readonly ConcurrentDictionary<string, Requests> _nodes = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, RequestLog> _nodes = new(StringComparer.Ordinal);
 
     /// <summary>Responses sent, whether or not anybody still waited for them.</summary>
     public int Sent => Volatile.Read(ref _sent);
@@ -28,7 +28,7 @@ internal sealed class Network
     /// <summary>For tests: called as a response reaches its open request, with the reply.</summary>
     public Action<Reply>? OnAnswer { get; set; }
 
-    public Requests Node(string name) => _nodes.GetOrAdd(name, static _ => new Requests());
+    public RequestLog Node(string name) => _nodes.GetOrAdd(name, static _ => new RequestLog());
 
     /// <summary>The engine's transport as the workers of <paramref name="from"/> see it.</summary>
     public IReplyTransport From(string from) => new Link(this, from);
@@ -37,9 +37,9 @@ internal sealed class Network
     {
         public void Send(string node, Reply reply)
         {
-            if (reply.Channel == Request.Response) Interlocked.Increment(ref network._sent);
+            if (reply.Channel == PendingRequest.Response) Interlocked.Increment(ref network._sent);
             if (!network._nodes.TryGetValue(node, out var requests)) return;
-            if (!requests.TryReceive(reply) || reply.Channel != Request.Response) return;
+            if (!requests.TryReceive(reply) || reply.Channel != PendingRequest.Response) return;
             Interlocked.Increment(ref network._answers);
             if (node != from) Interlocked.Increment(ref network._hops);
             network.OnAnswer?.Invoke(reply);
@@ -54,11 +54,11 @@ internal sealed class Network
 /// resolved route, wherever it is owned, by a delivery that carries this node's reply address. The host's <c>pump</c> runs
 /// the workers; a request still open when the pump returns times out.
 /// </summary>
-internal sealed class HttpHost(string node, Requests requests, HttpRoutes routes, IWorkerStore store)
+internal sealed class HttpHost(string node, RequestLog requests, HttpRoutes routes, IWorkerStore store)
 {
     private long _requests;
 
-    public async Task<HttpResponse> SendAsync(HttpRequest request, Worker local, string mode, Func<Task> pump)
+    public async Task<HttpResponse> SendAsync(HttpRequest request, SimulatedOwner local, string mode, Func<Task> pump)
     {
         var id = "q" + Interlocked.Increment(ref _requests);
         var match = HttpRouteMatcher.Match(routes, request.Method, request.Path);

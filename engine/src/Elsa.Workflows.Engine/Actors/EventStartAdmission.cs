@@ -1,9 +1,11 @@
+using Elsa.Actors.Admissions;
+using Elsa.Actors.Durable;
 using System.Text.Json;
 using Elsa.Actors.Addressing;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Durable;
-using MetadataLimitExceeded = Elsa.Workflows.Engine.Durable.MetadataLimitExceeded;
-using StartSpec = Elsa.Workflows.Engine.Durable.StartSpec;
+using MetadataLimitExceeded = Elsa.Actors.Durable.MetadataLimitExceeded;
+using StartSpec = Elsa.Actors.Durable.StartSpec;
 
 namespace Elsa.Workflows.Engine.Actors;
 
@@ -57,7 +59,7 @@ internal sealed class EventStartAdmission(IDeliveryStore store, BoundScope scope
     {
         if (!FoundationRootCreator.IsGeneratedReference(target)) return new(AdmissionOutcome.Refused);
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        budget.CancelAfter(ProtectedStartRules.OneWayBudget);
+        budget.CancelAfter(InlineStartRules.OneWayBudget);
         try
         {
             var found = await store.RunAsync((transaction, token) => transaction.FindEventStartAsync(_tenant, target, exclusive: false, token), budget.Token,
@@ -65,7 +67,7 @@ internal sealed class EventStartAdmission(IDeliveryStore store, BoundScope scope
             if (found.Settled is { } settled) return new(AdmissionOutcome.Duplicate, new ActorRef(EventStartRules.RequireBorn(settled).Reference));
             var selected = start(EventStartRules.Read(_tenant, found));
             var spec = new StartSpec(selected.Type, selected.TypeData, selected.Input, Ephemeral: selected.Ephemeral,
-                History: (Durable.History)selected.History) { ExclusiveKey = selected.ExclusiveKey };
+                History: (Elsa.Actors.Durable.History)selected.History) { ExclusiveKey = selected.ExclusiveKey };
             // The start itself remembers its workflow, so it needs no receipt of its operation.
             var admission = new ProtectedRootAdmission(store, deduplicationWindow: TimeSpan.Zero, pressure);
             return await admission.AdmitAsync(new(_tenant, target, spec, EventTarget: target), protect, budget.Token, cancellationToken, wake) ?? Unavailable();

@@ -1,6 +1,6 @@
 # JTest acceptance suite (Elsa 3 to Elsa 4)
 
-The JTest corpus from the JTest-Nexxbiz repository at commit `b1cde13`, used as the final acceptance run of the Elsa 3
+The JTest corpus from its original repository at commit `b1cde13`, used as the final acceptance run of the Elsa 3
 to Elsa 4 conversion (spec 1235, initiative #3052). The suites run unchanged against an Elsa 3.6.3 baseline server and
 against Elsa 4 through the migration CLI and the migration host (spec Q16), each engine with its own template set. Run results and decisions live in [`ledger/`](ledger/).
 
@@ -31,7 +31,7 @@ not as a baseline.
 Elsa 3.6.3 does not show; what Elsa 4 does there is decided with the JOIN work (#4193), and these suites, or Elsa 4-only
 suites written for that decision, come back then. The baseline-dispatch case stays excluded too (spec Q13).
 
-Fixes to the original corpus files (ledger `baseline-failures.md`, `suite-changes.md`) go back to the JTest-Nexxbiz
+Fixes to the original corpus files (ledger `baseline-failures.md`, `suite-changes.md`) go back to the original corpus
 repository at the end of the initiative (task T047).
 
 ## Tools

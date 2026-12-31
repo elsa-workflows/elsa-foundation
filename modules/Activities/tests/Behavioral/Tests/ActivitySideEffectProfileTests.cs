@@ -23,11 +23,15 @@ public sealed class ActivitySideEffectProfileTests
         typeof(Flowchart.Activities.Flowchart),
         typeof(For.Activities.For),
         typeof(ForEach.Activities.ForEach),
+        // It only reads the request that the run was started or resumed with. A repeat reads the same saved request.
+        typeof(Http.Receiving.HttpEndpoint),
         typeof(Http.Responding.WriteHttpResponse),
         typeof(If.Activities.If),
         typeof(Parallel.Activities.Parallel),
         typeof(ParallelForEach.Activities.ParallelForEach),
         typeof(Primitives.Activities.Break),
+        // It only takes the event that the run was started or resumed with. A repeat takes the same saved event.
+        typeof(Primitives.Activities.Event),
         typeof(Primitives.Activities.Fault),
         typeof(Primitives.Activities.Inline),
         typeof(Primitives.Activities.WriteLine),

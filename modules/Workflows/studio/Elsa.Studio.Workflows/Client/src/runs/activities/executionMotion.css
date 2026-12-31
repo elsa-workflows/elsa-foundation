@@ -2,7 +2,7 @@
   position: absolute;
   z-index: 2;
   inset: 0;
-  border: 2px solid var(--wf-execution-pulse-color, var(--studio-accent));
+  border: 2px solid var(--wf-execution-pulse-color, var(--studio-info));
   border-radius: inherit;
   animation: wf-recorded-activity 900ms ease-out both;
   pointer-events: none;
@@ -13,7 +13,7 @@
 .wf-execution-node-pulse[data-execution-status="Suspended"] { --wf-execution-pulse-color: var(--studio-warning); }
 
 @keyframes wf-recorded-activity {
-  0% { opacity: .9; box-shadow: 0 0 0 0 color-mix(in srgb, var(--wf-execution-pulse-color, var(--studio-accent)) 45%, transparent); }
+  0% { opacity: .9; box-shadow: 0 0 0 0 color-mix(in srgb, var(--wf-execution-pulse-color, var(--studio-info)) 45%, transparent); }
   100% { opacity: 0; box-shadow: 0 0 0 8px transparent; }
 }
 

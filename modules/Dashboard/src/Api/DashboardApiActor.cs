@@ -37,6 +37,7 @@ internal static class DashboardApiActor
                 await memberships.FindAsync(tenant, userId, context.RequestAborted) is { Status: TenantMembershipStatus.Active } membership &&
                 membership.TenantId == tenant && membership.UserId == userId)
                 roleIds.UnionWith(membership.RoleIds);
+            roleIds.UnionWith(principal.FindAll(IdentityClaimTypes.SessionRole).Select(claim => claim.Value));
             if (context.RequestServices.GetService<IRoleStore>() is { } roleStore)
                 foreach (var roleId in roleIds)
                 {

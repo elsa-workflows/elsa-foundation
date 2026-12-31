@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using ActorCore = Elsa.Actors.Core;
@@ -18,7 +17,7 @@ internal static class MigrationPlanRunnerChecks
         const string source = MigrationPlanModel.ModelKey;
         const string target = "target";
         var now = initial;
-        var store = new InMemoryStore(1, () => now);
+        var store = new InMemoryFixture(1, () => now);
         var scope = ContractScopes.Bind("acme");
         var other = ContractScopes.Bind("other");
         var key = RandomNumberGenerator.GetBytes(32);
@@ -240,8 +239,7 @@ internal static class MigrationPlanRunnerChecks
             (await operatorHost.StartAsync(scope, id, new(from, to, expires, NativeExecutionModel.ModelKey))).Actor!.Value;
         async Task<ActorCore.ActorRef> StartActor(string id, string definition, string mode) =>
             (await runtime.StartAsync(scope, id, NativeExecutionModel.Start(definition, mode))).Actor!.Value;
-        async Task<IScopeActivation> Open(string node) => (await new DurableHost(
-            [new Worker(node, 0, store, foundation.Bind(actorType), new WorkerOptions { Monotonic = () => now - initial })])
+        async Task<SimulatedActivation> Open(string node) => (await new SimulatedOwner(node, 0, store.Store, foundation.Bind(actorType), new OwnerSettings { Monotonic = () => now - initial })
             .ActivateAsync(0))!;
         bool FinishedUnderTarget(ActorCore.ActorRef actor) =>
             foundation.ReadCheckpoint(scope.Tenant, actor.Id) is { Status: InstanceStatus.Finished } row &&
@@ -252,7 +250,7 @@ internal static class MigrationPlanRunnerChecks
     {
         const long initial = 1_701_900_000_000;
         var now = initial;
-        var store = new InMemoryStore(1, () => now);
+        var store = new InMemoryFixture(1, () => now);
         var scope = ContractScopes.Bind("legacy-plan");
         var foundation = new InMemoryActorFixture(store, "legacy-plan", 8,
             (_, kind) => kind == ActorCore.Kinds.Terminate);
@@ -282,8 +280,7 @@ internal static class MigrationPlanRunnerChecks
             Encoding.UTF8.GetByteCount(after) - Encoding.UTF8.GetByteCount(before) == reserved && reserved == 2,
             "terminating a persisted version-1 pending checkpoint stays within its two-byte reservation");
 
-        async Task<IScopeActivation> Open(string node, PublicWorkflow type) => (await new DurableHost(
-            [new Worker(node, 0, store, foundation.Bind(type), new WorkerOptions { Monotonic = () => now - initial })])
+        async Task<SimulatedActivation> Open(string node, PublicWorkflow type) => (await new SimulatedOwner(node, 0, store.Store, foundation.Bind(type), new OwnerSettings { Monotonic = () => now - initial })
             .ActivateAsync(0))!;
     }
 
@@ -334,7 +331,7 @@ internal static class MigrationPlanRunnerChecks
         catch (UnauthorizedAccessException) { return true; }
     }
 
-    private static async Task Pump(IScopeActivation owner)
+    private static async Task Pump(SimulatedActivation owner)
     {
         for (var pass = 0; pass < 30; pass++)
         {

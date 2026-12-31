@@ -16,6 +16,7 @@ using Elsa.Secrets.Core.Types;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
@@ -23,7 +24,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace Elsa.Foundation.Identity.ExternalAuthentication.Oidc;
 
 internal sealed class ManagedOidcProtocol(IHttpClientFactory clients, IServiceScopeFactory scopes, IOptions<ManagedOidcOptions> options,
-    IOptions<ExternalAuthenticationOptions> identityOptions, TimeProvider clock, IHostEnvironment? environment = null) : IExternalAuthenticationProtocol
+    IOptions<ExternalAuthenticationOptions> identityOptions, TimeProvider clock, ILogger<ManagedOidcProtocol> logger, IHostEnvironment? environment = null) : IExternalAuthenticationProtocol
 {
     public string Name => "oidc";
 
@@ -89,6 +90,11 @@ internal sealed class ManagedOidcProtocol(IHttpClientFactory clients, IServiceSc
             {
                 form["client_id"] = settings.ClientId;
                 if (settings.Authentication == "client_secret_post") form["client_secret"] = credential.Value!;
+                if (settings.Authentication == "private_key_jwt")
+                {
+                    form["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+                    form["client_assertion"] = credential.Value!;
+                }
             }
             message.Content = new FormUrlEncodedContent(form);
             using var document = await OidcTransport.Send(client, message, ExternalProtocolFailure.UpstreamRejected, token);
@@ -186,11 +192,11 @@ internal sealed class ManagedOidcProtocol(IHttpClientFactory clients, IServiceSc
     private async Task<CredentialValue> Credential(ConnectionRecord connection, OidcSettings settings, CancellationToken token)
     {
         if (settings.Authentication == "none") return new(null, "public-client/v1");
+        if (settings.Authentication == "private_key_jwt") return await Assertion(settings, token);
         var reference = connection.Secrets["clientSecret"];
         if (string.IsNullOrWhiteSpace(reference.Name) || reference.TypeName is not (null or SecretTypeNames.Text))
             throw new OidcFailure(ExternalProtocolFailure.InvalidConfiguration);
-        await using var scope = scopes.CreateAsyncScope();
-        scope.ServiceProvider.GetRequiredService<IPersistenceAccessContextBinder>().Bind(PersistenceAccessContext.Scoped(new PersistenceScope(identityOptions.Value.TenantId)));
+        await using var scope = HostTenantScope();
         var resolver = scope.ServiceProvider.GetService<ISecretValueResolver>();
         if (resolver is null) throw new OidcFailure(ExternalProtocolFailure.SecretUnavailable);
         ResolvedSecret resolved;
@@ -204,6 +210,31 @@ internal sealed class ManagedOidcProtocol(IHttpClientFactory clients, IServiceSc
             throw new OidcFailure(ExternalProtocolFailure.SecretUnavailable);
         return new(resolved.Value, Fingerprint(metadata.Id, reference.Name, reference.Scope, metadata.CurrentVersion?.ToString(CultureInfo.InvariantCulture),
             metadata.UpdatedAt?.UtcTicks.ToString(CultureInfo.InvariantCulture), resolved.Value));
+    }
+
+    private AsyncServiceScope HostTenantScope()
+    {
+        var scope = scopes.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<IPersistenceAccessContextBinder>().Bind(PersistenceAccessContext.Scoped(new PersistenceScope(identityOptions.Value.TenantId)));
+        return scope;
+    }
+
+    private async Task<CredentialValue> Assertion(OidcSettings settings, CancellationToken token)
+    {
+        await using var scope = HostTenantScope();
+        string? assertion = null;
+        try
+        {
+            if (scope.ServiceProvider.GetService<IOidcClientAssertionSource>() is { } source)
+                assertion = await source.GetAsync(settings.Authority, settings.ClientId, token);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "The token with which this host proves itself to '{Authority}' could not be made.", settings.Authority);
+        }
+        if (string.IsNullOrWhiteSpace(assertion) || assertion.Length > 16384) throw new OidcFailure(ExternalProtocolFailure.SecretUnavailable);
+        // The token is replaced all the time, so a sign-in that has begun can't be bound to its value.
+        return new(assertion, "client-assertion/v1");
     }
 
     private async ValueTask<T> Run<T>(Func<CancellationToken, Task<T>> action, Func<ExternalProtocolFailure, T> failure, CancellationToken cancellationToken)

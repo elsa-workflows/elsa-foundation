@@ -111,6 +111,7 @@ internal static partial class NativeExecutableMapper
                 throw NativeMappingRefusedException.Activity(invalid.Node, $"{message} Change the node so that it follows this rule.");
             }
             workflow.Recordable = new(() => mapping.RecordableValues(workflow));
+            workflow.DescriptionHash = new(() => JsonHashInput.Hash(Native.NativeRecoveryMaterial.Describe(workflow)));
             return workflow;
         }
         catch (NativeMappingRefusedException refused) when (!refused.IsRegistrationRefusal && HasOlderClass(executable, registrations))
@@ -261,9 +262,7 @@ internal static partial class NativeExecutableMapper
             node.InputBindings[key] is not { Literal: { } literal } binding)
             return false;
         if (literal.Presence == ValuePresence.Absent) return true;
-        var omitted = added.DefaultValue ??
-            (!added.IsNullable && NullPolicyDefaults.TryGetTypeDefault(added.Type.Alias, out var value) ? JsonSerializer.SerializeToElement(value) : null);
-        return binding.LiteralValue is { } actual && omitted is { } expected && JsonElement.DeepEquals(actual, expected);
+        return binding.LiteralValue is { } actual && added.DefaultValue is { } expected && JsonElement.DeepEquals(actual, expected);
     }
 
     private static HashSet<string> ResolveOutcomes(ExecutableNode node, Registration registration)
@@ -282,16 +281,25 @@ internal static partial class NativeExecutableMapper
     }
 
     /// <summary>
-    /// The incident strategy the publication pinned (#6727): the two built-ins run; any other is refused at publication,
+    /// The incident strategy the publication pinned (#6727): the three built-ins run; any other is refused at publication,
     /// located on the root, since this host has no way to run it.
     /// </summary>
     private static Native.IncidentStrategy IncidentStrategyOf(WorkflowExecutable executable, string root) => executable.IncidentStrategy switch
     {
         var strategy when strategy.Equals(IncidentStrategyBuiltIns.FaultReference) => Native.IncidentStrategy.Fault,
         var strategy when strategy.Equals(IncidentStrategyBuiltIns.ContinueWithIncidentsReference) => Native.IncidentStrategy.ContinueWithIncidents,
+        var strategy when strategy.Equals(IncidentStrategyBuiltIns.WaitForRetryReference) => Native.IncidentStrategy.WaitForRetry,
         var strategy => throw NativeMappingRefusedException.Activity(root,
-            $"Incident strategy '{strategy.Alias}' version {strategy.Version} does not run on this host, which runs Fault and ContinueWithIncidents (version 1). Choose one of them."),
+            $"Incident strategy '{strategy.Alias}' version {strategy.Version} does not run on this host, which runs Fault, ContinueWithIncidents and WaitForRetry (version 1). Choose one of them."),
     };
+
+    /// <summary>Refuses to hold a faulted activity for a retry in a run that is not saved.</summary>
+    internal static NativeMappingRefusedException? FindUnsupportedIncidentStrategy(WorkflowExecutable executable, PersistenceMode mode) =>
+        mode == PersistenceMode.Ephemeral && executable.IncidentStrategy.Equals(IncidentStrategyBuiltIns.WaitForRetryReference)
+            ? NativeMappingRefusedException.PersistenceMode(executable.RootActivity.ExecutableNodeId,
+                "Incident strategy 'Wait for retry' needs a saved run, which an Ephemeral workflow does not have. Set the workflow's persistence mode to Balanced or Durable, or choose another incident strategy.",
+                DisplayNameOf(executable, executable.RootActivity.ExecutableNodeId))
+            : null;
 
     /// <summary>The node metadata a display name is carried under, where the compiled node has one.</summary>
     private const string DisplayNameMetadataKey = "displayName";
@@ -531,7 +539,6 @@ internal static partial class NativeExecutableMapper
             {
                 DeclaredActivityType = source.ActivityType,
                 WorkflowReferencePins = ReadWorkflowReferencePins(source, registration),
-                RegisteredFirstBurst = descriptor is { EffectFree: true } or { WaitsOnTimerOnly: true },
                 Hosted = leaf ?? (composite is null ? null : CompositeRef(source, registration!)),
                 PreExecutionRefusal = registration is null ? null : RegisteredInputAdmission.Check(source, registration,
                     scope.Graph is not null ||
@@ -683,15 +690,6 @@ internal static partial class NativeExecutableMapper
             var descriptor = registration.Descriptor;
             if (source.Structure is not null)
                 throw NativeMappingRefusedException.Activity(source.ExecutableNodeId, $"The leaf '{descriptor.Type}' declares no structure.");
-            Type? nullPolicyClass = null;
-            if (registration is { ImplementationType: { } implementation } && !typeof(Elsa.Activities.CompositeActivity).IsAssignableFrom(implementation))
-            {
-                var waiting = typeof(Elsa.Activities.IStatefulActivity).IsAssignableFrom(implementation);
-                if (registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Waiting && waiting ||
-                    registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Leaf && !waiting)
-                    nullPolicyClass = implementation;
-            }
-
             return new(descriptor.Type, External: descriptor.SideEffects != Elsa.Activities.SideEffectProfile.ReplaySafe)
             {
                 Outcomes = [.. ResolveOutcomes(source, registration).Order(StringComparer.Ordinal)],
@@ -699,8 +697,7 @@ internal static partial class NativeExecutableMapper
                 RequiredResultPaths = [.. descriptor.Outputs.Where(output => output.IsRequired)
                     .OrderBy(output => output.Key, StringComparer.Ordinal)
                     .Select(output => new Native.RequiredResultPath(output.Path is null or "$" ? "" : output.Path, output.IsNullable))],
-                RequiredNullRefusals = nullPolicyClass is null ? Native.HostedActivityRef.NoRequiredNullRefusals
-                    : RegisteredLeafInvocation.RequiredNullRefusals(nullPolicyClass, descriptor, defaultOnNull),
+                RequiredNullRefusals = RegisteredLeafInvocation.RequiredNullRefusals(registration, defaultOnNull),
                 ProtectedInputs = source.InputBindings.Values.Where(RequiresProtectedValue).Select(binding => binding.InputKey)
                     .Order(StringComparer.Ordinal).ToArray(),
                 PreserveAbsentCaptures = registration.PreservingResultPaths,
@@ -735,7 +732,7 @@ internal static partial class NativeExecutableMapper
         private static Native.NativeBackgroundPlacement? BackgroundPlacement(ExecutableNode source, Elsa.Activities.ActivityDescriptor descriptor)
         {
             if (descriptor.Background is { } declared)
-                return new(declared.TimeoutInput, declared.DefaultTimeoutMilliseconds, declared.TimeoutOutcome);
+                return new(declared.TimeoutInput, declared.DefaultTimeoutMilliseconds, declared.TimeoutOutcome, declared.TimeoutFaultInput);
             if (source.ExecutionPlacement != ActivityExecutionPlacement.Background)
                 return null;
             throw NativeMappingRefusedException.Registration(source.ExecutableNodeId,
@@ -1205,7 +1202,7 @@ internal static partial class NativeExecutableMapper
                 case RuntimeInputBindingSource.Expression:
                     return HostExpression(binding, node, input, scope);
                 case RuntimeInputBindingSource.SecretRead:
-                    throw NativeMappingRefusedException.Binding(node, input, "Secrets are outside release 1 on this host. Type the value in, or use a variable.");
+                    throw NativeMappingRefusedException.Binding(node, input, "Only an input that its activity marks as a credential takes a secret. Add [ActivityInput(IsCredential = true)] to it.");
                 default:
                     throw NativeMappingRefusedException.Binding(node, input, $"A {binding.Source} binding does not run on this host. Bind the input another way.");
             }

@@ -7,9 +7,8 @@ namespace Elsa.Activities.Primitives.Activities;
 
 /// <summary>
 /// A named-event trigger with a dual role, start trigger and mid-flow wait:
-/// as a start trigger, the publish-time trigger extractor reads its <see cref="EventName"/> and records a
-/// durable trigger binding keyed by the event's stimulus so the stimulus router starts a new instance when a
-/// matching event arrives; scheduled mid-flow, it suspends with a typed trigger registration on the same
+/// as a start trigger, publishing the workflow registers its <see cref="EventName"/> and a matching event starts
+/// a new instance; scheduled mid-flow, it suspends with a typed trigger registration on the same
 /// stimulus identity and completes when the named event is raised (the message/signal catch child for BPMN
 /// intermediate catch events).
 /// </summary>
@@ -36,6 +35,7 @@ namespace Elsa.Activities.Primitives.Activities;
 [RefusesSecretBinding(nameof(CanStartWorkflow), SecretBindingRefusalReason.FixedAtPublish)]
 [Activity(ActivityType, Icon = "Bell")]
 [TriggerActivity]
+[ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class Event : StatefulActivity<EventResult, EventWaitState, EventReceived>
 {
     /// <summary>The stable activity type key the trigger extractor's provider matches on.</summary>

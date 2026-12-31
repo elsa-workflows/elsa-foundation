@@ -67,7 +67,7 @@ internal static class OutcomeSelectionChecks
 
         foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })
         {
-            var owner = new Owner("outcomes", 0, new InMemoryStore(1, () => Environment.TickCount64), registry, new Network());
+            var owner = new Owner("outcomes", 0, new InMemoryFixture(1, () => Environment.TickCount64).Store, registry, new Network());
             await owner.StartAsync();
 
             async Task<string?> Output(string workflow)

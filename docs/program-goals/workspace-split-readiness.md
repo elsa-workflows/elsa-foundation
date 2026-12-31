@@ -19,7 +19,7 @@ This bucket exists so feature-development flows remain explicit and portable whi
 - Identifying which workflows, specs, maps, skills, and setup assumptions must remain portable.
 - Keeping feature-development flow guidance explicit rather than buried in foundation-specific docs.
 - Tracking extraction blockers and coupling risks between `elsa-foundation` and future `elsa-workspace`.
-- Preserving Speckit feature/work-unit flow in a way that can move or be mirrored later.
+- Keeping requirements, plans and verification evidence in a way that can move or be mirrored later.
 - Documenting boundaries between Elsa foundation workspace architecture work and feature-development workspace work.
 
 ## Out Of Scope
@@ -32,7 +32,7 @@ This bucket exists so feature-development flows remain explicit and portable whi
 ## Active Objectives
 
 1. Keep feature-development and architecture-development task paths distinguishable.
-2. Ensure Speckit flow guidance remains portable.
+2. Keep feature delivery guidance portable.
 3. Track future extraction blockers as findings before turning them into work units.
 4. Avoid making `elsa-foundation` launch readiness depend on the split happening first.
 
@@ -42,7 +42,7 @@ This bucket exists so feature-development flows remain explicit and portable whi
 - [Skills catalog](../skills/catalog.md)
 - [Knowledge inventory](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/knowledge-inventory.md)
 - [Unfinished work](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md)
-- [Speckit specs](../../specs)
+- [Feature specifications](../../specs)
 - [Maps index](../maps/README.md)
 
 ## Current Roadmap Notes

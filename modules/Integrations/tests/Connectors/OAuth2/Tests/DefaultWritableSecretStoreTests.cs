@@ -4,7 +4,6 @@ using Elsa.Connections.Core.Types;
 using Elsa.Secrets;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Stores;
-using Elsa.Secrets.Stores;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -26,19 +25,19 @@ public sealed class DefaultWritableSecretStoreTests
         Assert.Equal(SecretStoreNames.Encrypted, grant!.StoreName);
     }
 
-    [Fact]
-    public async Task Configured_store_receives_owned_field_secrets_and_oauth_grants()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Authorization_code_uses_the_configured_store_for_owned_fields_verifiers_and_grants(bool includeEncryptedStore)
     {
         var store = new RecordingSecretStore();
         var preview = new MockOAuthServer();
         await using var harness = await OAuth2TestSupport.StartAsync(
             OAuth2TestSupport.AuthorizationCodeScheme(preview),
-            configureServices: services =>
-            {
-                services.Configure<SecretsOptions>(options => options.DefaultWritableStoreName = RecordingSecretStore.StoreName);
-                services.TryAddEnumerable(ServiceDescriptor.Singleton<ISecretStore>(store));
-            },
+            configureServices: services => ConfigureStore(services, store, includeEncryptedStore),
             inlineClientSecret: true);
+
+        Assert.Equal(includeEncryptedStore, harness.Services.GetServices<ISecretStore>().Any(item => item is EncryptedSecretStore));
 
         var ownedName = $"connection:{OAuth2TestSupport.ConnectionName}:{OAuth2SecretFields.ClientSecret.ToLowerInvariant()}";
         var owned = await harness.Secrets.FindAsync(OAuth2TestSupport.TenantId, ownedName);
@@ -76,13 +75,7 @@ public sealed class DefaultWritableSecretStoreTests
         var preview = new MockOAuthServer();
         await using var harness = await OAuth2TestSupport.StartAsync(
             OAuth2TestSupport.ClientCredentialsScheme(preview),
-            configureServices: services =>
-            {
-                services.Configure<SecretsOptions>(options => options.DefaultWritableStoreName = RecordingSecretStore.StoreName);
-                foreach (var descriptor in services.Where(registration => registration.ImplementationType == typeof(EncryptedSecretStore)).ToList())
-                    services.Remove(descriptor);
-                services.TryAddEnumerable(ServiceDescriptor.Singleton<ISecretStore>(store));
-            },
+            configureServices: services => ConfigureStore(services, store, includeEncryptedStore: false),
             inlineClientSecret: true);
 
         await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
@@ -92,6 +85,17 @@ public sealed class DefaultWritableSecretStoreTests
         Assert.Equal(RecordingSecretStore.StoreName, grant!.StoreName);
         Assert.Contains(grantName, store.Written);
         Assert.DoesNotContain(harness.Services.GetServices<ISecretStore>(), item => item is EncryptedSecretStore);
+    }
+
+    private static void ConfigureStore(IServiceCollection services, RecordingSecretStore store, bool includeEncryptedStore)
+    {
+        services.Configure<SecretsOptions>(options => options.DefaultWritableStoreName = RecordingSecretStore.StoreName);
+        if (!includeEncryptedStore)
+        {
+            foreach (var descriptor in services.Where(registration => registration.ImplementationType == typeof(EncryptedSecretStore)).ToArray())
+                services.Remove(descriptor);
+        }
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISecretStore>(store));
     }
 
     private sealed class RecordingSecretStore : SecretStoreBase

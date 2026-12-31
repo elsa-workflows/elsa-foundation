@@ -12,7 +12,7 @@ using IsolationLevel = System.Data.IsolationLevel;
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
 internal sealed class EfTriggerSourceResourceCommitStore(RuntimeDbContext context, IStandaloneTriggerStore resources,
-    IRuntimeIngressDeliveryStore ingress, IWorkflowActivationSwitch activationSwitch, IWorkflowTriggerBindingStore bindings,
+    IRuntimeIngressDeliveryStore ingress, IWorkflowActivationSwitch activationSwitch,
     IPersistenceAccessContextAccessor access, TimeProvider clock, IEnumerable<IStandaloneSchedulePlanner> schedulePlanners,
     IRecurringTriggerScheduleStore? schedules = null, TriggerManagementTargets? targets = null,
     IEnumerable<IIngressReservationPolicy>? reservationPolicies = null) : ITriggerSourceResourceCommitStore
@@ -21,7 +21,6 @@ internal sealed class EfTriggerSourceResourceCommitStore(RuntimeDbContext contex
     public bool SupportsActivatedResources => resources is EfStandaloneTriggerStore store && ReferenceEquals(store.Context, context) &&
         RuntimeSchemaWriteVersion.SupportsIngress(context) && ingress.SupportsAdmission &&
         activationSwitch is EfWorkflowActivationSwitch selected && RuntimeIngressReservationRules.SamePolicies(selected.ReservationPolicies, policies) && ReferenceEquals(selected.ReservationContext, context) &&
-        bindings is EfWorkflowTriggerBindingStore selectedBindings && ReferenceEquals(selectedBindings.Context, context) &&
         targets?.Slots is EfWorkflowActivationAuthority authority && ReferenceEquals(authority.Context, context) &&
         targets.Executables is EfWorkflowExecutableStore material && ReferenceEquals(material.Context, context) &&
         targets.Sources is EfWorkflowExecutableSourceReferenceStore references && ReferenceEquals(references.Context, context);
@@ -77,9 +76,6 @@ internal sealed class EfTriggerSourceResourceCommitStore(RuntimeDbContext contex
                 }
                 else if (TriggerManagementTargets.Selectors(previous, write).Count != 0)
                     throw new NotSupportedException("Protected association changes require their selected relational target stores.");
-                foreach (var claim in claims)
-                    if ((await RuntimeIngressReservationRules.ConflictingBindingsAsync(bindings, claim, policies, cancellationToken)).Count != 0)
-                        throw new TriggerOperationException("route-conflict", "A published workflow already owns this endpoint.");
                 var reservationStore = new EfIngressReservationStore(context, access);
                 await reservationStore.StageOwnerAsync(scope, RuntimeIngressReservation.StandaloneTriggerOwner, write.Trigger.Id, claims, cancellationToken, policies);
                 var planners = schedulePlanners.Where(planner => planner.Supports(write.Trigger.TypeKey)).ToArray();

@@ -6,6 +6,7 @@ using Elsa.Cluster.Hosting;
 using Elsa.Cluster.Readability;
 using Elsa.Foundation.DataProtection;
 using Elsa.Foundation.Hosting;
+using Elsa.Foundation.Hosting.Metrics;
 using Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore;
 using Elsa.Modularity.Api.ModuleManagement;
 using Elsa.Modularity.EntityFrameworkCore.Extensions;
@@ -33,13 +34,13 @@ var imageProfile = ImageBuilderProfile.Open(builder.Environment.ContentRootPath)
 builder.Configuration
     .AddJsonFile(imageProfile?.ShellSettingsPath ?? "shells.json", optional: imageProfile is null, reloadOnChange: true)
     .AddJsonFile($"shells.{builder.Environment.EnvironmentName}.json", optional: true, reloadOnChange: true)
+    // A folder of its own, so that a deployment can mount it: a mounted file that is replaced later doesn't change in a container.
+    .AddJsonFile("settings/shells.json", optional: true, reloadOnChange: true)
     .AddEnvironmentVariables()
     .AddCommandLine(args);
 
 var configuration = builder.Configuration;
 var shellAuthenticationEnabled = configuration.GetValue<bool>("Elsa:Authentication:Enabled");
-if (configuration.GetValue<bool>("Elsa:Identity:OpenIddict:EntityFrameworkCore:Enabled"))
-    builder.Services.AddOpenIddictEntityFrameworkCoreStore(configuration);
 
 var studioOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 if (studioOrigins.Length > 0)
@@ -74,17 +75,6 @@ builder.Services.AddEfSchemaReadability();
 // Profiles with a distributed runtime can report each shell's runnability through the host's membership provider.
 if (configuration.GetValue<bool>("Elsa:Cluster:RunnabilityReport:Enabled"))
     builder.Services.AddSharedRunnabilityReport();
-// The durable EF provider replaces that default only when the Elsa:Cluster:Membership section enables it, and then
-// refuses to start without an explicit Elsa:Cluster:Membership:HostId (#2151). Hosts that
-// share one database this way count each other, so a feed-loaded EF module's new schema version is finalized only once
-// every live host can read it. Provider settings without the enabling switch are refused, never ignored. This line
-// names no EF type: the extension lives in a provider-neutral namespace, and the host's EF closure exists for it and for
-// the Data Protection key store below, nothing else.
-builder.Services.AddConfiguredClusterMembership(configuration);
-
-// The Data Protection key ring every shell protects its cookies and antiforgery tokens with, composed once per host as
-// membership is; the Elsa:DataProtection section names it and enables its shared key store (#2191).
-builder.Services.AddConfiguredDataProtection(configuration);
 
 // A shell runs the ValidateOnStart checks of its own container as it activates, and a failing one refuses the
 // activation: the generic host runs them for the host container alone, and CShells runs none (#2331).
@@ -95,6 +85,8 @@ builder.Services.AddShellStartupValidation();
 builder.Services.AddEfPersistenceResources(configuration, typeof(FoundationEfToolingShellDefaults).Assembly);
 if (configuration.GetValue<bool>("Elsa:Persistence:EntityFramework:Migrate:GuardFeatureActivation"))
     builder.Services.AddEfPendingMigrationActivationGuard();
+
+builder.AddMetricsExport();
 
 // ---------------------------------------------------------------------------------------------------------
 // CShells — activate shells, map them, own per-shell middleware.
@@ -120,6 +112,29 @@ if (shellAuthenticationEnabled)
     builder.Services.AddAuthentication();
     builder.Services.AddAuthorization();
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// What the host itself keeps in the database: sign-in tokens, cluster membership and the key ring. Its services start with
+// the first shell activation, so a database that is away or behind leaves this host not ready instead of ending it.
+// After AddAuthentication, which registers a loader of the key ring of its own: that one has to wait for the database too.
+// ---------------------------------------------------------------------------------------------------------
+builder.Services.AddHostPreparation(services =>
+{
+    if (configuration.GetValue<bool>("Elsa:Identity:OpenIddict:EntityFrameworkCore:Enabled"))
+        services.AddOpenIddictEntityFrameworkCoreStore(configuration);
+
+    // The durable EF provider replaces that in-process default only when the Elsa:Cluster:Membership section enables it,
+    // and then refuses to start without an explicit Elsa:Cluster:Membership:HostId (#2151). Hosts that
+    // share one database this way count each other, so a feed-loaded EF module's new schema version is finalized only once
+    // every live host can read it. Provider settings without the enabling switch are refused, never ignored. This line
+    // names no EF type: the extension lives in a provider-neutral namespace, and the host's EF closure exists for it and for
+    // the Data Protection key store below, nothing else.
+    services.AddConfiguredClusterMembership(configuration);
+
+    // The Data Protection key ring every shell protects its cookies and antiforgery tokens with, composed once per host as
+    // membership is; the Elsa:DataProtection section names it and enables its shared key store (#2191).
+    services.AddConfiguredDataProtection(configuration);
+});
 
 var moduleManagement = ModuleManagementOptions.Read(configuration);
 var packageApiEnabled = moduleManagement.Enabled || configuration.GetValue<bool>("Elsa:ModuleManagement:PackageApiEnabled");

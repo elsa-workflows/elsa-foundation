@@ -376,6 +376,8 @@ Elsa.Workflows.Design.Validations.Core.Models.ValidationError.Type.init -> void
 Elsa.Workflows.Design.Validations.Core.Models.ValidationError.ValidationError(string! Path, string! Type, string! Message) -> void
 Elsa.Workflows.Design.Validations.Core.Models.ValidationPaths
 Elsa.Workflows.Design.Validations.Core.Models.ValidationSeverities
+Elsa.Workflows.Design.Validations.Core.SuspectedSecrets.SuspectedSecretKinds
+Elsa.Workflows.Design.Validations.Core.SuspectedSecrets.SuspectedSecretSearch
 Elsa.Workflows.Design.Validations.Core.WorkflowStateAdmission
 const Elsa.Workflows.Design.Validations.Core.ActivityArgumentLists.MalformedType = "Graph/MalformedArgumentList" -> string!
 const Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteRules.ComputedScriptWrite = "Scripts/ComputedVariableWrite" -> string!
@@ -393,6 +395,11 @@ const Elsa.Workflows.Design.Validations.Core.Models.ValidationCategories.Unknown
 const Elsa.Workflows.Design.Validations.Core.Models.ValidationPaths.Workflow = "$workflow" -> string!
 const Elsa.Workflows.Design.Validations.Core.Models.ValidationSeverities.Error = "Error" -> string!
 const Elsa.Workflows.Design.Validations.Core.Models.ValidationSeverities.Warning = "Warning" -> string!
+const Elsa.Workflows.Design.Validations.Core.SuspectedSecrets.SuspectedSecretKinds.AuthorizationValue = "authorization-value" -> string!
+const Elsa.Workflows.Design.Validations.Core.SuspectedSecrets.SuspectedSecretKinds.KnownFormat = "known-format" -> string!
+const Elsa.Workflows.Design.Validations.Core.SuspectedSecrets.SuspectedSecretKinds.NamedValue = "named-value" -> string!
+const Elsa.Workflows.Design.Validations.Core.SuspectedSecrets.SuspectedSecretKinds.PrivateKey = "private-key" -> string!
+const Elsa.Workflows.Design.Validations.Core.SuspectedSecrets.SuspectedSecretKinds.UrlLogin = "url-login" -> string!
 override Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult.Equals(object? obj) -> bool
 override Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult.GetHashCode() -> int
 override Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult.ToString() -> string!
@@ -484,6 +491,7 @@ static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget
 static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.operator !=(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts? right) -> bool
 static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.operator ==(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts? right) -> bool
 static Elsa.Workflows.Design.Validations.Core.Models.ConnectionLiteralFinding.For(string! nodeId, string! referenceKey, string! inputName) -> Elsa.Workflows.Design.Validations.Core.Models.ValidationError!
+static Elsa.Workflows.Design.Validations.Core.Models.CredentialLiteralFinding.Find(string! nodeId, Elsa.Activities.Design.Core.Models.InputDefinition! input, Elsa.Workflows.Design.Core.Models.ArgumentState! state) -> System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>!
 static Elsa.Workflows.Design.Validations.Core.Models.CredentialLiteralFinding.For(string! nodeId, string! referenceKey, string! inputName) -> Elsa.Workflows.Design.Validations.Core.Models.ValidationError!
 static Elsa.Workflows.Design.Validations.Core.Models.CredentialLiteralFinding.Located(Elsa.Workflows.Design.Validations.Core.Models.ValidationError! finding, string! location) -> Elsa.Workflows.Design.Validations.Core.Models.ValidationError!
 static Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.operator !=(Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding? left, Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding? right) -> bool
@@ -503,4 +511,7 @@ static Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFindi
 static Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.operator ==(Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding? left, Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding? right) -> bool
 static Elsa.Workflows.Design.Validations.Core.Models.ValidationError.operator !=(Elsa.Workflows.Design.Validations.Core.Models.ValidationError? left, Elsa.Workflows.Design.Validations.Core.Models.ValidationError? right) -> bool
 static Elsa.Workflows.Design.Validations.Core.Models.ValidationError.operator ==(Elsa.Workflows.Design.Validations.Core.Models.ValidationError? left, Elsa.Workflows.Design.Validations.Core.Models.ValidationError? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.SuspectedSecrets.SuspectedSecretSearch.Find(System.Text.Json.JsonElement value, string? expressionType, string? name) -> System.Collections.Generic.IReadOnlyCollection<string!>!
+static Elsa.Workflows.Design.Validations.Core.SuspectedSecrets.SuspectedSecretSearch.IsCredentialName(string? name) -> bool
+static Elsa.Workflows.Design.Validations.Core.SuspectedSecrets.SuspectedSecretSearch.NamedMembers(System.Text.Json.JsonElement value, string? name) -> System.Collections.Generic.IEnumerable<(string! Member, string? Name, System.Text.Json.JsonElement Value)>!
 static Elsa.Workflows.Design.Validations.Core.WorkflowStateAdmission.AdmitAsync(this Elsa.Workflows.Design.Validations.Core.Contracts.ICredentialLiteralValidator! validator, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!

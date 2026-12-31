@@ -1,9 +1,10 @@
 using System.Collections.Concurrent;
+using Elsa.Actors.Ownership;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Partitions;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Partitions;
+using Elsa.Actors.Nodes;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Core;
@@ -48,7 +49,7 @@ public static partial class ServerHosting
     {
         ArgumentNullException.ThrowIfNull(options);
         await using var db = CreateContext(options, actorType, publisherScope);
-        await EfStore.PrepareMigratedStoreAsync(db, partitions, cancellationToken);
+        await db.PrepareMigratedStoreAsync(partitions, cancellationToken);
     }
 
     /// <summary>
@@ -85,10 +86,9 @@ public static partial class ServerHosting
         var window = requests?.DeduplicationWindow ?? deduplicationWindow ?? TimeSpan.FromHours(1);
         ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.Zero);
         await new RootAdmission(create, window).VerifyAsync(cancellationToken, new(actorType));
-        var pressure = requests?.Pressure ?? await EfStore.OpenStandaloneServerPressureAsync(create, cancellationToken);
+        var pressure = requests?.Pressure ?? await ActorOwners.OpenStandaloneServerPressureAsync(create, cancellationToken);
         var admission = new RootAdmission(create, window, pressure: pressure, wake: requests?.Wake);
-        var store = new EfStore(create);
-        return new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(cancellationToken), pageSize),
+        return new ServerFoundation(admission, new RootReads(admission.Reads, new DeliveryStore(create), await admission.OpenJournalCursorAsync(cancellationToken), pageSize),
             actorType, directRequests: requests, authorizeExactOperator: authorizeOperator);
     }
 
@@ -104,7 +104,7 @@ public static partial class ServerHosting
 
     internal static ServerDirectRequests CreateRequests(Func<EngineDb> create, string node, string actorType,
         TimeSpan? deduplicationWindow, RootAdmissionPressure pressure, ProtectRootStartAsync? protectRootStart = null,
-        ConcurrentDictionary<string, NodeSignals>? localNodes = null)
+        LocalReplyNodes? localNodes = null)
     {
         ArgumentNullException.ThrowIfNull(create);
         RootAdmission.RequireActorType(actorType);
@@ -114,10 +114,9 @@ public static partial class ServerHosting
         if (db.PublicEventHost is { } host && !host.MatchesEventAuthority(new(actorType)))
             throw new ArgumentException("Held requests must match the public Event host actor type.");
         var admission = new RootAdmission(create, window, pressure: pressure, wake: new OwnerWake());
-        return new ServerDirectRequests(admission, node, actorType, protectRootStart)
+        return new ServerDirectRequests(admission, node, actorType, protectRootStart, localNodes)
         {
-            DeduplicationWindow = window,
-            LocalNodes = localNodes ?? []
+            DeduplicationWindow = window
         };
     }
 
@@ -146,7 +145,7 @@ public static partial class ServerHosting
         Action<Exception>? onFault, IReplyTransport? replies,
         ActorCore.IActorType? auxiliaryActor = null,
         ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null, ServerDirectRequests? localRequests = null,
-        QualifiedWorkerResults? workerResults = null, JobWorkers? jobWorkers = null)
+        QualifiedWorkerResults? workerResults = null, ActorJobHost? jobWorkers = null)
     {
         ArgumentNullException.ThrowIfNull(create);
         ArgumentException.ThrowIfNullOrWhiteSpace(node);
@@ -159,7 +158,7 @@ public static partial class ServerHosting
         requestEdge?.RequireSharedStore(create, actor.Type);
         if (requestEdge is not null && requestEdge.Node != node)
             throw new ArgumentException("The local reply registry must belong to the owner node.", nameof(replies));
-        ActorAdapter.RequireRootActors(actor, auxiliaryActor, WorkflowContributions.Supported);
+        ActorOwners.RequireActors(actor, auxiliaryActor, WorkflowContributionMappings.Mappings);
 
         options ??= new LoopOptions();
         var millisecond = TimeSpan.FromMilliseconds(1);
@@ -169,149 +168,30 @@ public static partial class ServerHosting
             throw new ArgumentException("Configure positive millisecond loop intervals and a membership window of at least two balance rounds.", nameof(options));
 
         var publicEvents = new RootAdmission(create, TimeSpan.Zero, wake: requestEdge?.Wake);
-        int partitions;
-        string? wakeConnection = null;
-        await using (var db = create())
-        {
-            if (jobWorkers is not null) workerResults ??= new();
-            if (replies is null)
-                throw new NotSupportedException("A node needs the reply transport that held callers wait on.");
-            partitions = await publicEvents.VerifyOwnerAsync(auxiliaryActor?.Type, cancellationToken, new(actor.Type));
-            if (requestEdge?.ProtectsRootStarts == true) wakeConnection = db.Database.GetConnectionString();
-        }
+        if (replies is null)
+            throw new NotSupportedException("A node needs the reply transport that held callers wait on.");
+        var partitions = await publicEvents.VerifyOwnerAsync(auxiliaryActor?.Type, cancellationToken, new(actor.Type));
 
-        var pressure = requestEdge?.Pressure;
-        var store = new EfStore(create)
-            { AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths, SharesWorkerJobOrigin = jobWorkers?.CarriesWorkForItsStarter };
-        await store.PrepareOwnerAsync(cancellationToken);
-        if (inlineStarts is not null) await inlineStarts.PrepareAsync(store, cancellationToken);
-        var scope = store.BindWorkerNode(actor, auxiliaryActor);
-        await store.PrimeAdmissionPressureAsync(cancellationToken);
-        var watchdog = new Watchdog(Defaults.Lease, endProcess);
-        var watched = watchdog.Watch(store);
-        var adapter = new ActorAdapter(store.WorkerHeaders(scope), actor, store.RootSelfIssuer, rootJobHandle: store.RootJobHandle,
-            rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync,
-            rootHeldReplies: true, auxiliaryActor: auxiliaryActor,
-            local: requestEdge is not null ? (requestEdge.Pending, node) : null,
-            supported: WorkflowContributions.Supported);
-        // A store error a drain retried is reported as a loop error of the node made below: counted, and reported once per
-        // distinct error per window, so a drain the deadline kills shows why it made no progress.
-        RuntimeNode? reporter = null;
-        var relay = requestEdge is null ? null : await requestEdge.OpenLiveRepliesAsync(create,
-            RecordLoopError, cancellationToken);
-        var workers = new WorkerOptions
+        return await ActorOwners.StartServerAsync(create, node, actor, new ServerOwnerOptions
         {
-            Partitions = partitions, Backlog = pressure?.Backlog,
-            WakeInboxes = partitions => requestEdge?.Wake?.Send(partitions),
-            WakePublishedJob = partition => Volatile.Read(ref reporter)?.WakeLocalScope(partition),
-            OnDrainStoreError = RecordLoopError,
-            OnWorked = pressure is null ? null : (time, starts) => pressure.Brake.Worked(node, time, starts),
-            Transport = replies
-        };
-        var host = DurableHost.ForNode(node, watched, adapter, partitions, workers);
-        var relayStop = relay is null ? null : new CancellationTokenSource();
-        Task? relaying = null;
-        var relayStopping = 0;
-        var workersReady = jobWorkers is null ? null : new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        // Starts, events and commands are committed by the edge of whichever node receives them, and an owner's commit can
-        // write to another owner's inbox. The node that commits tells the owner of the partition, on this node or another.
-        IWakeSignal? wake = requestEdge?.ProtectsRootStarts != true ? null : relay as NodeSignals
-            ?? (IWakeSignal)new PostgresWakeSignal(wakeConnection!, partitions, RecordLoopError);
-        var runtime = new RuntimeNode(node, watched, partitions, options, wake: wake, beside: RunBesideAsync,
-            beforeRelease: host.DrainEnteredTurnsAsync, onFault: onFault)
-        {
-            InitialLocalOwners = inlineStarts?.CommitOwners ?? 1,
-            AfterReleaseAsync = relay is null ? null : relay.FlushAsync
-        };
-        Volatile.Write(ref reporter, runtime);
-        try
-        {
-            if (relay is not null)
-            {
-                requestEdge!.AttachLiveReplies(relay);
-                relaying = Task.Run(() => relay.RunAsync(relayStop!.Token), CancellationToken.None);
-                await relay.ReadyAsync(cancellationToken);
-            }
-            if (wake is not null) requestEdge!.Wake!.Attach(wake);
-            await runtime.StartAsync(host, cancellationToken);
-            inlineStarts?.Attach(store, host.NodeWorker ?? throw new InvalidOperationException("Inline starts need an owned Worker."),
-                runtime.WakeLocal, requestEdge?.HeldEdge);
-            if (workerResults is not null)
-            {
-                var owner = host.NodeWorker ?? throw new InvalidOperationException("Worker results require an owned Worker.");
-                runtime.CloseQualifiedResults = owner.CloseQualifiedWorkerResults;
-                workerResults.Attach(store, owner, watchdog, runtime.WakeQualifiedWorkerResult);
-            }
-            workersReady?.SetResult();
-            return runtime;
-        }
-        catch
-        {
-            StopRelay();
-            if (wake is not null) requestEdge!.Wake!.Detach(wake);
-            await runtime.KillAsync();
-            throw;
-        }
-
-        void RecordLoopError(Exception error) => Volatile.Read(ref reporter)?.RecordLoopError(error);
-
-        async Task RunBesideAsync(CancellationToken stop)
-        {
-            // Hints are best effort and never own durable work. A wake that fails is reported at once, and the node goes
-            // on with its periodic poll.
-            var waking = wake is PostgresWakeSignal signal ? RunWakeAsync(signal, stop) : Task.CompletedTask;
-            try
-            {
-                List<Task> loops =
-                [
-                    watchdog.RunAsync(RecordLoopError, stop),
-                    ExpiredRowSweep.RunAsync(store, RecordLoopError, stop),
-                    publicEvents.KeptEvents.RunAsync(RecordLoopError, stop)
-                ];
-                if (jobWorkers is not null) loops.Add(RunJobWorkersAsync(jobWorkers, stop));
-                await Task.WhenAll(loops);
-            }
-            finally
-            {
-                if (wake is not null) requestEdge!.Wake!.Detach(wake);
-                StopRelay();
-                // A node that stops closes its wake sessions before the stop returns. A loop that failed on its own
-                // is not held up by them.
-                if (stop.IsCancellationRequested) await waking;
-            }
-        }
-
-        async Task RunJobWorkersAsync(JobWorkers workers, CancellationToken stop)
-        {
-            await workersReady!.Task.WaitAsync(stop);
-            await workers.RunAsync(store.WorkerJobs, adapter, workerResults!.AcceptStagedAsync, partitions,
-                scope => reporter!.Runtime.Activation(scope) is not null, () => reporter!.IsStopping,
-                RecordLoopError, options.PollInterval, stop);
-        }
-
-        async Task RunWakeAsync(PostgresWakeSignal signal, CancellationToken stop)
-        {
-            try { await signal.RunAsync(stop); }
-            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-            catch (Exception error) { RecordLoopError(error); }
-        }
-
-        void StopRelay()
-        {
-            if (relay is null || Interlocked.Exchange(ref relayStopping, 1) != 0) return;
-            requestEdge!.DetachLiveReplies(relay);
-            // The relay does not own durable work. Its connection cancellation must never hold up the watchdog.
-            if (relaying is { } running) _ = StopRelayAsync(relayStop!, running);
-            else relayStop!.Dispose();
-        }
-
-        async Task StopRelayAsync(CancellationTokenSource stop, Task relaying)
-        {
-            using (stop)
-            {
-                try { await Task.WhenAll(stop.CancelAsync(), relaying); }
-                catch (Exception error) { RecordLoopError(error); }
-            }
-        }
+            Loops = options,
+            Partitions = partitions,
+            EndProcess = endProcess,
+            OnFault = onFault,
+            AuxiliaryActor = auxiliaryActor,
+            ProtectChildBirths = protectChildBirths,
+            InlineStarts = inlineStarts,
+            WorkerResults = workerResults,
+            Jobs = jobWorkers,
+            Pressure = requestEdge?.Pressure,
+            Replies = replies,
+            Held = requestEdge?.HeldEdge,
+            RequestEdge = requestEdge?.Replies,
+            OwnerWake = requestEdge?.Wake,
+            ProtectsRootStarts = requestEdge?.ProtectsRootStarts == true,
+            Maintain = publicEvents.KeptEvents.RunAsync,
+            Mappings = WorkflowContributionMappings.Mappings,
+            Projection = WorkflowJournalMapping.Projection
+        }, cancellationToken);
     }
 }

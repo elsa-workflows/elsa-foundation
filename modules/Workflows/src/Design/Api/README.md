@@ -60,6 +60,20 @@ in the message, for the latest version and for a version that is published, that
 that has unfinished runs, or that another workflow in one of those states starts. A host without Publishing or without
 workflow runs can't check that and answers 501.
 
+### Deleting workflows
+
+`DELETE .../definitions/{definitionId}`, and deleting a folder together with its workflows, move workflows to the recycle bin.
+Published ones are then unpublished, so their triggers no longer start them; runs in progress go on to their end. That also
+requires `workflows/publishing:manage` (403 without it). A workflow that another source put in service is not deleted: 409.
+
+| Answer | Deleted | Unpublished |
+|---|---|---|
+| 204, or 200 for a folder | yes | yes |
+| 4xx | no | no |
+| 500 with `errorCode` `deleted-still-published` | yes | not all of them: new runs can still start. Restoring and deleting again retries, and so does a restart of the server. |
+
+A restored workflow is not published until someone publishes it.
+
 ## Expression tooling
 
 The routes under `design/workflows/expression-tooling` authorize (workflow design read) before they read a draft or
@@ -109,12 +123,15 @@ is disabled, while the disabled organization predicates are still refused. The o
 accepts the original `workflow-organization` relation as the compatibility signal on older
 library-capable servers, then checks the specific folder/tag/favorite operation as appropriate.
 
-Workflow library pages enforce visibility before counting and paging. A host that registers any
-`IPermissionResourceHandler` must also register an `IWorkflowLibraryVisibilityPolicy` whose
-server-derived revision and bounded allow/deny definition identities describe the complete workflow
-visibility for the current normalized principal. Without that integration the page returns HTTP 403
-before reading the inventory, including when the handler is registered for another resource domain.
-Tenant/action-only hosts without resource handlers use the unrestricted tenant scope. The read scope
+Workflow library pages enforce visibility before counting and paging.
+A host needs an `IWorkflowLibraryVisibilityPolicy` when one of its `IPermissionResourceHandler`
+registrations can restrict individual definitions or folders for `workflows/design:read`. Every
+handler counts as one that can, unless its `MayRestrictIndividualResources` returns false for that
+permission. The policy's server-derived revision and bounded allow/deny definition identities
+describe the complete workflow visibility for the current normalized principal. Without it, startup
+names the handler and the page returns HTTP 403 before reading the inventory. When no handler can
+restrict them, the page uses the unrestricted tenant scope.
+The read scope
 never comes from a request or saved view; its revision/membership is bound into continuation tokens.
 The visibility policy is an optional single-implementation contract. Multiple registrations fail
 shell startup with a diagnostic rather than selecting the last registration. Definition details and

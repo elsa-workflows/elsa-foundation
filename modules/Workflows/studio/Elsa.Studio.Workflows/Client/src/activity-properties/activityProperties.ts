@@ -3,7 +3,7 @@ import type {
   StudioExpressionDescriptor
 } from "@elsa-workflows/studio-sdk";
 import type { ActivityNode } from "../workflow-model/workflowTypes";
-import { isJsonTypeName } from "../workflow-model/jsonType";
+import { isJsonElementTypeName, isJsonTypeName } from "../workflow-model/jsonType";
 
 export interface ActivityExpression {
   type: string;
@@ -188,6 +188,8 @@ export function getLiteralDefaultValue(descriptor: StudioActivityInputDescriptor
   // alias, so parsing it would hand back a scalar "" instead of [] when switching into Literal mode.
   if (describeDictionaryForInput(descriptor)) return {};
   if (describeCollectionForInput(descriptor)) return [];
+  // An empty text is a JSON value of its own, so an input that takes any JSON value has nothing to start with.
+  if (isJsonElementTypeName(descriptor.typeName)) return null;
   const typeName = descriptor.typeName.trim().toLowerCase();
   return typeName === "system.boolean" || typeName === "boolean" || typeName === "bool" ? false : "";
 }
@@ -206,6 +208,22 @@ export function writeInputValue(activity: ActivityNode, descriptor: StudioActivi
     ...activity,
     [getInputPropertyName(descriptor)]: value
   };
+}
+
+/** An unset input shows its default, which the node does not hold. */
+export function unsetInput(activity: ActivityNode, descriptor: StudioActivityInputDescriptor): ActivityNode {
+  const { [getInputPropertyName(descriptor)]: _unset, ...rest } = activity;
+  return rest as ActivityNode;
+}
+
+/** Takes the value away. An input whose sensitivity mark or conversion would go with it stays authored, with its default. */
+export function clearInputValue(activity: ActivityNode, descriptor: StudioActivityInputDescriptor): ActivityNode {
+  const wrapped = readWrappedInput(activity, descriptor);
+  // The server sends the fields it has no value for as null.
+  const hasSettings = wrapped.conversion != null || Object.values(wrapped.argumentExtras ?? {}).some(extra => extra != null);
+  return hasSettings
+    ? writeInputValue(activity, descriptor, withExpression(wrapped, "Literal", getLiteralDefaultValue(descriptor)))
+    : unsetInput(activity, descriptor);
 }
 
 export function getLiteralEditorValue(activity: ActivityNode, descriptor: StudioActivityInputDescriptor) {
@@ -426,7 +444,7 @@ function extractFirstGenericArgument(genericPart: string): string | null {
 
 const listCollectionKinds = new Set(["array", "list", "hashset"]);
 
-function readCollectionKind(input: StudioActivityInputDescriptor): string | null {
+export function readCollectionKind(input: StudioActivityInputDescriptor): string | null {
   const kind = input.collectionKind;
   return typeof kind === "string" && kind.trim() ? kind.trim().toLowerCase() : null;
 }
@@ -539,6 +557,19 @@ function isObjectRecord(value: unknown): value is Record<string, unknown> {
 // decodes generic type-name syntax in this module.
 export function formatTypeName(typeName: string): string {
   return parseClrTypeName(typeName?.trim() ?? "") || typeName;
+}
+
+/** The type an input takes as a whole. The catalog names only the element type of a list or a dictionary. */
+export function formatInputTypeName(input: StudioActivityInputDescriptor): string {
+  const name = formatTypeName(input.typeName);
+  if (describeCollectionType(input.typeName) || describeDictionaryType(input.typeName)) return name;
+  switch (readCollectionKind(input)) {
+    case "array": return `${name}[]`;
+    case "list": return `List<${name}>`;
+    case "hashset": return `HashSet<${name}>`;
+    case "dictionary": return `Dictionary<String, ${name}>`;
+    default: return name;
+  }
 }
 
 function parseClrTypeName(text: string): string {

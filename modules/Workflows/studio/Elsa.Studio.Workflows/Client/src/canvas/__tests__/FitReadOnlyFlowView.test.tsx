@@ -129,24 +129,26 @@ it("fits a sparse mobile graph with room for external outcome labels", () => {
   expect(view.x + (220 + 88) * view.zoom).toBeLessThanOrEqual(pane.width);
 });
 
-describe("FitReadOnlyFlowView with a readable minimum zoom (#4064)", () => {
-  it("fits the whole graph when the overview is already readable", async () => {
-    pane.width = 1200; pane.height = 700;
-    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} minReadableZoom={1} />));
+describe("FitReadOnlyFlowView with a readable first view (#4064)", () => {
+  it("fits the whole graph while its activities stay recognisable", async () => {
+    pane.width = 700; pane.height = 700;
+    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} readable />));
     await settleAutoFit();
     expect(fitView).not.toHaveBeenCalled();
     expect(setViewport).toHaveBeenCalledTimes(1);
-    expect(setViewport.mock.calls[0][0].zoom).toBeGreaterThanOrEqual(1);
+    const view = setViewport.mock.calls[0][0];
+    expect(view.zoom).toBeLessThan(1);
+    expect(660 * view.zoom + view.x).toBeLessThanOrEqual(700);
   });
 
   it("keeps outcome labels readable on a narrow pane and re-fits on resize while untouched", async () => {
     pane.width = 340; pane.height = 600;
-    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} minReadableZoom={1} />));
+    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} readable />));
     await settleAutoFit();
     expect(setViewport.mock.calls[0][0].zoom).toBe(1);
 
     pane.width = 1200;
-    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} minReadableZoom={1} />));
+    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} readable />));
     await settleAutoFit();
     expect(setViewport).toHaveBeenCalledTimes(2);
     expect(setViewport.mock.calls[1][0].zoom).toBeGreaterThanOrEqual(1);
@@ -155,7 +157,7 @@ describe("FitReadOnlyFlowView with a readable minimum zoom (#4064)", () => {
   it("starts at the graph's reading start even when a later activity is selected", async () => {
     graphNodes.items[1]!.selected = true;
     pane.width = 340; pane.height = 600;
-    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} minReadableZoom={1} />));
+    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} readable />));
     await settleAutoFit();
     const view = setViewport.mock.calls[0][0];
     expect(view.zoom).toBe(1);
@@ -169,12 +171,12 @@ describe("FitReadOnlyFlowView with a readable minimum zoom (#4064)", () => {
     viewport.zoom = 0.1;
     pane.initialized = false;
     pane.width = 340; pane.height = 600;
-    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} minReadableZoom={1} />));
-    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} minReadableZoom={1} focusRequestId={1} focusNodeId="output" />));
+    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} readable />));
+    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} readable focusRequestId={1} focusNodeId="output" />));
     expect(setViewport).not.toHaveBeenCalled();
 
     pane.initialized = true;
-    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} minReadableZoom={1} focusRequestId={1} focusNodeId="output" />));
+    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} readable focusRequestId={1} focusNodeId="output" />));
     await settleAutoFit();
     expect(viewport.zoom).toBe(1);
     // The requested output at x 420..660 is in view, not the reading start at x 0.
@@ -182,18 +184,18 @@ describe("FitReadOnlyFlowView with a readable minimum zoom (#4064)", () => {
     expect(660 + viewport.x).toBeLessThanOrEqual(340);
 
     const shown = { ...viewport };
-    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} minReadableZoom={1} focusRequestId={1} focusNodeId={null} />));
+    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} readable focusRequestId={1} focusNodeId={null} />));
     await settleAutoFit();
     expect(viewport).toEqual(shown);
   });
 
   it("does not take the viewport back after the user moves it", async () => {
     pane.width = 340; pane.height = 600;
-    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} minReadableZoom={1} />));
+    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} readable />));
     await settleAutoFit();
     viewport.x += 40;
     pane.height = 520;
-    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} minReadableZoom={1} />));
+    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} readable />));
     await settleAutoFit();
     expect(setViewport).toHaveBeenCalledTimes(1);
   });

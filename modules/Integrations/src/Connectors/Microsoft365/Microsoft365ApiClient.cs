@@ -6,6 +6,7 @@ using System.Text.Json;
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
 using Elsa.Connections.Core;
+using Elsa.Integrations.Sdk.Delivery;
 using Microsoft.Graph;
 using Microsoft.Graph.Drives.Item.Items.Item.Content;
 using Microsoft.Graph.Drives.Item.Items.Item.CreateUploadSession;
@@ -22,8 +23,6 @@ internal sealed class Microsoft365ApiClient(
     Microsoft365RetryOptions? retry = null,
     Microsoft365UploadOptions? upload = null)
 {
-    private static readonly HashSet<int> ThrottledStatuses = [429, 503];
-
     private static readonly string[] MicrosoftUploadHosts =
     [
         "sharepoint.com",
@@ -36,6 +35,8 @@ internal sealed class Microsoft365ApiClient(
     private readonly Microsoft365RetryOptions _retry = retry ?? Microsoft365RetryOptions.Default;
     private readonly Microsoft365UploadOptions _upload = upload ?? Microsoft365UploadOptions.Default;
     private readonly Uri _graphBaseUri = NormalizeBase(graphBaseUri);
+
+    public DeliveryTracker Delivery { get; } = new();
 
     // Supplying our own transport avoids the SDK's default retry and redirect middleware.
     // Only Elsa's connection applicator can attach credentials.
@@ -310,8 +311,9 @@ internal sealed class Microsoft365ApiClient(
             isRetryable: true);
     }
 
-    private static bool ShouldRetryStatus(int status, HttpMethod method) =>
-        ThrottledStatuses.Contains(status)
+    private bool ShouldRetryStatus(int status, HttpMethod method) =>
+        status == 429
+        || status == 503 && Delivery.MayRepeat
         || status == 504 && HttpMethod.Get.Equals(method);
 
     private async Task<DispatchedResponse> SendOnceWithAuthRefreshAsync(
@@ -343,7 +345,7 @@ internal sealed class Microsoft365ApiClient(
         var canRefresh = request.Options.TryGetValue(HttpConnectionApplyOptions.HasRefreshableState, out var refreshable)
             && refreshable;
 
-        using var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        using var response = await Delivery.SendAsync(http, request, cancellationToken).ConfigureAwait(false);
         var content = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
         return new DispatchedResponse(
             response.StatusCode,

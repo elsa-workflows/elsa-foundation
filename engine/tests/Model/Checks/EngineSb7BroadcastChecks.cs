@@ -90,7 +90,7 @@ internal static partial class EngineAuthoredEventChecks
                 Sb7Require(replay.Outcome == ActorCore.AdmissionOutcome.Duplicate && replay.Publication == accepted,
                     "the pre-match replay returns the original pending receipt");
                 await using var db = open();
-                initialSequence = await db.Messages.Where(row => row.InboxScope == RootPublicEventTicket.Scope)
+                initialSequence = await db.Messages.Where(row => row.InboxScope == EventTicket.Scope)
                     .Select(row => row.Seq).SingleAsync(token);
             }
 
@@ -192,7 +192,7 @@ internal static partial class EngineAuthoredEventChecks
         var receipts = receiptIds.ToHashSet(StringComparer.Ordinal);
         Sb7Require(receipts.Count == Sb7Waits && receiptIds.Count == Sb7Waits, "every named wait has exactly one durable occurrence receipt");
         var ticket = await db.Messages.AsNoTracking().SingleAsync(row => row.Id == publication.Ticket && row.Target == publication.Target &&
-            row.Partition == publication.Partition && row.InboxScope == RootPublicEventTicket.Scope && row.Kind == Kinds.Publish, token);
+            row.Partition == publication.Partition && row.InboxScope == EventTicket.Scope && row.Kind == Kinds.Publish, token);
 
         // Within this quiet store, only the ticket and the deliveries allocate sequences. Each match commit writes one contiguous
         // run of deliveries. A single reserved sequence between runs is the same-key successor. A final settle keeps its sequence.
@@ -218,7 +218,7 @@ internal static partial class EngineAuthoredEventChecks
                 }
             }
             Sb7Require(delivery.Seq == ++sequence, $"delivery {count + 1} breaks the exact {Sb7Page}-delivery page order");
-            Sb7Require(delivery.Done && delivery.InboxScope == InboxKey.FoundationOccurrenceScope && page.Remove(delivery.Id, out var target) && delivery.Target == target &&
+            Sb7Require(delivery.Done && delivery.InboxScope == InboxKey.OccurrenceScope && page.Remove(delivery.Id, out var target) && delivery.Target == target &&
                 receipts.Remove(delivery.Id),
                 $"delivery {count + 1} must consume the receipt of a wait of its page");
             count++;

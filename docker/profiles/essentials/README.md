@@ -55,19 +55,14 @@ have their own [feature settings](../README.md#configure-a-deployment).
 
 ## Apply the migrations
 
-Under the Production `Validate` policy the host refuses to start until its migrations are applied. The workflow engine
-has its own database, so this takes two runs of the `dotnet-elsa` tool. Install the tool that matches the image, then run
-it inside the image, because the image's package paths only resolve there:
+Under the Production `Validate` policy the host is not ready until its migrations are applied, and its log names the command. The workflow engine
+has its own database, so this takes two runs of the `dotnet-elsa` tool, which the image carries:
 
 ```sh
-docker run --rm -v "$PWD/elsa-cli:/cli" mcr.microsoft.com/dotnet/sdk:10.0 \
-  dotnet tool install dotnet-elsa --tool-path /cli --version <package version> \
-  --add-source https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json
-
 export ELSA_EF_CONNECTION="<module database>" ELSA_ENGINE_CONNECTION="<workflow engine database>"
-docker run --rm -v "$PWD/elsa-cli:/cli:ro" -e ELSA_EF_CONNECTION -e ELSA_ENGINE_CONNECTION \
+docker run --rm -e ELSA_EF_CONNECTION -e ELSA_ENGINE_CONNECTION \
   --entrypoint sh "elsaworkflows/elsa-essentials-host:$ELSA_VERSION" -ec '
-    apply="/cli/dotnet-elsa persistence apply --host /app --provider PostgreSql --environment PostgreSql"
+    apply="dotnet-elsa persistence apply --host /app --provider PostgreSql --environment PostgreSql"
     $apply --restore --all
     $apply --modules Engine --connection-env ELSA_ENGINE_CONNECTION'
 ```
@@ -76,7 +71,8 @@ docker run --rm -v "$PWD/elsa-cli:/cli:ro" -e ELSA_EF_CONNECTION -e ELSA_ENGINE_
 - `--environment PostgreSql` reads [`shells.PostgreSql.json`](shells.PostgreSql.json) from the image. The tool does not
   see the provider settings in the environment preset.
 - For SQLite, use `--provider Sqlite` without `--environment`, mount the data volume at `/app/data`, and point the
-  connections at `/app/data/elsa-essentials.db` and `/app/data/elsa-engine.db`.
+  connections at `/app/data/elsa-essentials.db` and `/app/data/elsa-engine.db`. The sign-in tokens have a file of their own
+  there, so add a run with `--modules Identity.OpenIddict` for `/app/data/elsa-identity.db`.
 
 ## Workflow execution
 
@@ -116,12 +112,16 @@ Elsa__DataProtection__EntityFrameworkCore__Enabled=true
 Elsa__DataProtection__EntityFrameworkCore__Provider=PostgreSql
 ```
 
-The baked shell keeps its locks on the disk of the container, where other hosts don't see them, so a host of a cluster refuses to
-start with it. Mount a copy of [`shells.json`](shells.json) at `/app/shells.json` that keeps them in the database: replace
-`"FileSystemDistributedLocking": {}` with `"DatabaseDistributedLocking": { "Provider": "PostgreSql" }`.
+The preset keeps the locks in the module database. Without that setting a host on PostgreSQL doesn't become ready, because the
+baked shell keeps its locks on the disk of the container, where other hosts don't see them.
 
-A host that can't reach the database while it starts ends with an error. Let Docker or your orchestrator start it again, for example
-with `--restart unless-stopped`. A host that already runs waits for the database by itself.
+A host that can't reach the database while it starts, or finds migrations that aren't applied, stays up and isn't ready. It tries
+again by itself, at least once a minute, and is ready as soon as the cause is gone. Send requests to a host only while
+`/health/ready` answers 200. [When a host doesn't get ready](../../../docs/host-feeds/failure-modes.md#a-shell-that-fails-to-activate-at-boot)
+says how to find the cause.
+
+Give a host at least 40 seconds to stop, with `stop_grace_period: 40s` or `docker stop --time 40`: Docker kills it after 10 seconds
+otherwise. [Stopping a host](../../../docs/host-feeds/clustering.md) says what it does in that time, and what to set in Kubernetes.
 
 A host that is told to stop while the database doesn't answer can't finish its work. Let Docker or your orchestrator kill it after the
 usual grace period. Like after a crash, nothing is lost: another host goes on with its work once its leases have run out.

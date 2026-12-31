@@ -85,7 +85,12 @@ import { bpmnPaletteElements } from "../../bpmn/bpmnPaletteElements";
 import { emptyGraphElements } from "../../canvas/graphPaletteElements";
 import { bpmnElementTypeLabel, isBpmnDecisionType, type BpmnElement, type BpmnSequenceFlow } from "../../bpmn/bpmnTypes";
 import { filterGraphAuthoringContributions } from "../../canvas/graphAuthoringContributions";
-import { ScopedVariablesEditor } from "../../editor/WorkflowPropertiesView";
+import { workflowVariableScopeId } from "../../variables/variableRename";
+import { VariableCreationContext, type VariableCreation } from "../../variables/variableCreation";
+import { VariableScopeContext } from "../../variables/variableScopeContext";
+import { useVariableUses } from "../../variables/variableUses";
+import { useDeclarationOptions } from "../../declarations/useDeclarationOptions";
+import { ScopedVariablesEditor } from "../../declarations/WorkflowDataView";
 import { toActivityDescriptor } from "../../editor/useWorkflowEditorData";
 import { ScopeBreadcrumb } from "../../canvas/ScopeBreadcrumb";
 import { applyActivityDuplicatePlan, planActivityDuplicate, snapshotSelectedActivities } from "../../editor/clipboard/duplicateActivities";
@@ -262,21 +267,32 @@ export function ActivityGraphPublicInterfaceEditor({
   );
 }
 
-export function ActivityGraphVariablesEditor({ context, value, readOnly, onChange }: Pick<StudioActivityDefinitionImplementationEditorProps, "context" | "value" | "readOnly" | "onChange">) {
+export function ActivityGraphVariablesEditor({ context, contract, value, readOnly, reveal, onChange }: Pick<StudioActivityDefinitionImplementationEditorProps, "context" | "contract" | "value" | "readOnly" | "onChange"> & { reveal?: { index: number } }) {
   const payload = normalizePayload(value.payload);
-  return <fieldset disabled={readOnly} className="wf-container-variables wf-tokens ad-definition-variables-editor">
-    <ScopedVariablesEditor
-      context={context}
-      variables={toVariableEditorRecords(payload.variables)}
-      title="Variables"
-      addLabel="Add variable"
-      emptyLabel="No variables defined for this activity."
-      onChange={next => onChange({ ...value, payload: {
-        ...(isRecord(value.payload) ? value.payload : {}),
-        variables: fromVariableEditorRecords(next)
-      } })}
-    />
-  </fieldset>;
+  const catalog = useWorkflowActivities(context).data?.activities;
+  const catalogByVersion = useMemo(() => new Map(catalog?.map(item => [item.activityVersionId, item])), [catalog]);
+  const state = useMemo<WorkflowDefinitionState>(() => ({
+    inputs: [],
+    outputs: [],
+    variables: toWorkflowVariables(normalizePayload(value.payload).variables),
+    rootActivity: activityGraphDocumentAdapter.readRoot(value)
+  }), [value]);
+  const results = useMemo(() => normalizePayload(value.payload).outputMappings.map(({ outputReferenceKey, source }) => ({
+    name: contract?.outputs?.find(output => output.referenceKey === outputReferenceKey)?.name ?? outputReferenceKey,
+    value: source
+  })), [contract?.outputs, value]);
+  const uses = useVariableUses({ context, state, results, presentation: value.activityPresentation, catalog: catalogByVersion });
+  return <VariableScopeContext.Provider value={{ scopeId: workflowVariableScopeId, uses }}><ScopedVariablesEditor
+    context={context}
+    variables={toVariableEditorRecords(payload.variables)}
+    description="Only the steps of this activity can use these variables. Every run starts with its own values."
+    readOnly={readOnly}
+    reveal={reveal}
+    onChange={next => onChange({ ...value, payload: {
+      ...(isRecord(value.payload) ? value.payload : {}),
+      variables: fromVariableEditorRecords(next)
+    } })}
+  /></VariableScopeContext.Provider>;
 }
 
 export function ActivityGraphImplementationEditor({
@@ -412,7 +428,7 @@ export function ActivityGraphImplementationEditor({
       setSelectedNodeId(primary);
     }
   }), [catalogByVersion]);
-  const { nodes, edges, setNodes, setEdges, commitCanvas, commitDocument } = canvas;
+  const { nodes, edges, setNodes, setEdges, commitCanvas, commitDocument, readDocument } = canvas;
   const payload = normalizePayload(value.payload);
   // Promotion may rewrite graph-owned mappings outside the root (output mappings reading block results). The
   // public contract belongs to the definition editor, so a proposal that would change it is refused here.
@@ -519,23 +535,35 @@ export function ActivityGraphImplementationEditor({
     () => ({ inputs: publicInputs, outputs: contract?.outputs ?? [], variables: toWorkflowVariables(payload.variables), rootActivity: root }),
     [contract?.outputs, payload.variables, publicInputs, root]
   );
+  const variableUses = useVariableUses({ context, state: workflowState, presentation: value.activityPresentation, catalog: catalogByVersion });
+  const variableOptions = useDeclarationOptions(context);
+  const variableCreation: VariableCreation | null = readOnly ? null : {
+    options: variableOptions,
+    names: toWorkflowVariables(payload.variables).map(variable => variable.name),
+    add: variable => {
+      const document = readDocument();
+      const current = normalizePayload(document.payload);
+      commitDocument({ ...document, payload: { ...current, variables: [...current.variables, ...fromVariableEditorRecords([variable])] } });
+    }
+  };
   const visibleVariables = useMemo(
     () => payload.variables.flatMap(toVisibleGraphVariable),
     [payload.variables]
   );
   const commitRoot = useCallback((nextRoot: ActivityNode, pinned?: PinnedGraphNodePosition) => {
-    const currentLayout = activityGraphDocumentAdapter.readLayout(value);
+    const document = readDocument();
+    const currentLayout = activityGraphDocumentAdapter.readLayout(document);
     const reconciledLayout = reconcileGraphLayout(nextRoot, catalogByVersion, currentLayout, pinned);
     const currentScope = resolveScope(nextRoot, resolveScopeFrames(nextRoot, scopePath, catalogByVersion), catalogByVersion);
     const nextLayout = currentScope?.slot.mode === "sequence"
       ? reconciledLayout.filter(record => currentLayout.some(current => current.nodeId === record.nodeId))
       : reconciledLayout;
     commitDocument(activityGraphDocumentAdapter.replaceGraph(
-      value,
+      document,
       nextRoot,
       nextLayout
     ));
-  }, [catalogByVersion, commitDocument, scopePath, value]);
+  }, [catalogByVersion, commitDocument, readDocument, scopePath]);
 
   const updateOwnerActivities = useCallback((nextActivities: ActivityNode[], pinned?: PinnedGraphNodePosition) => {
     if (!slot) return;
@@ -963,7 +991,9 @@ export function ActivityGraphImplementationEditor({
     onSelectedActivityChange: updateSelected,
     onEnterSlot: enterChildSlot,
     onReplaceSlotActivity: replaceInspectedSlotActivity
-  });
+  }).map(tab => ({ ...tab, content: <VariableScopeContext.Provider value={{ scopeId: inspectedNode.nodeId, uses: variableUses }}>
+    <VariableCreationContext.Provider value={variableCreation}>{tab.content}</VariableCreationContext.Provider>
+  </VariableScopeContext.Provider> }));
   const inSequence = slot?.mode === "sequence";
   const inspectorMenu: OverflowMenuItem[] = [
     ...(mayEdit && selected && inSequence ? [
@@ -1370,7 +1400,7 @@ export function toVisibleGraphVariable(value: unknown) {
   if (!referenceKey || !name) return [];
   // Inside a graph body the root scope is the graph, so its variables are referenced as workflow-scope
   // variables; placement remaps them to the placed graph. A Set in the body writes them (spec 1244).
-  return [{ referenceKey, name, scopeId: WORKFLOW_SCOPE_ID, isWorkflowScope: true, scopeLabel: "activity graph" }];
+  return [{ referenceKey, name, scopeId: WORKFLOW_SCOPE_ID, isWorkflowScope: true, type: toWorkflowVariables([value])[0]?.type }];
 }
 
 function toVariableEditorRecords(values: unknown[]) {

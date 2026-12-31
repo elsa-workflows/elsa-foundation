@@ -20,7 +20,7 @@ export function testDescription(test: ConnectionTest) {
   if (test.stale) return "Configuration changed during the test. Run it again on the current draft.";
   if (test.readiness.ready && test.protocolFailure === 0) return "Provider metadata and signing keys verified. Continue with an interactive preview.";
   return readinessMessages[test.readiness.failure] ?? ({
-    2: "The referenced secret is unavailable.", 3: "The provider could not be reached. Check its availability and retry.",
+    2: "Elsa has no usable client credential.", 3: "The provider could not be reached. Check its availability and retry.",
     4: "Provider metadata could not be verified. Check the issuer URL.", 5: "A provider endpoint is outside the configured trust boundary.",
     6: "The provider does not support the selected client authentication method.", 7: "The provider changed. Test the current configuration again.",
     8: "The client credential changed. Test and preview again."
@@ -32,7 +32,7 @@ export function readinessDescription(readiness: Readiness) {
 }
 const readinessMessages: Record<number, string> = {
     2: "Check the connection fields.", 3: "The OIDC adapter is not installed on this backend.",
-    4: "Check the issuer URL, client ID and client authentication settings.", 5: "The referenced secret could not be resolved. Check its name, scope, type and status.",
+    4: "Check the issuer URL, client ID and client authentication settings.", 5: "Elsa has no usable client credential. Check the name, scope, type and status of the secret. For a signed token from the host, ask the host administrator to check its setup and log.",
     6: "Configure the trusted public backend URL before testing callbacks.", 7: "The backend has no usable sign-in session authority.",
     8: "Configure durable authentication state storage on the backend.", 9: "The backend's identity store does not support this connection.",
     10: "The selected provisioning policy is not installed.", 11: "Check the provisioning policy and matching settings.",

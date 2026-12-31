@@ -205,7 +205,7 @@ public sealed class RegisteredWorkflowStateTests
         using var directScope = services.CreateScope();
         var directProvider = directScope.ServiceProvider;
         var registration = Assert.Single(directProvider.GetServices<Activity.ActivityRegistration>());
-        var factory = new Activity.ActivityRegistration(registration.Descriptor, provider =>
+        var factory = new Activity.ActivityRegistration(typeof(KeyedProbe), registration.Descriptor, provider =>
         {
             var granted = declared && !ReferenceEquals(provider, directProvider);
             observation.FactoryDependency = provider.GetRequiredKeyedService<KeyedDependency>(DependencyKey);
@@ -272,7 +272,7 @@ public sealed class RegisteredWorkflowStateTests
             descriptor: new { accessesWorkflowState = declared });
 
     [Activity.Activity(Probe, AccessesWorkflowState = true), Activity.Version("1.0.0"), Activity.ActivityOutcome("Done"),
-     Activity.EffectFree, Activity.ActivitySideEffectProfile(Activity.SideEffectProfile.ReplaySafe)]
+     Activity.ActivitySideEffectProfile(Activity.SideEffectProfile.ReplaySafe)]
     public sealed class StateProbe(Activity.IActivityWorkflowState state) : Activity.Activity<int>
     {
         [Activity.ActivityInput] public string Mode { get; set; } = "write";

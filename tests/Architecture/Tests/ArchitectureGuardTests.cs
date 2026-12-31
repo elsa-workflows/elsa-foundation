@@ -9,12 +9,6 @@ namespace Elsa.Architecture.Tests;
 
 public sealed partial class ArchitectureGuardTests
 {
-    private static readonly string[] AllowedCorePackageReferences =
-    [
-        "Microsoft.Extensions.Primitives",
-        "Microsoft.Extensions.Options"
-    ];
-
     /// <summary>
     /// Every guard below is built on <see cref="ProjectFiles"/>, so if that enumeration ever stops seeing a folder,
     /// guards go quietly vacuous instead of red. The expected paths are found from the top folders, deliberately not from
@@ -131,7 +125,7 @@ public sealed partial class ArchitectureGuardTests
         var violations = ProjectFiles()
             .Where(project => project.Name.EndsWith(".Core", StringComparison.Ordinal))
             .SelectMany(project => ProjectReferences(project)
-                .Where(reference => !IsCoreSafeReference(reference.Name))
+                .Where(reference => !CoreDependencyGraph.AllowsProject(reference.Name))
                 .Select(reference => $"{project.Name} -> {reference.Name}"))
             .ToList();
 
@@ -144,11 +138,38 @@ public sealed partial class ArchitectureGuardTests
         var violations = ProjectFiles()
             .Where(project => project.Name.EndsWith(".Core", StringComparison.Ordinal))
             .SelectMany(project => PackageReferences(project)
-                .Where(package => !IsCoreSafePackage(package))
+                .Where(package => !CoreDependencyGraph.AllowsPackage(package))
                 .Select(package => $"{project.Name} -> {package}"))
             .ToList();
 
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    [Theory]
+    [InlineData("Release")]
+    [InlineData("Debug")]
+    public void Core_projects_remove_web_dependencies_without_introducing_other_paths(string configuration)
+    {
+        // Remove this exact path with the HTTP migration. Each configuration must prove its own closure.
+        string[] known = ["modules/Http/src/Core/Elsa.Http.Core.csproj [net10.0] -> Microsoft.AspNetCore.App"];
+        var projects = ProjectFiles().Where(project => ModuleRoots.IsProductionPath(project.RelativePath)
+            && project.Name.EndsWith(".Core", StringComparison.Ordinal));
+        var paths = new List<string>();
+        foreach (var project in projects)
+        {
+            var directory = Path.GetDirectoryName(project.FullPath)!;
+            var assets = configuration == "Release"
+                ? Path.Join(directory, "obj", "project.assets.json")
+                : Path.Join(directory, "obj", "ef-guard", configuration, "project.assets.json");
+            if (!File.Exists(assets))
+                throw new InvalidDataException($"Missing {configuration} assets for {project.RelativePath}. Run tools/architecture/restore-ci-project-graph.sh.");
+
+            var graph = JsonNode.Parse(File.ReadAllText(assets))!.AsObject();
+            Assert.Equal(project.FullPath, graph["project"]!["restore"]!["projectPath"]!.GetValue<string>());
+            paths.AddRange(CoreDependencyGraph.ReadPaths(project.RelativePath, graph));
+        }
+
+        Assert.Empty(CoreDependencyGraph.Differences(known, paths));
     }
 
     [Fact]
@@ -452,16 +473,6 @@ public sealed partial class ArchitectureGuardTests
         || project.Name.StartsWith("Elsa.Activities.Runtime.", StringComparison.Ordinal)
         || project.Name == "Elsa.Activities.Graph.Runtime";
 
-    private static bool IsCoreSafeReference(string referenceName) =>
-        referenceName.EndsWith(".Core", StringComparison.Ordinal) ||
-        referenceName == "Elsa.Primitives" ||
-        referenceName == "Elsa.Activities.Core" || // The implementation-free activity contract of ADR 0101.
-        referenceName.EndsWith(".Primitives", StringComparison.Ordinal);
-
-    private static bool IsCoreSafePackage(string packageName) =>
-        AllowedCorePackageReferences.Contains(packageName) ||
-        packageName.EndsWith(".Abstractions", StringComparison.Ordinal);
-
     /// <summary>Every backend project, production and test alike.</summary>
     private static IEnumerable<ProjectInfo> ProjectFiles() =>
         ModuleRoots.Resolve(RepoRoot, ModuleRoots.All)
@@ -575,6 +586,8 @@ internal static class PersistenceProviderNeutralityBoundary
 {
     public static IReadOnlyList<string> ProjectNames { get; } =
     [
+        "Elsa.Actors",
+        "Elsa.Workflows.Engine",
         "Elsa.Workflows.Runtime.Core",
         "Elsa.Foundation.Identity.Core",
         "Elsa.Foundation.Identity",
@@ -588,6 +601,8 @@ internal static class PersistenceProviderNeutralityBoundary
         IsPackageFamily(packageName, "SQLitePCLRaw") ||
         IsPackageFamily(packageName, "Microsoft.Data.SqlClient") ||
         IsPackageFamily(packageName, "System.Data.SqlClient") ||
+        packageName.StartsWith("MySqlConnector", StringComparison.OrdinalIgnoreCase) ||
+        packageName.StartsWith("MySql.Data", StringComparison.OrdinalIgnoreCase) ||
         IsPackageFamily(packageName, "Npgsql");
 
     public static bool IsConcreteProviderProject(string projectName, string relativePath) =>

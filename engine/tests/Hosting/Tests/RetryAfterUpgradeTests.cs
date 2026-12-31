@@ -52,43 +52,7 @@ public sealed class RetryAfterUpgradeTests
               "State": null,
               "Scope": {"@iteration:6974656D73:item": "item"},
               "Attempt": 0,
-              "RecoveryMaterial": {
-                "workflow": "artifact-7",
-                "root": "items",
-                "variables": {},
-                "parents": [{"Key": "item", "Parent": "items"}],
-                "nodes": [
-                  {
-                    "Id": "item",
-                    "Type": "RegisteredLeaf",
-                    "Slot": "Items",
-                    "Background": false,
-                    "Children": [],
-                    "Captures": [],
-                    "Inputs": [{"Key": "Number", "Kind": "LiteralBinding", "Value": {"Value": 42}}],
-                    "Hosted": {
-                      "Activity": "Tests.ImportOrder",
-                      "PinnedVersion": "1.0.0",
-                      "ResultRequired": false
-                    }
-                  },
-                  {
-                    "Id": "items",
-                    "Type": "HostedComposite",
-                    "Slot": null,
-                    "Background": false,
-                    "Children": ["item"],
-                    "Captures": [],
-                    "Inputs": [],
-                    "Hosted": {
-                      "Activity": "Tests.RetryableItems",
-                      "PinnedVersion": "1.0.0",
-                      "ResultRequired": false
-                    }
-                  }
-                ],
-                "incidentStrategy": "Fault"
-              }
+              "WorkflowDescriptionHash": "01fc7f837e4ad31bb75d596ca2e98f9fd36698c0716dc6a10d041479f4c6884e"
             }
           },
           "Agenda": [],
@@ -126,7 +90,7 @@ public sealed class RetryAfterUpgradeTests
 
         var item = Assert.Single(run.Native.Frames.Values, frame => frame.Intervention is not null);
         fail = false;
-        // The description is compared twice: when the retry is accepted, and when the accepted retry runs.
+        // The hash is compared twice: when the retry is accepted, and when the accepted retry runs.
         run = await run.DeliverAsync(Open(), new Contract.Message("retry-1", NativeRetry.Kind,
             JsonSerializer.Serialize(new NativeRetry("operator-1", item.Id, item.Intervention!.Id, "repaired"))));
         Assert.Contains(run.Recorded, entry => entry.ValueKind == JsonValueKind.String && entry.GetString()!.StartsWith("recovery:operator-1:Accepted:", StringComparison.Ordinal));
@@ -136,11 +100,11 @@ public sealed class RetryAfterUpgradeTests
     }
 
     /// <summary>
-    /// A saved run names the engine's node types and the kinds of binding by these names, and compares them when it continues.
-    /// After 4.0, renaming one ends the runs that are in flight.
+    /// A saved run holds the names of the engine's node types, and a step that can be retried holds a hash that covers them, the kinds of binding and the values below.
+    /// After 4.0, renaming a node type ends the runs that are in flight, and renaming anything else refuses their retries.
     /// </summary>
     [Fact]
-    public void The_type_names_in_a_saved_run_are_fixed()
+    public void The_names_in_a_saved_run_are_fixed()
     {
         string[] Names(Type kind) => typeof(ActivityBase).Assembly.GetTypes()
             .Where(type => !type.IsAbstract && type.IsAssignableTo(kind))
@@ -151,6 +115,10 @@ public sealed class RetryAfterUpgradeTests
         Assert.Equal("RegisteredLeaf", typeof(RegisteredLeaf).Name);
         Assert.Equal(["ConvertedBinding", "ExpressionBinding", "HostExpressionBinding", "InstanceBinding", "LiteralBinding", "ResultBinding",
             "SegmentedResultBinding", "VariableBinding"], Names(typeof(Binding)));
+        Assert.Equal(["NumberToText", "Collection", "Canonical", "Json", "JsonText", "Number"], Enum.GetNames<ConversionKind>());
+        Assert.Equal(["Any", "Object", "Array", "Scalar"], Enum.GetNames<JsonShape>());
+        Assert.Equal(["Id", "CorrelationId"], Enum.GetNames<InstanceField>());
+        Assert.Equal(["Fault", "ContinueWithIncidents", "WaitForRetry"], Enum.GetNames<IncidentStrategy>());
     }
 
     // The workflow was published with 1.0.0. The upgrade brought 1.1.0, which gained an outcome.

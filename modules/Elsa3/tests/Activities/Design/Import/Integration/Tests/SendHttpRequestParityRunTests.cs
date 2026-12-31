@@ -137,7 +137,7 @@ public sealed class SendHttpRequestParityRunTests
         Assert.Empty(receiver.Requests);
     }
 
-    // The import cannot know the names a script returns, so the host refuses them before it sends a request.
+    // The import cannot know a name that a script puts together, so the host refuses it before it sends a request.
     [Theory]
     [InlineData("authorization")]
     [InlineData("X-Api-Key")]
@@ -148,7 +148,7 @@ public sealed class SendHttpRequestParityRunTests
         await using var receiver = await Receiver.Start();
         await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
         var call = Call(receiver.Url + "/plain");
-        call["requestHeaders"] = Script("HttpHeaders", $"return {{ '{header}': 'fixture-inert' }};");
+        call["requestHeaders"] = Script("HttpHeaders", $"return {{ ['{header[..3]}' + '{header[3..]}']: 'fixture-inert' }};");
 
         var run = await host.RunAsync(await ImportPublish(host, Definition(Sequence(call))));
 

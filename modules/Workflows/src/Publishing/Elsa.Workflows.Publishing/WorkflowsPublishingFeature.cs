@@ -67,10 +67,14 @@ public class WorkflowsPublishingFeature : IShellFeature
         // Publishing operations consume provider-overridable stores. Durable providers register those stores as
         // scoped services, so their aggregators must share the request scope instead of capturing it globally.
         services.TryAddScoped<IPublicationActivator, PublicationActivator>();
+        services.TryAddScoped<IPublicationSlotUnpublisher, PublicationSlotUnpublisher>();
+        services.TryAddScoped<IPublicationSlotRestorer, PublicationSlotRestorer>();
+        services.TryAddScoped<IWorkflowDefinitionUnpublisher, WorkflowDefinitionUnpublisher>();
         // A process that stopped after a slot transition leaves the journal behind the slot; shell start brings it
         // back into line on every node (#2223).
         services.TryAddScoped<OccupiedActivationSlots>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStartupTask, CompleteInterruptedPublicationsStartupTask>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IStartupTask, UnpublishDeletedWorkflowsStartupTask>());
         services.TryAddScoped<WorkflowPublicationPreflightReader>();
         services.TryAddScoped<PublicationSnapshotReviewService>();
         if (!services.Any(service => service.ServiceType == typeof(IPublicationSnapshotReviewStore)))

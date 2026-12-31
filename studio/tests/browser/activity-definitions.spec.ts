@@ -385,7 +385,7 @@ for (const theme of ["light", "dark"]) {
     await page.goto(`/?mode=activity-definitions&definition=definition-1&section=overview&theme=${theme}`);
     const header = page.locator(".ad-workbench .studio-page-header");
     await expect(header.getByRole("button", { name: /^Refresh(?: activity definitions?)?$/i })).toBeEnabled();
-    await expect(header.locator(".ad-primary-action")).toHaveCount(0);
+    await expect(header.locator('.studio-button[data-variant="primary"]')).toHaveCount(0);
     await expect(page.getByText("Provided by an installed module. Read-only in Studio.")).toBeVisible();
   });
 }
@@ -1684,7 +1684,7 @@ test("Activity Definition create, graph autosave, reload, conflict preservation,
   await page.getByRole("textbox", { name: "Display name" }).fill("Browser graph activity");
   await expect(page.getByRole("textbox", { name: "Activity type key" })).toHaveValue("elsa.user.browser-graph-activity");
   const category = page.getByRole("combobox", { name: "Category" });
-  await category.focus();
+  await category.click();
   await expect(page.getByRole("listbox", { name: "Category suggestions" })).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("textbox", { name: "Activity type key" })).toBeFocused();

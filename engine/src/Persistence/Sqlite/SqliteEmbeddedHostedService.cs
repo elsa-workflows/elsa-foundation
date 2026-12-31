@@ -1,7 +1,7 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Contract = Elsa.Actors.Core;
@@ -12,12 +12,12 @@ namespace Elsa.Workflows.Engine.Persistence.Sqlite;
 /// <remarks>A node on its own runs no background jobs. <see cref="SqliteEngineStoreProvider"/> starts it with job workers.</remarks>
 public sealed class SqliteEmbeddedHostedService : IEngineNode
 {
-    private readonly NodeHostedService _service;
+    private readonly NodeLifetime _service;
     private readonly TimeSpan _disposeDeadline;
     private readonly ILogger? _logger;
     private SqliteEmbeddedHosting.SqliteDirectRequests? _requests;
 
-    private SqliteEmbeddedHostedService(Func<SqliteEmbeddedHostedService, NodeHostedService> service, TimeSpan disposeDeadline, ILogger? logger)
+    private SqliteEmbeddedHostedService(Func<SqliteEmbeddedHostedService, NodeLifetime> service, TimeSpan disposeDeadline, ILogger? logger)
     {
         (_disposeDeadline, _logger) = (RuntimeNode.ValidDisposeDeadline(disposeDeadline), logger);
         _service = service(this);
@@ -28,7 +28,7 @@ public sealed class SqliteEmbeddedHostedService : IEngineNode
         Action<string> endProcess, LoopOptions? options, ILogger<SqliteEmbeddedHostedService>? logger,
         Func<(string Path, SqliteEmbeddedHosting.SqliteDirectRequests? Requests)> bind,
         Contract.IActorType? auxiliaryActor = null, ProtectChildBirthsAsync? protectChildBirths = null) =>
-        new(hosted => new NodeHostedService("SQLite embedded", node, endProcess, (options ?? new LoopOptions()).DisposeDeadline,
+        new(hosted => new NodeLifetime("SQLite embedded", node, endProcess, (options ?? new LoopOptions()).DisposeDeadline,
             (fault, escalate, token) =>
             {
                 var (path, requests) = bind();
@@ -38,7 +38,7 @@ public sealed class SqliteEmbeddedHostedService : IEngineNode
             }, logger), (options ?? new LoopOptions()).DisposeDeadline, logger);
 
     /// <summary>Runs the background jobs of this store. Set it before the start.</summary>
-    internal JobWorkers? JobWorkers { get; set; }
+    internal ActorJobHost? JobWorkers { get; set; }
 
     /// <summary>The starts this node may run before their first commit. Set it before the start.</summary>
     internal InlineRootRequests? InlineStarts { get; set; }

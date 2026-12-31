@@ -441,7 +441,8 @@ public sealed class ExternalAuthenticationFlowTests
         public MutableClock Clock { get; } = new();
         public static async Task<Harness> Create()
         {
-            var harness = new Harness { Server = await ControlledOidcServer.Start() };
+            var harness = new Harness();
+            harness.Server = await ControlledOidcServer.Start(harness.Clock);
             Directory.CreateDirectory(harness.directory);
             return harness;
         }
@@ -520,8 +521,8 @@ public sealed class ExternalAuthenticationFlowTests
     private sealed class SecretResolver : ISecretValueResolver
     {
         public int Version = 1;
-        public ValueTask<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(ResolvedSecret.Success(ControlledOidcServer.ClientSecret, new()
+        public Task<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ResolvedSecret.Success(ControlledOidcServer.ClientSecret, new()
                 { Id = "owned-secret", TenantId = tenantId, Name = reference.Name, Scope = reference.Scope, Status = SecretStatus.Active, CurrentVersion = Version }));
     }
     private sealed class MutableClock : TimeProvider

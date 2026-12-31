@@ -1,6 +1,6 @@
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { formatStudioDate } from "@elsa-workflows/studio-sdk";
-import { OverflowMenu, StudioPageHeader, StudioField, StudioTimestamp, StudioToggleButton } from "@elsa-workflows/studio-ui";
+import { OverflowMenu, StudioPageHeader, StudioTimestamp, StudioToggleButton, StudioToolbarSelect } from "@elsa-workflows/studio-ui";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as signalR from "@microsoft/signalr";
 import type { ElsaStudioModuleApi, StudioEndpointContext, StudioHostId } from "@elsa-workflows/studio-sdk";
@@ -431,10 +431,13 @@ function ConsoleStreamView({ page = false }: { page?: boolean }) {
             <StudioToggleButton pressed={host.id === hostId} onClick={() => setHostId(host.id)} key={host.id}>{host.label}</StudioToggleButton>
           ))}
         </div>
-        <StudioField label="Console source"><select value={selectedSourceId} onChange={event => setSelectedSourceId(event.target.value)}>
-          <option value="">All sources</option>
-          {sources.map(source => <option value={source.id} key={source.id}>{formatConsoleSourceLabel(source)}</option>)}
-        </select></StudioField>
+        <StudioToolbarSelect
+          label="Source"
+          value={selectedSourceId}
+          allLabel="All sources"
+          options={sources.map(source => ({ value: source.id ?? "", label: formatConsoleSourceLabel(source) }))}
+          onChange={setSelectedSourceId}
+        />
         <StudioToggleButton pressed={paused} onClick={togglePaused}>Pause</StudioToggleButton>
         <StudioToggleButton pressed={autoScroll} onClick={() => setAutoScroll(current => !current)}>Autoscroll</StudioToggleButton>
         <OverflowMenu ariaLabel="More console actions" items={[

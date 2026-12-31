@@ -22,7 +22,7 @@ internal static class SqlitePairedLabelChecks
     /// Labels that, beside the correlation ID, fill all that a workflow may set. The actor keeps three labels of the header for itself.
     /// </summary>
     private static readonly string[] Sentinels =
-        [.. Enumerable.Range(1, HeaderLimits.MaxLabels - 3 - 1).Select(index => $"sentinel-label-{index}")];
+        [.. Enumerable.Range(1, AdmissionProbe.MaxLabels - 3 - 1).Select(index => $"sentinel-label-{index}")];
 
     private sealed record Scenario(
         string Id, bool NameFirst = false, bool AtCapacity = false, bool EarlierWrite = false,

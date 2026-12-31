@@ -1,4 +1,5 @@
 using Elsa.Foundation.Identity.OpenIddict;
+using Elsa.Persistence.Core.PostgreSql;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore.Tooling;
 using Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.Engines;
@@ -23,7 +24,7 @@ internal static class OpenIddictStoreEngines
     /// <summary>The module name its migrations history table is named for, as every Elsa EF module's is.</summary>
     public const string Module = "OpenIddict";
 
-    private const string Owner = "OpenIddict token store";
+    internal const string Owner = "OpenIddict token store";
 
     /// <summary>
     /// OpenIddict prunes with a bulk delete over a subquery with a limit, which MySQL refuses (error 1235, "doesn't yet support
@@ -97,7 +98,8 @@ internal static class OpenIddictStoreEngines
                 connectionString,
                 EfMigrationsHistory.TableName(Module),
                 typeof(OpenIddictIdentityDbContext).Assembly,
-                OpenIddictIdentityDbContext.Schema);
+                OpenIddictIdentityDbContext.Schema,
+                serviceProvider.GetService<IPostgreSqlDataSources>());
         });
 
     private static OpenIddictIdentityDbContext SelectContext(IServiceProvider services)
@@ -105,9 +107,8 @@ internal static class OpenIddictStoreEngines
         if (services.GetRequiredService<IOptions<OpenIddictIdentityOptions>>().Value.IsDevelopmentOrDemo)
             return CreateVendorContext(services);
 
-        var provider = services.GetRequiredService<IOptions<OpenIddictStoreOptions>>().Value.Provider;
         return EfRelationalProviderBinding.Select<Func<IServiceProvider, OpenIddictIdentityDbContext>>(
-            string.IsNullOrWhiteSpace(provider) ? "Sqlite" : provider,
+            services.GetRequiredService<IOptions<OpenIddictStoreOptions>>().Value.EffectiveProvider,
             Owner,
             CreateVendorContext,
             static provider => provider.GetRequiredService<OpenIddictIdentitySqlServerDbContext>(),
@@ -123,7 +124,7 @@ internal static class OpenIddictStoreEngines
 /// <summary>Which engine the OpenIddict vendor store sits on, set beside the store's connection string.</summary>
 public sealed class OpenIddictStoreOptions
 {
-    /// <summary>The default shell's OpenIddict settings, where the store's other settings (<c>ConnectionString</c>, <c>AutoMigrate</c>) are.</summary>
+    /// <summary>The default shell's OpenIddict settings, where the store's other settings (<c>ConnectionString</c>) are.</summary>
     public const string SectionPath = "CShells:Shells:default:Features:FoundationIdentityOpenIddict";
 
     /// <summary>
@@ -133,6 +134,8 @@ public sealed class OpenIddictStoreOptions
     /// store's connection string, or else <c>ConnectionStrings:Elsa</c>, the connection the Elsa modules share.
     /// </summary>
     public string? Provider { get; set; }
+
+    internal string EffectiveProvider => string.IsNullOrWhiteSpace(Provider) ? "Sqlite" : Provider;
 }
 
 /// <summary>Fails the host's start for a <see cref="OpenIddictStoreOptions.Provider"/> the store cannot use, MySQL included, instead of its first use.</summary>

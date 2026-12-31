@@ -6,6 +6,7 @@ using Elsa.Primitives.Enums;
 using Elsa.Primitives.Versioning;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Core.Contracts;
+using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Exceptions;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
@@ -309,11 +310,11 @@ public sealed class WorkflowsVersionReconciler(
 
     private void LogRefused(string definitionId, string version, IReadOnlyList<ValidationError> refusals)
     {
-        // A validator's message can quote authored content, so only the rule and the place it was broken are logged. The
-        // message about an unknown activity quotes ids only, and says which activity to install.
+        // A validator's message can quote authored content, so only the rule and the place it was broken are logged. Two
+        // messages never do, and say what to do: which activity to install, and what to use in place of a credential.
         foreach (var refusal in refusals)
         {
-            if (refusal.Type == ValidationCategories.UnknownActivityVersion)
+            if (refusal.Type is ValidationCategories.UnknownActivityVersion or CredentialInputBinding.RuleId)
                 logger.LogWarning(
                     "Skipping workflow definition '{def}' v{v}: {rule} at '{path}': {message}",
                     definitionId, version, refusal.Type, refusal.Path, refusal.Message);

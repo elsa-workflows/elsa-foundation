@@ -69,7 +69,7 @@ function stubApi(): ElsaStudioModuleApi {
     routes: createContributionRegistry({ slot: studioSlots.routes }),
     dashboardWidgets,
     homeWidgets: dashboardWidgets,
-    homeSections: createContributionRegistry({ slot: studioSlots.homeSections }),
+    homeActions: createContributionRegistry({ slot: studioSlots.homeActions }),
     diagnosticsWidgets: createContributionRegistry({ slot: studioSlots.diagnosticsWidgets }),
     panels: createContributionRegistry({ slot: studioSlots.panels }),
     toolbarActions: createContributionRegistry({ slot: studioSlots.toolbarActions }),
@@ -81,8 +81,6 @@ function stubApi(): ElsaStudioModuleApi {
     settingEditors: createContributionRegistry({ slot: studioSlots.settingEditors }),
     assistant,
     workflowDesigner: {
-      nodeRenderers: createContributionRegistry({ slot: studioSlots.workflowDesignerNodeRenderers }),
-      toolboxItems: createContributionRegistry({ slot: studioSlots.workflowDesignerToolboxItems }),
       panels: createContributionRegistry({ slot: studioSlots.workflowDesignerPanels })
     },
     ai: assistant,

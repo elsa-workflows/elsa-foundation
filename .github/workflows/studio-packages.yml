@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_target:
-        description: 'Build only by default. Feedz preview publishing requires the repository opt-in. A stable release goes through the Release workflow.'
+        description: 'Build only by default. Feedz preview publishing, from main or preview-fix/*, requires the repository opt-in. A stable release goes through the Release workflow.'
         type: choice
         options:
           - none
@@ -69,6 +69,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Require a preview fix to start at its preview
+        if: ${{ startsWith(github.ref, 'refs/heads/preview-fix/') }}
+        run: bash ../tools/versioning/require-preview-start.sh
+
       - name: Validate request and compute the existing Studio version
         id: version
         env:
@@ -111,8 +115,16 @@ jobs:
               else
                 VERSION="${base_version}-${PACKAGE_PREFIX}.${GITHUB_RUN_NUMBER}"
               fi
+            elif [[ "$BRANCH_NAME" == preview-fix/* ]]; then
+              # A fix of an earlier preview: preview-fix/4001.1 is 4.0.0-preview.4001.1, which sorts below the next preview.
+              FIX="${BRANCH_NAME#preview-fix/}"
+              if [[ ! "$FIX" =~ ^[1-9][0-9]*\.[1-9][0-9]*$ ]]; then
+                echo "::error::Name the branch after the preview it fixes and the number of the fix, such as preview-fix/4001.1."
+                exit 1
+              fi
+              VERSION="${base_version}-preview.${FIX}"
             elif [[ "$PUBLISH_TARGET" != "none" ]]; then
-              echo "::error::Studio publishing from a branch is allowed only on main."
+              echo "::error::Studio publishing from a branch is allowed only on main or preview-fix/*."
               exit 1
             elif [[ "$BRANCH_NAME" == release/* ]]; then
               # The release candidate: the final version, built once for qualification and promoted without a rebuild.
@@ -264,7 +276,7 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.attest.result == 'success' && vars.ELSA_STUDIO_CONSOLIDATED_PUBLISHING == 'true'
       && inputs.publish_target == 'feedz-preview'
-      && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') }}
+      && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/preview-fix/') || github.ref_type == 'tag') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/studio-signed-packages
@@ -557,7 +569,7 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.attest.result == 'success' && vars.ELSA_STUDIO_CONSOLIDATED_PUBLISHING == 'true'
       && inputs.publish_target == 'feedz-preview'
-      && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') }}
+      && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/preview-fix/') || github.ref_type == 'tag') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -575,7 +587,14 @@ jobs:
       - name: Publish verified tarballs in dependency order and check registry integrity
         env:
           NODE_AUTH_TOKEN: ${{ secrets.FEEDZ_API_KEY_BASE64 }}
-        run: python3 ../tools/versioning/package-evidence/studio_publish_npm.py packages/npm "$npm_feed_feedz" --tag preview
+        run: |
+          tag=preview
+          if [[ "$GITHUB_REF_NAME" == preview-fix/* ]]; then
+            # The fixes of preview 4001 get the tag preview-4001, so that they don't take "preview" from a later preview.
+            fix="${GITHUB_REF_NAME#preview-fix/}"
+            tag="preview-${fix%.*}"
+          fi
+          python3 ../tools/versioning/package-evidence/studio_publish_npm.py packages/npm "$npm_feed_feedz" --tag "$tag"
 
   verify_nuget_feed:
     name: Verify registry-served NuGet packages and attest the receipt

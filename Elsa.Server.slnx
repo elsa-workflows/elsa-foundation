@@ -119,9 +119,24 @@
     <Project Path="foundation/Actors/src/Core/Elsa.Actors.Core.csproj" />
     <Project Path="foundation/Actors/src/Hosting/Elsa.Actors.Hosting.csproj" />
   </Folder>
+  <Folder Name="/foundation/Actors/src/Persistence/">
+    <Project Path="foundation/Actors/src/Persistence/EntityFrameworkCore/Elsa.Actors.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Actors/src/Persistence/Schema/">
+    <Project Path="foundation/Actors/src/Persistence/Schema/EntityFrameworkCore/Elsa.Actors.Persistence.Schema.EntityFrameworkCore.csproj" />
+  </Folder>
   <Folder Name="/foundation/Actors/tests/">
+    <Project Path="foundation/Actors/tests/Conformance/Elsa.Actors.Conformance.csproj" />
     <Project Path="foundation/Actors/tests/Counter/Elsa.Actors.Counter.csproj" />
+    <Project Path="foundation/Actors/tests/Simulation/Elsa.Actors.Simulation.csproj" />
     <Project Path="foundation/Actors/tests/Testing/Elsa.Actors.Testing.csproj" />
+    <Project Path="foundation/Actors/tests/Tests/Elsa.Actors.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Actors/tests/Persistence/">
+    <Project Path="foundation/Actors/tests/Persistence/Conformance/Elsa.Actors.Persistence.Conformance.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Actors/tests/Persistence/EntityFrameworkCore/">
+    <Project Path="foundation/Actors/tests/Persistence/EntityFrameworkCore/Testing/Elsa.Actors.Persistence.EntityFrameworkCore.Testing.csproj" />
   </Folder>
   <Folder Name="/foundation/Cluster/" />
   <Folder Name="/foundation/Cluster/src/">
@@ -194,6 +209,7 @@
   <Folder Name="/foundation/Hosting/" />
   <Folder Name="/foundation/Hosting/src/">
     <Project Path="foundation/Hosting/src/Elsa.Foundation.Hosting/Elsa.Foundation.Hosting.csproj" />
+    <Project Path="foundation/Hosting/src/Metrics/Elsa.Foundation.Hosting.Metrics.csproj" />
   </Folder>
   <Folder Name="/foundation/Hosting/tests/">
     <Project Path="foundation/Hosting/tests/Tests/Elsa.Foundation.Hosting.Tests.csproj" />
@@ -242,6 +258,7 @@
   </Folder>
   <Folder Name="/foundation/Persistence/" />
   <Folder Name="/foundation/Persistence/src/">
+    <Project Path="foundation/Persistence/src/AzureIdentity/Elsa.Persistence.AzureIdentity.csproj" />
     <Project Path="foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj" />
     <Project Path="foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj" />
     <Project Path="foundation/Persistence/src/Schema/Elsa.Persistence.Schema.csproj" />
@@ -491,6 +508,7 @@
   </Folder>
   <Folder Name="/modules/Connections/" />
   <Folder Name="/modules/Connections/src/">
+    <Project Path="modules/Connections/src/AzureIdentity/Elsa.Connections.AzureIdentity.csproj" />
     <Project Path="modules/Connections/src/Core/Elsa.Connections.Core.csproj" />
     <Project Path="modules/Connections/src/Design/Elsa.Connections.Design.csproj" />
     <Project Path="modules/Connections/src/Elsa.Connections/Elsa.Connections.csproj" />
@@ -683,6 +701,7 @@
     <Project Path="modules/Identity/src/ExternalAuthentication/Core/Elsa.Foundation.Identity.ExternalAuthentication.Core.csproj" />
     <Project Path="modules/Identity/src/ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication.csproj" />
     <Project Path="modules/Identity/src/ExternalAuthentication/Oidc/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.csproj" />
+    <Project Path="modules/Identity/src/ExternalAuthentication/TokenFile/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.csproj" />
   </Folder>
   <Folder Name="/modules/Identity/src/ExternalAuthentication/Persistence/">
     <Project Path="modules/Identity/src/ExternalAuthentication/Persistence/EntityFrameworkCore/Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.csproj" />
@@ -732,6 +751,37 @@
   </Folder>
   <Folder Name="/modules/Integrations/tests/Connectors/Slack/">
     <Project Path="modules/Integrations/tests/Connectors/Slack/Tests/Elsa.Integrations.Connectors.Slack.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/PacedCalls/" />
+  <Folder Name="/modules/PacedCalls/src/">
+    <Project Path="modules/PacedCalls/src/Api/Elsa.PacedCalls.Api.csproj" />
+    <Project Path="modules/PacedCalls/src/Core/Elsa.PacedCalls.Core.csproj" />
+    <Project Path="modules/PacedCalls/src/Elsa.PacedCalls/Elsa.PacedCalls.csproj" />
+    <Project Path="modules/PacedCalls/src/Http/Elsa.PacedCalls.Http.csproj" />
+  </Folder>
+  <Folder Name="/modules/PacedCalls/src/Persistence/">
+    <Project Path="modules/PacedCalls/src/Persistence/EntityFrameworkCore/Elsa.PacedCalls.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/PacedCalls/tests/" />
+  <Folder Name="/modules/PacedCalls/tests/Api/">
+    <Project Path="modules/PacedCalls/tests/Api/Tests/Elsa.PacedCalls.Api.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/PacedCalls/tests/Cluster/">
+    <Project Path="modules/PacedCalls/tests/Cluster/ProviderTests/Elsa.PacedCalls.Cluster.ProviderTests.csproj" />
+  </Folder>
+  <Folder Name="/modules/PacedCalls/tests/Core/">
+    <Project Path="modules/PacedCalls/tests/Core/Tests/Elsa.PacedCalls.Core.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/PacedCalls/tests/Elsa.PacedCalls/">
+    <Project Path="modules/PacedCalls/tests/Elsa.PacedCalls/Tests/Elsa.PacedCalls.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/PacedCalls/tests/Http/">
+    <Project Path="modules/PacedCalls/tests/Http/Tests/Elsa.PacedCalls.Http.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/PacedCalls/tests/Persistence/" />
+  <Folder Name="/modules/PacedCalls/tests/Persistence/EntityFrameworkCore/">
+    <Project Path="modules/PacedCalls/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.PacedCalls.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
+    <Project Path="modules/PacedCalls/tests/Persistence/EntityFrameworkCore/Tests/Elsa.PacedCalls.Persistence.EntityFrameworkCore.Tests.csproj" />
   </Folder>
   <Folder Name="/modules/Secrets/" />
   <Folder Name="/modules/Secrets/src/">
@@ -881,6 +931,7 @@
     <Project Path="modules/Workflows/tests/Runtime/Api/Tests/Elsa.Workflows.Runtime.Api.Tests.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/ApiActivities/ApiActivities.csproj" />
     <Project Path="samples/HelloElsa/HelloElsa.csproj" />
   </Folder>
   <Folder Name="/solution/">

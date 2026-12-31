@@ -263,11 +263,11 @@ public sealed class ManagedOidcProtocolTests
         public string Value = ControlledOidcServer.ClientSecret;
         public bool Available = true;
         public int Reads;
-        public ValueTask<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default)
+        public Task<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref Reads);
             Assert.Equal("default", tenantId);
-            return ValueTask.FromResult(Available ? ResolvedSecret.Success(Value, new()
+            return Task.FromResult(Available ? ResolvedSecret.Success(Value, new()
             {
                 Id = "owned-client-secret", TenantId = tenantId, Name = reference.Name,
                 Scope = reference.Scope, CurrentVersion = Version, Status = SecretStatus.Active

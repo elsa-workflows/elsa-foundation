@@ -69,7 +69,6 @@ public sealed class DelayRegistrationBoundaryTests
         using var scope = provider.CreateScope();
         var installed = Assert.Single(Installed(scope.ServiceProvider), registration => registration.Descriptor.Type == Types.Delay);
         Assert.Equal(Activities.ActivityKind.Waiting, installed.Descriptor.Kind);
-        Assert.True(installed.Descriptor.WaitsOnTimerOnly);
         Assert.Equal(Activities.SideEffectProfile.ReplaySafe, installed.Descriptor.SideEffects);
         Assert.Null(installed.KeyPrefix);
         Assert.Equal(typeof(DelayActivity), installed.ImplementationType);

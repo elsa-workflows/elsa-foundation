@@ -314,7 +314,7 @@ public sealed class MissingMemberReadTests
             mode = (string?)null
         }, "2.0.0");
         var root = Node("switch", Types.Switch, [VariableMember("first", "v-order", "paid"), VariableMember("second", "v-order", "refunded")],
-            structure, descriptorType: Declared.ActivityRegistry.CatalogConsumer, version: "4.2.0");
+            structure, descriptorType: Declared.ActivityRegistry.CatalogConsumer, version: "4.2.1");
         var (model, workflow, _) = Registered(Executable(root, Variable("v-order", "current", new { paid = true })));
 
         var turn = await NativeTurn.StartAsync(model, workflow);

@@ -1,7 +1,11 @@
+using System.Reflection;
+
 namespace Elsa.Activities;
 
 /// <summary>
-/// Declares design-time presentation metadata, and the sensitivity of the value, for an activity input property.
+/// Adds presentation metadata, a fixed key or the sensitivity of the value to an activity input. Every public property with
+/// a public setter is an input, also without this attribute; <see cref="ActivityIgnoreAttribute"/> keeps one out. A composite
+/// can declare an input on a property without a setter, and read it when it needs it with <see cref="CompositeContext.Input"/>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = true)]
 public sealed class ActivityInputAttribute : Attribute
@@ -63,11 +67,15 @@ public sealed class ActivityInputAttribute : Attribute
     public bool IsCredential { get; init; }
 
     /// <summary>
-    /// Optional designer disclosure tier. Presentation only at runtime: it is copied onto
-    /// <c>InputDefinition.Tier</c> and the authoring catalog <c>tier</c> field. It is part of the
-    /// descriptor hash, so adding or changing it re-reconciles the stored version in place (same
-    /// <c>(DefinitionId, Version)</c>) instead of throwing <c>ActivityVersionHashMismatchException</c>.
-    /// Other content changes on that identity still throw. Leave unset for the client default.
+    /// For an input that holds a map: the keys, in any case, that carry a credential, such as the Authorization header of an
+    /// HTTP request. A workflow that sets one is refused before it is stored or published, because the value would be
+    /// readable in its definition. Take the credential from an <see cref="ActivityConnectionAttribute"/> input instead.
+    /// </summary>
+    public string[]? CredentialKeys { get; init; }
+
+    /// <summary>
+    /// Optional designer disclosure tier. Presentation only: it is copied onto <c>InputDefinition.Tier</c> and the
+    /// authoring catalog <c>tier</c> field. Leave unset for the client default.
     /// </summary>
     /// <remarks>
     /// Attribute parameters cannot be nullable enums, so the CLR default is <c>0</c> (not a defined
@@ -78,4 +86,24 @@ public sealed class ActivityInputAttribute : Attribute
 
     /// <summary>Publication pins the workflow chosen by this input for the activity to start.</summary>
     public bool WorkflowReference { get; init; }
+
+    /// <summary>The inputs of an activity class with the property that holds each, in the order the class declares them.</summary>
+    public static IReadOnlyList<(string Key, PropertyInfo Property)> InputsOf(Type activity)
+    {
+        ArgumentNullException.ThrowIfNull(activity);
+        var inputs = ActivityClassDescriptor.VisibleProperties(activity)
+            .Select(property => (Key: KeyOf(property)!, Property: property)).Where(input => input.Key is not null).ToArray();
+        return inputs.GroupBy(input => input.Key, StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1) is { } shared
+            ? throw new InvalidOperationException($"Activity class '{activity.FullName}' has more than one input with key '{shared.Key}'.")
+            : inputs;
+    }
+
+    private static string? KeyOf(PropertyInfo property)
+    {
+        if (property.IsDefined(typeof(ActivityIgnoreAttribute)))
+            return null;
+        if (property.GetCustomAttribute<ActivityInputAttribute>() is { } declared)
+            return declared.Key ?? property.Name;
+        return property.SetMethod is { IsPublic: true } ? property.Name : null;
+    }
 }

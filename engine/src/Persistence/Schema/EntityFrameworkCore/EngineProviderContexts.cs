@@ -1,3 +1,4 @@
+using Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -19,16 +20,7 @@ public sealed class EnginePostgreSqlDbContext(DbContextOptions<EnginePostgreSqlD
     {
         NumberRows(modelBuilder, "Npgsql:ValueGenerationStrategy", "bigserial");
 
-        CheckTenants(modelBuilder, "length(\"Tenant\") BETWEEN 1 AND 64 AND \"Tenant\" !~ '[^a-z0-9-]'");
-        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_elsa_engine_child_cascade_Children", """
-            "Cursor" < jsonb_array_length("Children") + coalesce(jsonb_array_length("Jobs"->'Entries'), 0)
-            """));
-        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_elsa_engine_child_cascade_Jobs", """
-            "Jobs" IS NULL OR coalesce(jsonb_array_length("Jobs"->'Entries') > 0, false)
-            """));
-
-        modelBuilder.Entity<MessageEntity>().HasIndex(x => new { x.Partition, x.Seq }, "IX_elsa_engine_message_Partition_Seq");
-        IndexOperatorCommands(modelBuilder, "Npgsql:IndexInclude");
+        ActorMappings.PostgreSql(modelBuilder);
         ApplyOrdinalCollation(modelBuilder, ExpectedProviderName);
         MapDocuments(modelBuilder, "jsonb");
     }
@@ -44,22 +36,7 @@ public sealed class EngineSqliteDbContext(DbContextOptions<EngineSqliteDbContext
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
-        CheckTenants(modelBuilder, "length(\"Tenant\") BETWEEN 1 AND 64 AND instr(\"Tenant\", char(0)) = 0 AND \"Tenant\" NOT GLOB '*[^a-z0-9-]*'");
-        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_elsa_engine_child_cascade_Children", """
-            json_valid("Children") AND json_type("Children") = 'array' AND
-            "Cursor" < json_array_length("Children") + coalesce(json_array_length("Jobs", '$.Entries'), 0)
-            """));
-        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_elsa_engine_child_cascade_Jobs", """
-            "Jobs" IS NULL OR json_valid("Jobs") AND coalesce(json_array_length("Jobs", '$.Entries') > 0, false)
-            """));
-
-        modelBuilder.Entity<MessageEntity>(b =>
-        {
-            // One writer at a time: the store assigns the next number under the write lock.
-            b.Property(x => x.Seq).ValueGeneratedNever();
-            b.HasIndex(x => x.Seq, "IX_elsa_engine_message_Seq").IsUnique();
-        });
-        IndexOperatorCommands(modelBuilder);
+        ActorMappings.Sqlite(modelBuilder);
         ApplyOrdinalCollation(modelBuilder, ExpectedProviderName);
     }
 }

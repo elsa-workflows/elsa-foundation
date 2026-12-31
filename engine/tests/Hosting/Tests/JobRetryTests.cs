@@ -26,6 +26,21 @@ public sealed class JobRetryTests
         Assert.Single(run.Receiver.Calls, call => call.Branch == "downstream");
     }
 
+    [Fact]
+    public async Task A_host_that_is_told_to_stop_finishes_its_job_and_takes_no_other()
+    {
+        await using var run = await ServiceCallRun.StartAsync((_, _) => HttpStatusCode.OK, holdCalls: true);
+        await run.Receiver.WaitForAsync(calls => calls.Length == 1);
+
+        run.AnnounceStop();
+        run.Receiver.ReleaseAll();
+        await run.WaitForNextJobAsync();
+
+        // A host that still took jobs would have sent the request of the next one by now.
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        Assert.Equal("service", Assert.Single(run.Receiver.Calls).Branch);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -116,13 +131,13 @@ public sealed class JobRetryTests
         Retries(limit: null, new() { FirstDelay = TimeSpan.FromSeconds(1) }).DelayAfterFault(Activity(3, firstDelaySeconds: 10), earlierFaults: 1));
 
     private static EngineJobs Retries(int? limit, JobSettings job) =>
-        new(new(64, 2, limit, new Dictionary<string, JobSettings> { [CallService.Type] = job }, [JobPool.Default]), [], NullLogger<EngineJobs>.Instance);
+        new(new(64, 2, limit, 10, new Dictionary<string, JobSettings> { [CallService.Type] = job }, [Elsa.Actors.Durable.JobPool.Default], new Dictionary<int, string>()), [], NullLogger<EngineJobs>.Instance);
 
     private static HostedActivityRef Activity(int maxAttempts, int firstDelaySeconds)
     {
         var services = new ServiceCollection().AddActivity<CallService>().BuildServiceProvider();
         var declared = services.GetRequiredService<IActivityRegistry>().All.Single().Descriptor;
         var background = declared.Background! with { MaxAttempts = maxAttempts, FirstRetryDelayMilliseconds = firstDelaySeconds * 1000 };
-        return new(CallService.Type) { ActivationRegistration = new ActivityRegistration(declared with { Background = background }, _ => throw new NotSupportedException()) };
+        return new(CallService.Type) { ActivationRegistration = new ActivityRegistration(declared with { Background = background }, (_, _) => throw new NotSupportedException()) };
     }
 }

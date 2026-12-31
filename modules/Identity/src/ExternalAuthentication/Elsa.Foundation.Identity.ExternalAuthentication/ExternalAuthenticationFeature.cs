@@ -1,6 +1,9 @@
+using System.Globalization;
 using CShells.Features;
 using Elsa.Foundation.Identity.ExternalAuthentication.Core;
+using Elsa.Foundation.Identity.ExternalAuthentication.SessionRoles;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Foundation.Identity.ExternalAuthentication;
@@ -28,6 +31,11 @@ public class ExternalAuthenticationFeature : IShellFeature
     public TimeSpan RecoveryEvidenceLifetime { get; set; } = TimeSpan.FromDays(1);
     public int RecoveryScanLimit { get; set; } = 1000;
     public List<ConnectionRecord> Connections { get; set; } = [];
+    // Raw sections and text, because the binder of the shell silently drops what it cannot read. ConfigureServices refuses that.
+    [ManifestSetting(DisplayName = "Role mappings", Description = "Elsa roles that a claim of the identity provider brings for one session. Each has a Connection, ClaimType, Value and RoleId. Nothing is saved on the user.", Category = "Security")]
+    public List<IConfigurationSection> RoleMappings { get; set; } = [];
+    [ManifestSetting(DisplayName = "Mapped session lifetime", Description = "The longest session through a connection that has role mappings.", Category = "Security", DefaultValue = "00:30:00")]
+    public string MappedSessionLifetime { get; set; } = "00:30:00";
 
     public virtual void ConfigureServices(IServiceCollection services) => services.AddFoundationExternalAuthentication(options =>
     {
@@ -42,5 +50,8 @@ public class ExternalAuthenticationFeature : IShellFeature
         options.RecoveryEvidenceLifetime = RecoveryEvidenceLifetime;
         options.RecoveryScanLimit = RecoveryScanLimit;
         options.Connections = Connections;
+        options.RoleMappings = ExternalRoleMapping.Read(RoleMappings);
+        options.MappedSessionLifetime = TimeSpan.TryParse(MappedSessionLifetime, CultureInfo.InvariantCulture, out var lifetime) ? lifetime
+            : throw new InvalidOperationException("FoundationIdentityExternalAuthentication:MappedSessionLifetime must be a time, such as 00:30:00.");
     });
 }

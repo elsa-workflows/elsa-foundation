@@ -1,9 +1,11 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Core.Extensions;
+using Elsa.Persistence.Core.PostgreSql;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Engine.Serving;
+using Elsa.Workflows.Engine.Hosting.WorkloadClasses;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Actors;
@@ -18,7 +20,8 @@ namespace Elsa.Workflows.Engine.Hosting;
 /// <summary>The engine store this shell selected, with the shell's choices about how starts commit.</summary>
 /// <param name="publisherScope">The tenant whose published Events go to standalone sources, when this host serves them.</param>
 /// <param name="tenantRequestsPerSecond">The host's limit on what one tenant starts and sends.</param>
-internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantRequestsPerSecond)
+/// <param name="workloads">Where the starts of each workload class go, on a host that has classes.</param>
+internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantRequestsPerSecond, WorkloadPlacement? workloads)
 {
     private static readonly Dictionary<string, string> BuiltInNames = new()
     {
@@ -32,6 +35,7 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
     private string? _database;
     private string? _connectionString;
     private string? _schema;
+    private IPostgreSqlDataSources? _dataSources;
     private IEngineStore Store => _store ?? throw new InvalidOperationException("The shell has not selected an engine store yet.");
     private ITransactionSharingEngineStore SharingStore => Store as ITransactionSharingEngineStore ??
         throw new InvalidOperationException("Atomic admission requires an engine store that supports it.");
@@ -44,9 +48,9 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
     /// feature has registered its <see cref="IEngineStoreProvider"/> (<see cref="SelectRegistered"/>).
     /// </summary>
     internal static EngineShellStorage Create(string? provider, string? sqlitePath, string? connectionString,
-        int tenantRequestsPerSecond, BoundScope? publisherScope = null)
+        int tenantRequestsPerSecond, BoundScope? publisherScope = null, WorkloadPlacement? workloads = null)
     {
-        var storage = new EngineShellStorage(publisherScope, tenantRequestsPerSecond);
+        var storage = new EngineShellStorage(publisherScope, tenantRequestsPerSecond, workloads);
         if (BuiltIn(provider) is not { } database) return storage;
         if (database == SqliteEngineStoreProvider.ProviderName)
         {
@@ -59,12 +63,12 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
             if (!string.IsNullOrWhiteSpace(sqlitePath))
                 throw new InvalidOperationException($"Leave SqlitePath empty for the {database} engine.");
             (storage._database, storage._connectionString) = (database, connectionString);
-            storage.Select(new ServerEngineStoreProvider(database, Migrate));
+            storage.Select(new ServerEngineStoreProvider(database, Migrate, () => storage._dataSources));
         }
         return storage;
 
         Task Migrate(string connection, CancellationToken token) =>
-            EngineMigrations.ApplyAsync(database, connection, storage.MigrateOptions, storage._schema, token);
+            EngineMigrations.ApplyAsync(database, connection, storage.MigrateOptions, storage._schema, storage._dataSources, token);
     }
 
     /// <summary>The name of the built-in store that <paramref name="provider"/> selects, by a name that every EF module accepts, or null.</summary>
@@ -93,8 +97,19 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
 
     private static bool Names(string? setting, string provider) => string.Equals(setting?.Trim(), provider.Trim(), StringComparison.OrdinalIgnoreCase);
 
-    private void Select(IEngineStoreProvider provider) => _store = provider.Create(new($"foundation-engine-{Environment.ProcessId}-{Guid.NewGuid():N}",
-        WorkflowActor.ActorType, ScheduleActor.ActorType, publisherScope, tenantRequestsPerSecond));
+    private void Select(IEngineStoreProvider provider)
+    {
+        _store = provider.Create(new($"foundation-engine-{Environment.ProcessId}-{Guid.NewGuid():N}",
+            WorkflowActor.ActorType, ScheduleActor.ActorType, publisherScope, tenantRequestsPerSecond)
+        {
+            Groups = workloads?.Groups ?? [],
+            SelectGroup = workloads is null ? null : workloads.GroupOf
+        });
+        if (workloads is not null && !_store.TakesSeveralHosts)
+            throw new InvalidOperationException($"The engine store {provider.Name} has no workload classes. Use a database server, or leave WorkloadClasses out.");
+    }
+
+    internal WorkloadPlacement? Workloads => workloads;
 
     /// <summary>A published start commits its executable protection and its birth in one transaction. Decided at start by
     /// <see cref="ResolveAtomicModeAsync"/>: on when the engine shares the Runtime store's connection, unless set.</summary>
@@ -175,6 +190,7 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
         if (store.ConnectionString is null)
         {
             _schema = EfSchema.Resolve(runtime.ServiceProvider, EngineEfModule.ModuleName, _database!, schema: null);
+            _dataSources = runtime.ServiceProvider.GetService<IPostgreSqlDataSources>();
             store.UseConnection(OwnConnectionString(runtime.ServiceProvider) ?? pins?.SharedConnectionString(_database!) ??
                 throw new InvalidOperationException($"Set ConnectionString for the {_database} engine, or put the Runtime store on {_database} " +
                     "so the engine shares its connection."));
@@ -221,10 +237,11 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
             (occurrence, actor, token) =>
             {
                 var start = EngineScheduleAuthority.ReadPinnedStart(occurrence.PinnedStart, scope.Tenant, occurrence.Executable,
-                    occurrence.TriggerNode, occurrence.ScheduleKey) ?? throw new InvalidDataException("The accepted workflow start is invalid.");
+                    occurrence.TriggerNode, occurrence.ScheduleKey)?.Start ?? throw new InvalidDataException("The accepted workflow start is invalid.");
                 return occurrences.ConfirmRetiredAsync(Select(occurrence), start, actor, token);
             })
         {
+            SelectGroup = occurrences.SelectGroup,
             ApplyRecurringEventAsync = (key, revision, kind, header, token) =>
                 controls.ApplyRecurringEventControlAsync(scope, key, revision, kind, header, token)
         };
@@ -247,5 +264,5 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
 
     private static AcceptedScheduleOccurrence Select(RuntimeScheduleOccurrence occurrence) =>
         new(occurrence.Executable.DefinitionId, occurrence.ScheduleKey, new(occurrence.ScheduleReference),
-            occurrence.ArmGeneration, occurrence.TimerDeliveryId, occurrence.Due.ToUnixTimeMilliseconds());
+            occurrence.ArmGeneration, occurrence.TimerDeliveryId, occurrence.Due.ToUnixTimeMilliseconds()) { Group = occurrence.Group };
 }

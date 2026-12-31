@@ -85,13 +85,13 @@ export function HistoryCoverage({ coverage, scopeComplete = true, scopeLimitatio
   </div>;
 }
 
-export type HistoryEventTone = "danger" | "success" | "accent" | "neutral";
+export type HistoryEventTone = "danger" | "success" | "info" | "neutral";
 
 export function historyEventTone(name: string): HistoryEventTone {
   switch (name) {
     case "ActivityFaulted": return "danger";
     case "ActivityCompleted": return "success";
-    case "ActivityStarted": return "accent";
+    case "ActivityStarted": return "info";
     default: return "neutral";
   }
 }

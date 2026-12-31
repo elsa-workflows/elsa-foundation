@@ -12,7 +12,7 @@ namespace Elsa.Architecture.Tests;
 public sealed partial class ArchitectureGuardTests
 {
     [Fact]
-    public void Connections_core_has_no_azure_or_valence_types()
+    public void Connections_outside_its_azure_package_has_no_azure_or_valence_types()
     {
         var assembly = typeof(IConnectionResolver).Assembly;
         var names = assembly.GetExportedTypes().Select(type => type.FullName ?? type.Name).ToArray();
@@ -23,7 +23,8 @@ public sealed partial class ArchitectureGuardTests
                 Path.Combine(RepoRoot, "modules", "Connections", "src"),
                 "*.cs",
                 SearchOption.AllDirectories)
-            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}AzureIdentity{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
         foreach (var file in sourceFiles)
         {
             var text = File.ReadAllText(file);

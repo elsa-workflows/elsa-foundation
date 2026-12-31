@@ -3,8 +3,8 @@
   "createdAt": "2026-06-24T12:00:00\u002B00:00",
   "dependencies": [],
   "identity": {
-    "artifactHash": "sha256:c546b7d26921396349d3cb521bc48f43da0a679cbbc84b0a128aaa17984a9dc2",
-    "artifactId": "artifact-c546b7d26921",
+    "artifactHash": "sha256:a59b968b3b32aa96d9ab12d5eae4946993d4842b54e410626f5a39d4a47d6dd0",
+    "artifactId": "artifact-a59b968b3b32",
     "artifactVersion": "1.0.0",
     "definitionId": "definition-1",
     "definitionVersionId": "version-1"
@@ -22,7 +22,6 @@
       "consumerKey": "elsa.activity-registry",
       "payload": {
         "background": null,
-        "effectFree": false,
         "inputs": [
           {
             "category": null,
@@ -31,7 +30,7 @@
             "defaultSyntax": null,
             "defaultValue": null,
             "description": null,
-            "displayName": "Text",
+            "displayName": null,
             "isCredential": false,
             "isNullable": true,
             "isSensitive": false,
@@ -53,11 +52,11 @@
         "outcomes": [],
         "outputs": [],
         "presentation": {
-          "category": "Tests",
+          "category": null,
           "description": null,
           "icon": null,
           "isDiscoverable": true,
-          "name": "Test Write Line Activity",
+          "name": "Test.WriteLine",
           "palette": null
         },
         "result": {
@@ -69,8 +68,7 @@
         "structure": null,
         "type": "Test.WriteLine",
         "valueOutcomes": null,
-        "version": "1.0.0",
-        "waitsOnTimerOnly": false
+        "version": "1.0.0"
       },
       "schemaVersion": "1"
     },

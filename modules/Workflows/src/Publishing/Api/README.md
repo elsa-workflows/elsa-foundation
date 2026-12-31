@@ -52,8 +52,8 @@ operation:
 
 1. Resolve intent using `explicit request > workflow policy > host policy`. With no override, publishing
    replaces the `default` slot. Side-by-side publication requires an explicit non-default slot.
-2. Compile the candidate and preflight its publication-scoped trigger claims. Exclusive claims (including HTTP
-   routes) conflict with authoritative claims in other slots; FanOut claims may coexist.
+2. Compile the candidate and check the owner of the slot. The engine checks HTTP routes when it activates the
+   candidate, so a preflight on an engine host lists no trigger claims and no route conflicts (#7676).
 3. Prepare inactive trigger-binding and recurring-schedule projections. Prepared rows are not visible to new
    starts, the HTTP route table, or the recurring pump.
 4. Activate the slot with compare-and-swap using its expected revision, then switch the prepared serving
@@ -150,8 +150,8 @@ a new preflight; `OutcomeUnknown` requires receipt reconciliation before choosin
 - Publication records expose pending/failed lifecycle facts. A host must retain them long enough for operational
   diagnosis; HTTP success must not be synthesized while projections are only partially switched.
 - Unpublish and restore use the same revisioned slot lifecycle and projection compensation rules as publish.
-- HTTP route tables are derived from active trigger bindings. Runtime HTTP contributes a neutral trigger-index
-  observer; Publishing does not reference the HTTP or Scheduling modules.
+- The engine reads the HTTP routes from the active publications, through the HTTP module's trigger index; Publishing
+  does not reference the HTTP or Scheduling modules.
 
 ### Problem codes
 
@@ -171,6 +171,7 @@ at every raise and map site (issue #1699).
 | `projection_preparation_failed`   | 409    | Preparing the serving projection (trigger bindings, recurring schedules) failed before activation. Retry once the underlying failure is resolved. |
 | `projection_activation_failed`    | 409    | A trigger observer failed after the slot moved, so the activation was reverted; or the slot names an activation whose projection is missing, replaced or not switched on, which only a fault or a manual change leaves; a publish or a same-version republish checks this first. Retry once the observer's failure is resolved; for a slot Publishing owns, unpublish it, then publish again (a slot another source owns is cleared as the diagnostic describes). |
 | `publication_activation_failed`   | 409    | Activation failed for a reason not covered by the codes above. See the response `detail` and server logs. |
+| `workflow_deleted`                | 409    | The workflow is in the recycle bin. Restore it before publishing it or restoring its slot. |
 | `trigger_conflict`                | 409    | Preflight found one or more authoritative trigger conflicts with another active publication. Resolve the conflicting triggers, or target a different slot, before retrying. |
 | `publication_snapshot_stale`      | 409    | The supplied preflight/review token is stale, expired, or no longer matches the requested action, slot, or expected publication. Re-run preflight to obtain a current token. |
 | `policy_revision_conflict`        | 409    | The publication policy write lost its optimistic revision race. Re-read the policy and retry with its current revision. |

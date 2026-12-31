@@ -24,11 +24,12 @@ The per-domain catalog (framework §2.22.1) of everything you can implement or o
 | `IWorkflowDefinitionAuthorizer` | Core — `Elsa.Workflows.Design.Core` | `HttpWorkflowDefinitionAuthorizer` (`.Api`) | A host replaces current per-definition read/manage authority. Select one scoped implementation; duplicates fail startup and missing/ambiguous authority refuses resource access. |
 | Command interfaces (`IUpdateDraftCommand` + 5 lifecycle) | Core — `Elsa.Workflows.Design.Persistence.Core` | EF Core command implementations (`.Persistence.EntityFrameworkCore`) | You want different mutation/lifecycle behaviour while keeping the built-in `IWorkflowDefinitionLookup`. |
 | `IWorkflowDefinitionPublicationStateLookup` | Contract — `Elsa.Workflows.Design.Persistence.Core` | `NullWorkflowDefinitionPublicationStateLookup` (`Elsa.Workflows.Design.Api.Services`); Publishing replaces with `WorkflowDefinitionPublicationStateLookup` | Publishing is composed and definition list/detail views should distinguish Retracted and Retired from Published. Design-only hosts keep the null-object and leave `publicationState` unset. |
+| `IWorkflowDefinitionUnpublisher` | Contract — `Elsa.Workflows.Design.Persistence.Core` | None here; Publishing adds `WorkflowDefinitionUnpublisher` | Another publishing system puts workflows in service. It must take a deleted workflow out of service everywhere, also when a publish was still running during the deletion. Without one, a deletion unpublishes nothing. |
 | `IWorkflowVersionDeletionGuard` | Contract — `Elsa.Workflows.Design.Persistence.Core` | None here; Publishing adds `WorkflowVersionDeletionGuard` | Something else can use a workflow version. Call the built-in check too, because only one guard is asked. Without a guard, deleting a version answers 501. |
 | `IWorkflowLibraryStore` | Contract — `Elsa.Workflows.Design.Persistence.Core` | `EfWorkflowLibraryStore` (`Elsa.Workflows.Design.Persistence.EntityFrameworkCore`) | A host replaces the durable, tenant-scoped organization and bounded workflow-library read/write backend. |
 | `IWorkflowLibraryCommands` | Contract — `Elsa.Workflows.Design.Core` | `WorkflowLibraryCommands` (internal, this package); duplicates fail configuration and shell startup | A host replaces the library organization commands other domains (such as the assistant) call through Workflows Design Core. A replacement decides the assistant's library writes; the HTTP endpoints keep the built-in decisions. |
 | `IWorkflowVersionReader` | Contract — `Elsa.Workflows.Design.Core` | `WorkflowVersionReader` (internal, this package); duplicates fail configuration and shell startup | A host replaces the exact version reads other domains (such as the assistant) make through Workflows Design Core. |
-| `IWorkflowLibraryVisibilityPolicy` | Contract — `Elsa.Workflows.Design.Persistence.Core` | Host-supplied optional replacement; at most one implementation, duplicates fail shell startup | A host registers any permission resource handlers and must provide their complete workflow query visibility before counts and paging. |
+| `IWorkflowLibraryVisibilityPolicy` | Contract — `Elsa.Workflows.Design.Persistence.Core` | Host-supplied optional replacement; at most one implementation, duplicates fail shell startup | A handler can hide individual definitions. The host supplies the complete query restriction before counts and paging. |
 
 ### `IWorkflowDefinitionAuthorizer` *(Contract — `Elsa.Workflows.Design.Core`)*
 
@@ -136,8 +137,9 @@ Default removal moves direct workflow membership (including deleted workflows) a
 to the surviving parent/top level. Descendant paths/depths change, while hierarchy and workflow
 identities remain intact. Name collisions reject the entire operation. The opt-in marks only
 active, directly assigned workflows soft-deleted; already deleted facts, tags, favorites, authored
-content, immutable versions, publication and runtime are preserved. Every move/deletion audit fact
-commits with the mutation. Stale previews and provider failures cannot leave partial changes.
+content, immutable versions and runs are preserved. Every move/deletion audit fact commits with the
+mutation. Stale previews and provider failures cannot leave partial changes. The API unpublishes the
+deleted workflows after that commit (`IWorkflowDefinitionUnpublisher`).
 
 ### `IWorkflowLibraryStore` *(Contract — `Elsa.Workflows.Design.Persistence.Core`)*
 
@@ -196,11 +198,14 @@ generation. The provider binds the policy revision and identity membership into 
 Clients and saved views cannot supply or replace the scope.
 
 The host policy must cover all current resource visibility rules for the normalized principal and
-change revision when its meaning or result changes. If any `IPermissionResourceHandler` is registered
-and no query visibility policy is composed, the API refuses the page before invoking the store and
-returns neither rows, counts nor cursors. Hosts with only tenant/action authorization and no resource
-handlers use an unrestricted tenant query scope. Per-item authorization remains a second defense;
-filtering an already completed page is not a supported substitute for query visibility.
+change revision when its meaning or result changes. By default every `IPermissionResourceHandler` can restrict
+individual definitions. A handler can return false from `MayRestrictIndividualResources` for
+`workflows/design:read` when its decisions never depend on the definition or its folder. If any handler
+can restrict definitions or folders and the policy is missing, startup logs the handler and the
+required policy.
+The API refuses the page before invoking the store and returns no rows, counts or cursors.
+When no handler can restrict definitions or folders, the tenant scope is sufficient. An explicit
+host policy still applies. Each returned item must also pass its ordinary permission check.
 
 Paged rows retain the library query's membership/count and enrich only that bounded page through
 `IWorkflowDefinitionPublicationStateLookup`. `GetVersionsAsync` resolves at most 100 explicitly
@@ -227,6 +232,12 @@ Full detail in the persistence catalog: [`Elsa.Workflows.Design.Persistence.Enti
 Summary: `IUpdateDraftCommand`, `ICreateDraftCommand`, `ICloneDraftFromVersionCommand`, `IDiscardDraftCommand`, `IPromoteDraftToVersionCommand`, `IAddWorkflowDefinitionCommand` — each backed by an EF Core default; `services.Replace(...)` to swap individual commands while keeping the rest (the canonical *swap-commands-keep-queries* example per Joey's framing). A replacement `IPromoteDraftToVersionCommand` keeps its content precondition: it takes the `WorkflowDraftStateHash` of the draft the Drafts/Promote route admitted and refuses with `WorkflowDraftChangedException` (409) when the draft it promotes no longer has that content (spec 188, research R7).
 
 A replacement `IAddWorkflowDefinitionCommand` returns the definition's committed creation timestamps in `WorkflowDefinitionCreated` at the store's precision, and returns those same timestamps when replaying the operation. The create endpoint uses this result, not a read of the definition's later state.
+
+### `IWorkflowDefinitionUnpublisher` *(Contract — `Elsa.Workflows.Design.Persistence.Core`)*
+- **Signature:** `EnsureCanUnpublishAsync(definitionIds)` refuses, before a deletion, what it may not unpublish (409). `UnpublishDeletedAsync(definitionIds)` runs after the deletion is committed; it handles every definition before it throws `DeletedWorkflowStillPublishedException` (500, `deleted-still-published`).
+- **Default impl:** none in a design-only host. `Elsa.Workflows.Publishing` registers `WorkflowDefinitionUnpublisher`.
+- **Override:** `services.Replace(ServiceDescriptor.Scoped<IWorkflowDefinitionUnpublisher, MyUnpublisher>())`.
+- **Depended on by:** `WorkflowDefinitionDeletion`, which the definition and folder deletion endpoints use, and Publishing's `UnpublishDeletedWorkflowsStartupTask`.
 
 ### `IWorkflowDefinitionPublicationStateLookup` *(Contract — `Elsa.Workflows.Design.Persistence.Core`)*
 - **Signature:** `ListByDefinitionIdsAsync(workflowDefinitionIds)` returns a dictionary of `WorkflowDefinitionPublicationSummary` values: `State` (`Draft`, `Published`, `Retracted`, `Retired`) and optional `PublishedVersionId`, the active publication's immutable source version ID. An absent entry means the provider cannot establish publication state.
@@ -291,7 +302,7 @@ The Draft-validation contributor (`IDraftValidator`) lives in [`Elsa.Workflows.D
 - **Registration:** Register the provider as `IActivityInputOptionsProvider` from a design-side module. Runtime activity libraries declare only the stable key through `ActivityInputAttribute.OptionsProvider`, preserving the Runtime → Design boundary.
 - **Authoring contract:** [`docs/reference/activity-input-authoring.md`](../../../../../docs/reference/activity-input-authoring.md).
 
-Known implementations: none in the foundation host; feature modules opt in by registering providers.
+Known implementation: `WorkflowDefinitionOptionsProvider` (`Elsa.Activities.DispatchWorkflow.Design`), which lists the published workflows.
 
 ### `IActivityStructureHandler` *(Core — `Elsa.Workflows.Design.Core`)*
 

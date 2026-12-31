@@ -112,7 +112,7 @@ internal static class HttpTemplateChecks
                 PrototypeHttp.HttpEndpoint("wait", "unbound/{id}/later", routeValues: Binding.Literal(new JsonObject())), PrototypeHttp.Respond("out", "never"))));
         foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })
         {
-            var owner = new Owner("templates", 0, new InMemoryStore(1, () => Environment.TickCount64), registry, new Network());
+            var owner = new Owner("templates", 0, new InMemoryFixture(1, () => Environment.TickCount64).Store, registry, new Network());
             await using var worker = owner.Worker;
             await owner.StartAsync();
             Task<HttpResponse> Send(string method, string path, bool poll = false) =>

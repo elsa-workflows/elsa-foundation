@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using Elsa.Secrets.Core;
@@ -9,6 +8,7 @@ using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using static Elsa.Secrets.Core.Resolution.SecretResolutionFailureCode;
 
 namespace Elsa.Secrets.Tests;
 
@@ -25,6 +25,17 @@ public sealed class SecretValueResolverPayloadFailureTests : IAsyncDisposable
     private const string SecretName = "payments.api";
     private const string StoreDetail = "payload-detail-sentinel read from secrets-store.internal failed";
     private const string UnknownKeyId = "retired-key-sentinel";
+
+    private static readonly SecretReadFailure[] Failures =
+    [
+        .. SecretReadFailure.Common(StoreDetail),
+        new("HTTP host unreachable",
+            () => new HttpRequestException(StoreDetail, new SocketException((int)SocketError.HostUnreachable)), StoreUnavailable),
+        new("missing table SQLSTATE 42P01", () => new ProviderException(StoreDetail, sqlState: "42P01"), CorruptState),
+        new("invalid payload format", () => new FormatException(StoreDetail), CorruptState),
+        new("cryptographic failure", () => new CryptographicException(StoreDetail), CorruptState)
+    ];
+
     private readonly FailingSecretStore _store = new();
     private readonly ServiceProvider _provider;
     private readonly ISecretValueResolver _resolver;
@@ -40,30 +51,7 @@ public sealed class SecretValueResolverPayloadFailureTests : IAsyncDisposable
 
     public ValueTask DisposeAsync() => _provider.DisposeAsync();
 
-    /// <summary>
-    /// What a store can throw: the built-in stores throw nothing of their own beyond the value protector's failures,
-    /// which the encrypted rows below raise for real; a replacement store can throw anything.
-    /// </summary>
-    public static TheoryData<Exception, SecretResolutionFailureCode> StoreFailures => new()
-    {
-        // Outages: the store could not be reached.
-        { new IOException(StoreDetail), SecretResolutionFailureCode.StoreUnavailable },
-        { new TimeoutException(StoreDetail), SecretResolutionFailureCode.StoreUnavailable },
-        { new SocketException((int)SocketError.ConnectionRefused), SecretResolutionFailureCode.StoreUnavailable },
-        { new HttpRequestException(StoreDetail, new SocketException((int)SocketError.HostUnreachable)), SecretResolutionFailureCode.StoreUnavailable },
-        // The store's own timeout, not the caller's cancellation.
-        { new OperationCanceledException(StoreDetail), SecretResolutionFailureCode.StoreUnavailable },
-        { new ProviderException(StoreDetail, isTransient: true), SecretResolutionFailureCode.StoreUnavailable },
-        { new ProviderException(StoreDetail, innerException: new Win32Exception(258)), SecretResolutionFailureCode.StoreUnavailable },
-
-        // The store was read, and what it holds cannot be served.
-        { new ProviderException(StoreDetail, sqlState: "42P01"), SecretResolutionFailureCode.CorruptState },
-        { new InvalidOperationException(StoreDetail), SecretResolutionFailureCode.CorruptState },
-        { new FormatException(StoreDetail), SecretResolutionFailureCode.CorruptState },
-        { new CryptographicException(StoreDetail), SecretResolutionFailureCode.CorruptState },
-        { new ArgumentException(StoreDetail), SecretResolutionFailureCode.CorruptState },
-        { new NotSupportedException(StoreDetail), SecretResolutionFailureCode.CorruptState }
-    };
+    public static TheoryData<string> StoreFailures => new(Failures.Select(failure => failure.Scenario));
 
     /// <summary>
     /// Protected values the encrypted store's value protector refuses, each with the exception it raises.
@@ -79,13 +67,14 @@ public sealed class SecretValueResolverPayloadFailureTests : IAsyncDisposable
 
     [Theory]
     [MemberData(nameof(StoreFailures))]
-    public async Task A_payload_store_failure_is_classified_without_its_text(Exception failure, SecretResolutionFailureCode code)
+    public async Task A_payload_store_failure_is_classified_without_its_text(string scenario)
     {
-        _store.Failure = failure;
+        var failure = Failures.Single(candidate => candidate.Scenario == scenario);
+        _store.Failure = failure.CreateException();
 
         var resolved = await ResolveAsync(FailingSecretStore.Name);
 
-        AssertFailed(resolved, code);
+        AssertFailed(resolved, failure.Expected);
         Assert.Equal(1, _store.Reads);
     }
 
@@ -107,7 +96,7 @@ public sealed class SecretValueResolverPayloadFailureTests : IAsyncDisposable
 
         var resolved = await ResolveAsync(SecretStoreNames.Encrypted, damaged);
 
-        AssertFailed(resolved, SecretResolutionFailureCode.CorruptState);
+        AssertFailed(resolved, CorruptState);
         Assert.DoesNotContain(UnknownKeyId, resolved.Error ?? "", StringComparison.Ordinal);
     }
 
@@ -116,7 +105,7 @@ public sealed class SecretValueResolverPayloadFailureTests : IAsyncDisposable
     {
         var resolved = await ResolveAsync("unregistered-store");
 
-        AssertFailed(resolved, SecretResolutionFailureCode.CorruptState);
+        AssertFailed(resolved, CorruptState);
     }
 
     /// <summary>
@@ -130,7 +119,7 @@ public sealed class SecretValueResolverPayloadFailureTests : IAsyncDisposable
     {
         var resolved = await ResolveAsync(storeName);
 
-        AssertFailed(resolved, SecretResolutionFailureCode.CorruptState);
+        AssertFailed(resolved, CorruptState);
     }
 
     [Fact]
@@ -142,7 +131,7 @@ public sealed class SecretValueResolverPayloadFailureTests : IAsyncDisposable
 
         Assert.False(resolved.Succeeded);
         Assert.Null(resolved.Value);
-        Assert.Equal(SecretResolutionFailureCode.CorruptState, resolved.FailureCode);
+        Assert.Equal(CorruptState, resolved.FailureCode);
         Assert.Equal("Secret store returned an empty value.", resolved.Error);
         Assert.Equal(1, _store.Reads);
     }
@@ -158,24 +147,58 @@ public sealed class SecretValueResolverPayloadFailureTests : IAsyncDisposable
         Assert.Equal(1, _store.Reads);
     }
 
-    /// <summary>Seeds an active secret in <paramref name="storeName"/>, then resolves it.</summary>
-    private async Task<ResolvedSecret> ResolveAsync(string storeName, string? protectedValue = null, CancellationToken cancellationToken = default)
+    [Fact]
+    public async Task A_managed_read_returns_the_current_value_and_owner_from_the_same_record()
+    {
+        const string ownerId = "original-owner";
+        await SeedAsync(FailingSecretStore.Name, ownerId: ownerId);
+        _store.Payload = SecretPayload.FromValue("current-value");
+
+        var result = await _resolver.ResolveOwnedAsync(TenantId, SecretName, ownerId);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal("current-value", result.Value);
+        Assert.Equal(ownerId, result.Metadata?.OwnerId);
+        Assert.Equal(1, _store.Reads);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("another-owner")]
+    public async Task A_managed_read_checks_ownership_before_opening_the_payload(string? ownerId)
+    {
+        await SeedAsync(FailingSecretStore.Name, ownerId: ownerId);
+
+        var result = await _resolver.ResolveOwnedAsync(TenantId, SecretName, "original-owner");
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(SecretResolutionFailureCode.NotFound, result.FailureCode);
+        Assert.Equal(0, _store.Reads);
+    }
+
+    private async Task<ResolvedSecret> ResolveAsync(
+        string storeName, string? protectedValue = null, CancellationToken cancellationToken = default)
+    {
+        await SeedAsync(storeName, protectedValue);
+        return await _resolver.ResolveAsync(TenantId, new SecretReference(SecretName), cancellationToken);
+    }
+
+    private async Task SeedAsync(string storeName, string? protectedValue = null, string? ownerId = null)
     {
         var payload = new SecretPayload();
         if (protectedValue is not null)
             payload.Metadata["protectedValue"] = protectedValue;
 
-        await _provider.GetRequiredService<ISecretRepository>().TryAddAsync(new Secret
+        await _provider.GetRequiredService<ISecretRecordStore>().TryAddAsync(new Secret
         {
             Id = $"{TenantId}:{SecretName}",
+            OwnerId = ownerId,
             TenantId = TenantId,
             Name = SecretName,
             DisplayName = SecretName,
             StoreName = storeName,
             Versions = [new SecretVersion { Version = 1, Payload = payload }]
         }, CancellationToken.None);
-
-        return await _resolver.ResolveAsync(TenantId, new SecretReference(SecretName), cancellationToken);
     }
 
     private static void AssertFailed(ResolvedSecret resolved, SecretResolutionFailureCode code)
@@ -183,7 +206,7 @@ public sealed class SecretValueResolverPayloadFailureTests : IAsyncDisposable
         Assert.False(resolved.Succeeded);
         Assert.Null(resolved.Value);
         Assert.Equal(code, resolved.FailureCode);
-        Assert.Equal(code == SecretResolutionFailureCode.StoreUnavailable ? "Secret payload could not be read." : "Secret payload is unusable.", resolved.Error);
+        Assert.Equal(code == StoreUnavailable ? "Secret payload could not be read." : "Secret payload is unusable.", resolved.Error);
     }
 
     /// <summary>A secret store whose reads throw <see cref="Failure"/> (or return <see cref="Payload"/>), after running <see cref="OnRead"/>.</summary>

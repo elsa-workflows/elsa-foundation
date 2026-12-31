@@ -1,7 +1,9 @@
+using Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
+using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -24,19 +26,31 @@ internal static class RootPublicEventPublications
         }).Entity;
     }
 
+    /// <summary>The record of how far this event has been delivered.</summary>
+    internal static EventDispatchEntity NewDispatch(this PublicationInfo ticket) =>
+        new() { Occurrence = ticket.Occurrence, Ticket = ticket.Id, Target = ticket.Target.Id, Partition = ticket.Target.Partition };
+
+    internal static IQueryable<EventDispatchEntity> PendingDispatch(this PublicationInfo ticket, EngineDbContext engine) =>
+        engine.Set<EventDispatchEntity>().Where(row => row.Occurrence == ticket.Occurrence && row.Ticket == ticket.Id &&
+            row.Target == ticket.Target.Id && row.Partition == ticket.Target.Partition && row.Status == (int)Contract.PublicationStatus.Pending);
+
+    /// <summary>Gives up on the publication. The caller rolls back the whole transaction if the dispatch or ticket changed.</summary>
+    internal static async Task<bool> MarkDeadLetterAsync(this PublicationInfo ticket, EngineDbContext engine, CancellationToken token) =>
+        await ticket.PendingDispatch(engine)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, (int)Contract.PublicationStatus.DeadLettered), token) == 1;
+
     /// <summary>
     /// The earliest retention that an event needs for a new wait of <paramref name="tenant"/> to get it. The clock of the database can move back
     /// after a cleanup, so this never lies before what was deleted.
     /// </summary>
     internal static async Task<long> RetentionThresholdAsync(EngineDb db, EngineDbContext engine, string tenant, long now, CancellationToken token)
     {
-        var dialect = EngineDialect.For(db);
         // Held, so that a cleanup that raises it waits until the new wait can be seen.
-        var horizon = dialect.HoldShared<EventHorizonEntity>(engine, "\"Tenant\" = {0}", tenant).Select(row => (long?)row.Through);
+        var horizon = db.HoldShared<EventHorizonEntity>(engine, "\"Tenant\" = {0}", tenant).Select(row => (long?)row.Through);
         var through = await horizon.SingleOrDefaultAsync(token);
         if (through is null)
         {
-            await engine.Database.ExecuteSqlRawAsync(dialect.AddEventHorizon, [tenant], token);
+            await engine.Database.ExecuteSqlRawAsync(db.AddEventHorizon, [tenant], token);
             through = await horizon.SingleAsync(token);
         }
         return Math.Max(now, checked(through!.Value + 1));

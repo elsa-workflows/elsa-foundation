@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { formatStudioDate, formatStudioDateParts, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
+import { formatStudioDate, formatStudioDateParts, formatStudioShortDate, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 
-export type StudioTimestampFormat = "stacked" | "time" | "date-time" | "relative";
+export type StudioTimestampFormat = "stacked" | "short" | "time" | "date-time" | "relative";
 
 /** Locale-aware inline timestamp for plain-text content such as confirmation messages. */
 export function formatStudioDateTime(value: string | null, fallback: string): string {
@@ -35,6 +35,7 @@ export function StudioTimestamp({ value, fallback = null, invalidFallback, forma
   value?: string | null;
   /**
    * - `stacked` (default): localized date above time + UTC offset.
+   * - `short`: day and time to the minute, such as "Today, 8:53 PM", for lists (full date & UTC offset in tooltip).
    * - `date-time`: inline localized date, time, seconds, and UTC offset.
    * - `time`: compact tabular monospace clock time with seconds (full date & UTC offset in tooltip).
    * - `relative`: concise human-relative wording (full date & UTC offset in tooltip).
@@ -47,7 +48,7 @@ export function StudioTimestamp({ value, fallback = null, invalidFallback, forma
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
-    if (format !== "relative") return;
+    if (format !== "relative" && format !== "short") return;
     setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
     return () => window.clearInterval(id);
@@ -63,6 +64,14 @@ export function StudioTimestamp({ value, fallback = null, invalidFallback, forma
     return (
       <time className="studio-timestamp studio-timestamp--relative" dateTime={value} title={parts.dateTime}>
         {formatRelativeStudioTime(date, nowMs, parts.date)}
+      </time>
+    );
+  }
+  if (format === "short") {
+    const text = formatStudioShortDate(date, new Date(nowMs), preference);
+    return (
+      <time className="studio-timestamp studio-timestamp--short" dateTime={value} title={parts.dateTime}>
+        {text.charAt(0).toLocaleUpperCase() + text.slice(1)}
       </time>
     );
   }

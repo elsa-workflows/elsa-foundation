@@ -21,6 +21,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.Metrics;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Nuplane.Abstractions;
@@ -77,6 +78,23 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
         Assert.Null(shell.ServiceProvider.GetService(runner.GetType()));
     }
 
+    /// <summary>A shell with a listener of its own would send all metrics of the process a second time.</summary>
+    [Theory]
+    [InlineData("Elsa.Foundation.Host")]
+    [InlineData("Elsa.Workbench.Host")]
+    public async Task Only_the_host_sends_metrics(string host)
+    {
+        using var content = ContentRoot.For(host);
+        using var built = BuiltHost.Run(EntryAssembly(host),
+            [.. content.Arguments(durableMembership: false), "--OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1"]);
+        var root = built.Host.Services;
+
+        var shell = await root.GetRequiredService<IShellRegistry>().GetOrActivateAsync(ProbeShell);
+
+        Assert.Single(root.GetServices<IMetricsListener>());
+        Assert.Empty(shell.ServiceProvider.GetServices<IMetricsListener>());
+    }
+
     private const string ProbeShell = "probe";
 
     private const string IntentionallyPerShell = "intentionally per shell: ";
@@ -129,12 +147,8 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
             "unreachable from shell code: a hosted service the host starts once, and a shell container never starts its copy (a disposable one could not be shared in any case)",
             "Elsa.Persistence.EntityFrameworkCore.EfModuleMigrator<Elsa.Cluster.EntityFrameworkCore.ClusterMembershipDbContext>",
             "Elsa.Persistence.EntityFrameworkCore.EfModuleMigrator<Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysDbContext>",
-            "Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictIdentityStoreInitializer",
             "Elsa.Workbench.Readiness.DefaultShellWarmup",
             "Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictStoreMigrator"),
-        Entries(
-            IntentionallyPerShell + "records what its own container's options pipeline resolved the store's AutoMigrate to, for the host's migrator, which a shell never starts",
-            "Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictMigrationSwitch"),
         Entries(
             IntentionallyPerShell + "each shell lists its own stores for MigrateElsaAsync; the copies of the host's say HostOwned, so a shell never migrates through them",
             "Elsa.Persistence.EntityFrameworkCore.HostMigration.IElsaStoreMigration"),
@@ -320,29 +334,6 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
     }
 
     /// <summary>
-    /// The root OpenIddict migration policy follows the vendor initializer, which turns its own migration off for it
-    /// and creates the demo store (#2196). Run the same check with the Foundation profile switch enabled.
-    /// </summary>
-    // Kept beside the composition test: ordering, the migration policy registers after the vendor initializer.
-    [Theory]
-    [InlineData("Elsa.Foundation.Host")]
-    [InlineData("Elsa.Workbench.Host")]
-    public void The_host_registers_the_openiddict_migration_policy_after_the_vendor_initializer(string host)
-    {
-        using var content = ContentRoot.For(host);
-        using var built = BuiltHost.Run(EntryAssembly(host),
-            [.. content.Arguments(durableMembership: false), .. OpenIddictStoreArguments(host)]);
-
-        var hosted = HostedServiceNames(built.Host.Services);
-
-        Assert.Contains(OpenIddictStoreMigrator, hosted);
-        Assert.Contains(OpenIddictStoreInitializer, hosted);
-        Assert.True(
-            hosted.IndexOf(OpenIddictStoreInitializer) < hosted.IndexOf(OpenIddictStoreMigrator),
-            "The migration policy starts before the vendor initializer, which would then migrate the store itself.");
-    }
-
-    /// <summary>
     /// Nuplane calls observers in registration order, so each host registers CShells.Nuplane after its auto-loader. The
     /// coordinator is root-owned and the shell's borrowed observer resolves to that same object.
     /// </summary>
@@ -412,7 +403,7 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
         ];
         using var built = BuiltHost.Run(EntryAssembly(host), arguments);
 
-        var hosted = HostedServiceNames(built.Host.Services);
+        var hosted = PreparedServiceNames(built.Host.Services);
         using var scope = built.Host.Services.CreateScope();
         var store = scope.ServiceProvider.GetRequiredService<OpenIddictIdentityDbContext>();
 
@@ -420,7 +411,7 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
         Assert.Contains(OpenIddictTokenPruner, hosted);
         Assert.True(
             hosted.IndexOf(OpenIddictStoreMigrator) < hosted.IndexOf(OpenIddictTokenPruner),
-            "The prune starts before the migration policy has migrated the store.");
+            "The prune starts before the store is migrated.");
     }
 
     [Fact]
@@ -447,13 +438,13 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
 
     // The OpenIddict store's hosted services are internal to its package, so they are named here rather than referenced.
     private const string OpenIddictStoreNamespace = "Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.";
-    private const string OpenIddictStoreInitializer = OpenIddictStoreNamespace + "OpenIddictIdentityStoreInitializer";
     private const string OpenIddictStoreMigrator = OpenIddictStoreNamespace + "OpenIddictStoreMigrator";
     private const string OpenIddictTokenPruner = OpenIddictStoreNamespace + "OpenIddictTokenPruner";
 
     /// <summary>The full names of the host's hosted services, in registration order.</summary>
-    private static List<string?> HostedServiceNames(IServiceProvider root) =>
-        root.GetServices<IHostedService>().Select(service => service.GetType().FullName).ToList();
+    /// <summary>What the host starts with its first shell activation, in order. The key is internal to Elsa.Foundation.Hosting.</summary>
+    private static List<string?> PreparedServiceNames(IServiceProvider root) =>
+        root.GetKeyedServices<IHostedService>("Elsa.Foundation.Hosting.HostPreparation").Select(service => service.GetType().FullName).ToList();
 
     /// <summary>The service types the host registered as non-keyed singletons, of an Elsa or Nuplane assembly and closed, which a shell is built with copies of.</summary>
     private static Type[] SingletonServiceTypes(IServiceProvider root) => root.GetRequiredService<IRootServiceCollectionAccessor>().Services

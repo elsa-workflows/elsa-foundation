@@ -1,8 +1,10 @@
+using Elsa.Secrets.Core.Management.List;
+
 namespace Elsa.Secrets;
 
 internal static class SecretsPermissions
 {
-    public const string Read = "secrets:read";
+    public const string Read = SecretInventoryScope.ReadPermission;
     public const string Write = "secrets:write";
     public const string UpdateValue = "secrets:update-value";
     public const string Delete = "secrets:delete";

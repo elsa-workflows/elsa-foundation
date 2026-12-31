@@ -35,7 +35,7 @@ public sealed class RegisteredSwitchTests
                 }
             }, Switch.StructureSchemaVersion),
             [Slot(Switch.CaseSlotName("First"), Sequence("change-then-wait", Set("change", "enabled", Literal("value", false, "Boolean")), Wait("first"))),
-             Slot(Switch.CaseSlotName("Last"), Wait("last"))], version: "4.2.0");
+             Slot(Switch.CaseSlotName("Last"), Wait("last"))], version: "4.2.1");
 
         var observer = Node("observer", "Tests.ObserveOutcomes", descriptorType: Activities.ActivityRegistry.CatalogConsumer,
             slots: [Slot("Steps", node)]);
@@ -44,7 +44,7 @@ public sealed class RegisteredSwitchTests
         await store.SaveAsync(executable);
         using var services = RegisteredParallelTests.Host.BuildServices();
         var registry = services.GetRequiredService<Activities.IActivityRegistry>();
-        var registration = Assert.IsType<Activities.ActivityRegistration>(registry.Find("Elsa.Switch", "4.2.0"));
+        var registration = Assert.IsType<Activities.ActivityRegistration>(registry.Find("Elsa.Switch", "4.2.1"));
         Assert.Equal(Activities.ActivityKind.Composite, registration.Descriptor.Kind);
         Assert.Null(registration.Unavailable);
 

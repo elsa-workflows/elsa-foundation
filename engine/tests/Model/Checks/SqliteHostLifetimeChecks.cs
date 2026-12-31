@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -41,12 +41,12 @@ internal static partial class SqliteHostLifetimeChecks
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, LifetimeKind, cancellationToken: token);
             var slow = await AdmitStartAsync(ingress, scope, "slow", token);
             var sibling = await AdmitStartAsync(ingress, scope, "sibling", token);
-            var store = new EfStore(() => OpenDb(path));
+            var store = new ComposedStore(() => OpenDb(path));
             await store.PrepareOwnerAsync(token);
             store.BindWorkerNode();
             var fence = (await store.TakeAsync([0], "reader", Defaults.Lease, token)).Taken.Single();
             var polled = await store.PollAsync([fence], TimeSpan.Zero, 8, token);
-            Require(polled.Messages.Count == 2 && polled.Messages.All(message => message.Message.FoundationRootBinding is not null),
+            Require(polled.Messages.Count == 2 && polled.Messages.All(message => message.Message.Binding() is not null),
                 "the owned-set poll discovers both exact creator envelopes");
             Require((await store.LoadAsync(polled.Messages.Select(message => message.Message.Target.Id).ToArray(), token)).Count == 0,
                 "admitted creators have no checkpoint before binding");
@@ -159,7 +159,7 @@ internal static partial class SqliteHostLifetimeChecks
             }
             return 0;
 
-            Task<EfStore.RootImage?> ReadRootAsync(ActorCore.ActorRef actorRef) => store.ReadFirstRootAsync(scope.Tenant, actorRef.Id, token);
+            Task<StoreProbe.RootSnapshot?> ReadRootAsync(ActorCore.ActorRef actorRef) => store.ReadFirstRootAsync(scope.Tenant, actorRef.Id, token);
             ValueTask<ActorCore.Admission> SendAsync(string kind, ActorCore.AddOptions? options = null) =>
                 ingress.SendAsync(scope, new ActorCore.Target.Ref(slow), kind, kind, options: options, cancellationToken: token);
         }
@@ -221,7 +221,7 @@ internal static partial class SqliteHostLifetimeChecks
             await AdmitStartAsync(ingress, scope, $"wide-{++rootCount}", token);
         } while (await db.Messages.Select(message => message.Partition).Distinct().CountAsync(token) < 2);
 
-        var store = new EfStore(() => OpenDb(path));
+        var store = new ComposedStore(() => OpenDb(path));
         await store.PrepareOwnerAsync(token);
         store.BindWorkerNode();
         var take = await store.TakeAsync(Enumerable.Range(0, partitions).ToArray(), "wide-worker", Defaults.Lease, token);
@@ -262,21 +262,13 @@ internal static partial class SqliteHostLifetimeChecks
         await InstallAsync(path, LifetimeKind, token);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, LifetimeKind, cancellationToken: token);
         var root = await AdmitStartAsync(ingress, scope, "rollback", token);
-        var store = new EfStore(() => OpenDb(path));
+        var store = new ComposedStore(() => OpenDb(path));
         await store.PrepareOwnerAsync(token);
         store.BindWorkerNode();
         var lease = (await store.TakeAsync(0, "rollback", Defaults.Lease, token))!;
         var polled = await store.PollAsync(0, lease.Epoch, TimeSpan.Zero, 2, token);
         var creator = polled.Messages.Single().Message;
-        var start = creator.Start!;
-        var header = new FoundationHeaderChange(start.Definition, new Dictionary<string, string>());
-        var row = new InstanceRow(creator.Target.Id, start.Model, start.Definition, InstanceStatus.Running, WaitingState, 1, null,
-            History: start.History, StateVersion: 1, Creation: 1, StartIntent: CreationProtocol.Fingerprint(start, creator.Kind, creator.Payload))
-        {
-            NextJobGeneration = 0,
-            FoundationDispatchHeader = new(scope.Tenant, root.Id, header)
-        };
-        var turn = new TurnCommit(row.Id, row, null, [creator.InboxKey], [], [], [], [], "[]") { Header = header };
+        var turn = FormatFixture.Birth(scope.Tenant, root.Id, creator, WaitingState);
         var batch = new CommitBatch(0, lease.Epoch, lease.Position, Defaults.Lease, false, [turn], [], []);
 
         await using var db = OpenDb(path);
@@ -339,7 +331,7 @@ internal static partial class SqliteHostLifetimeChecks
             "the deadline fixture resolves the admitted Foundation creator");
         var root = admission.Actor!.Value;
         var before = await FenceAsync(path, token);
-        var store = new EfStore(() => OpenDb(path));
+        var store = new ComposedStore(() => OpenDb(path));
         Require(await store.ReadFirstRootAsync(scope.Tenant, root.Id, token) is null,
             "the creator is still pending before the deadline or takeover attempt");
         await service.StartAsync(token);
@@ -367,7 +359,7 @@ internal static partial class SqliteHostLifetimeChecks
                     """, token);
                 await disposing.WaitAsync(token);
                 await service.DisposeAsync().AsTask().WaitAsync(token);
-                Require(service.LastError is ScopeOwnershipLostException && log.OwnershipErrors == 1 && log.Kills == 0,
+                Require(OwnerDriver.LostOwnership(service.LastError) && log.OwnershipErrors == 1 && log.Kills == 0,
                     "disposing after a lost fence records one Error and returns twice without throwing");
             }
             else
@@ -472,7 +464,7 @@ internal static partial class SqliteHostLifetimeChecks
         {
             if (level == LogLevel.Warning && error is null)
                 Interlocked.Increment(ref _kills);
-            if (level == LogLevel.Error && error is ScopeOwnershipLostException)
+            if (level == LogLevel.Error && OwnerDriver.LostOwnership(error))
                 Interlocked.Increment(ref _ownershipErrors);
         }
     }
@@ -530,7 +522,7 @@ internal static partial class SqliteHostLifetimeChecks
         await entered;
     }
 
-    private static async Task WaitForRootAsync(EfStore store, string tenant, ActorCore.ActorRef actor, long revision, CancellationToken token)
+    private static async Task WaitForRootAsync(ComposedStore store, string tenant, ActorCore.ActorRef actor, long revision, CancellationToken token)
     {
         while ((await store.ReadFirstRootAsync(tenant, actor.Id, token))?.Revision != revision) await Task.Delay(25, token);
     }

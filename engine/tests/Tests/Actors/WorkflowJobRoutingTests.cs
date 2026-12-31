@@ -1,3 +1,4 @@
+using Elsa.Actors.Durable;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Durable;
 using Xunit;
@@ -22,7 +23,7 @@ public sealed class WorkflowJobRoutingTests
         var routing = new WorkflowJobRouting(handlers, actor.Type, (job, reference, candidate, token) =>
         {
             checks++;
-            Assert.Equal(dispatch.Queued.Job, job);
+            Assert.Equal(new JobSource("blue", 2, "physical"), job);
             Assert.Equal("external", reference.Id);
             Assert.Equal(schedule, candidate);
             Assert.Equal(stop.Token, token);
@@ -47,7 +48,7 @@ public sealed class WorkflowJobRoutingTests
         var actor = new Actor("ordinary");
         var handlers = new Handlers(new(actor, "send"), carrier);
         var routing = new WorkflowJobRouting(handlers, "schedule", (_, _, _, _) => throw new InvalidOperationException());
-        var dispatch = Dispatch(actor.Type, null) with { DetachedOrigin = detached ? new("blue", 1, "starter", 1) : null };
+        var dispatch = Dispatch(actor.Type, null) with { Detached = detached };
 
         var route = await routing.FindAsync(dispatch, CancellationToken.None);
 
@@ -59,9 +60,8 @@ public sealed class WorkflowJobRoutingTests
         }
     }
 
-    private static QueuedWorkerDispatch Dispatch(string type, string? state) =>
-        new(new(new("blue", 2, "physical", 1, "send", 1), 0), type, "args", "ticket",
-            new("external", type, "type data", [], null, null), 99, state);
+    private static JobCandidate Dispatch(string type, string? state) =>
+        new(new("blue", 2, "physical"), new("external"), type, "send", "type data", "args", 99, state, false);
 
     private sealed class Handlers(JobHandler handler, bool carrier = false) : IJobHandlers
     {

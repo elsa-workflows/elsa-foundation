@@ -41,7 +41,7 @@ internal sealed class RecurringTriggerScheduleEntity
 }
 
 /// <summary>Atomic activation projection marker for recurring schedule preparation and activation.</summary>
-internal sealed class RecurringTriggerScheduleProjectionStateEntity : IActivationProjectionState
+internal sealed class RecurringTriggerScheduleProjectionStateEntity
 {
     public string Id { get; set; } = null!;
     public string ScopeKey { get; set; } = null!;

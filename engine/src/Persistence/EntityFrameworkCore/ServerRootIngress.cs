@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 internal sealed class ServerRootIngress(RootAdmission admission, string actorType,
     Func<ActorCore.BoundScope, ActorCore.ActorRef, bool>? authorizeTerminate = null,
     Func<ActorCore.BoundScope, ActorCore.ActorRef, bool>? authorizeDelete = null,
-    (Requests Requests, string Node, Func<long> Clock)? heldOperators = null,
+    (HeldOperatorRequests Requests, string Node, Func<long> Clock)? heldOperators = null,
     Func<ActorCore.BoundScope, ActorCore.ActorRef, bool>? authorizeRecover = null) : ActorCore.IIngress
 {
     public async ValueTask<ActorCore.Admission> SendAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind,
@@ -100,7 +100,7 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
 
     internal Task<ActorCore.Admission?> AdmitHeldOperatorAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor, string id,
         string kind, string? payload, ActorCore.AddOptions? add, HeldRootRequest caller, CancellationToken token) =>
-        OperateAsync(scope, actor, id, kind, payload, add, token, new(caller.Address, caller.Caller.Deadline));
+        OperateAsync(scope, actor, id, kind, payload, add, token, caller.Route);
 
     public async ValueTask<ActorCore.Reply> RequestAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind,
         string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default)
@@ -122,12 +122,12 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
         }
         if (Remaining() == 0) return new(null, null, Error: "timeout");
 
-        var open = host.Requests.OpenBound(id, request.Deadline, scope.Tenant, null);
-        var completion = host.Requests.CompletionOf(open);
+        var open = host.Requests.Open(id, request.Deadline, scope.Tenant, host.Node);
+        var completion = open.Completion;
         var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var initialWait = Remaining();
         if (initialWait <= int.MaxValue) lifetime.CancelAfter(TimeSpan.FromMilliseconds(initialWait));
-        var route = new HeldReply(open.ReplyAddress(host.Node), open.Deadline);
+        var route = open.Route;
         var admissionTask = OperateAsync(scope, exact.Actor, id, kind, payload, add, lifetime.Token, route);
         var admitted = false;
         try
@@ -136,7 +136,7 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
             if (completion.IsCompleted)
             {
                 admitted = admissionTask.IsCompletedSuccessfully && admissionTask.Result?.Outcome == ActorCore.AdmissionOutcome.Accepted;
-                return await PresentAsync(await completion);
+                return await PresentAsync(await open.ReadAsync(RefusalError));
             }
             if (!admissionTask.IsCompleted) return await TimeoutAsync();
 
@@ -154,7 +154,7 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
                 });
 
             await WaitUntilDeadlineAsync(completion);
-            return completion.IsCompleted ? await PresentAsync(await completion) : await TimeoutAsync();
+            return completion.IsCompleted ? await PresentAsync(await open.ReadAsync(RefusalError)) : await TimeoutAsync();
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
@@ -166,7 +166,7 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
         }
         finally
         {
-            host.Requests.Disconnect(open);
+            open.Disconnect();
             if (admissionTask.IsCompleted)
             {
                 lifetime.Dispose();
@@ -190,11 +190,11 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
 
         async ValueTask<ActorCore.Reply> TimeoutAsync()
         {
-            host.Requests.Timeout(open);
-            return await PresentAsync(await completion);
+            open.Timeout();
+            return await PresentAsync(await open.ReadAsync(RefusalError));
         }
 
-        async ValueTask<ActorCore.Reply> PresentAsync(Reply answer)
+        async ValueTask<ActorCore.Reply> PresentAsync(ActorCore.Reply answer)
         {
             if (answer.Error == "timeout" && admitted)
             {
@@ -209,9 +209,7 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
                 catch (TimeoutException) { }
                 finally { ObserveFault(reading); }
             }
-            if (answer.Item is CreationResult refusal)
-                return new(null, refusal.OwningOperation, Error: RefusalError(refusal.Result));
-            return new(answer.Channel, answer.Item, (ActorCore.ActorStatus?)answer.Status, answer.Error);
+            return answer;
         }
 
         async Task<ActorCore.ActorStatus?> ReadStatusAsync(TimeSpan allowance)
@@ -253,7 +251,7 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
         "TargetMismatch" => "target",
         "Parked" => "parked",
         "ResolutionOpen" => "resolution open",
-        "ParkOutstanding" => "park outstanding",
+        "WorkOutstanding" => "work outstanding",
         _ => "missing"
     };
 }

@@ -49,7 +49,7 @@ describe("HTTP test request dialog", () => {
     }), { status: 202, statusText: "Accepted", headers: { "content-type": "application/json" } }));
 
     const container = await renderDialog();
-    await waitFor(() => expect(container.querySelector("textarea[aria-label='Request body']")).not.toBeNull());
+    await waitFor(() => expect(container.querySelector("[aria-label='Request body'].cm-content")).not.toBeNull());
     expect(requestResponse).not.toHaveBeenCalled();
 
     const mount = container.querySelector<HTMLInputElement>("input[aria-label='Workflow HTTP mount']");
@@ -59,9 +59,9 @@ describe("HTTP test request dialog", () => {
     expect(mount!.disabled).toBe(false);
     const path = container.querySelector<HTMLInputElement>("input[aria-label='Endpoint path']")!;
     expect(path.value).toBe("/orders/1");
-    const body = container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Request body']")!;
-    expect(body.value).toContain("Ada Lovelace");
-    expect(body.disabled).toBe(false);
+    const body = container.querySelector("[aria-label='Request body'].cm-content")!;
+    expect(body.textContent).toContain("Ada Lovelace");
+    expect(body.getAttribute("contenteditable")).toBe("true");
 
     await click(container.querySelector<HTMLButtonElement>("button[type='submit']")!);
     await waitFor(() => expect(container.textContent).toContain("202 Accepted"));
@@ -133,14 +133,14 @@ describe("HTTP test request dialog", () => {
     const container = await renderDialog();
     await waitFor(() => expect(container.querySelector("input[role='combobox']")).not.toBeNull());
     const input = container.querySelector<HTMLInputElement>("input[role='combobox']")!;
-    flushSync(() => input.focus());
+    flushSync(() => input.click());
     expect(container.querySelector("[role='listbox']")?.textContent).toContain("text/plain");
     await click([...container.querySelectorAll<HTMLElement>("[role='option']")].find(option => option.textContent === "text/plain")!);
     expect(input.value).toBe("text/plain");
     expect(requestResponse).not.toHaveBeenCalled();
     await changeInput(input, "application/vnd.acme.order+json; charset=utf-8");
     expect(input.value).toBe("application/vnd.acme.order+json; charset=utf-8");
-    expect(container.querySelector<HTMLElement>("[role='listbox']")?.hidden).toBe(true);
+    expect(container.querySelector("[role='listbox']")).toBeNull();
     await click(container.querySelector<HTMLButtonElement>("button[type='submit']")!);
     await waitFor(() => expect(requestResponse).toHaveBeenCalledOnce());
     expect(new Headers(requestResponse.mock.calls[0][1]?.headers).get("Content-Type"))
@@ -229,7 +229,7 @@ describe("HTTP test request dialog", () => {
   it("does not let the request content type override a host-configured value", async () => {
     context.headers = { "Content-Type": "application/vnd.host+json" };
     const container = await renderHeaderDialog();
-    await waitFor(() => expect(container.querySelector("textarea[aria-label='Request body']")).not.toBeNull());
+    await waitFor(() => expect(container.querySelector("[aria-label='Request body']")).not.toBeNull());
     await click(container.querySelector<HTMLButtonElement>("button[type='submit']")!);
 
     await waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent)
@@ -268,7 +268,7 @@ describe("HTTP test request dialog", () => {
     await setDialogOpen(false);
     await new Promise(resolve => setTimeout(resolve, 0));
     await setDialogOpen(true);
-    await waitFor(() => expect(container.querySelector("textarea[aria-label='Request body']")).not.toBeNull());
+    await waitFor(() => expect(container.querySelector("[aria-label='Request body']")).not.toBeNull());
     await waitFor(() => expect(container.querySelector("summary")?.textContent).toBe("Request headers"));
 
     expect(container.querySelector("input[aria-label='Header 1 value']")).toBeNull();
@@ -283,7 +283,7 @@ describe("HTTP test request dialog", () => {
     const container = await renderDialog(onClose);
     await waitFor(() => expect(container.querySelector("input[role='combobox']")).not.toBeNull());
     const input = container.querySelector<HTMLInputElement>("input[role='combobox']")!;
-    flushSync(() => input.focus());
+    flushSync(() => input.click());
     expect(input.getAttribute("aria-expanded")).toBe("true");
     flushSync(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
     expect(input.getAttribute("aria-expanded")).toBe("false");
@@ -352,7 +352,7 @@ describe("HTTP test request dialog", () => {
       headers: { "content-type": "application/json; charset=utf-8", "x-request-id": "trace-123", "cache-control": "no-cache" }
     }));
     const container = await renderDialog();
-    await waitFor(() => expect(container.querySelector("textarea[aria-label='Request body']")).not.toBeNull());
+    await waitFor(() => expect(container.querySelector("[aria-label='Request body']")).not.toBeNull());
     await click(container.querySelector<HTMLButtonElement>("button[type='submit']")!);
     await waitFor(() => expect(container.querySelector("[role='tablist'][aria-label='HTTP response sections']")).not.toBeNull());
     const tabs = [...container.querySelectorAll<HTMLButtonElement>("[role='tab']")];
@@ -390,7 +390,7 @@ describe("HTTP test request dialog", () => {
       status: 201, headers: { "x-elsa-workflow-instance-id": "run/exact" }
     }));
     const container = await renderDialog();
-    await waitFor(() => expect(container.querySelector("textarea[aria-label='Request body']")).not.toBeNull());
+    await waitFor(() => expect(container.querySelector("[aria-label='Request body']")).not.toBeNull());
     await click(container.querySelector<HTMLButtonElement>("button[type='submit']")!);
     await waitFor(() => {
       const response = container.querySelector("[aria-label='HTTP response']");
@@ -407,7 +407,7 @@ describe("HTTP test request dialog", () => {
     vi.mocked(getExecutableInputSources).mockResolvedValue(publishedEndpointInputs());
     requestResponse.mockResolvedValue(new Response(null, { status: 204, statusText: "No Content" }));
     const container = await renderDialog();
-    await waitFor(() => expect(container.querySelector("textarea[aria-label='Request body']")).not.toBeNull());
+    await waitFor(() => expect(container.querySelector("[aria-label='Request body']")).not.toBeNull());
     await click(container.querySelector<HTMLButtonElement>("button[type='submit']")!);
     await waitFor(() => expect(container.textContent).toContain("204 No Content"));
     expect(container.textContent).toContain("The response body is empty.");
@@ -422,7 +422,7 @@ describe("HTTP test request dialog", () => {
     vi.mocked(getExecutableInputSources).mockResolvedValue(publishedEndpointInputs());
     requestResponse.mockResolvedValue(new Response("previous response", { status: 200 }));
     const container = await renderDialog();
-    await waitFor(() => expect(container.querySelector("textarea[aria-label='Request body']")).not.toBeNull());
+    await waitFor(() => expect(container.querySelector("[aria-label='Request body']")).not.toBeNull());
     const send = container.querySelector<HTMLButtonElement>("button[type='submit']")!;
     await click(send);
     await waitFor(() => expect(container.querySelector("[aria-label='HTTP response']")).not.toBeNull());
@@ -444,7 +444,7 @@ describe("HTTP test request dialog", () => {
     }));
 
     const container = await renderDialog();
-    await waitFor(() => expect(container.querySelector("textarea[aria-label='Request body']")).not.toBeNull());
+    await waitFor(() => expect(container.querySelector("[aria-label='Request body']")).not.toBeNull());
     await click(container.querySelector<HTMLButtonElement>("button[type='submit']")!);
     await waitFor(() => expect(container.textContent).toContain("404 Not Found"));
 
@@ -473,7 +473,7 @@ describe("HTTP test request dialog", () => {
     expect(requestResponse).toHaveBeenCalledTimes(1);
     expect(requestSignal?.aborted).toBe(false);
     expect(container.querySelector<HTMLInputElement>("input[role='combobox']")!.disabled).toBe(true);
-    expect(container.querySelector<HTMLElement>("[role='listbox']")?.hidden).toBe(true);
+    expect(container.querySelector("[role='listbox']")).toBeNull();
     expect(container.querySelector<HTMLInputElement>("input[aria-label='Header 1 name']")!.disabled).toBe(true);
     expect(container.querySelector<HTMLInputElement>("input[aria-label='Header 1 value']")!.disabled).toBe(true);
     expect(container.querySelector<HTMLButtonElement>("button[aria-label='Remove header 1']")!.disabled).toBe(true);
@@ -489,7 +489,7 @@ describe("HTTP test request dialog", () => {
     requestResponse.mockResolvedValue(new Response("reopened response", { status: 200 }));
     await setDialogOpen(false);
     await setDialogOpen(true);
-    await waitFor(() => expect(container.querySelector("textarea[aria-label='Request body']")).not.toBeNull());
+    await waitFor(() => expect(container.querySelector("[aria-label='Request body']")).not.toBeNull());
     await waitFor(() => expect(container.querySelector("summary")?.textContent).toBe("Request headers"));
     const reopenedSend = container.querySelector<HTMLButtonElement>("button[type='submit']")!;
     expect(reopenedSend.disabled).toBe(false);
@@ -522,7 +522,7 @@ describe("HTTP test request dialog", () => {
     requestResponse.mockResolvedValue(new Response("workflow response", { status: 200 }));
 
     const container = await renderDialog();
-    await waitFor(() => expect(container.querySelector("textarea[aria-label='Request body']")).not.toBeNull());
+    await waitFor(() => expect(container.querySelector("[aria-label='Request body']")).not.toBeNull());
     const mount = container.querySelector<HTMLInputElement>("input[aria-label='Workflow HTTP mount']")!;
     expect(mount.value).toBe("/engine/team-a/workflows");
     expect(mount.readOnly).toBe(true);
@@ -666,7 +666,7 @@ async function renderHeaderDialog(methods: string[] = ["POST"], onClose = () => 
   requestResponse.mockResolvedValue(new Response("ok", { status: 200 }));
 
   const container = await renderDialog(onClose);
-  await waitFor(() => expect(container.querySelector("textarea[aria-label='Request body']")).not.toBeNull());
+  await waitFor(() => expect(container.querySelector("[aria-label='Request body']")).not.toBeNull());
   container.querySelector<HTMLDetailsElement>(".wf-http-test-request-headers")!.open = true;
   return container;
 }

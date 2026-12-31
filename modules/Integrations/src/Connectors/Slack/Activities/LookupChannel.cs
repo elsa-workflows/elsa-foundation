@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Integrations.Connectors.Slack.Activities;
 
 [Activity("Slack.LookupChannel", Icon = "search")]
-[Version("1.0.0")]
+[Version("1.0.1")]
 public sealed class LookupChannel(
     IHttpClientFactory httpClientFactory,
     IHttpConnectionApplicator connectionApplicator,
@@ -14,6 +14,7 @@ public sealed class LookupChannel(
     : SlackActivity<SlackChannel>(httpClientFactory, connectionApplicator, loggerFactory)
 {
     [ActivityInput(Key = nameof(ChannelId), DisplayName = "Channel id", Tier = InputTier.Essential)]
+    [Required]
     public string ChannelId { get; set; } = "";
 
     protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)

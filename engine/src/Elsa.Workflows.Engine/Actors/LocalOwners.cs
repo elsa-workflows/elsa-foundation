@@ -1,12 +1,14 @@
+using System.Diagnostics;
+using Elsa.Actors.Durable;
 using Elsa.Workflows.Engine.Durable;
+using Microsoft.Extensions.Logging;
 
 namespace Elsa.Workflows.Engine.Actors;
 
 /// <summary>Runs the engine owners of one host and the job workers that they share.</summary>
-internal sealed class LocalOwners(IReadOnlyList<IEngineNode> owners, JobWorkers workers) : IEngineOwner
+internal sealed class LocalOwners(IReadOnlyList<IEngineNode> owners, ActorJobHost workers, EngineOwnerSettings settings) : IEngineOwner
 {
-    // Leaves the owners time to stop within the default shutdown timeout of a .NET host, which is 30 seconds.
-    private static readonly TimeSpan JobGrace = TimeSpan.FromSeconds(10);
+    private readonly ILogger _logger = settings.Logs.CreateLogger<LocalOwners>();
 
     public async Task StartAsync(CancellationToken token)
     {
@@ -32,8 +34,14 @@ internal sealed class LocalOwners(IReadOnlyList<IEngineNode> owners, JobWorkers 
 
     public async Task StopAsync(CancellationToken token)
     {
-        await workers.DrainAsync(JobGrace, token);
+        var began = Stopwatch.GetTimestamp();
+        _logger.LogInformation("The workflow engine stops. Background jobs in progress: {Jobs}.", workers.Running);
+        if (await workers.DrainAsync(settings.Jobs.StopGrace, token) is > 0 and var cancelled)
+            _logger.LogWarning("Background jobs cancelled because they did not finish within {DurationMs} ms: {Jobs}. They run again.", ElapsedMs(), cancelled);
         await Task.WhenAll(owners.Select(owner => owner.StopAsync(token)));
+        _logger.LogInformation("The workflow engine stopped in {DurationMs} ms and released its workflows.", ElapsedMs());
+
+        long ElapsedMs() => (long)Stopwatch.GetElapsedTime(began).TotalMilliseconds;
     }
 
     public Task RunJobAsync(string reference, CancellationToken abandon) => workers.RunOfferedAsync(reference, abandon);

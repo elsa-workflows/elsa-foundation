@@ -118,7 +118,8 @@ internal sealed class ExternalAuthenticationFlowService(IServiceScopeFactory sco
             return result.UserId is null
                 ? new(Failure: ExternalFlowFailure.AdmissionRejected, AdmissionFailure: result.Failure)
                 : new(result.UserId, state.ReturnUrl, Provenance: new(state.ConnectionKey, state.ConnectionRecordId, state.Issuer, verified.Identity.Subject)
-                    { MaterialRevision = state.MaterialRevision, CredentialBinding = state.CredentialBinding, RedirectUri = state.RedirectUri });
+                    { MaterialRevision = state.MaterialRevision, CredentialBinding = state.CredentialBinding, RedirectUri = state.RedirectUri })
+                    { SessionRoles = await scope.ServiceProvider.GetRequiredService<IExternalSessionRoleResolver>().ResolveAsync(context, cancellationToken) };
         }
         var prospective = await admission.AssessAsync(context, cancellationToken);
         if (prospective.RoleIds.Count > 256 || prospective.Permissions.Count > 1024 || options.Value.PreviewResultLifetime < TimeSpan.FromSeconds(1) ||

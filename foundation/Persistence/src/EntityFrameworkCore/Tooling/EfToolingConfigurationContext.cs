@@ -223,7 +223,7 @@ public sealed class EfToolingConfigurationContext : IDisposable
 
             cancellationToken.ThrowIfCancellationRequested();
             return Create(descriptor.Source!, descriptor.HostDirectory!, descriptor.HostName!,
-                descriptor.Environment!, descriptor.Shell, descriptor.ExplicitSelection.Value, cancellationToken);
+                descriptor.Environment!, descriptor.Shell, descriptor.ExplicitSelection.Value, cancellationToken, descriptor.ShellsFile);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -269,6 +269,7 @@ public sealed class EfToolingConfigurationContext : IDisposable
     }
 
     /// <summary>Reads the selected files once, without reload or a public configuration projection.</summary>
+    /// <param name="shellsFile">The shells file of a host that doesn't start from the one in its own directory.</param>
     internal static EfToolingConfigurationContext Create(
         string source,
         string hostDirectory,
@@ -276,7 +277,8 @@ public sealed class EfToolingConfigurationContext : IDisposable
         string environment,
         string? shell,
         bool explicitSelection,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? shellsFile = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (source is not (WorkbenchJson or WorkbenchJsonEnvironment))
@@ -287,13 +289,14 @@ public sealed class EfToolingConfigurationContext : IDisposable
                 Path.GetFullPath(hostDirectory) != hostDirectory || !Directory.Exists(hostDirectory) ||
                 !IsFileName(hostName) || !IsFileName(environment) ||
                 (explicitSelection && string.IsNullOrWhiteSpace(shell)) ||
-                (shell is not null && !IsFileName(shell)))
+                (shell is not null && !IsFileName(shell)) ||
+                (shellsFile is not null && !Path.IsPathFullyQualified(shellsFile)))
                 throw EfToolingRefusal.Usage("configuration-context-invalid", "The configuration context selectors are not valid.");
 
             var builder = new ConfigurationBuilder()
                 .AddJsonFile(Path.Join(hostDirectory, "appsettings.json"), optional: true, reloadOnChange: false)
                 .AddJsonFile(Path.Join(hostDirectory, $"appsettings.{environment}.json"), optional: true, reloadOnChange: false)
-                .AddJsonFile(Path.Join(hostDirectory, "shells.json"), optional: true, reloadOnChange: false)
+                .AddJsonFile(shellsFile ?? Path.Join(hostDirectory, "shells.json"), optional: true, reloadOnChange: false)
                 .AddJsonFile(Path.Join(hostDirectory, $"shells.{environment}.json"), optional: true, reloadOnChange: false);
             if (source == WorkbenchJsonEnvironment)
                 builder.AddEnvironmentVariables();
@@ -372,6 +375,7 @@ public sealed class EfToolingConfigurationContext : IDisposable
         public string? Environment { get; init; }
         public string? Shell { get; init; }
         public bool? ExplicitSelection { get; init; }
+        public string? ShellsFile { get; init; }
     }
 }
 

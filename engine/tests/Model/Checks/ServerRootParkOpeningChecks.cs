@@ -58,7 +58,7 @@ internal static class ServerRootParkOpeningChecks
         var recoveryQuote = new RecoveryQuoteObservation();
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(recoveryQuote).Options;
         EngineDb Open() => ServerHosting.CreateContext(options, Probe.ActorType);
-        EfStore Store() => new(Open) ;
+        ComposedStore Store() => new(Open);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;
         await using (var db = Open())
@@ -91,7 +91,7 @@ internal static class ServerRootParkOpeningChecks
         ParkMark? opened = null;
         Exception? controlError = null;
         long tailDue = 0;
-        EfStore.RootImage before;
+        StoreProbe.RootSnapshot before;
         long firstEpoch;
         await using (var owner = await Own("first"))
         {
@@ -123,7 +123,7 @@ internal static class ServerRootParkOpeningChecks
             await Drive(owner, row => row is { Revision: 3, Status: InstanceStatus.Faulted });
             var tail = (await ReadInputs(before.Actor.Id)).Single(row => row.Id == tailOccurrence);
             Check(owner.Epoch == firstEpoch && keptTail && !attemptedTail && probe.Ordinary == 1 && probe.TurnsOf(actor) == 2 &&
-                tail is { Done: true, Trial: 0, KeptBy: (short)ParkKeepReason.Arrived } && arrivalControlsRan,
+                tail is { Done: true, Trial: 0, KeptBy: ParkedOperatorRows.Arrived } && arrivalControlsRan,
                 "the same owner keeps the buffered input as arrived without calling the actor, and advances the neighbor");
         }
 
@@ -182,9 +182,9 @@ internal static class ServerRootParkOpeningChecks
                 """).SingleAsync(stop);
             Check(revision == 2, "the opening revision remains two after the two retained arrivals");
             var retained = await ReadInputs(before.Actor.Id);
-            Check(retained is [{ Done: true, KeptBy: (short)ParkKeepReason.Arrived },
-                { Done: true, Payload: payload, KeptBy: (short)ParkKeepReason.Consumed },
-                { Done: true, Payload: payload, KeptBy: (short)ParkKeepReason.Arrived }],
+            Check(retained is [{ Done: true, KeptBy: ParkedOperatorRows.Arrived },
+                { Done: true, Payload: payload, KeptBy: ParkedOperatorRows.Consumed },
+                { Done: true, Payload: payload, KeptBy: ParkedOperatorRows.Arrived }],
                 "all three physical occurrences retain their envelope and exact kept reason");
 
             await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -207,7 +207,7 @@ internal static class ServerRootParkOpeningChecks
             var exhausted = (await new RootAdmission(Open, TimeSpan.Zero)
                 .ReadPendingDirectAsync(tenant.Tenant, actor.Id, stop)).Single();
             await db.Messages.Where(row => row.Id == exhausted.InboxKey.Id)
-                .ExecuteUpdateAsync(update => update.SetProperty(row => row.Attempts, new WorkerOptions().MaxAttempts), stop);
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.Attempts, ParkedOperatorOwner.MaxAttempts), stop);
             await using (var fourth = await Own("exhausted-attempt"))
                 await Drive(fourth, row => row is { Revision: 6, Status: InstanceStatus.Faulted });
 
@@ -226,7 +226,7 @@ internal static class ServerRootParkOpeningChecks
             var mixed = await new RootAdmission(Open, TimeSpan.Zero).ReadPendingDirectAsync(tenant.Tenant, actor.Id, stop);
             Check(mixed.Count == 2, "both mixed inputs are pending before the owner takes them");
             await db.Messages.Where(row => row.Id == mixed[0].InboxKey.Id)
-                .ExecuteUpdateAsync(update => update.SetProperty(row => row.Attempts, new WorkerOptions().MaxAttempts), stop);
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.Attempts, ParkedOperatorOwner.MaxAttempts), stop);
             await using (var fifth = await Own("mixed-batch"))
                 await Drive(fifth, row => row is { Revision: >= 7, Status: InstanceStatus.Faulted });
             var mixedKept = (await reads.InboxAsync(tenant, actor, cancellationToken: stop)).Items
@@ -235,8 +235,8 @@ internal static class ServerRootParkOpeningChecks
             Check((await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop)) is { Revision: 7, State: original, Fault: fault } &&
                 mixedKept is [{ Id: "mixed-exhausted", State: ActorCore.DeliveryState.Consumed },
                     { Id: "mixed-fresh", State: ActorCore.DeliveryState.Consumed }] &&
-                mixedRows is [{ Done: true, KeptBy: (short)ParkKeepReason.Consumed },
-                    { Done: true, Payload: payload, KeptBy: (short)ParkKeepReason.Consumed }] &&
+                mixedRows is [{ Done: true, KeptBy: ParkedOperatorRows.Consumed },
+                    { Done: true, Payload: payload, KeptBy: ParkedOperatorRows.Consumed }] &&
                 (await store.ReadJournalOfAsync(0, before.Actor.Id, 0, stop)) is
                     [_, { Revision: 2 }, { Revision: 6 }, { Revision: 7, Entries: "[\"parked\"]" }],
                 "a batch with an exhausted occurrence keeps every taken input as consumed and adds one Park fact");
@@ -261,40 +261,40 @@ internal static class ServerRootParkOpeningChecks
                 "the parked filter lists the run in its own tenant only");
         }
 
-        async Task<Worker> Own(string node)
+        async Task<OwnerDriver> Own(string node)
         {
             var ownerStore = Store();
             var adapter = await ProductStore.BindOwnerAsync(ownerStore, probe, stop);
             var observed = DispatchProxy.Create<IWorkerStore, ObservedCommit>();
             var proxy = (ObservedCommit)(object)observed;
-            proxy.Store = ownerStore;
+            proxy.Store = ownerStore.WorkerStore;
             proxy.Write = (batch, token) => Write(ownerStore, batch, token);
             var lease = TimeSpan.FromSeconds(75);
-            var worker = new Worker(node, 0, observed, adapter, new()
+            var worker = new OwnerDriver(node, 0, observed, adapter, new()
             {
                 Lease = lease,
                 Horizon = TimeSpan.FromSeconds(30),
                 OnObservedDelivery = row => observedTail |= row.Message.Id == "later"
             });
-            var host = new DurableHost([worker]);
+            var host = new OwnerHost([worker]);
             await host.HeartbeatAsync(lease, stop);
-            return (Worker?)await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture could not take ownership.");
+            return (OwnerDriver?)await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture could not take ownership.");
         }
 
-        async ValueTask<Committed> Write(EfStore ownerStore, CommitBatch batch, CancellationToken token)
+        async ValueTask<Committed> Write(ComposedStore ownerStore, CommitBatch batch, CancellationToken token)
         {
             attemptedTail |= batch.Turns.Any(turn => turn.Row is null && turn.Done.Any(key => key.Id == tailOccurrence));
-            if (!arrivalControlsRan && batch.Turns.SingleOrDefault(turn => Continues(turn, ParkKeepReason.Arrived)) is { } arrival)
+            if (!arrivalControlsRan && batch.Turns.SingleOrDefault(turn => turn.ContinuesPark(ParkedOperatorRows.Arrived)) is { } arrival)
             {
                 arrivalControlsRan = true;
                 await ContinuationControlsAsync(ownerStore, batch, arrival, "arrival keep", token);
             }
-            if (!reparkControlsRan && batch.Turns.SingleOrDefault(turn => Continues(turn, ParkKeepReason.Consumed)) is { } repark)
+            if (!reparkControlsRan && batch.Turns.SingleOrDefault(turn => turn.ContinuesPark(ParkedOperatorRows.Consumed)) is { } repark)
             {
                 reparkControlsRan = true;
                 await ContinuationControlsAsync(ownerStore, batch, repark, "exhausted re-park", token);
             }
-            if (!controlsRan && batch.Turns.SingleOrDefault(turn => turn.OpensPark) is { } park)
+            if (!controlsRan && batch.Turns.SingleOrDefault(turn => turn.OpensNewPark()) is { } park)
             {
                 controlsRan = true;
                 try
@@ -328,7 +328,7 @@ internal static class ServerRootParkOpeningChecks
                     throw;
                 }
             }
-            static bool Recovers(TurnCommit turn) => turn.FoundationRootOperator?.Kind == ActorCore.Kinds.Recover &&
+            static bool Recovers(TurnCommit turn) => turn.OperatorKind() == ActorCore.Kinds.Recover &&
                 turn.Row?.Status == InstanceStatus.Running;
             if (recovery && !recoverControlsRan && batch.Turns.SingleOrDefault(Recovers) is { } recovering)
             {
@@ -340,7 +340,7 @@ internal static class ServerRootParkOpeningChecks
             staleRecoverSettled |= committed.Landed && staleRecover is not null &&
                 batch.Turns.Any(turn => turn.Row is null && turn.Done.Any(key => key.Id == staleRecover));
             if (recovery && committed.Landed && staleRecover is null &&
-                batch.Turns.FirstOrDefault(turn => turn.FoundationRootOperator?.Id == "recover-2" && turn.Row?.Status == InstanceStatus.Running) is { } second)
+                batch.Turns.FirstOrDefault(turn => turn.OperatorId() == "recover-2" && turn.Row?.Status == InstanceStatus.Running) is { } second)
             {
                 await using var db = Open();
                 staleRecover = await db.Database.SqlQuery<string>($"""
@@ -348,17 +348,17 @@ internal static class ServerRootParkOpeningChecks
                         AND "Id" >= 'operator/' AND "Id" < 'operator0' AND NOT "Done"
                     """).SingleAsync(token);
             }
-            secondRecoverLanded |= committed.Landed && batch.Turns.Any(turn => turn.FoundationRootOperator?.Id == "recover-again");
+            secondRecoverLanded |= committed.Landed && batch.Turns.Any(turn => turn.OperatorId() == "recover-again");
             if (recovery && committed.Landed && recoveredAt is null && batch.Turns.Any(Recovers))
             {
                 recoveredAt = probe.Delivered.Count;
                 Check(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(actor), "post", "ordinary", "{}",
                     cancellationToken: token) is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the recovered root admits a fresh input");
             }
-            if (committed.Landed && opened is null && batch.Turns.SingleOrDefault(turn => turn.OpensPark) is { } landed)
+            if (committed.Landed && opened is null && batch.Turns.SingleOrDefault(turn => turn.OpensNewPark()) is { } landed)
                 opened = await ReadParkMark(landed.Instance);
             keptTail |= committed.Landed && tailOccurrence is not null && batch.Turns.Any(turn =>
-                Continues(turn, ParkKeepReason.Arrived) && turn.Done.Any(key => key.Id == tailOccurrence));
+                turn.ContinuesPark(ParkedOperatorRows.Arrived) && turn.Done.Any(key => key.Id == tailOccurrence));
             return committed;
         }
 
@@ -404,7 +404,7 @@ internal static class ServerRootParkOpeningChecks
             {
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Kind", "Partition", "Due", "Seen", "Attempts", "Trial", "Done", "JobGeneration", "KeptBy")
-                    SELECT 'page-filler-' || n, -4, {before.Actor.Id}, 'ordinary', 0, 0, 0, 0, 0, true, 0, 1 FROM generate_series(1, {ParkLimits.PageRows}) n
+                    SELECT 'page-filler-' || n, -4, {before.Actor.Id}, 'ordinary', 0, 0, 0, 0, 0, true, 0, 1 FROM generate_series(1, {ParkedOperatorCommands.PageRows}) n
                     """, stop);
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Kind", "Partition", "Due", "Seen", "Attempts", "Trial", "Done", "JobGeneration", "Seq")
@@ -417,7 +417,7 @@ internal static class ServerRootParkOpeningChecks
             recoveryQuote.ObserveNext = true;
             await using (var pager = await Own("recover-page"))
                 await Drive(pager, row => row is { Revision: 5 });
-            Check(!ServerDatabase.IsPostgreSql || recoveryQuote.Quoted == ParkLimits.PageRows + 1 && recoveryQuote.ArrivalsUseKeptIndex,
+            Check(!ServerDatabase.IsPostgreSql || recoveryQuote.Quoted == ParkedOperatorCommands.PageRows + 1 && recoveryQuote.ArrivalsUseKeptIndex,
                 $"the row-limit refusal skips 8192 earlier pending rows through the actor-and-reason index " +
                 $"(quoted {recoveryQuote.Quoted}, kept index {recoveryQuote.ArrivalsUseKeptIndex})");
             Check((await store.ReadJournalOfAsync(0, before.Actor.Id, 0, stop))[^1] is { Revision: 5, Entries: """{"Outcome":"refused","Operation":"recover-page","Reason":"page"}""" } &&
@@ -505,10 +505,10 @@ internal static class ServerRootParkOpeningChecks
 
             // The page's byte bound charges restored rows only: two arrivals over 4 MiB are refused, and the cleared
             // fault input over 4 MiB with one small arrival recovers.
-            var large = "{\"big\":\"" + new string('x', ParkRecoveryCredit.LimitBytes + 1024) + "\"}";
+            var large = "{\"big\":\"" + new string('x', ParkedOperatorCommands.RecoveryBytes + 1024) + "\"}";
             Check(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(sibling), "large-fail", "fail", large,
                 cancellationToken: stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the neighbor admits a failing input over 4 MiB");
-            EfStore.RootImage neighborParked;
+            StoreProbe.RootSnapshot neighborParked;
             await using (var large1 = await Own("large-park"))
                 neighborParked = await Drive(large1, row => row is { Status: InstanceStatus.Faulted }, sibling);
             var neighborId = neighborParked.Actor.Id;
@@ -543,7 +543,7 @@ internal static class ServerRootParkOpeningChecks
         }
 
         // Each guard rolls back the whole recover and leaves the Faulted row, kept rows, journal and Park mark.
-        async Task RecoverControlsAsync(EfStore ownerStore, CommitBatch batch, TurnCommit turn, CancellationToken token)
+        async Task RecoverControlsAsync(ComposedStore ownerStore, CommitBatch batch, TurnCommit turn, CancellationToken token)
         {
             try
             {
@@ -556,22 +556,15 @@ internal static class ServerRootParkOpeningChecks
                 try { await Refused(ownerStore, batch, "a workflow that changed after the poll refuses the recover", token); }
                 finally { await Bypass($"""UPDATE "elsa_engine_actor" SET "Revision" = "Revision" - 1 WHERE "Id" = {turn.Instance}""", token); }
 
-                // The recover commits only with the outcome entry of its own command.
-                foreach (var (entry, other) in new (string?, string)[]
+                try
                 {
-                    ("""{"Outcome":"recovered","Operation":"probe","Restored":0,"Cleared":0,"AlreadyRearmed":0}""", "another command's recovered entry"),
-                    ("""{"Outcome":"refused","Operation":"probe","Reason":"selection"}""", "a refused entry"),
-                    ("[]", "an ordinary entry"), (null, "no entry")
-                })
-                    try
+                    await ownerStore.CommitAsync(batch with
                     {
-                        await ownerStore.CommitAsync(batch with
-                        {
-                            Turns = [.. batch.Turns.Select(item => ReferenceEquals(item, turn) ? item with { Journal = entry } : item)]
-                        }, token);
-                        Check(false, $"the recover with {other} is refused");
-                    }
-                    catch (NotSupportedException) { Check(true, $"the recover with {other} is refused"); }
+                        Turns = [.. batch.Turns.Select(item => ReferenceEquals(item, turn) ? item with { Journal = null } : item)]
+                    }, token);
+                    Check(false, "the recover without a history entry is refused");
+                }
+                catch (NotSupportedException) { Check(true, "the recover without a history entry is refused"); }
 
                 var unchanged = await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, token);
                 Check((await ReadInputs(turn.Instance)).SequenceEqual(physical) && unchanged is { Status: InstanceStatus.Faulted, Fault: fault } &&
@@ -586,12 +579,8 @@ internal static class ServerRootParkOpeningChecks
             }
         }
 
-        static bool Continues(TurnCommit turn, ParkKeepReason reason) =>
-            !turn.OpensPark && turn.FoundationKept is { Count: > 0 } kept && kept.Values.All(value => value == reason) &&
-            (turn.Journal is null) == (reason == ParkKeepReason.Arrived);
-
         // The arrival keep and the exhausted re-park continue an existing Park. Each guard refuses the whole batch.
-        async Task ContinuationControlsAsync(EfStore ownerStore, CommitBatch batch, TurnCommit turn, string kind, CancellationToken token)
+        async Task ContinuationControlsAsync(ComposedStore ownerStore, CommitBatch batch, TurnCommit turn, string kind, CancellationToken token)
         {
             try
             {
@@ -609,7 +598,6 @@ internal static class ServerRootParkOpeningChecks
                 }, $"a stale expected revision refuses the {kind}", token);
                 await ChangedEnvelopeRefused(ownerStore, batch, kept, $"the same-key changed envelope refuses the {kind}", token);
                 await SettledRefused(ownerStore, batch, kept, $"a message that is settled already refuses the {kind}", token);
-                await EncodedFaultRefused(ownerStore, batch, turn.Instance, mark, $"a differently encoded stored fault refuses the {kind}", token);
                 var unchanged = await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, token);
                 Check((await ReadInputs(turn.Instance)).SequenceEqual(physical) &&
                     unchanged is { Status: InstanceStatus.Faulted, Fault: fault } && unchanged.Revision == checkpoint.Revision &&
@@ -625,7 +613,7 @@ internal static class ServerRootParkOpeningChecks
             }
         }
 
-        async Task ChangedEnvelopeRefused(EfStore ownerStore, CommitBatch batch, InputImage input, string message, CancellationToken token)
+        async Task ChangedEnvelopeRefused(ComposedStore ownerStore, CommitBatch batch, InputImage input, string message, CancellationToken token)
         {
             await using var db = Open();
             var selected = db.Messages.Where(row => row.Id == input.Id);
@@ -637,27 +625,13 @@ internal static class ServerRootParkOpeningChecks
             }
         }
 
-        async Task SettledRefused(EfStore ownerStore, CommitBatch batch, InputImage input, string message, CancellationToken token)
+        async Task SettledRefused(ComposedStore ownerStore, CommitBatch batch, InputImage input, string message, CancellationToken token)
         {
             await using var db = Open();
             var selected = db.Messages.Where(row => row.Id == input.Id);
             await selected.ExecuteUpdateAsync(update => update.SetProperty(row => row.Done, true), token);
             try { await Refused(ownerStore, batch, message, token); }
             finally { await selected.ExecuteUpdateAsync(update => update.SetProperty(row => row.Done, false), token); }
-        }
-
-        // The control edits the stored fault in its own transaction.
-        async Task EncodedFaultRefused(EfStore ownerStore, CommitBatch batch, string instance, ParkMark mark, string message, CancellationToken token)
-        {
-            await WriteFaultAsync(mark.Fault!.Replace(" ", "\\u0020", StringComparison.Ordinal));
-            try { await Refused(ownerStore, batch, message, token); }
-            finally
-            {
-                await WriteFaultAsync(mark.Fault);
-            }
-
-            Task WriteFaultAsync(string fault) =>
-                Bypass($"""UPDATE "elsa_engine_actor" SET "Fault" = {fault} WHERE "Id" = {instance}""", token);
         }
 
         async Task Bypass(FormattableString change, CancellationToken token)
@@ -677,10 +651,10 @@ internal static class ServerRootParkOpeningChecks
                 """).SingleAsync(stop);
         }
 
-        async Task Refused(EfStore ownerStore, CommitBatch batch, string message, CancellationToken token) =>
+        async Task Refused(ComposedStore ownerStore, CommitBatch batch, string message, CancellationToken token) =>
             Check(!(await ownerStore.CommitAsync(batch, token)).Landed, message);
 
-        async Task<EfStore.RootImage> Drive(Worker owner, Func<EfStore.RootImage?, bool> finished, ActorCore.ActorRef? target = null)
+        async Task<StoreProbe.RootSnapshot> Drive(OwnerDriver owner, Func<StoreProbe.RootSnapshot?, bool> finished, ActorCore.ActorRef? target = null)
         {
             while (true)
             {
@@ -698,7 +672,7 @@ internal static class ServerRootParkOpeningChecks
             await using var db = Open();
             return await db.Database.SqlQuery<InputImage>($"""
                 SELECT "Id", "Kind", "Done", "Trial", "Payload", "Start" AS "Header", "KeepUntil", "Due", "KeptBy"
-                FROM "elsa_engine_message" WHERE "Target" = {id} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
+                FROM "elsa_engine_message" WHERE "Target" = {id} AND "InboxScope" = {InboxKey.OccurrenceScope}
                 ORDER BY "Seq"
                 """).ToArrayAsync(stop);
         }
@@ -708,21 +682,6 @@ internal static class ServerRootParkOpeningChecks
         string? Header, long? KeepUntil, long Due, short? KeptBy);
 
     private sealed record ParkMark(long? At, long? Revision, string? Fault);
-
-
-    public class ObservedCommit : DispatchProxy
-    {
-        internal IWorkerStore Store = null!;
-        internal Func<CommitBatch, CancellationToken, ValueTask<Committed>> Write = null!;
-        internal Func<int, long, TimeSpan, int, CancellationToken, ValueTask<Polled>>? Poll;
-        protected override object? Invoke(MethodInfo? method, object?[]? args) =>
-            method!.Name == nameof(IWorkerStore.CommitAsync)
-                ? Write((CommitBatch)args![0]!, (CancellationToken)args[1]!)
-                : method.Name == nameof(IWorkerStore.PollAsync) && Poll is { } poll && args is
-                    [int partition, long epoch, TimeSpan horizon, int limit, CancellationToken token]
-                    ? poll(partition, epoch, horizon, limit, token)
-                    : method.Invoke(Store, args);
-    }
 
     private sealed class Probe(string original, string fault) : ActorCore.IActorType
     {

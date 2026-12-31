@@ -74,8 +74,7 @@ internal sealed partial class EfRuntimeScheduleControlStore(RuntimeDbContext con
 
     // Only the activation switch stages these rows, after staging the exact reservation in the same Serializable transaction.
     internal async ValueTask StageAsync(PersistenceScope persistence, string slotId, IReadOnlyList<RuntimeScheduleControl> desired,
-        CancellationToken cancellationToken, bool adoptSchedules = false,
-        Func<CancellationToken, ValueTask<DateTimeOffset>>? readCutover = null)
+        CancellationToken cancellationToken, Func<CancellationToken, ValueTask<DateTimeOffset>>? readCutover = null)
     {
         if (context.Database.CurrentTransaction is null || access.Current.RequireScope() != persistence)
             throw new InvalidOperationException("Schedule controls require the owning publication transaction.");
@@ -121,15 +120,16 @@ internal sealed partial class EfRuntimeScheduleControlStore(RuntimeDbContext con
 
                 if (current.Owner != replacement.Owner || current.Scope != replacement.Scope)
                 {
-                    if (adoptSchedules && current.Owner is not null) throw InvalidControl();
                     if (current.Owner is { } prior && prior.PublicationRevision >= replacement.Owner!.PublicationRevision)
                         throw InvalidControl();
                     Write(row, replacement with { Revision = checked(current.Revision + 1) });
                 }
             }
-            else if (!adoptSchedules && current.Owner is not null)
+            else
+            {
+                // A row that is not wanted any more was read by its owning slot, so it has an owner to release.
                 Write(row, current with { Owner = null, Revision = checked(current.Revision + 1) });
-            else throw InvalidControl();
+            }
         }
         foreach (var (id, control) in pending.OrderBy(item => item.Key, StringComparer.Ordinal))
         {

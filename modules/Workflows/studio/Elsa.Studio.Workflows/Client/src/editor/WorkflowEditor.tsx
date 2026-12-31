@@ -2,6 +2,7 @@ import "./editorFrame.css";
 import "./WorkflowEditor.css";
 import type { StudioExpressionEditorEdit } from "@elsa-workflows/studio-sdk";
 import type { StudioLinkTarget } from "../shared/StudioLink";
+import { LazyDialog } from "../shared/LazyDialog";
 import { captureCanvasFocusIntent, type CanvasFocusIntent } from "../canvas/useGraphCanvasInteractions";
 import { useShowNode } from "../canvas/useSelectionInView";
 
@@ -17,7 +18,7 @@ import type { BlockPromotionHost } from "../blocks/BlockPromotionDialog";
 import { workflowPromotionState } from "../blocks/blockPromotionHostDocuments";
 import { validateWorkflowCandidate } from "../blocks/nativeBlockValidationApi";
 import { getWorkflowDefinitionVersion } from "../workflow-model/workflowDesignApi";
-import { canonicalJsonValue, qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
+import { canonicalJsonValue, lazyComponent, preloadWhenIdle, qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
 import { copyText, DisclosureFold, StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, StudioEditorPage, StudioEditorWorkspace, StudioShellBreadcrumbs, type OverflowMenuItem, type StudioEditorPageHandle, type StudioEditorSaveState, type StudioEditorTabbedPanel, type StudioEditorWorkspaceHandle } from "@elsa-workflows/studio-ui";
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
 import { activityPaletteNotice, getActivityPaletteContext, isActivityOfferedInContext } from "../canvas/activityPaletteContext";
@@ -43,7 +44,10 @@ import {
   updateActivity,
   type ChildSlot
 } from "../workflow-model/workflowAdapter";
-import { VariableRenameContext } from "../variables/variableRenameContext";
+import { isPlainRecord } from "../workflow-model/workflowProperties";
+import { VariableCreationContext, type VariableCreation } from "../variables/variableCreation";
+import { VariableScopeContext, type VariableScope } from "../variables/variableScopeContext";
+import { labelActivityMember, useVariableUses } from "../variables/variableUses";
 import { workflowVariableScopeId } from "../variables/variableRename";
 import { VariableRenameNotice, useVariableRename } from "../variables/VariableRenameNotice";
 import {
@@ -52,19 +56,23 @@ import {
   updateActivityPresentation
 } from "../activities/activityPresentation";
 import { buildDraftFromJson } from "../workflow-model/workflowSerialization";
+import { WorkflowOrganizationFields } from "../definitions/WorkflowOrganizationFields";
 import { WorkflowVersionHistory } from "./WorkflowVersionHistory";
+import { jsonLanguageAdapter, studioCodeEditorCode } from "@elsa-workflows/studio-code-editor";
 import { WorkflowCodeView } from "./WorkflowCodeView";
 import { withWorkflowStartEnabled } from "../workflow-model/workflowStartEditing";
 import { getWorkflowStartEnabled } from "../workflow-model/workflowStart";
-import { useDescriptorOptions, WorkflowDataView, WorkflowPropertiesView } from "./WorkflowPropertiesView";
-import { loadActivityIconRegistry } from "../activities/activityIconView";
+import { readName } from "../declarations/declarations";
+import { useDeclarationOptions } from "../declarations/useDeclarationOptions";
+import { WorkflowDataView } from "../declarations/WorkflowDataView";
+import { WorkflowPropertiesView } from "./WorkflowPropertiesView";
+import { ActivityIconGlyph } from "../activities/activityIconView";
 import { assistantUnavailableTitle } from "./constants";
 
-const RanActivityValues = React.lazy(async () => ({ default: (await import("../test-runs/RanActivityValues")).RanActivityValues }));
-const AttachedRunActivityInspector = React.lazy(async () => ({ default: (await import("../test-runs/AttachedRunActivityInspector")).AttachedRunActivityInspector }));
-const WorkflowOrganizationButton = React.lazy(async () => ({ default: (await import("../definitions/WorkflowOrganizationButton")).WorkflowOrganizationButton }));
+const RanActivityValues = lazyComponent(async () => ({ default: (await import("../test-runs/RanActivityValues")).RanActivityValues }));
+const AttachedRunActivityInspector = lazyComponent(async () => ({ default: (await import("../test-runs/AttachedRunActivityInspector")).AttachedRunActivityInspector }));
 
-void loadActivityIconRegistry().catch(() => undefined);
+void ActivityIconGlyph.preload();
 import type { CanvasView, WorkflowDesignerPanelContext, WorkflowEditorError, WorkflowEditorOperation, WorkflowErrorInput, WorkflowTestDriveSetupState } from "./editorTypes";
 import type { WorkflowNodeActions, WorkflowSlotNavigation } from "../canvas/contexts";
 import {
@@ -121,7 +129,7 @@ import { useVersionActions } from "./useVersionActions";
 import { WorkflowRunInputDialog } from "../run-workflow/WorkflowRunInputDialog";
 import { describeExecutableRunError } from "../run-workflow/executableRunHelpers";
 import { notifyPublishedRunOutcome, notifyUnknownRunOutcome, resolvePublishedDefinitionRunTarget, useExecutableWorkflowRun } from "../run-workflow/useExecutableWorkflowRun";
-import { LazyWorkflowTestDrivePanel } from "../test-runs/lazyTestDriveUi";
+import { LazyWorkflowTestDrivePanel, WorkflowTestDrivePanel, WorkflowTestRunControls } from "../test-runs/lazyTestDriveUi";
 import { useDraftHistory } from "./useDraftHistory";
 import { editorCommandHistory, forgetRemovedNodes, useWorkflowDocument, type WorkflowDraftRecipe } from "./workflowDocument";
 import { useWorkflowCanvas } from "./useWorkflowCanvas";
@@ -167,16 +175,17 @@ import { useAiProviderAvailability } from "../assistant/useAiProviderAvailabilit
 import { useActivityAuthoringCapabilities, useFullActivityDefinitionVersion } from "../activity-definitions/activityDesignApi";
 import { isHttpEndpointType } from "../test-runs/http/httpTestRequest";
 import { PublishedHttpEndpointUrl } from "../activity-properties/PublishedHttpEndpointUrl";
+import { InputDrafts, InputDraftsProvider, useUnsavedInputErrors } from "../activity-properties/inputDrafts";
 import { useWorkflowEditorSaveCommands } from "./useWorkflowEditorSaveCommands";
 import { createLazyExpressionToolingClient } from "../expressions/lazyExpressionToolingClient";
 import type { ExpressionToolingCacheIdentity } from "../expressions/expressionToolingClient";
 import type { BrowserStorageScope } from "../shared/browserStorageScope";
 
-const SaveWorkflowTemplateDialog = React.lazy(() => import("../templates/SaveWorkflowTemplateDialog").then(module => ({ default: module.SaveWorkflowTemplateDialog })));
+const SaveWorkflowTemplateDialog = lazyComponent(() => import("../templates/SaveWorkflowTemplateDialog").then(module => ({ default: module.SaveWorkflowTemplateDialog })));
 
-const ActivityVersionChangeDialog = React.lazy(() =>
+const ActivityVersionChangeDialog = lazyComponent(() =>
   import("./version-change/ActivityVersionChangeDialog").then(module => ({ default: module.ActivityVersionChangeDialog })));
-const HttpTestRequestDialog = React.lazy(() =>
+const HttpTestRequestDialog = lazyComponent(() =>
   import("../test-runs/http/HttpTestRequestDialog").then(module => ({ default: module.HttpTestRequestDialog })));
 
 export { PublicationReviewDialog } from "../publishing/PublicationReviewDialog";
@@ -234,12 +243,14 @@ export function WorkflowEditor({
   const mayPublish = mayManagePublications && mayEdit;
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [templatesAvailable, setTemplatesAvailable] = useState(false);
+  useEffect(() => preloadWhenIdle(studioCodeEditorCode(jsonLanguageAdapter), WorkflowTestDrivePanel, WorkflowTestRunControls, RanActivityValues, AttachedRunActivityInspector, SaveWorkflowTemplateDialog, ActivityVersionChangeDialog, HttpTestRequestDialog), []);
   useEffect(() => {
     let active = true;
     void import("../templates/workflowTemplates").then(module => module.workflowTemplatesPath(context)).then(path => { if (active) setTemplatesAvailable(!!path); }).catch(() => { if (active) setTemplatesAvailable(false); });
     return () => { active = false; };
   }, [context]);
   const expressionEditorSessionScope = useId();
+  const [inputDrafts] = useState(() => new InputDrafts());
   const ownedExpressionTooling = useMemo(
     () => expressionToolingIdentity
       ? createLazyExpressionToolingClient(context, expressionToolingIdentity, expressionEditorSessionScope)
@@ -352,10 +363,6 @@ export function WorkflowEditor({
   const { loadDraft, editDraft, editDraftAndSelect, select, navigateToScope, resetToRoot, startTestRun } = editorDoc;
   // Debounced metadata saves still belong to the editable definition.
   const { updateDefinitionMeta: updateEditableDefinitionMeta, flushDefinitionMeta, hasPendingDefinitionMeta, metadataUnsaved, metadataFailed } = useDefinitionMetadata({ context, documentAdapter, details, setDetails });
-  useWorkflowUnsavedChanges({
-    draft: { saveState, saving, settleSaves }, metadata: { metadataUnsaved, hasPendingDefinitionMeta, flushDefinitionMeta },
-    subject: documentAdapter ? "template" : "workflow"
-  });
   useStudioWorkspaceTitle(details?.definition?.name, documentAdapter ? "Template" : undefined);
   const updateDefinitionMeta: typeof updateEditableDefinitionMeta = (...args) => { if (editorDoc.canEdit()) updateEditableDefinitionMeta(...args); };
 
@@ -363,7 +370,6 @@ export function WorkflowEditor({
   // scoped-variable analysis) from the raw draft/frames/selection and the loaded catalog + descriptors.
   const {
     catalogByVersion,
-    describeActivity,
     availabilityLookup,
     scopeOwner,
     isUnsupportedDesigner,
@@ -390,7 +396,7 @@ export function WorkflowEditor({
   const availableDesignerPanels = filterGraphAuthoringContributions(workflowDesignerPanels, "workflow-definition");
   const pageRef = useRef<StudioEditorPageHandle>(null);
   const workspaceRef = useRef<StudioEditorWorkspaceHandle>(null);
-  const dataDescriptors = useDescriptorOptions(context);
+  const declarationOptions = useDeclarationOptions(context);
   const showPanel = useCallback((id: string) => {
     setCanvasView("designer");
     setActiveRightPanelId(id);
@@ -533,15 +539,21 @@ export function WorkflowEditor({
     expressionEditors,
     catalogByVersion
   );
+  const unsavedInputErrors = useUnsavedInputErrors(inputDrafts, draft?.state.rootActivity, catalogByVersion);
+  useWorkflowUnsavedChanges({
+    draft: { saveState, saving, settleSaves }, metadata: { metadataUnsaved, hasPendingDefinitionMeta, flushDefinitionMeta },
+    unsavedInputs: unsavedInputErrors.length > 0,
+    subject: documentAdapter ? "template" : "workflow"
+  });
   const combinedValidationErrors = useMemo(
     () => humanizeValidationErrors(combineValidationErrors({
       draftErrors: draft?.validationErrors,
       serverErrors: draftValidations.available ? draftValidations.errors : null,
       structuralErrors: structuralValidationErrors,
       publicationErrors: publicationPlacementErrors,
-      localErrors: localDraftValidation.errors
+      localErrors: [...localDraftValidation.errors, ...unsavedInputErrors]
     }), activityLabels),
-    [activityLabels, draft?.validationErrors, draftValidations.available, draftValidations.errors, localDraftValidation.errors, publicationPlacementErrors, structuralValidationErrors]);
+    [activityLabels, draft?.validationErrors, draftValidations.available, draftValidations.errors, localDraftValidation.errors, publicationPlacementErrors, structuralValidationErrors, unsavedInputErrors]);
   const collectLocalValidation = useCallback(async (snapshot: WorkflowDraft) => {
     return collectContributionDraftValidation(
       snapshot.state.rootActivity,
@@ -1274,22 +1286,17 @@ export function WorkflowEditor({
   // references to repair by hand. Container variables are renamed in the inspector (scope = the inspected node); the
   // Variables tab re-provides the workflow scope.
   const variableRename = useVariableRename({ context, state: draft?.state, catalog: catalogByVersion, updateState: updateDraftState });
-  const inspectorRenameScope = useMemo(
-    () => documentAdapter || !inspectedNode ? null : { scopeId: inspectedNode.nodeId, onVariableRenamed: variableRename.onVariableRenamed },
-    [documentAdapter, inspectedNode, variableRename.onVariableRenamed]);
-  const variableRenameLabel = useCallback((nodeId: string, inputKey: string) => {
-    const node = findActivityNode(draft?.state.rootActivity, nodeId, catalogByVersion);
-    if (!node) return { activity: nodeId, input: inputKey };
-    const item = catalogByVersion.get(node.activityVersionId);
-    const input = describeActivity(node)?.inputs.find(candidate => candidate.name.toLowerCase() === inputKey.toLowerCase());
-    return {
-      activity: resolveActivityLabel(
-        draft?.activityPresentation?.find(record => record.nodeId === nodeId),
-        item,
-        item?.activityTypeKey ?? node.activityVersionId),
-      input: input ? input.displayName || input.name : inputKey
-    };
-  }, [draft?.state.rootActivity, draft?.activityPresentation, catalogByVersion, describeActivity]);
+  const variableRenameLabel = useCallback((nodeId: string, inputKey: string) =>
+    labelActivityMember({ nodeId, key: inputKey }, draft?.state.rootActivity, draft?.activityPresentation, catalogByVersion),
+  [draft?.state.rootActivity, draft?.activityPresentation, catalogByVersion]);
+  const variableUses = useVariableUses({ context, state: draft?.state, presentation: draft?.activityPresentation, catalog: catalogByVersion });
+  const variableScopeFor = (scopeId: string): VariableScope | null =>
+    documentAdapter ? null : { scopeId, onVariableRenamed: variableRename.onVariableRenamed, uses: variableUses };
+  const variableCreation: VariableCreation | null = documentAdapter || editorDoc.readOnly || !draft ? null : {
+    options: declarationOptions,
+    names: (draft.state.variables ?? []).filter(isPlainRecord).map(readName),
+    add: variable => updateDraftState(state => ({ ...state, variables: [...state.variables ?? [], variable] }))
+  };
   // Selects the activity and moves focus into the flagged input's editor once the inspector shows it. An input the
   // inspector does not list (a structure-owned one, such as a Switch case condition) leaves focus on the activity.
   const goToRenamedReference = useCallback((nodeId: string, inputKey: string) => {
@@ -1301,7 +1308,7 @@ export function WorkflowEditor({
       const row = [...(editorRootRef.current?.querySelectorAll<HTMLElement>(".wf-property-row") ?? [])]
         .find(candidate => candidate.getAttribute("aria-label") === `${label} property`);
       const target = row && [...row.querySelectorAll<HTMLElement>("button, input, textarea, select, [contenteditable='true']")]
-        .find(element => !element.closest(".wf-property-row-header, .wf-expression-actions") && !element.matches(":disabled"));
+        .find(element => !element.closest(".wf-property-row-header, .wf-syntax-picker") && !element.matches(":disabled"));
       if (target) target.focus();
       else if (++attempts < 30) requestAnimationFrame(focusInput);
     };
@@ -1371,7 +1378,6 @@ export function WorkflowEditor({
   const subject = documentAdapter ? "template" : "workflow";
   const breadcrumbs = <StudioShellBreadcrumbs
     items={[backTo ?? (documentAdapter ? { href: "/workflows/templates", label: "Templates" } : { href: "/workflows/definitions", label: "Definitions" })]}
-    current={details?.definition.name ?? definitionId}
     renderLink={item => <StudioLink href={item.href} onClick={event => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
@@ -1517,7 +1523,9 @@ export function WorkflowEditor({
     onChangeReusableVersion: openVersionChange,
     onEnterSlot: enterSlotScope,
     onReplaceSlotActivity: replaceSlotActivity,
-  }).map(tab => ({ ...tab, content: <VariableRenameContext.Provider value={inspectorRenameScope}>{tab.content}</VariableRenameContext.Provider> })) : [];
+  }).map(tab => ({ ...tab, content: <VariableScopeContext.Provider value={variableScopeFor(inspectedNode.nodeId)}>
+    <VariableCreationContext.Provider value={variableCreation}>{tab.content}</VariableCreationContext.Provider>
+  </VariableScopeContext.Provider> })) : [];
   // An element of a BPMN process without an activity, such as a gateway.
   const bpmnElement = selectedNode ? null : bpmnInspectorProps?.element;
   const placementNotice = selectedNode ? activityPaletteNotice(inspectedCatalogItem, paletteContext) : undefined;
@@ -1683,11 +1691,9 @@ export function WorkflowEditor({
     ...publicationActions
   ];
   const dataViews = ([["variables", "Variables"], ["inputs", "Inputs"], ["outputs", "Outputs"]] as const).map(([id, label]) => ({
-    id, label, count: draft.state[id]?.length ?? 0, content: <fieldset className="wf-snapshot-properties" disabled={editorDoc.readOnly}>
-      <VariableRenameContext.Provider value={documentAdapter ? null : { scopeId: workflowVariableScopeId, onVariableRenamed: variableRename.onVariableRenamed }}>
-        <WorkflowDataView section={id} draft={draft} descriptors={dataDescriptors} onStateChange={updateDraftState} />
-      </VariableRenameContext.Provider>
-    </fieldset>
+    id, label, count: draft.state[id]?.length ?? 0, content: <VariableScopeContext.Provider value={variableScopeFor(workflowVariableScopeId)}>
+      <WorkflowDataView section={id} state={draft.state} options={declarationOptions} readOnly={editorDoc.readOnly} onStateChange={updateDraftState} />
+    </VariableScopeContext.Provider>
   }));
   const designer = <StudioEditorWorkspace ref={workspaceRef} storageId="workflow" canvasLabel="Workflow designer canvas" palette={mayEdit ? palette : undefined}
     inspector={inspector}>
@@ -1886,6 +1892,7 @@ export function WorkflowEditor({
   </StudioEditorWorkspace>;
 
   return (
+    <InputDraftsProvider value={inputDrafts}>
     <div ref={editorRootRef} className="wf-editor" data-studio-workflow-editor="" data-studio-workspace-backdrop="none">
       <StudioEditorPage
         ref={pageRef}
@@ -1941,9 +1948,8 @@ export function WorkflowEditor({
               details={details}
               draft={draft}
               context={context}
-              organization={!documentAdapter && <React.Suspense fallback={null}>
-                <WorkflowOrganizationButton context={context} definitionId={details.definition.id} name={details.definition.name} onSaved={() => notifySuccess("Workflow organization updated")} />
-              </React.Suspense>}
+              organization={!documentAdapter &&
+                <WorkflowOrganizationFields context={context} definitionId={details.definition.id} name={details.definition.name} onSaved={() => notifySuccess("Workflow organization updated")} />}
               readOnly={editorDoc.readOnly}
               onStateChange={updateDraftState}
               onDefinitionMetaChange={updateDefinitionMeta}
@@ -1994,7 +2000,7 @@ export function WorkflowEditor({
         />
       ) : null}
 
-      {saveTemplateOpen ? <React.Suspense fallback={<p role="status">Loading template dialog…</p>}><SaveWorkflowTemplateDialog context={context} draft={draft} name={details.definition.name + (documentAdapter ? " copy" : "")} description={details.definition.description} onClose={() => setSaveTemplateOpen(false)} /></React.Suspense> : null}
+      {saveTemplateOpen ? <LazyDialog label="template dialog"><SaveWorkflowTemplateDialog context={context} draft={draft} name={details.definition.name + (documentAdapter ? " copy" : "")} description={details.definition.description} onClose={() => setSaveTemplateOpen(false)} /></LazyDialog> : null}
       {!documentAdapter && publishedRun.pending ? <WorkflowRunInputDialog
         inputs={publishedRun.pending.inputs}
         requiresCorrelationId={publishedRun.pending.requiresCorrelationId}
@@ -2006,7 +2012,7 @@ export function WorkflowEditor({
       /> : null}
 
       {versionChange ? (
-        <React.Suspense fallback={<p role="status">Loading exact version review…</p>}>
+        <LazyDialog label="exact version review">
           <ActivityVersionChangeDialog
             context={context}
             draft={draft}
@@ -2016,7 +2022,7 @@ export function WorkflowEditor({
             onApply={applyVersionChange}
             onCancel={cancelVersionChange}
           />
-        </React.Suspense>
+        </LazyDialog>
       ) : null}
 
       {versionActions.dialog}
@@ -2034,7 +2040,7 @@ export function WorkflowEditor({
       ) : null}
 
       {httpTestRequestActivityId ? (
-        <React.Suspense fallback={<p role="status">Loading HTTP request tool…</p>}>
+        <LazyDialog label="HTTP request tool">
           <HttpTestRequestDialog
             context={context}
             open
@@ -2044,14 +2050,15 @@ export function WorkflowEditor({
             publicationUnavailableReason={publicationUnavailableReason}
             onPublishDraft={mayPublish ? () => {
               setHttpTestRequestActivityId(null);
-              void preparePublication("review");
+              if (unsavedInputErrors.length > 0) pageRef.current?.showIssues();
+              else void preparePublication("review");
             } : undefined}
             onOpenPublishedVersion={() => {
               setHttpTestRequestActivityId(null);
               openPublishedExecutable();
             }}
           />
-        </React.Suspense>
+        </LazyDialog>
       ) : null}
 
       {expressionValidationWarning ? (
@@ -2063,5 +2070,6 @@ export function WorkflowEditor({
       ) : null}
 
     </div>
+    </InputDraftsProvider>
   );
 }

@@ -13,7 +13,7 @@ import type {
 import { ActivityPropertiesPanel } from "../../activity-properties/ActivityPropertiesPanel";
 import { ActivityDataBrowser } from "../ActivityDataChooser";
 import { activityDataMemberReferenceContribution, activityResultReferenceContribution } from "../activityResultReferenceContribution";
-import type { ActivityDataSelectionHost, ActivityDataInputFinding } from "../activityDataSelection";
+import { offersActivityData, type ActivityDataSelectionHost, type ActivityDataInputFinding } from "../activityDataSelection";
 import type { ActivityDataContextResult, ActivityDataShape, ActivityDataSourceFacts, ActivityDataSourceQuery, ActivityDataTarget } from "../activityDataSelectionApi";
 import type { ActivityNode } from "../../workflow-model/workflowTypes";
 import { chooseFieldAction, fieldAction } from "../../__tests__/fieldMenu";
@@ -536,6 +536,10 @@ describe("Choose data for an activity input", () => {
     expect(chooseData(container)).toBeNull();
   });
 
+  it("offers Choose data on a combo box, which takes any text", () => {
+    expect(offersActivityData(input("ContentType", { uiHint: "combobox" }), false, "studio.property.combobox")).toBe(true);
+  });
+
   it("offers nothing on a read-only document or without the owner's source analysis", () => {
     expect(chooseData(render({ readOnly: true }))).toBeNull();
     afterEachUnmount();
@@ -986,7 +990,8 @@ function nestedHost(overrides: Partial<ActivityDataSelectionHost> = {}) {
   return { root, memberBinding, answerFor, dataHost: host({ requestSources: vi.fn(async (_target, _signal, _skip, query) => answerFor(query)), ...overrides }) };
 }
 function dataOption(text: string) {
-  return [...document.querySelectorAll<HTMLButtonElement>(".wf-data-members [role='option']")].find(option => option.textContent?.includes(text));
+  return [...document.querySelectorAll<HTMLButtonElement>(".wf-data-members [role='option']")].find(option =>
+    option.textContent?.includes(text) || option.closest("[role='group']")?.getAttribute("aria-label")?.includes(text));
 }
 
 describe("Choose data with member capability", () => {
@@ -1013,6 +1018,25 @@ describe("Choose data with member capability", () => {
     flushFrames();
     expect(document.activeElement).toBe(dataOption("Get customer"));
     expect(changes).not.toHaveBeenCalled();
+  });
+
+  it("filters a long list, and moves from the search field to the results", async () => {
+    const type = { alias: "String", collectionKind: "Single" };
+    const listing = Array.from({ length: 9 }, (_, index): ActivityDataSourceFacts => ({ id: `variable:root:v${index}`, displayName: `Value ${index}`,
+      binding: { expressionType: "Variable", value: { referenceKey: `v${index}`, declaringScopeId: "root" } },
+      reasonCode: null, availability: "definite", activityResultSource: null, type, shape: memberShape({ kind: "scalar", type }) }));
+    const container = render({ dataHost: host({ requestSources: vi.fn(async () => answer("supported", { memberReadsEnabled: true, target: { displayName: "Customer ID", constraint: null }, sources: listing })) }) });
+    const search = () => chooser()?.querySelector<HTMLInputElement>("[aria-label='Search data']");
+    await openChooser(container);
+    await vi.waitFor(() => expect(options()).toHaveLength(9));
+    flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search(), "value 7");
+      search()!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(options().map(candidate => candidate.querySelector(".wf-data-chooser-option-label")?.textContent)).toEqual(["Value 7"]);
+    search()!.focus();
+    flushSync(() => search()!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+    expect(document.activeElement).toBe(options()[0]);
   });
 
   it("keeps outer-variable focus across the deferred source frame and Enter with its exact binding", async () => {
@@ -1236,7 +1260,7 @@ describe("Choose data with member capability", () => {
     await vi.waitFor(() => expect(dataOption("customerId")).toBeDefined());
     expect([...document.querySelectorAll("[role='option']")].every(option => !option.querySelector("button,input,select"))).toBe(true);
     expect(document.querySelector(".wf-data-member-use")?.textContent).toBe("Use whole value");
-    expect(document.querySelector(".wf-data-members")?.textContent).toContain("Input type: String");
+    expect(document.querySelector(".wf-data-chooser-heading")?.textContent).toContain("Input type: String");
     flushSync(() => dataOption("customerId")!.click());
     await vi.waitFor(() => expect(changes).toHaveBeenCalledTimes(1));
     expect(changes.mock.calls[0]![0].customerId.expression).toEqual({ type: memberBinding.expressionType, value: memberBinding.value });
@@ -1720,7 +1744,7 @@ describe("Expression insertion and member reads", () => {
     const onInsert = vi.fn();
     renderExpressionBrowser(dataHost, onInsert);
     await vi.waitFor(() => expect(dataOption("Payload")).toBeDefined());
-    expect(document.querySelector(".wf-data-chooser")?.textContent).toContain("Earlier outputs, workflow inputs and variables.");
+    expect(document.querySelector(".wf-data-chooser")?.textContent).toContain("Input type: ");
     expect(dataOption("Get customer")!.getAttribute("aria-disabled")).not.toBe("true");
     expect.soft(document.querySelectorAll(".wf-data-members [role='option'] svg")).toHaveLength(0);
     flushSync(() => dataOption("Get customer")!.click());

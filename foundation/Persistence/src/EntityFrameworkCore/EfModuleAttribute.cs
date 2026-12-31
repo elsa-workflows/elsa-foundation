@@ -61,6 +61,12 @@ public sealed class EfModuleAttribute(string name, Type contextType) : Attribute
     public string DefaultSqliteConnectionString { get; init; } = EfConnectionDefaults.SqliteConnectionString;
 
     /// <summary>
+    /// The schema this module's tables and migrations history always sit in, whatever schema a host or the command chooses for the
+    /// others, or <c>null</c> for a module that follows that choice.
+    /// </summary>
+    public string? FixedSchema { get; init; }
+
+    /// <summary>
     /// A host finds this module's database through settings of its own. The command runs the module by name only. The
     /// feature-activation guard cannot tell which database that is, so it leaves the module to the host's own start, which applies
     /// the same migrate policy.

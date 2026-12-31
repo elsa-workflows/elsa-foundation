@@ -33,6 +33,12 @@ public interface IWorkflowBuilder<TRequest> : ISequenceBuilder
     /// as <c>args.name</c>: <c>Expression&lt;bool&gt;("JavaScript", "args.quantity &gt; 10", ("quantity", workflow.From(order => order.Quantity)))</c>.
     /// </summary>
     ExpressionSource<T> Expression<T>(string language, string source, params (string Name, IWorkflowValue Value)[] arguments);
+
+    /// <summary>
+    /// The secret with this name, for an input that holds one. The workflow keeps only the name. The host's
+    /// <c>IRuntimeSecretResolver</c> looks the value up each time the activity runs.
+    /// </summary>
+    WorkflowValue<string> Secret(string name);
 }
 
 /// <summary>Describes a workflow that returns a <typeparamref name="TResult"/>.</summary>
@@ -174,6 +180,8 @@ internal class WorkflowBuilder<TRequest> : IWorkflowBuilder<TRequest>
     public WorkflowValue<T> Value<T>(T? literal) => new LiteralWorkflowValue<T>(literal);
 
     public ExpressionSource<T> Expression<T>(string language, string source, params (string Name, IWorkflowValue Value)[] arguments) => new(language, source, arguments);
+
+    public WorkflowValue<string> Secret(string name) => new SecretWorkflowValue(name);
 
     public void Set<T>(Variable<T> variable, WorkflowValue<T> value)
         => _root.Set(variable, value);
@@ -480,10 +488,8 @@ internal class WorkflowBuilder<TRequest> : IWorkflowBuilder<TRequest>
             }
 
             private static PropertyInfo? FindInput(string inputKey) =>
-                typeof(TActivity).GetProperties(BindingFlags.Public | BindingFlags.Instance).FirstOrDefault(property =>
-                    property.SetMethod is { IsPublic: true } &&
-                    property.GetCustomAttribute<ActivityInputAttribute>(inherit: true) is { } input &&
-                    (input.Key ?? property.Name) == inputKey);
+                ActivityInputAttribute.InputsOf(typeof(TActivity))
+                    .FirstOrDefault(input => input.Key == inputKey && input.Property.SetMethod is { IsPublic: true }).Property;
 
             private ActivityInputBuilder<TActivity> Add(string inputKey, ArgumentValue value)
             {

@@ -66,20 +66,31 @@ formatting (UTC by default; an explicit Windows or IANA id otherwise). An unknow
 faults as `invalid_input`. Teams attachments require `Content type` `html` and a matching
 `<attachment id="..."></attachment>` tag in Content for each attachment id.
 
+## When an activity runs again
+
+An activity runs again when its host is lost before the result is saved.
+
+- **Create Event** sends a `transactionId` that is the same every time, so Graph creates one event.
+- **Upload File** writes the same path again. With conflict behavior `rename`, the default, that makes a second file, and with `fail` it faults.
+- **Send Mail** and **Post Teams Channel Message** run as background jobs, so a crash later in the workflow doesn't send them again.
+  Graph takes no key for them. The author chooses what happens after a crash during the send with
+  [If uncertain](../../Sdk/Elsa.Integrations.Sdk/README.md#when-it-is-unclear-whether-a-message-was-sent).
+
 ## Errors
 
 - Graph errors become an activity fault whose code and message are only `error.code` and
   `error.message`, truncated. The raw body, `innerError`, tokens and client secrets never appear.
 - `InvalidAuthenticationToken` and `invalid_grant` throw `ConnectionUnavailableException`
   (`ConnectionUnavailable`) so the connection can be re-authorized. A 401 retries once when the
-  bound scheme has refreshable state (the same seam as `SendHttpRequest`).
+  bound scheme has refreshable state.
 - `Authorization_RequestDenied` and `ErrorAccessDenied` (HTTP 403) name the activity's required
   scope in the fault message.
-- HTTP 429 and 503 honour `Retry-After` for 3 attempts on every method. HTTP 504 is retried
-  only for GET. Each wait is capped at 30s and the total wait at 60s, then the activity faults
-  with `rate_limited`. Other 5xx responses, and 504 on POST/PUT, are retryable faults with no
-  automatic retry (so Send Mail, Create Event, Teams messages and `createUploadSession` are
-  not sent twice).
+- HTTP 429 and 503 honour `Retry-After` for 3 attempts on every method. A message whose
+  **If uncertain** isn't **Send again** is not repeated on a 503 without `Retry-After`. HTTP 504
+  is retried only for GET. Each wait is capped at 30s and the total wait at 60s, then the activity
+  faults with `rate_limited`. Other 5xx responses, and 504 on POST/PUT, are retryable faults, or
+  follow **If uncertain**, with no automatic retry (so Send Mail, Create Event, Teams messages and
+  `createUploadSession` are not sent twice).
 - A final HTTP 401 (after the one refresh attempt) raises `ConnectionUnavailableException`,
   even when the body has no `InvalidAuthenticationToken` code.
 

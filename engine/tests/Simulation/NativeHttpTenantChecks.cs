@@ -26,10 +26,10 @@ internal static partial class NativeHttpEdgeChecks
         };
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var token = deadline.Token;
-        var store = new InMemoryStore(1, () => now);
-        var requests = new Requests(receiver);
-        var ingress = new InMemoryIngress(store, requests, receiver);
-        var reads = new ActorList(store, 16);
+        var store = new InMemoryFixture(1, () => now);
+        var requests = new RequestLog(receiver);
+        var ingress = store.Ingress(requests, receiver);
+        var reads = store.Reads(16);
         var registry = new WorkflowRegistry().Add(Wf.Workflow("tenant-approval", TestWf.Sequence("main",
             PrototypeHttp.HttpEndpoint("start", "begin"),
             PrototypeHttp.Respond("started", "created", 201),
@@ -38,17 +38,17 @@ internal static partial class NativeHttpEdgeChecks
         var routes = new HttpRoutes(registry);
         var firstTerminal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var wire = new CountingStore(store, () => { }, beforeCommit: async batch =>
+        var wire = store.Observe(() => { }, beforeCommit: async batch =>
         {
             if (FinishesApproval(batch) && firstTerminal.TrySetResult())
                 await release.Task.WaitAsync(token);
         });
         var transport = new TenantReplyTransport(receiver, requests);
-        var worker = new Worker(ownerNode, 0, wire,
-            new ActorAdapter(store, new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions())]), (new Requests(ownerNode), ownerNode),
-                supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory),
-            new WorkerOptions { Lease = TimeSpan.FromMinutes(1), Monotonic = () => 0, Transport = transport, Flaws = flaws });
-        await using var activation = await new DurableHost([worker]).ActivateAsync(0, token)
+        var worker = new SimulatedOwner(ownerNode, 0, wire,
+            store.Bind(new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions())]), (new RequestLog(ownerNode), ownerNode),
+                supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported),
+            new OwnerSettings { Lease = TimeSpan.FromMinutes(1), Monotonic = () => 0, Transport = transport, Flaws = flaws });
+        await using var activation = await worker.ActivateAsync(0, token)
             ?? throw new InvalidOperationException("The tenant fixture owner could not activate.");
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -80,14 +80,14 @@ internal static partial class NativeHttpEdgeChecks
             }
 
             var legacy = requests.Open("legacy", now + 20_000);
-            Require(requests.TryReceive(new(legacy.Registration, "legacy-reply", Request.Response, "legacy")) &&
+            Require(requests.TryReceive(new(legacy.Registration, "legacy-reply", PendingRequest.Response, "legacy")) &&
                 legacy.Answer is "legacy" && requests.RejectedTenantReplies == 0,
                 "An unstamped reply still completes an unscoped legacy request.");
 
             var blueAnswer = PostAsync("blue.fixture", "approve", "Ada");
             await firstTerminal.Task.WaitAsync(token);
             var redAnswer = PostAsync("red.fixture", "approve", "Grace");
-            Request? red;
+            PendingRequest? red;
             while ((red = requests.All.SingleOrDefault(call => call.Tenant == "red")) is null)
                 await Task.Delay(5, token);
             var blue = requests.All.Single(call => call.Tenant == "blue");
@@ -131,7 +131,7 @@ internal static partial class NativeHttpEdgeChecks
         }
     }
 
-    private sealed class TenantReplyTransport(string receiver, Requests requests) : IReplyTransport
+    private sealed class TenantReplyTransport(string receiver, RequestLog requests) : IReplyTransport
     {
         public string? RedirectTo;
         public int Redirected;
@@ -139,7 +139,7 @@ internal static partial class NativeHttpEdgeChecks
         public void Send(string node, Reply reply)
         {
             if (node != receiver) return;
-            if (reply is { Tenant: "blue", Channel: Request.Response } &&
+            if (reply is { Tenant: "blue", Channel: PendingRequest.Response } &&
                 Interlocked.Exchange(ref RedirectTo, null) is { } route)
             {
                 Interlocked.Increment(ref Redirected);

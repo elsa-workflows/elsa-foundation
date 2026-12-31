@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { closeSidePanels, editorViews, inspectorCloser } from "../workflowEditor";
+import { closeSidePanels, editorViews, inspectorCloser, saveStatus, setAutosave } from "../workflowEditor";
+import { addDeclaration } from "../workflowData";
 
 for (const width of [390, 768, 1280]) test(`canvas, activity list and inspector are all in reach (${width}px)`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
@@ -55,4 +56,17 @@ test("the delete key on another tab leaves the activity selected on the canvas a
   await node.click();
   await page.keyboard.press("Delete");
   await expect(node).toHaveCount(0);
+});
+
+for (const width of [741, 768, 1280]) test(`the header buttons stay in place while something is unsaved (${width}px)`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto("/?mode=activity-duplicate-editor&run-canvas=unique");
+  const publish = page.getByRole("button", { name: "Publish", exact: true });
+  const views = editorViews(page);
+  await setAutosave(page, false);
+  const before = [await publish.boundingBox(), await views.boundingBox()];
+  await views.getByRole("tab", { name: "Variables", exact: true }).click();
+  await addDeclaration(page, "variable", "Customer");
+  await expect(saveStatus(page)).toHaveAttribute("data-state", "unsaved");
+  expect([await publish.boundingBox(), await views.boundingBox()]).toEqual(before);
 });

@@ -221,7 +221,7 @@ public sealed class IncidentStrategyEngineTests
 
         Assert.Equal("root", refused.Node);
         Assert.Contains("Incident strategy 'acme-notify-operations' version 1 does not run on this host", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("Fault and ContinueWithIncidents", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Fault, ContinueWithIncidents and WaitForRetry", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

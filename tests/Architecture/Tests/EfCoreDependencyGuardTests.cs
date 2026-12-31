@@ -104,21 +104,27 @@ public sealed class EfCoreDependencyGuardTests
         "Npgsql.EntityFrameworkCore.PostgreSQL"
     ];
 
-    // ADR 0099 and #4229 admit these provider packages and the opt-in host composition that selects them.
-    // The Built-in runtime and layer 3 contracts and engine retain no EF edge.
+    private static readonly string[] BuiltInSchemaEfPackages =
+    [
+        "Microsoft.EntityFrameworkCore",
+        "Microsoft.EntityFrameworkCore.Abstractions",
+        "Microsoft.EntityFrameworkCore.Analyzers",
+        "Microsoft.EntityFrameworkCore.Relational"
+    ];
+
+    // ADRs 0099, 0102 and 0105. The actor and workflow providers support the same four engines.
+    // The mapping projects carry only the relational model. Neither runtime contract takes an EF dependency.
     private static readonly IReadOnlyDictionary<string, string[]> BuiltInEngineEfClosures =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
+            ["foundation/Actors/src/Persistence/EntityFrameworkCore/Elsa.Actors.Persistence.EntityFrameworkCore.csproj"] =
+                BuiltInEngineEfPackages,
+            ["foundation/Actors/src/Persistence/Schema/EntityFrameworkCore/Elsa.Actors.Persistence.Schema.EntityFrameworkCore.csproj"] =
+                BuiltInSchemaEfPackages,
             ["engine/src/Persistence/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.csproj"] =
                 BuiltInEngineEfPackages,
-            // ADR 0102: the EF model and migrations of the same tables. The provider is bound at run time.
             ["engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj"] =
-            [
-                "Microsoft.EntityFrameworkCore",
-                "Microsoft.EntityFrameworkCore.Abstractions",
-                "Microsoft.EntityFrameworkCore.Analyzers",
-                "Microsoft.EntityFrameworkCore.Relational"
-            ],
+                BuiltInSchemaEfPackages,
             ["engine/src/Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj"] =
                 BuiltInEngineEfPackages,
             ["engine/src/Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj"] =
@@ -183,6 +189,10 @@ public sealed class EfCoreDependencyGuardTests
     [Fact]
     public void Every_admitted_Decisions_project_resolves_only_its_reviewed_EF_closure() =>
         AssertReviewedModuleClosure(Adr0095DecisionsEf.ExpectedEfPackagesByProject, "business decisions");
+
+    [Fact]
+    public void Every_admitted_paced_calls_project_resolves_only_its_reviewed_EF_closure() =>
+        AssertReviewedModuleClosure(PacedCallsEf.ExpectedEfPackagesByProject, "paced calls");
 
     [Fact]
     public void Every_admitted_Agent_project_resolves_only_its_reviewed_EF_closure() =>
@@ -483,7 +493,7 @@ public sealed class EfCoreDependencyGuardTests
     {
         var offenders = DriftFromReviewedClosures(BuiltInEngineEfClosures);
 
-        Assert.True(offenders.Length == 0, Report("drift from the reviewed workflow engine EF closure", offenders));
+        Assert.True(offenders.Length == 0, Report("drift from the reviewed actor and workflow engine EF closures", offenders));
     }
 
     /// <summary>Every EF package each project resolves that its reviewed closure lacks, and every reviewed one it no longer resolves.</summary>
@@ -804,6 +814,7 @@ public sealed class EfCoreDependencyGuardTests
                     Adr0073ActivitiesDesignEf.IsProjectPath(relativePath) ||
                     Adr0073Elsa3ImportEf.IsProjectPath(relativePath) ||
                     Adr0095DecisionsEf.IsProjectPath(relativePath) ||
+                    PacedCallsEf.IsProjectPath(relativePath) ||
                     Adr0076ActivationGuardEf.IsProjectPath(relativePath) ||
                     Spec183ReadabilityEf.IsProjectPath(relativePath) ||
                     Adr0078ClusterMembershipEf.IsProjectPath(relativePath) ||
@@ -1344,6 +1355,24 @@ public sealed class EfCoreDependencyGuardTests
             ["modules/Decisions/tests/Design/Tests/Elsa.Decisions.Design.Tests.csproj"] = SqlitePackages(),
             ["modules/Decisions/tests/Api/Tests/Elsa.Decisions.Api.Tests.csproj"] = SqlitePackages()
         };
+        public static bool IsProjectPath(string relativePath) => ExpectedEfPackagesByProject.ContainsKey(relativePath);
+    }
+
+    /// <summary>The optional module that paces calls to external endpoints: its store, and the tests of that store on each database.</summary>
+    internal static class PacedCallsEf
+    {
+        private static readonly string[] CorePackages =
+            ["Microsoft.EntityFrameworkCore", "Microsoft.EntityFrameworkCore.Abstractions", "Microsoft.EntityFrameworkCore.Analyzers", "Microsoft.EntityFrameworkCore.Relational"];
+
+        public static readonly IReadOnlyDictionary<string, string[]> ExpectedEfPackagesByProject = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["modules/PacedCalls/src/Persistence/EntityFrameworkCore/Elsa.PacedCalls.Persistence.EntityFrameworkCore.csproj"] = CorePackages,
+            ["modules/PacedCalls/tests/Persistence/EntityFrameworkCore/Tests/Elsa.PacedCalls.Persistence.EntityFrameworkCore.Tests.csproj"] =
+                [.. CorePackages, "Microsoft.EntityFrameworkCore.Sqlite", "Microsoft.EntityFrameworkCore.Sqlite.Core"],
+            ["modules/PacedCalls/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.PacedCalls.Persistence.EntityFrameworkCore.ProviderTests.csproj"] =
+                [.. CorePackages, "Microsoft.EntityFrameworkCore.SqlServer", "MySql.EntityFrameworkCore", "Npgsql.EntityFrameworkCore.PostgreSQL"]
+        };
+
         public static bool IsProjectPath(string relativePath) => ExpectedEfPackagesByProject.ContainsKey(relativePath);
     }
 

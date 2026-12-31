@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Entities;
-using Elsa.Secrets.Persistence.EntityFrameworkCore.Serialization;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 
@@ -42,9 +41,15 @@ internal static class SecretRecordMapper
         record.SchemaVersion = SecretsEfModule.SchemaVersion;
     }
 
-    public static Secret Parse(string payload) =>
-        JsonSerializer.Deserialize<Secret>(payload, options: SecretsEfJson.Options)
-        ?? throw new InvalidOperationException("Secret document content is invalid.");
+    public static Secret Parse(string payload)
+    {
+        var secret = JsonSerializer.Deserialize<Secret>(payload, options: SecretsEfJson.Options)
+            ?? throw new InvalidOperationException("Secret document content is invalid.");
+        if (string.IsNullOrWhiteSpace(secret.Id))
+            throw new JsonException("The stored secret has no identity.");
+
+        return secret;
+    }
 
     public static string NormalizedName(Secret secret) => secret.Name.ToLowerInvariant();
 

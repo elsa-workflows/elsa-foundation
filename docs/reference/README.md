@@ -13,7 +13,7 @@ Use the constitution files in `.specify/memory/` for gates, allowed exceptions, 
 - [Architecture rationale](architecture-rationale.md) - explanatory context, rejected alternatives, and decision rationale moved out of the constitutions.
 - [Refactoring methodology](refactoring-methodology.md) - the three-step method behind framework §2.18.
 - [Elsa domain tree](elsa-domain-tree.md) - the purpose of each root-level Elsa domain pinned in Elsa §E2.1.
-- [Elsa type naming](elsa-naming.md) - the full text, senses and origins of the Elsa §E6 naming rules R1-R8.
+- [Elsa type naming](elsa-naming.md) - examples and terminology for the [Elsa §E6 naming rules](../../.specify/memory/constitution.md#e6-type-naming-rules).
 - [Package and identifier renames](package-renames.md) - the old-to-new map of every pre-GA clean break that renamed packages or persisted identifiers, starting on 9 November 2026.
 - [Agent preferences](agent-preferences.md) - committed catalog of local agent preference file rules and templates; personal selections belong in `.agent-prefs/`.
 - [Git operating models](git-operating-models.md) - maintainer organization-branch and contributor fork workflows; no publication-time model selection is required.
@@ -25,6 +25,7 @@ Use the constitution files in `.specify/memory/` for gates, allowed exceptions, 
 - [Activity Definition authoring composition](activity-definition-authoring-composition.md) - host opt-in/opt-out guidance for provider-neutral authoring, Activity Graph design, and Activity Graph runtime features.
 - [Authentication architecture](authentication-architecture.md) - integrator guide to the auth stack: the two-plane (IAM vs protocol) architecture, the module taxonomy, OpenIddict-as-IdP vs Oidc-as-relying-party, cookies vs JWTs, the composition matrix per deployment scenario, how Studio consumes it, security posture, and per-IdP recipes.
 - [Identity configuration](identity-configuration.md) - operator-facing configuration for the first-party auth stack (features, keys, cookie/CSRF hardening, dev seeding) with a production go-live checklist.
+- [Audit events](audit-events.md) - the log entries for sign-ins and access to workflow values: how to export them, their attributes, and roles for people who look into runs.
 - [Complete activity](complete-activity.md) - what emitters write to end a graph activity with a named outcome.
 - [DMN profile](decisions-dmn-profile.md) - the DMN 1.3 subset that business decisions accept.
 - [Expression and import contract](expression-and-import-contract.md) - input-binding expressions and how Elsa 3 memory references convert.

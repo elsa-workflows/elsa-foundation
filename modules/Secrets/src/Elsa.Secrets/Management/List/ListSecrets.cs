@@ -1,10 +1,11 @@
 using Elsa.Primitives.Persistence;
 using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Management.List;
 using Elsa.Secrets.Core.Persistence;
 
 namespace Elsa.Secrets.Management.List;
 
-internal sealed class ListSecrets(ISecretRepository repository, SecretModelMapper mapper, TimeProvider timeProvider)
+internal sealed class ListSecrets(ISecretRecordStore recordStore, SecretInventoryScope inventory, TimeProvider timeProvider)
 {
     public async ValueTask<Page<SecretMetadata>> HandleAsync(string tenantId, SecretQuery query, CancellationToken cancellationToken)
     {
@@ -12,9 +13,11 @@ internal sealed class ListSecrets(ISecretRepository repository, SecretModelMappe
         var pageSize = Math.Clamp(query.PageSize ?? 50, 1, 250);
         var page = Math.Max(query.Page ?? 0, 0);
         var skip = (int)Math.Min((long)page * pageSize, int.MaxValue);
-        var result = await repository.ListPageAsync(
+        var names = await inventory.GetFilterAsync(tenantId, cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        var result = await recordStore.ListPageAsync(
             tenantId,
-            new SecretRepositoryListRequest(
+            new SecretRecordStoreListRequest(
                 query.Search,
                 query.TypeName,
                 query.TypeNames,
@@ -24,11 +27,16 @@ internal sealed class ListSecrets(ISecretRepository repository, SecretModelMappe
                 query.Status,
                 excludedStatus: SecretStatus.Deleted,
                 activeOnly: query.ActiveOnly,
-                now: timeProvider.GetUtcNow(),
+                now: now,
                 skip: skip,
-                take: pageSize),
+                take: pageSize,
+                names: names),
             cancellationToken);
-        var items = result.Items.Select(mapper.Map).ToArray();
+        if (!names.CoversLivePage(result) ||
+            result.Items.Any(secret => !string.Equals(secret.TenantId, tenantId, StringComparison.Ordinal)))
+            throw new SecretInventoryUnavailableException();
+
+        var items = result.Items.Select(secret => secret.ToMetadata(now)).ToArray();
 
         return Page.Of<SecretMetadata>(items, result.TotalCount);
     }

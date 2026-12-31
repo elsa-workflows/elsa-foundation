@@ -1,8 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Data.Sqlite;
 using ActorCore = Elsa.Actors.Core;
@@ -22,14 +21,14 @@ internal static class SqlitePlanProjectionChecks
         var stop = timer.Token;
         const long initial = 1_706_000_000_000;
         var now = initial;
-        var store = new InMemoryStore(1, () => now);
+        var store = new InMemoryFixture(1, () => now);
         var publisher = new Publisher();
         var fixture = new InMemoryActorFixture(store, "plan", 32);
         var ingress = fixture.Ingress;
         var source = fixture.Reads;
-        var worker = new Worker("plan-owner", 0, store, fixture.Bind(publisher),
-            new WorkerOptions { Monotonic = () => now - initial });
-        await using var owner = await new DurableHost([worker]).ActivateAsync(0, stop)
+        var worker = new SimulatedOwner("plan-owner", 0, store.Store, fixture.Bind(publisher),
+            new OwnerSettings { Monotonic = () => now - initial });
+        await using var owner = await worker.ActivateAsync(0, stop)
             ?? throw new InvalidOperationException("The journal producer could not activate.");
         var plan = await StartAsync("plan");
         var migrated = await StartAsync("migrated");

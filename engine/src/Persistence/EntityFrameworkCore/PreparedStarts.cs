@@ -3,8 +3,6 @@ using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
-using StoredActor = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.InstanceEntity;
-using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -15,6 +13,13 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 internal static class PreparedStarts
 {
     private const int CleanupPage = 32;
+
+    internal static async Task<PreparedRootResponse?> ReadRetainedRootResponseAsync(EngineDbContext engine, PreparedRootStart birth, string responseKey,
+        CancellationToken token) =>
+        await IsBornAsync(engine, birth, token)
+            ? await engine.Set<RootResponseEntity>().Where(row => row.Reference == birth.Reference && row.ResponseKey == responseKey)
+                .Select(row => new PreparedRootResponse(row.CapturedAt, row.Present, row.Payload)).SingleOrDefaultAsync(token)
+            : null;
 
     /// <param name="executable">The executable that the start selected, so that <see cref="HasLiveExecutableAsync"/> sees the start before its birth.</param>
     internal static Task RecordAsync(EngineDbContext engine, PreparedRootStart prepared, string? executable, CancellationToken token)
@@ -52,74 +57,28 @@ internal static class PreparedStarts
 
     /// <summary>Whether the exact prepared workflow was born. The birth stays until the last rows of the retired workflow go.</summary>
     internal static Task<bool> IsBornAsync(EngineDbContext engine, PreparedRootStart prepared, CancellationToken token) =>
-        Birth(engine, prepared).AnyAsync(token);
-
-    private static IQueryable<RootBirthEntity> Birth(EngineDbContext engine, PreparedRootStart prepared)
-    {
-        var (creator, firstRevision) = (CreatorId(prepared), prepared.FirstRevision ?? 1);
-        return engine.Set<RootBirthEntity>().Where(birth => birth.Tenant == prepared.Tenant && birth.Reference == prepared.Reference &&
-            birth.Actor == prepared.Actor && birth.Partition == prepared.Partition && birth.Creation == 1 && birth.Creator == creator &&
-            birth.FirstRevision == firstRevision && birth.Fingerprint == prepared.Fingerprint);
-    }
+        ActorBirths.IsBornAsync(engine, Root(prepared), token);
 
     /// <summary>Whether a workflow that has not retired, or a preparation, selects the executable.</summary>
     internal static Task<bool> HasLiveExecutableAsync(EngineDbContext engine, string tenant, string executable, CancellationToken token) =>
         // One query, because a preparation becomes a birth.
-        engine.Set<RootBirthEntity>()
-            .Where(birth => birth.Tenant == tenant && birth.Executable == executable && !engine.Set<StoredActor>()
-                .Any(workflow => workflow.Id == birth.Actor && workflow.Partition == birth.Partition && workflow.Retired))
+        ActorBirths.ExecutableBindings(engine)
+            .Where(birth => birth.Tenant == tenant && birth.Executable == executable && !birth.Retired)
             .Select(birth => birth.Reference)
             .Concat(engine.Set<PreparedStartEntity>().Where(row => row.Tenant == tenant && row.Executable == executable).Select(row => row.Reference))
             .AnyAsync(token);
 
     internal static async Task<RootStartProof> ReadProofAsync(EngineDbContext engine, PreparedRootStart prepared, CancellationToken token)
     {
-        if (await Birth(engine, prepared).AnyAsync(birth => engine.Set<StoredActor>().Any(workflow =>
-                workflow.Id == birth.Actor && workflow.Partition == birth.Partition && workflow.Tenant == birth.Tenant &&
-                workflow.Reference == birth.Reference && workflow.Retired && workflow.Status != (int)InstanceStatus.Running &&
-                workflow.TerminalRevision > 0 && workflow.TerminalAt != null && workflow.WriteRevision == workflow.Revision), token))
-            return RootStartProof.BirthRetired;
+        var root = Root(prepared);
+        if (await ActorBirths.IsRetiredAsync(engine, root, token)) return RootStartProof.BirthRetired;
 
-        var creator = CreatorId(prepared);
-        var isKnown = await engine.Set<PreparedStartEntity>().Where(row => row.Reference == prepared.Reference).Select(row => row.Reference)
-            .Concat(engine.Set<RootBirthEntity>().Where(birth => birth.Reference == prepared.Reference || birth.Actor == prepared.Actor)
-                .Select(birth => birth.Reference))
-            .Concat(engine.Set<StoredActor>().Where(workflow => workflow.Partition == prepared.Partition && workflow.Id == prepared.Actor)
-                .Select(workflow => workflow.Id))
-            .Concat(engine.Set<StoredMessage>().Where(message => message.InboxScope == 0 && message.Id == creator).Select(message => message.Id))
-            .AnyAsync(token);
+        var preparations = engine.Set<PreparedStartEntity>().Select(row => row.Reference);
+        var isKnown = await ActorBirths.PossibleMatches(engine, root, preparations).AnyAsync(token);
         return isKnown ? RootStartProof.Unresolved : RootStartProof.PreparationDisarmed;
     }
 
-    /// <summary>
-    /// Turns a preparation into the birth and the receipt of a workflow whose first turn already ran. False when the start is late, or when another
-    /// start of the same operation holds the receipt. The transaction must then end without a commit.
-    /// </summary>
-    internal static async Task<bool> TryCreateAsync(EngineDialect dialect, EngineDbContext engine, PreparedRootStart prepared, string? executable,
-        long now, long until, CancellationToken token)
-    {
-        if (now >= prepared.Deadline || !await TryRemoveAsync(engine, prepared, token)) return false;
-        var receipt = await dialect.Hold<StartReceiptEntity>(engine, "\"Tenant\" = {0} AND \"Operation\" = {1}", prepared.Tenant, prepared.Operation)
-            .SingleOrDefaultAsync(token);
-        if (receipt?.Until >= now) return false;
-
-        if (receipt is null) AddReceipt(engine, prepared, until);
-        else (receipt.Reference, receipt.Until) = (prepared.Reference, until);
-        AddBirth(engine, prepared, executable);
-        try { await engine.SaveChangesAsync(token); }
-        catch (DbUpdateException error) when (EfRelationalExceptionClassifier.IsUniqueConstraintViolation(error)) { return false; }
-        return true;
-    }
-
-    internal static void AddReceipt(EngineDbContext engine, PreparedRootStart prepared, long until) =>
-        engine.Add(new StartReceiptEntity { Tenant = prepared.Tenant, Operation = prepared.Operation, Reference = prepared.Reference, Until = until });
-
-    internal static void AddBirth(EngineDbContext engine, PreparedRootStart prepared, string? executable) =>
-        engine.Add(new RootBirthEntity
-        {
-            Tenant = prepared.Tenant, Reference = prepared.Reference, Actor = prepared.Actor, Partition = prepared.Partition, Creation = 1,
-            Creator = CreatorId(prepared), FirstRevision = prepared.FirstRevision ?? 1, Fingerprint = prepared.Fingerprint, Executable = executable
-        });
-
-    private static string CreatorId(PreparedRootStart prepared) => "root:" + prepared.Actor;
+    private static ActorBirths.Root Root(PreparedRootStart prepared) =>
+        new(prepared.Tenant, prepared.Reference, prepared.Actor, prepared.Partition, "root:" + prepared.Actor,
+            prepared.FirstRevision ?? 1, prepared.Fingerprint);
 }

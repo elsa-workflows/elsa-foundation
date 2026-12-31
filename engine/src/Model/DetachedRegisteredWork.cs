@@ -4,13 +4,12 @@ using Models = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model;
 
-/// <param name="TimeLimit">How long each attempt may run. Nothing waits for the job, so it may stay in the queue for any time.</param>
-internal sealed record DetachedRegisteredWorkRequest(string RunId, RegisteredWorkRequest Work, TimeSpan TimeLimit);
+internal sealed record DetachedRegisteredWorkRequest(string RunId, RegisteredWorkRequest Work);
 
 // A detached effect uses an ordinary durable birth. Its job can outlive the authored workflow's terminal commit.
 internal sealed class DetachedRegisteredWork(
-    Func<Contract.IJob, DetachedRegisteredWorkRequest, CancellationToken, ValueTask<object?>> run, Func<string, string?> jobPool,
-    Action<DetachedRegisteredWorkRequest, TimeoutException> reportTimeout) : Models.IExecutionModel
+    Func<Contract.IJob, DetachedRegisteredWorkRequest, CancellationToken, ValueTask<object?>> run,
+    Func<string, string?> jobPool) : Models.IExecutionModel
 {
     internal const string ModelKey = "registered-work";
     internal const string JobKey = "work";
@@ -43,7 +42,7 @@ internal sealed class DetachedRegisteredWork(
         if (state.Request is null) return ValueTask.CompletedTask;
         if (state.DueAt is null && turn.Inbox.Any(message => message.Kind == Contract.Kinds.Start))
         {
-            var pool = jobPool(state.Request.Work.Name);
+            var pool = jobPool(state.Request.Work.Name) ?? turn.JobPool;
             turn.StartJob(JobKey, state.Request, Burst.NoDeadline, pool);
             turn.State = state with { DueAt = checked(turn.Now + (long)Burst.NoDeadline.TotalMilliseconds), Pool = pool };
         }
@@ -68,11 +67,7 @@ internal sealed class DetachedRegisteredWork(
             JsonSerializer.Deserialize<DetachedRegisteredWorkRequest>(json) is not { } request)
             throw new InvalidOperationException("The job does not own detached activity work.");
         // Nothing reads the result of detached work, but it can run again.
-        if (await TimeLimited.RunAsync(token => run(job, request, token).AsTask(), request.TimeLimit, cancellationToken) is { } work)
-            return await work as Contract.RetryableJobFailure;
-        var timeout = new TimeoutException($"The background job '{request.Work.Name}' ran for more than {request.TimeLimit}.");
-        reportTimeout(request, timeout);
-        throw timeout;
+        return await run(job, request, cancellationToken) as Contract.RetryableJobFailure;
     }
 
     public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) =>

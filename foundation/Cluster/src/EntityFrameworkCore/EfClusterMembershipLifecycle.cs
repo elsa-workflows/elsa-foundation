@@ -7,15 +7,15 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Cluster.EntityFrameworkCore;
 
 /// <summary>
-/// Drives the host's member through the host's own lifecycle: it joins while the host
-/// starts, becomes active once the host has started, heartbeats on a fixed interval, drains as the host begins to stop,
+/// Drives the host's member through the host's own lifecycle: it joins as the host
+/// is prepared, becomes active once the host has started, heartbeats on a fixed interval, drains as the host begins to stop,
 /// and leaves once it has stopped. Registered after the module's migrator, so the table exists before the join.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The join waits while another incarnation of the host id is still live, one heartbeat interval between attempts, each
 /// refusal logged as a warning naming the incarnation it waits on. If that incarnation renews in the meantime, it is a
-/// live duplicate: the join throws, and so the host refuses to start rather than retrying forever.
+/// live duplicate: the join throws and stops the host rather than retrying forever.
 /// </para>
 /// <para>
 /// The heartbeat never backs off. A failed one is followed by the next one a heartbeat interval later, so a store outage
@@ -42,6 +42,8 @@ internal sealed class EfClusterMembershipLifecycle(
     ClusterMembershipHostStop hostStop,
     ILogger<EfClusterMembershipLifecycle> logger) : IHostedLifecycleService, IAsyncDisposable, IDisposable
 {
+    private static readonly TimeSpan StopReportLimit = TimeSpan.FromSeconds(2);
+
     private readonly CancellationTokenSource _stopping = new();
     private Task? _heartbeats;
 
@@ -60,6 +62,13 @@ internal sealed class EfClusterMembershipLifecycle(
             {
                 await Task.Delay(heartbeatInterval, clock, cancellationToken);
             }
+            catch (ClusterMembershipDuplicateHostIdException)
+            {
+                // Whoever starts this service may try a failed start again. A host id that another live process holds is no
+                // reason to wait: it takes other settings.
+                StopHost(new MemberLapse(MemberLapseReason.DuplicateHostId, clock.GetUtcNow()));
+                throw;
+            }
         }
 
         _heartbeats = HeartbeatAsync(_stopping.Token);
@@ -67,14 +76,14 @@ internal sealed class EfClusterMembershipLifecycle(
 
     public Task StartedAsync(CancellationToken cancellationToken) => member.ActivateAsync(cancellationToken);
 
-    public Task StoppingAsync(CancellationToken cancellationToken) => member.DrainAsync(cancellationToken);
+    public Task StoppingAsync(CancellationToken cancellationToken) => ReportStopAsync(member.DrainAsync, "stops", cancellationToken);
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public async Task StoppedAsync(CancellationToken cancellationToken)
     {
         await StopHeartbeatsAsync();
-        await member.LeaveAsync(cancellationToken);
+        await ReportStopAsync(member.LeaveAsync, "left the cluster", cancellationToken);
     }
 
     public async ValueTask DisposeAsync()
@@ -84,6 +93,24 @@ internal sealed class EfClusterMembershipLifecycle(
     }
 
     public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+    /// <summary>
+    /// Tells the other hosts about the stop. They find out by themselves when the membership expires, so a store that fails
+    /// must not fail the stop, and one that doesn't answer must not use the time that the host's work needs.
+    /// </summary>
+    private async Task ReportStopAsync(Func<CancellationToken, Task> report, string what, CancellationToken cancellationToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(StopReportLimit);
+        try
+        {
+            await report(limit.Token).WaitAsync(limit.Token);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "This host could not report that it {What}. The other hosts find out when its membership expires.", what);
+        }
+    }
 
     private async Task HeartbeatAsync(CancellationToken stopping)
     {
@@ -133,12 +160,17 @@ internal sealed class EfClusterMembershipLifecycle(
             "The host stops, so nothing goes on working under an identity the fleet no longer counts; start it again under a host id of its own, " +
             "or after the other process has stopped.",
             standing.Identity, lapse.Reason, standing.Identity.HostId);
+        StopHost(lapse);
+        return true;
+    }
+
+    private void StopHost(MemberLapse lapse)
+    {
         hostStop.Record(lapse);
         if (lifetime is null)
-            logger.LogCritical("Cluster member {Member} has no host lifetime to stop; its host keeps running until it is stopped.", standing.Identity);
+            logger.LogCritical("Cluster member {Member} has no host lifetime to stop; its host keeps running until it is stopped.", member.GetLocalStanding().Identity);
         else
             lifetime.StopApplication();
-        return true;
     }
 
     private async Task StopHeartbeatsAsync()

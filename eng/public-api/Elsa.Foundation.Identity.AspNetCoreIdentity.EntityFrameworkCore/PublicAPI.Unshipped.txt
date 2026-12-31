@@ -11,6 +11,8 @@ Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.AspNetCoreIdenti
 Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.AspNetCoreIdentityEntityFrameworkCoreFeature.Pooling.set -> void
 Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.AspNetCoreIdentityEntityFrameworkCoreFeature.Provider.get -> string!
 Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.AspNetCoreIdentityEntityFrameworkCoreFeature.Provider.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.AspNetCoreIdentityEntityFrameworkCoreFeature.Roles.get -> System.Collections.Generic.List<Microsoft.Extensions.Configuration.IConfigurationSection!>!
+Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.AspNetCoreIdentityEntityFrameworkCoreFeature.Roles.set -> void
 Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.AspNetCoreIdentityEntityFrameworkCoreFeature.Schema.get -> string?
 Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.AspNetCoreIdentityEntityFrameworkCoreFeature.Schema.set -> void
 Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.AspNetCoreIdentityEntityFrameworkCoreFeature.SeedAdminEmail.get -> string?

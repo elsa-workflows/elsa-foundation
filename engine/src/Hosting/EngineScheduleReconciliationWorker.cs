@@ -27,6 +27,9 @@ internal sealed record EngineScheduleProvider(
     Func<RuntimeScheduleOccurrence, ActorRef, CancellationToken, ValueTask<bool>> ConfirmRetiredAsync)
 {
     internal Func<string, long, ScheduleControlKind, string?, CancellationToken, ValueTask<ScheduleControlResult>>? ApplyRecurringEventAsync { get; init; }
+
+    /// <summary>The partition group in which an occurrence that is accepted now starts its workflow.</summary>
+    internal Func<StartSpec, int> SelectGroup { get; init; } = _ => 0;
 }
 
 /// <summary>The shell-owned schedule reconciliation loop. Start it after the provider can route both actor types.</summary>
@@ -73,15 +76,11 @@ internal sealed class EngineScheduleReconciliationWorker
     }
 
     internal IScheduleOccurrenceAcceptor CreateAcceptor() =>
-        new EngineScheduleOccurrenceAcceptor(_controlScope, _actors, _readScheduleClock, (occurrence, material, attemptDeadline, readClock, token) =>
-            WithRuntimeAsync(services =>
-            {
-                var store = services.GetRequiredService<IRuntimeScheduleOccurrenceStore>();
-                return material is null ? store.TryAcceptAttemptAsync(occurrence, attemptDeadline, readClock, token) :
-                    store.TryAcceptSelectedAttemptAsync(occurrence, material, attemptDeadline, readClock, token);
-            }), TryHandoffAsync);
+        new EngineScheduleOccurrenceAcceptor(_controlScope, _actors, _readScheduleClock, _provider.SelectGroup, (occurrence, material, attemptDeadline, readClock, token) =>
+            WithRuntimeAsync(services => services.GetRequiredService<IRuntimeScheduleOccurrenceStore>()
+                .TryAcceptAsync(occurrence, material, attemptDeadline, readClock, token)), HandoffToSuccessorAsync);
 
-    private ValueTask<RuntimeScheduleAttemptOutcome> TryHandoffAsync(ScheduleOccurrence job,
+    private ValueTask<RuntimeScheduleAttemptOutcome> HandoffToSuccessorAsync(ScheduleOccurrence job,
         RuntimeScheduleOccurrence origin, string continuity, DateTimeOffset attemptDeadline,
         Func<CancellationToken, ValueTask<DateTimeOffset>> readClock, CancellationToken token) =>
         WithRuntimeAsync(async services =>
@@ -101,12 +100,11 @@ internal sealed class EngineScheduleReconciliationWorker
                 services.GetRequiredService<IPersistenceAccessContextAccessor>(), _clock, token,
                 services.GetService<Elsa.Activities.IActivityRegistry>(), services.GetRequiredService<IRuntimePersistenceModeResolver>().Resolve);
             if (header?.Authority is not { } authority ||
-                EngineScheduleAuthority.ReadOffer(job with { Authority = authority }, _controlScope, _actors, out _, out var material) is not { } successor ||
-                material is null)
+                EngineScheduleAuthority.ReadOffer(job with { Authority = authority }, _controlScope, _actors) is not { } successor)
                 return RuntimeScheduleAttemptOutcome.Retry;
 
             return await services.GetRequiredService<IRuntimeScheduleOccurrenceStore>()
-                .TryHandoffSelectedAttemptAsync(origin, successor, material, continuity, attemptDeadline, readClock, token);
+                .TryHandoffAsync(origin, successor.Place(_provider.SelectGroup), successor.Material, continuity, attemptDeadline, readClock, token);
         });
 
     internal async Task RunAsync(CancellationToken token)
@@ -225,7 +223,7 @@ internal sealed class EngineScheduleReconciliationWorker
             return;
         }
         var start = EngineScheduleAuthority.ReadPinnedStart(occurrence.PinnedStart, _actors.Tenant, occurrence.Executable,
-            occurrence.TriggerNode, occurrence.ScheduleKey) ?? throw new InvalidDataException("A committed occurrence has an invalid pinned workflow start.");
+            occurrence.TriggerNode, occurrence.ScheduleKey)?.Start ?? throw new InvalidDataException("A committed occurrence has an invalid pinned workflow start.");
         var result = await _provider.AdmitOccurrenceAsync(occurrence, start, token);
         if (result.Reason == RefusalReason.AlreadyRunning)
         {

@@ -25,6 +25,22 @@ internal sealed class EngineJobs(EngineJobSettings settings, IEnumerable<JobRegi
         return null;
     }
 
+    /// <summary>The jobs of a published workflow wait for a host that has every activity it uses.</summary>
+    internal void ReportMissingActivity(string executable, string reason)
+    {
+        if (_reportedMissing.TryAdd(executable, 0))
+            logger.LogWarning("This host cannot run the background jobs of the published workflow {Executable}. They wait for a host that can. {Reason}", executable, reason);
+    }
+
+    /// <summary>Ends a job that may be what ended its earlier hosts. Call it before the job's code runs.</summary>
+    internal void RefuseLostJob(string job, string runId, int lostAttempts)
+    {
+        if (lostAttempts < settings.MaxLostAttempts) return;
+        logger.LogError("Background job {Job} of workflow run {RunId} is not started again, because {LostAttempts} attempts ended without a result. " +
+            "The job may be what ends its host. Its effect outside the workflow may have happened.", job, runId, lostAttempts);
+        throw new InvalidOperationException(LostJob.Error);
+    }
+
     /// <summary>The workflow learns only that its job failed, so this is where the cause can be read.</summary>
     internal void ReportFailure(string job, string runId, Exception failure) =>
         logger.LogWarning(failure, "Background job {Job} of workflow run {RunId} failed.", job, runId);
@@ -52,7 +68,7 @@ internal sealed class EngineJobs(EngineJobSettings settings, IEnumerable<JobRegi
         var longest = first > LongestDoubledDelay ? first : LongestDoubledDelay;
         var doubled = first.TotalMilliseconds * Math.Pow(2, earlierFailures);
         var delay = doubled < longest.TotalMilliseconds ? TimeSpan.FromMilliseconds(doubled) : longest;
-        logger.LogWarning("Background job {Job} failed {Failures} of at most {Attempts} times. It runs again after {Delay}, unless its workflow or its deadline ends first.",
+        logger.LogWarning("Background job {Job} failed {Failures} of at most {Attempts} times. It runs again after {Delay}, unless its workflow ends first.",
             job, failures, attempts, delay);
         return delay;
     }

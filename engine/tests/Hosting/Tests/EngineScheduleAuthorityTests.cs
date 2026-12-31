@@ -47,7 +47,7 @@ public sealed class EngineScheduleAuthorityTests
         {
             Assert.Equal(attempt.Token, token);
             return ValueTask.FromResult(checkedOn.AddSeconds(reads++).ToUnixTimeMilliseconds());
-        }, async (occurrence, material, deadline, readClock, token) =>
+        }, start => start.Type == WorkflowActor.ActorType ? 2 : 0, async (occurrence, material, deadline, readClock, token) =>
         {
             Assert.Equal(fixture.Control.Owner!.Executable, material);
             Assert.Equal(attempt.Token, token);
@@ -73,6 +73,7 @@ public sealed class EngineScheduleAuthorityTests
         Assert.Equal(1, stored.PublicationRevision);
         Assert.Equal(6, stored.ArmGeneration);
         Assert.Equal(Timer, stored.TimerDeliveryId);
+        Assert.Equal(2, stored.Group);
         Assert.Equal(Now, stored.Due);
         Assert.Equal(Now.AddMinutes(1), stored.AcceptBefore);
         Assert.Equal(fixture.Source.ArtifactId, stored.Executable.ArtifactId);
@@ -109,8 +110,8 @@ public sealed class EngineScheduleAuthorityTests
         var fixture = await Publication(null, persistenceMode: requested);
         var header = Assert.IsType<ScheduleHeader>(await fixture.BindAsync());
 
-        var occurrence = Assert.IsType<RuntimeScheduleOccurrence>(
-            EngineScheduleAuthority.ReadOffer(Offer(fixture, header), fixture.Control.Scope, fixture.Tenant));
+        var occurrence = Assert.IsType<VerifiedScheduleOffer>(
+            EngineScheduleAuthority.ReadOffer(Offer(fixture, header), fixture.Control.Scope, fixture.Tenant)).Occurrence;
         var start = JsonSerializer.Deserialize<StartSpec>(occurrence.PinnedStart)!;
         Assert.False(start.Ephemeral);
         Assert.Equal(expected, JsonSerializer.Deserialize<NativeStart>(start.Input!)!.Mode);
@@ -149,7 +150,7 @@ public sealed class EngineScheduleAuthorityTests
         var original = Offer(fixture, header);
         var calls = 0;
         var acceptor = new EngineScheduleOccurrenceAcceptor(fixture.Control.Scope, fixture.Tenant,
-            _ => throw new InvalidOperationException("A preflight refusal cannot read the Foundation clock."),
+            _ => throw new InvalidOperationException("A preflight refusal cannot read the Foundation clock."), _ => 0,
             (_, _, _, _, _) => { calls++; return ValueTask.FromResult(RuntimeScheduleAttemptOutcome.Accepted); });
         var payload = JsonNode.Parse(header.Authority!)!.AsObject();
         var pinned = JsonSerializer.Deserialize<StartSpec>(payload["PinnedStart"]!.GetValue<string>())!;
@@ -173,11 +174,11 @@ public sealed class EngineScheduleAuthorityTests
 
         Assert.Equal(0, calls);
         Assert.Throws<ArgumentException>(() => new EngineScheduleOccurrenceAcceptor(new(new("tenant-a"), null), ContractScopes.Bind("tenant-a"),
-            _ => ValueTask.FromResult(0L), (_, _, _, _, _) => ValueTask.FromResult(RuntimeScheduleAttemptOutcome.Accepted)));
+            _ => ValueTask.FromResult(0L), _ => 0, (_, _, _, _, _) => ValueTask.FromResult(RuntimeScheduleAttemptOutcome.Accepted)));
     }
 
     [Fact]
-    public async Task Predecessor_authority_replays_its_exact_bytes_and_new_authority_requires_the_material_token()
+    public async Task A_pinned_start_that_does_not_name_its_exact_executable_is_refused()
     {
         var fixture = await Publication(null);
         var header = Assert.IsType<ScheduleHeader>(await fixture.BindAsync());
@@ -186,7 +187,8 @@ public sealed class EngineScheduleAuthorityTests
         var pinned = JsonSerializer.Deserialize<StartSpec>(payload["PinnedStart"]!.GetValue<string>())!;
         var typeData = JsonNode.Parse(pinned.TypeData)!.AsObject();
         var token = typeData["ExecutableSelection"]!.GetValue<string>();
-        typeData["ExecutableSelection"] = JsonSerializer.Serialize(fixture.Control.Owner!.Executable with { ArtifactHash = "replaced" });
+        Assert.Equal(fixture.Control.Owner!.Executable, JsonSerializer.Deserialize<WorkflowExecutableIdentity>(token));
+        typeData["ExecutableSelection"] = JsonSerializer.Serialize(fixture.Control.Owner.Executable with { ArtifactHash = "replaced" });
         payload["PinnedStart"] = JsonSerializer.Serialize(pinned with { TypeData = typeData.ToJsonString() });
         Assert.Null(EngineScheduleAuthority.ReadOffer(original with { Authority = payload.ToJsonString() }, fixture.Control.Scope, fixture.Tenant));
 
@@ -195,17 +197,27 @@ public sealed class EngineScheduleAuthorityTests
         Assert.Null(EngineScheduleAuthority.ReadOffer(original with { Authority = payload.ToJsonString() }, fixture.Control.Scope, fixture.Tenant));
 
         typeData.Remove("ExecutableSelection");
-        var legacyPinned = JsonSerializer.Serialize(pinned with { TypeData = typeData.ToJsonString() });
-        payload["PinnedStart"] = legacyPinned;
+        payload["PinnedStart"] = JsonSerializer.Serialize(pinned with { TypeData = typeData.ToJsonString() });
         Assert.Null(EngineScheduleAuthority.ReadOffer(original with { Authority = payload.ToJsonString() }, fixture.Control.Scope, fixture.Tenant));
 
-        payload["Version"] = 1;
-        var replay = Assert.IsType<RuntimeScheduleOccurrence>(EngineScheduleAuthority.ReadOffer(
-            original with { Authority = payload.ToJsonString() }, fixture.Control.Scope, fixture.Tenant, out _, out var material));
-        Assert.Null(material);
-        Assert.Equal(legacyPinned, replay.PinnedStart);
-        Assert.Equal(fixture.Control.Owner.Executable, replay.Executable);
-        Assert.Equal(fixture.Control.Owner.Executable, JsonSerializer.Deserialize<WorkflowExecutableIdentity>(token));
+        // The rewritten payload is refused for its token alone: with the token back it is read.
+        typeData["ExecutableSelection"] = token;
+        payload["PinnedStart"] = JsonSerializer.Serialize(pinned with { TypeData = typeData.ToJsonString() });
+        Assert.NotNull(EngineScheduleAuthority.ReadOffer(original with { Authority = payload.ToJsonString() }, fixture.Control.Scope, fixture.Tenant));
+    }
+
+    [Fact]
+    public async Task A_payload_in_another_format_than_the_current_one_is_refused()
+    {
+        var fixture = await Publication(null);
+        var header = Assert.IsType<ScheduleHeader>(await fixture.BindAsync());
+        var payload = JsonNode.Parse(header.Authority!)!.AsObject();
+        var offer = Offer(fixture, header);
+        Assert.NotNull(EngineScheduleAuthority.ReadOffer(offer with { Authority = payload.ToJsonString() }, fixture.Control.Scope, fixture.Tenant));
+
+        payload["Version"] = payload["Version"]!.GetValue<int>() - 1;
+
+        Assert.Null(EngineScheduleAuthority.ReadOffer(offer with { Authority = payload.ToJsonString() }, fixture.Control.Scope, fixture.Tenant));
     }
 
     [Fact]
@@ -217,7 +229,7 @@ public sealed class EngineScheduleAuthorityTests
         // Configure the host with the explicit default alias. Each committed source carries its own exact alias.
         var configured = control.Scope with { TenantId = PersistenceScope.DefaultValue };
         var acceptor = new EngineScheduleOccurrenceAcceptor(configured, fixture.Tenant,
-            _ => ValueTask.FromResult(Now.ToUnixTimeMilliseconds()), (occurrence, _, _, _, _) =>
+            _ => ValueTask.FromResult(Now.ToUnixTimeMilliseconds()), _ => 0, (occurrence, _, _, _, _) =>
             {
                 offers.Add(occurrence);
                 return ValueTask.FromResult(RuntimeScheduleAttemptOutcome.Accepted);
@@ -266,8 +278,8 @@ public sealed class EngineScheduleAuthorityTests
         var serving = new EngineServing(null, null, [], services.GetKeyedServices<Elsa.Activities.ITriggerIndex>(Elsa.Activities.TriggerReach.Recurrence).ToArray());
         var header = Assert.IsType<ScheduleHeader>(await fixture.BindAsync(
             registry: services.GetRequiredService<Elsa.Activities.IActivityRegistry>(), schedules: serving.SchedulesOf));
-        var occurrence = Assert.IsType<RuntimeScheduleOccurrence>(
-            EngineScheduleAuthority.ReadOffer(Offer(fixture, header), fixture.Control.Scope, fixture.Tenant));
+        var occurrence = Assert.IsType<VerifiedScheduleOffer>(
+            EngineScheduleAuthority.ReadOffer(Offer(fixture, header), fixture.Control.Scope, fixture.Tenant)).Occurrence;
         var pinned = JsonSerializer.Deserialize<StartSpec>(occurrence.PinnedStart)!;
         Assert.Equal("trigger", JsonSerializer.Deserialize<NativeStart>(pinned.Input!)!.TriggerNode);
     }

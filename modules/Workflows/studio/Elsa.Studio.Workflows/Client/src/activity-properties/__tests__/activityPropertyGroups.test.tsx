@@ -17,6 +17,7 @@ import type {
   StudioExpressionValidationResult
 } from "@elsa-workflows/studio-sdk";
 import { builtInPropertyEditors } from "../../../../../../../../studio/src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
+import { InputDrafts, InputDraftsProvider } from "../inputDrafts";
 import { ActivityPropertiesPanel } from "../ActivityPropertiesPanel";
 import { createObjectExpressionEditorContribution } from "../../expressions/objectExpressionEditor";
 import { canonicalizeStateForWire, expandStateFromWire } from "../../workflow-model/activityInputWire";
@@ -52,7 +53,10 @@ function unmountActivePanel() {
   active = null;
 }
 
+let inputDrafts = new InputDrafts();
+
 afterEach(() => {
+  inputDrafts = new InputDrafts();
   replaceActivity = noRenderedPanel;
   replaceDraftId = noRenderedPanel;
   replaceEditors = noRenderedPanel;
@@ -138,7 +142,7 @@ function renderPanel(
     return options.strictMode ? <React.StrictMode>{panel}</React.StrictMode> : panel;
   }
 
-  flushSync(() => root.render(<Harness />));
+  flushSync(() => root.render(<InputDraftsProvider value={inputDrafts}><Harness /></InputDraftsProvider>));
   active = { root, container };
   return container;
 }
@@ -161,10 +165,13 @@ function propertyLabels(container: HTMLElement) {
   return [...container.querySelectorAll(".wf-property-row[role='group']")].map(label => label.getAttribute("aria-label")?.replace(/ property$/, ""));
 }
 
+const jsonInput = () => input("Arguments", { referenceKey: "arguments", typeName: "System.Text.Json.JsonElement", collectionKind: "single", isWrapped: true });
+
 it("edits JSON arguments without coercion and retains the last valid value on invalid input", () => {
   const descriptor = input("Arguments", {
     referenceKey: "arguments",
     typeName: "System.Text.Json.JsonElement",
+    collectionKind: "single",
     isWrapped: true,
     defaultValue: {}
   });
@@ -175,7 +182,7 @@ it("edits JSON arguments without coercion and retains the last valid value on in
     expressionEditors: [createObjectExpressionEditorContribution(() => builtInPropertyEditors)],
     onChange
   });
-  const editor = container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Arguments JSON value']")!;
+  const editor = container.querySelector<HTMLTextAreaElement>("textarea")!;
   expect(editor.value).toBe("{}");
 
   const authored = { text: "true", count: 2, enabled: false, items: [null, { nested: "value" }] };
@@ -183,12 +190,12 @@ it("edits JSON arguments without coercion and retains the last valid value on in
   expect(onChange.mock.lastCall?.[0].arguments.expression).toEqual({ type: "Object", value: JSON.stringify(authored) });
   changeTextArea(editor, '{"broken":');
   expect(editor.value).toBe('{"broken":');
-  expect(container.querySelector("[role='status']")?.textContent).toContain("Invalid JSON");
+  expect(container.querySelector("[role='alert']")?.textContent).toContain("Enter a valid JSON value.");
   expect(onChange).toHaveBeenCalledTimes(1);
 
   flushSync(() => replaceActivity({ ...onChange.mock.lastCall![0], other: "changed" }));
   expect(editor.value).toBe('{"broken":');
-  expect(container.querySelector("[role='status']")?.textContent).toContain("Invalid JSON");
+  expect(container.querySelector("[role='alert']")?.textContent).toContain("Enter a valid JSON value.");
 
   changeTextArea(editor, '"true"');
   expect(onChange.mock.lastCall?.[0].arguments.expression.value).toBe('"true"');
@@ -200,33 +207,33 @@ it("edits JSON arguments without coercion and retains the last valid value on in
   const restored = expandStateFromWire(saved).rootActivity!;
   unmountActivePanel();
   const reopened = renderPanel([descriptor], { activity: restored, editors: builtInPropertyEditors });
-  expect(JSON.parse(reopened.querySelector<HTMLTextAreaElement>("textarea[aria-label='Arguments JSON value']")!.value)).toEqual(authored);
+  expect(JSON.parse(reopened.querySelector<HTMLTextAreaElement>("textarea")!.value)).toEqual(authored);
 });
 
 it.each(["{}", "[]", '"true"', "42", "true", "null", '{"large":9007199254740993,"tiny":1e-400}'])("round-trips JSON argument %s through the wire", json => {
-  const descriptor = input("Arguments", { referenceKey: "arguments", typeName: "System.Text.Json.JsonElement", isWrapped: true });
+  const descriptor = jsonInput();
   const onChange = vi.fn();
   const container = renderPanel([descriptor], {
     activity: activity({ arguments: { typeName: descriptor.typeName, expression: { type: "Literal", value: { before: 1 } } } }),
     editors: builtInPropertyEditors,
     onChange
   });
-  changeTextArea(container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Arguments JSON value']")!, json);
+  changeTextArea(container.querySelector<HTMLTextAreaElement>("textarea")!, json);
   const saved = canonicalizeStateForWire({ rootActivity: onChange.mock.lastCall![0] } as WorkflowDefinitionState);
   expect(saved.rootActivity!.inputs).toEqual([{ referenceKey: "arguments", value: { expressionType: "Object", value: json } }]);
   const restored = expandStateFromWire(saved).rootActivity!;
   unmountActivePanel();
   const reopened = renderPanel([descriptor], { activity: restored, editors: builtInPropertyEditors });
-  expect(reopened.querySelector<HTMLTextAreaElement>("textarea[aria-label='Arguments JSON value']")!.value).toBe(json);
+  expect(reopened.querySelector<HTMLTextAreaElement>("textarea")!.value).toBe(json);
 });
 
 it("keeps malformed stored Object JSON editable and does not replace a contributed JSON editor", () => {
-  const descriptor = input("Arguments", { referenceKey: "arguments", typeName: "System.Text.Json.JsonElement", isWrapped: true });
+  const descriptor = jsonInput();
   const node = activity({ arguments: { typeName: descriptor.typeName, expression: { type: "Object", value: '{"bad":' } } });
   const onChange = vi.fn();
   const container = renderPanel([descriptor], { activity: node, editors: builtInPropertyEditors, onChange });
-  expect(container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Arguments JSON value']")?.value).toBe('{"bad":');
-  expect(container.querySelector("[role='status']")?.textContent).toContain("Invalid JSON");
+  expect(container.querySelector<HTMLTextAreaElement>("textarea")?.value).toBe('{"bad":');
+  expect(container.querySelector("[role='alert']")?.textContent).toContain("Enter a valid JSON value.");
   expect(onChange).not.toHaveBeenCalled();
   unmountActivePanel();
   const custom: StudioActivityPropertyEditorContribution = {
@@ -236,18 +243,96 @@ it("keeps malformed stored Object JSON editable and does not replace a contribut
   expect(customPanel.textContent).toContain("Custom JSON editor");
 });
 
+it("leaves an emptied JSON input unset, so that its default applies again", () => {
+  const descriptor = input("Arguments", { referenceKey: "arguments", typeName: "System.Text.Json.JsonElement", collectionKind: "single", isWrapped: true, defaultValue: {} });
+  const onChange = vi.fn();
+  const container = renderPanel([descriptor], { activity: activity(), editors: builtInPropertyEditors, onChange });
+  const editor = container.querySelector<HTMLTextAreaElement>("textarea")!;
+  expect(editor.value).toBe("");
+  expect(editor.placeholder).toBe("{}");
+  changeTextArea(editor, '{"a":1}');
+  changeTextArea(editor, "");
+  expect(onChange.mock.lastCall?.[0]).not.toHaveProperty("arguments");
+  expect(editor.value).toBe("");
+});
+
+it("keeps the sensitivity mark of an emptied JSON input", () => {
+  const onChange = vi.fn();
+  const container = renderPanel([jsonInput()], {
+    activity: activity({ arguments: { typeName: jsonInput().typeName, expression: { type: "Object", value: "{}" }, argumentExtras: { isSensitive: true } } }),
+    editors: builtInPropertyEditors,
+    onChange
+  });
+  changeTextArea(container.querySelector("textarea")!, "");
+  expect(container.querySelector("textarea")!.value).toBe("");
+  expect(onChange.mock.lastCall?.[0].arguments).toMatchObject({ expression: { type: "Literal", value: null }, argumentExtras: { isSensitive: true } });
+});
+
+it("leaves a JSON input without a value when an empty expression is switched to Literal", () => {
+  const onChange = vi.fn();
+  const container = renderPanel([jsonInput()], {
+    activity: activity({ arguments: { typeName: jsonInput().typeName, expression: { type: "JavaScript", value: "" }, argumentExtras: { isSensitive: null, storageDriverType: null } } }),
+    editors: builtInPropertyEditors,
+    onChange
+  });
+  flushSync(() => container.querySelector<HTMLButtonElement>(".wf-syntax-picker-trigger")!.click());
+  flushSync(() => [...document.querySelectorAll<HTMLElement>("[role='option']")].find(option => option.textContent === "Literal")!.click());
+  expect(onChange.mock.lastCall?.[0]).not.toHaveProperty("arguments");
+  expect(container.querySelector("textarea")!.placeholder).toBe("Enter JSON");
+});
+
+it("carries text that isn't JSON into an expression", () => {
+  const onChange = vi.fn();
+  const container = renderPanel([jsonInput()], { activity: activity(), editors: builtInPropertyEditors, onChange });
+  changeTextArea(container.querySelector("textarea")!, "customer.id + 1");
+  expect(onChange).not.toHaveBeenCalled();
+  flushSync(() => container.querySelector<HTMLButtonElement>(".wf-syntax-picker-trigger")!.click());
+  const syntaxes = [...document.querySelectorAll<HTMLElement>("[role='option']")];
+  expect(syntaxes.map(option => option.textContent)).not.toContain("Object");
+  flushSync(() => syntaxes.find(option => option.textContent!.includes("JavaScript"))!.click());
+  expect(onChange.mock.lastCall?.[0].arguments.expression).toEqual({ type: "JavaScript", value: "customer.id + 1" });
+});
+
+it("masks a sensitive JSON input and still offers its syntaxes", () => {
+  const container = renderPanel([{ ...jsonInput(), isSensitive: true }], {
+    activity: activity({ arguments: { typeName: jsonInput().typeName, expression: { type: "Object", value: '{"key":"hunter2"}' } } }),
+    editors: builtInPropertyEditors
+  });
+  expect(container.innerHTML).not.toContain("hunter2");
+  expect(container.querySelector("textarea")).toBeNull();
+  expect(container.querySelector(".wf-syntax-picker-trigger")).not.toBeNull();
+});
+
+it("edits a JSON input in the expanded editor", () => {
+  const onChange = vi.fn();
+  const container = renderPanel([jsonInput()], { activity: activity(), editors: builtInPropertyEditors, onChange });
+  flushSync(() => container.querySelector<HTMLButtonElement>("[aria-label='Open expanded Arguments editor']")!.click());
+  const dialog = document.querySelector("[role='dialog']")!;
+  changeTextArea(dialog.querySelector("textarea")!, "[1]");
+  expect(onChange.mock.lastCall?.[0].arguments.expression).toEqual({ type: "Object", value: "[1]" });
+  expect(container.querySelector("textarea")!.value).toBe("[1]");
+});
+
+it("takes the text of a multi-line JSON input as it is typed", () => {
+  const descriptor = input("Body", { referenceKey: "body", typeName: "System.Text.Json.JsonElement?", collectionKind: "Single", uiHint: "multiline", isWrapped: true });
+  const onChange = vi.fn();
+  const container = renderPanel([descriptor], { activity: activity(), editors: builtInPropertyEditors, onChange });
+  changeTextArea(container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Body']")!, '{"id":\n1}');
+  expect(onChange.mock.lastCall?.[0].body.expression).toEqual({ type: "Literal", value: '{"id":\n1}' });
+});
+
 it("retains a restored invalid JSON draft when another property changes", () => {
-  const descriptor = input("Arguments", { referenceKey: "arguments", typeName: "System.Text.Json.JsonElement", isWrapped: true });
+  const descriptor = jsonInput();
   const node = activity({ arguments: { typeName: descriptor.typeName, expression: { type: "Object", value: "{}" } } });
   const first = renderPanel([descriptor], { activity: node, editors: builtInPropertyEditors });
-  changeTextArea(first.querySelector<HTMLTextAreaElement>("textarea[aria-label='Arguments JSON value']")!, '{"unfinished":');
+  changeTextArea(first.querySelector<HTMLTextAreaElement>("textarea")!, '{"unfinished":');
   unmountActivePanel();
   const reopened = renderPanel([descriptor], { activity: node, editors: builtInPropertyEditors });
-  const editor = reopened.querySelector<HTMLTextAreaElement>("textarea[aria-label='Arguments JSON value']")!;
+  const editor = reopened.querySelector<HTMLTextAreaElement>("textarea")!;
   expect(editor.value).toBe('{"unfinished":');
   flushSync(() => replaceActivity({ ...node, other: "changed" }));
   expect(editor.value).toBe('{"unfinished":');
-  expect(reopened.querySelector("[role='status']")?.textContent).toContain("Invalid JSON");
+  expect(reopened.querySelector("[role='alert']")?.textContent).toContain("Enter a valid JSON value.");
 });
 
 it("focuses the input targeted by validation navigation", async () => {
@@ -1218,7 +1303,7 @@ describe("activity property organization", () => {
     flushSync(() => source.blur());
     await vi.waitFor(() => {
       expect(validate.mock.calls.at(-1)?.[0].source).toBe("valid");
-      expect(disclosure.querySelector(".studio-status-pill")?.getAttribute("data-tone")).toBe("accent");
+      expect(disclosure.querySelector(".studio-status-pill")?.getAttribute("data-tone")).toBe("info");
     });
   });
 
@@ -1245,7 +1330,7 @@ describe("activity property organization", () => {
     changeTextInput(timeout, "00:01:15");
     await nextFrame();
     expect(timeout.hasAttribute("aria-invalid")).toBe(false);
-    expect(disclosure.querySelector(".studio-status-pill")?.getAttribute("data-tone")).toBe("accent");
+    expect(disclosure.querySelector(".studio-status-pill")?.getAttribute("data-tone")).toBe("info");
   });
 
   it("reports an initial private validation error under StrictMode", async () => {
@@ -1377,10 +1462,10 @@ describe("activity property organization", () => {
 
     changeTextInput(entries()[0]!, "205");
     await nextFrame();
-    expect(tone()).toBe("accent");
+    expect(tone()).toBe("info");
     expect(entries()[0]!.hasAttribute("aria-invalid")).toBe(false);
 
-    flushSync(() => container.querySelector<HTMLButtonElement>(".wf-collection-add")!.click());
+    flushSync(() => [...container.querySelectorAll("button")].find(button => button.textContent === " Add item")!.click());
     changeTextInput(entries()[0]!, "invalid before reorder");
     await nextFrame();
     expect(tone()).toBe("danger");
@@ -1392,7 +1477,7 @@ describe("activity property organization", () => {
     flushSync(() => clickButton(container, "Remove ExpectedStatusCodes item 2"));
     await nextFrame();
     expect(entries()).toHaveLength(1);
-    expect(tone()).toBe("accent");
+    expect(tone()).toBe("info");
   });
 
   it("aggregates dictionary value errors independently and clears a removed dictionary row", async () => {
@@ -1425,7 +1510,7 @@ describe("activity property organization", () => {
 
     changeTextInput(entries()[0]!, "205");
     await nextFrame();
-    expect(tone()).toBe("accent");
+    expect(tone()).toBe("info");
     expect(entries()[0]!.hasAttribute("aria-invalid")).toBe(false);
   });
 
@@ -1469,6 +1554,16 @@ describe("activity property organization", () => {
     expect(container.querySelector<HTMLInputElement>('[aria-label="amount"]')?.value).toBe("950");
   });
 
+  it("names the whole dictionary type and counts its entries", () => {
+    const container = renderPanel([input("Headers", { typeName: "System.String", collectionKind: "Dictionary", isWrapped: true })], {
+      activity: activity({ headers: { typeName: "System.String", expression: { type: "Literal", value: { Accept: "text/plain" } } } })
+    });
+    expect(container.querySelector(".wf-expression-kind")?.textContent).toBe("1 entry");
+
+    flushSync(() => container.querySelector<HTMLButtonElement>(".wf-dictionary-open-expanded")!.click());
+    expect(document.querySelector("[role='dialog'] header p")?.textContent).toBe("Dictionary<String, String>");
+  });
+
   it("keeps a new dictionary's blank-key error visible after opening and closing its expanded editor", async () => {
     const container = renderPanel([input("Headers", {
       typeName: "System.String",
@@ -1478,6 +1573,11 @@ describe("activity property organization", () => {
     })]);
     const disclosure = container.querySelector<HTMLElement>(".studio-advanced-section")!;
     flushSync(() => container.querySelector<HTMLButtonElement>(".wf-dictionary-actions button[data-dictionary-add]")!.click());
+    await nextFrame();
+    changeTextInput(container.querySelector<HTMLInputElement>(".wf-dictionary-cell.value input")!, "text/plain");
+    await nextFrame();
+    (document.activeElement as HTMLElement).blur();
+    flushSync(() => container.click());
     await nextFrame();
 
     const trigger = disclosure.querySelector<HTMLButtonElement>(".studio-disclosure-fold-trigger")!;
@@ -1907,7 +2007,7 @@ describe("activity property organization", () => {
       })
     });
 
-    const inlineEditors = [...container.querySelectorAll<HTMLInputElement>("input[aria-label$=' expression']")];
+    const inlineEditors = [...container.querySelectorAll<HTMLTextAreaElement>("textarea[aria-label$=' expression']")];
     expect(inlineEditors.map(editor => editor.value)).toEqual(["value and", "message"]);
     expect(inlineEditors).not.toContain(document.activeElement);
     expect(container.querySelector("input[type='checkbox']")).toBeNull();
@@ -1991,9 +2091,9 @@ describe("activity property organization", () => {
       })
     });
 
-    const inline = container.querySelector<HTMLInputElement>("input[aria-label='Template expression']")!;
+    const inline = container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Template expression']")!;
     expect(inline.value).toBe(definition.source);
-    changeTextInput(inline, "args.response.message");
+    changeTextArea(inline, "args.response.message");
     expect((changes.at(-1)?.template as { expression: { value: unknown } }).expression.value)
       .toEqual({ ...definition, source: "args.response.message" });
 
@@ -2044,7 +2144,7 @@ describe("activity property organization", () => {
       .find(option => option.textContent === "Liquid");
     flushSync(() => liquidOption?.click());
 
-    const replacement = container.querySelector<HTMLInputElement>("input[aria-label='Template expression']");
+    const replacement = container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Template expression']");
     expect(replacement?.value).toBe("Hello");
     expect(document.activeElement).toBe(replacement);
   });
@@ -2091,7 +2191,7 @@ describe("activity property organization", () => {
     openAndSelect(container, "Liquid");
 
     expect(container.querySelector("[role='alertdialog']")).toBeNull();
-    expect(container.querySelector<HTMLInputElement>("input[aria-label='Text expression']")?.value).toBe(source);
+    expect(container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Text expression']")?.value).toBe(source);
     expect((changes.at(-1)!.text as { expression: { type: string; value: unknown } }).expression).toEqual({
       type: "Liquid",
       value: { ...definition, language: "Liquid" }
@@ -2276,7 +2376,7 @@ describe("activity property organization", () => {
 
     openAndSelect(container, "Literal");
     expect(changes).toHaveLength(0);
-    expect(container.querySelector<HTMLInputElement>("input[aria-label='Condition expression']")?.value).toBe("input.enabled");
+    expect(container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Condition expression']")?.value).toBe("input.enabled");
     const confirmation = container.querySelector<HTMLElement>("[role='alertdialog']")!;
     const cancel = [...confirmation.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Cancel")!;
     await nextFrame();
@@ -2413,7 +2513,7 @@ describe("activity property organization", () => {
       })
     });
 
-    expect(container.querySelector<HTMLInputElement>("input[aria-label='Template expression']")?.value).toBe("{{ order.{");
+    expect(container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Template expression']")?.value).toBe("{{ order.{");
     expect(container.querySelector(".wf-expression-editor-diagnostic.warning")?.textContent)
       .toContain("Expression is incomplete.");
     expect(fieldAction(container, "Show conversion")).not.toBeNull();
@@ -2436,7 +2536,7 @@ describe("activity property organization", () => {
       })
     });
 
-    expect(container.querySelector<HTMLInputElement>("input[aria-label='Items expression']")?.value).toBe("input.items");
+    expect(container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Items expression']")?.value).toBe("input.items");
     expect(container.querySelector(".wf-collection-editor")).toBeNull();
     expect(container.querySelector("button[aria-label='Open expanded Items editor']")).not.toBeNull();
   });
@@ -2475,7 +2575,7 @@ describe("activity property organization", () => {
     expect(changes).toHaveLength(0);
   });
 
-  it("shows a compact scalar Object summary and preserves invalid JSON across expanded-editor reopening", () => {
+  it("shows a compact scalar Object summary and preserves invalid JSON across expanded-editor reopening", async () => {
     const changes: ActivityNode[] = [];
     const container = renderPanel([input("Payload", { typeName: "System.Object", isWrapped: true })], {
       expressionDescriptors: [
@@ -2492,11 +2592,16 @@ describe("activity property organization", () => {
     expect(container.querySelector(".wf-object-expression-summary")?.textContent).toContain("2 properties");
     flushSync(() => container.querySelector<HTMLButtonElement>("button[aria-label='Open expanded Payload editor']")?.click());
 
-    const expanded = document.querySelector<HTMLTextAreaElement>("textarea[aria-label='Payload JSON value']");
-    expect(expanded?.value).toContain('"first": 1');
+    // The JSON editor loads when it is opened.
+    const expanded = await vi.waitFor(() => {
+      const editor = document.querySelector<HTMLTextAreaElement>("textarea[aria-label='Payload JSON value']");
+      if (!editor) throw new Error("The JSON editor is still loading.");
+      return editor;
+    });
+    expect(expanded.value).toContain('"first": 1');
     expect(document.querySelector("[role='dialog']")).not.toBeNull();
 
-    changeTextArea(expanded!, '{"first":');
+    changeTextArea(expanded, '{"first":');
     expect(document.querySelector(".studio-code-editor-diagnostics")?.textContent).toContain("Invalid JSON");
     expect(changes).toHaveLength(0);
     flushSync(() => document.querySelector<HTMLButtonElement>("button[aria-label='Close Payload editor']")?.click());
@@ -2504,6 +2609,7 @@ describe("activity property organization", () => {
 
     expect(document.querySelector<HTMLTextAreaElement>("textarea[aria-label='Payload JSON value']")?.value).toBe('{"first":');
     expect(document.querySelector(".studio-code-editor-diagnostics")?.textContent).toContain("Invalid JSON");
+    expect(inputDrafts.getSnapshot()).toHaveLength(1);
   });
 
   it("keeps an expanded property editor outside a clipping embedder while inheriting its theme tokens", () => {
@@ -2811,7 +2917,7 @@ describe("masked inputs", () => {
   const expandAffordance = (container: HTMLElement) =>
     container.querySelector(".wf-expression-expand-button, .wf-dictionary-open-expanded");
   const rowPicker = (container: HTMLElement) => container.querySelector(".wf-syntax-picker-trigger");
-  const inlineSource = (container: HTMLElement) => container.querySelector<HTMLInputElement>("input[aria-label='ApiToken expression']")!.value;
+  const inlineSource = (container: HTMLElement) => container.querySelector<HTMLTextAreaElement>("textarea[aria-label='ApiToken expression']")!.value;
   const replaceButton = () => [...document.querySelectorAll<HTMLButtonElement>("[role='alertdialog'] button")]
     .find(button => button.textContent === "Replace value") ?? null;
   const clearTextFields = () => document.querySelectorAll("textarea, input[type='text']");
@@ -2966,7 +3072,7 @@ describe("masked inputs", () => {
 
     openAndSelect(container, "JavaScript");
     flushSync(() => replaceButton()!.click());
-    expect(container.querySelector<HTMLInputElement>("input[aria-label='ApiToken expression']")).not.toBeNull();
+    expect(container.querySelector<HTMLTextAreaElement>("textarea[aria-label='ApiToken expression']")).not.toBeNull();
     expect(expandedEditor()).toBeNull();
   });
 

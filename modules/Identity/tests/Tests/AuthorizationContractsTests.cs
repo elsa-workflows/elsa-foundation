@@ -80,19 +80,28 @@ public sealed class AuthorizationContractsTests
     }
 
     [Fact]
-    public void PermissionPolicyDescriptorsAndSetRequirementsAreImmutableAndRejectInvalidShapes()
+    public void A_permission_set_reuses_the_immutable_permissions_of_its_policy()
     {
-        var descriptor = PermissionPolicyDescriptor.Any("orders:write", "orders:read");
-        var requirement = new PermissionSetAuthorizationRequirement(PermissionRequirementMode.Any, ["orders:write", "orders:read"]);
+        var policy = PermissionPolicyDescriptor.Any("orders:write", "orders:read");
+        var requirement = new PermissionSetAuthorizationRequirement(policy);
 
-        Assert.Throws<NotSupportedException>(() => ((IList<string>)descriptor.Permissions).Add("ORDERS:DELETE"));
+        Assert.Same(policy.Permissions, requirement.Permissions);
         Assert.Throws<NotSupportedException>(() => ((IList<string>)requirement.Permissions).Add("ORDERS:DELETE"));
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new PermissionSetAuthorizationRequirement(PermissionRequirementMode.Single, ["orders:read"]));
-        Assert.Throws<ArgumentException>(() =>
-            new PermissionSetAuthorizationRequirement(PermissionRequirementMode.Any, ["orders.read"]));
-        Assert.Throws<ArgumentException>(() =>
-            new PermissionSetAuthorizationRequirement(PermissionRequirementMode.All, []));
+    }
+
+    [Fact]
+    public void A_single_permission_policy_cannot_be_used_as_a_permission_set()
+    {
+        var policy = PermissionPolicyDescriptor.Single("orders:read");
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PermissionSetAuthorizationRequirement(policy));
+    }
+
+    [Fact]
+    public void A_permission_set_policy_rejects_invalid_or_empty_permissions()
+    {
+        Assert.Throws<ArgumentException>(() => PermissionPolicyDescriptor.Any("orders.read"));
+        Assert.Throws<ArgumentException>(() => PermissionPolicyDescriptor.All());
     }
 
     [Fact]

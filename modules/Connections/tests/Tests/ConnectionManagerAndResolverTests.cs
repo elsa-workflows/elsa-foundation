@@ -3,11 +3,11 @@ using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Management;
-using Elsa.Connections.Management.Update;
 using Elsa.Connections.Core.OAuth;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
+using Elsa.Connections.Management.Update;
 using Elsa.Connections.Persistence;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;
@@ -15,13 +15,11 @@ using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
-using Elsa.Secrets.Types;
 using Elsa.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Elsa.Connections.Tests;
@@ -1678,7 +1676,9 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     {
         ["Elsa:Credentials:payments:Kind"] = "configuration",
         ["Elsa:Credentials:payments:Token"] = "cfg-token",
-        ["Elsa:Credentials:payments:TokenType"] = "Bearer"
+        ["Elsa:Credentials:payments:TokenType"] = "Bearer",
+        ["Elsa:Credentials:payments:AllowedHosts:0"] = "pay.example",
+        ["Elsa:Credentials:shared:AllowedHosts:0"] = "api.example"
     }).Build();
 
     private static CreateConnectionRequest BearerConnection(string name, IDictionary<string, ConnectionSecretFieldInput> secretFields) => new()
@@ -1704,7 +1704,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
 
     private async Task RevokeSecretAsync(string name)
     {
-        var secrets = _provider.GetRequiredService<ISecretRepository>();
+        var secrets = _provider.GetRequiredService<ISecretRecordStore>();
         var (secret, revision) = (await secrets.FindWithRevisionAsync(Tenant, name))!;
         secret.Revoke();
         Assert.Equal(SecretRevisionSaveStatus.Saved, (await secrets.SaveAsync(secret, revision)).Status);
@@ -1804,17 +1804,6 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             if (OnDelete?.Invoke(name) is { } fault)
                 throw fault;
             return Inner.DeleteAsync(tenantId, name, cancellationToken);
-        }
-    }
-
-    /// <summary>Sends what the Connections operations log to one logger and drops the rest.</summary>
-    private sealed class ConnectionsLoggerProvider(ILogger logger) : ILoggerProvider
-    {
-        public ILogger CreateLogger(string categoryName) =>
-            categoryName.StartsWith("Elsa.Connections.", StringComparison.Ordinal) ? logger : NullLogger.Instance;
-
-        public void Dispose()
-        {
         }
     }
 

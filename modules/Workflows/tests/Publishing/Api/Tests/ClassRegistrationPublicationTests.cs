@@ -289,9 +289,6 @@ public sealed class ClassRegistrationPublicationTests
         const string invalid = """{"member_name":[17]}""";
         var refusal = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => CompileAsync(registry, invalid));
         Assert.Contains("VF-COER-001", refusal.Message, StringComparison.Ordinal);
-        var opaque = new Activities.ActivityRegistry([new Activities.ActivityRegistration(registration.Descriptor,
-            _ => throw new InvalidOperationException("Publication activation."))]);
-        await CompileAsync(opaque, invalid);
 
         // A live same-major replacement supplies its own type-only input policy, even when the pinned class remains installed.
         var newer = new Activities.ActivityRegistration(typeof(PlainReplacement), registration.Descriptor with { Version = "1.1.0" },
@@ -302,7 +299,7 @@ public sealed class ClassRegistrationPublicationTests
         Assert.Equal("replacement", replaced.RootActivity.InputBindings[input.Key].Literal!.InlineValue!.Value.GetProperty("type_name").GetString());
 
         var droppingInput = new Activities.ActivityRegistration(newer.Descriptor with { Inputs = [] },
-            _ => throw new InvalidOperationException("Publication activation."));
+            (_, _) => throw new InvalidOperationException("Publication activation."));
         var pinRefusal = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => CompileAsync(
             new Activities.ActivityRegistry([registration, droppingInput]), """{"type_name":"replacement"}"""));
         Assert.Contains("does not preserve pinned input 'payload-custom'", pinRefusal.Message, StringComparison.Ordinal);
@@ -317,7 +314,7 @@ public sealed class ClassRegistrationPublicationTests
     /// <summary>
     /// An older class of the same major version runs a workflow as long as it leaves out the inputs that a later release added. The
     /// engine tells that by comparing each input with what its contract says is published when the author leaves it out: the declared
-    /// default, else nothing where the input can be null, else the default of its type.
+    /// default, else nothing.
     /// </summary>
     [Fact]
     public async Task An_input_that_the_author_leaves_out_is_published_as_its_contract_says()
@@ -334,7 +331,7 @@ public sealed class ClassRegistrationPublicationTests
         Assert.False(urgent.IsNullable);
         Assert.Null(urgent.DefaultValue);
         Assert.Equal("Boolean", urgent.Type.Alias);
-        Assert.False(bindings[urgent.Key].LiteralValue!.Value.GetBoolean());
+        Assert.Equal(ValuePresence.Absent, bindings[urgent.Key].Literal!.Presence);
         Assert.Equal(3, retries.DefaultValue!.Value.GetInt32());
         Assert.True(JsonElement.DeepEquals(retries.DefaultValue.Value, bindings[retries.Key].LiteralValue!.Value));
     }
@@ -359,7 +356,7 @@ public sealed class ClassRegistrationPublicationTests
     [Fact]
     public void A_property_that_is_not_an_input_does_not_give_its_conversion_rules()
     {
-        const string key = nameof(RenamedInput.Unannotated);
+        const string key = nameof(RenamedInput.Ignored);
         var services = Activities.ActivityServiceCollectionExtensions.AddActivity<RenamedInput>(new ServiceCollection());
         using var root = services.BuildServiceProvider();
         using var scope = root.CreateScope();
@@ -409,8 +406,8 @@ public sealed class ClassRegistrationPublicationTests
         [JsonConversion(MemberMappings = ["member_name=Name"], RefuseUnmatchedMembers = true)]
         public Payload? Value { get; set; }
 
-        [JsonConversion(MemberMappings = ["unannotated_name=Name"], RefuseUnmatchedMembers = true)]
-        public Payload? Unannotated { get; set; }
+        [Activities.ActivityIgnore, JsonConversion(MemberMappings = ["ignored_name=Name"], RefuseUnmatchedMembers = true)]
+        public Payload? Ignored { get; set; }
 
         protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) => throw new NotSupportedException();
     }

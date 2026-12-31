@@ -43,7 +43,7 @@ internal sealed class ElsaHost : IAsyncDisposable
 
     /// <summary>
     /// Starts a new container, which has only its host id in common with the one before it, and waits until it can work. A host that doesn't reach
-    /// PostgreSQL while it starts ends, and gets another try, as an orchestrator gives it.
+    /// PostgreSQL while it starts has to wait for it: one that ends would be restarted over and over by an orchestrator.
     /// </summary>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -54,8 +54,8 @@ internal sealed class ElsaHost : IAsyncDisposable
         while (!await IsHealthyAsync(client, cancellationToken))
         {
             if (limit.Elapsed > TimeSpan.FromMinutes(5)) throw new TimeoutException($"{Name} is not ready after five minutes. See the logs in {_settings.Output}.");
+            if (_process!.HasExited) throw new TimeoutException($"{Name} never gets ready: it ended while it was starting. See the logs in {_settings.Output}.");
             await Task.Delay(500, cancellationToken);
-            if (_process!.HasExited) Run();
         }
 
         IsReady = true;
@@ -100,6 +100,24 @@ internal sealed class ElsaHost : IAsyncDisposable
         await StartAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Replaces the shell of the running host, as an administrator does after a change of its settings. While PostgreSQL is away the
+    /// new shell can't start, and the old one goes on.
+    /// </summary>
+    public async Task ReloadAsync(CancellationToken cancellationToken)
+    {
+        var limit = Stopwatch.StartNew();
+        using var client = new HttpClient { BaseAddress = Address, Timeout = TimeSpan.FromMinutes(2) };
+        client.DefaultRequestHeaders.Add("X-Elsa-Module-Management-Key", _configuration.ManagementKey);
+        while (true)
+        {
+            using var answer = await client.PostAsync("_module-management/reload", null, cancellationToken);
+            if (limit.Elapsed > TimeSpan.FromMinutes(5)) throw new TimeoutException($"{Name} did not reload within five minutes: {await answer.Content.ReadAsStringAsync(cancellationToken)}");
+            if (answer.IsSuccessStatusCode) return;
+            await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
+        }
+    }
+
     /// <summary>Freezes the host, as a paused virtual machine does. It doesn't notice that time passes.</summary>
     public Task PauseAsync() => Command.RunAsync("docker", "pause", _container);
 
@@ -126,7 +144,6 @@ internal sealed class ElsaHost : IAsyncDisposable
         string[] run =
         [
             "docker", "run", "--rm", "--name", _container, "--network", "host",
-            "--volume", $"{_configuration.ShellsFile}:/app/shells.json:ro",
             "--env-file", _configuration.EnvironmentFile,
             "--env", $"ASPNETCORE_URLS={Address}",
             "--env", $"Elsa__Cluster__Membership__HostId={Name}",

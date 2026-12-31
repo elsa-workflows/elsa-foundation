@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="../../../../../foundation/Actors/tests/Simulation/Elsa.Actors.Simulation.csproj" />
+    <Using Include="Elsa.Actors.Durable" />
+    <Using Include="Elsa.Actors.Simulation" />
+    <Using Include="Elsa.Actors.Testing" />
+    <Compile Include="../InMemoryActorFixture.cs" Link="InMemoryActorFixture.cs" />
     <ProjectReference Include="../../../Persistence/InMemory.Testing/Elsa.Workflows.Engine.Persistence.InMemory.Testing.csproj" />
     <ProjectReference Include="../../../../src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />
     <ProjectReference Include="../../../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
@@ -8,6 +13,6 @@
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
     <Using Include="Elsa.Actors.Hosting" />
     <Using Include="Elsa.Workflows.Engine.Durable" />
-    <Using Include="Elsa.Workflows.Engine.Partitions" />
+    <Using Include="Elsa.Actors.Partitions" />
   </ItemGroup>
 </Project>

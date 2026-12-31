@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.Authorization;
 
 namespace Elsa.Foundation.Identity.Core.Authorization;
 
@@ -68,7 +67,14 @@ public interface ICurrentSubjectPermissionAuthorizer
         CancellationToken cancellationToken = default);
 }
 
-public sealed record CurrentSubjectPermissionRequest(string TenantId, string SubjectId, string Permission, object? Resource = null);
+public sealed record CurrentSubjectPermissionRequest(string TenantId, string SubjectId, string Permission, object? Resource = null)
+{
+    /// <summary>
+    /// Roles of the session that asks, for a check during its own request. Leave it out for later work, and where the
+    /// answer must hold without that session.
+    /// </summary>
+    public IReadOnlyCollection<string> SessionRoleIds { get; init; } = [];
+}
 
 public enum CurrentSubjectPermissionStatus
 {
@@ -88,6 +94,13 @@ public sealed record CurrentSubjectPermissionResult(CurrentSubjectPermissionStat
 
 public interface IPermissionResourceHandler
 {
+    /// <summary>
+    /// Return false only when this handler cannot hide individual items for the requested permission.
+    /// Collection queries use this declaration to decide whether they need a visibility filter.
+    /// The normal permission check still runs. Compare keys using <see cref="PermissionKey.Normalize"/>.
+    /// </summary>
+    bool MayRestrictIndividualResources(string permission) => true;
+
     ValueTask<PermissionEvaluationResult?> EvaluateAsync(PermissionEvaluationContext context, CancellationToken cancellationToken = default);
 }
 
@@ -193,6 +206,11 @@ public static class IdentityClaimTypes
     public const string ExternalSubject = "elsa.identity.external_subject";
     public const string TokenSubjectKey = "elsa.identity.token_subject";
     public const string SessionId = "elsa.identity.session_id";
+    /// <summary>
+    /// A role that holds for this session and isn't saved on the user. A check against the stored user doesn't see it
+    /// unless the caller passes it along. Stripped from incoming external principals like every internal claim.
+    /// </summary>
+    public const string SessionRole = "elsa.identity.session_role";
 }
 
 public static class DefaultIdentityPermissionKeys
@@ -220,32 +238,4 @@ public static class DefaultIdentityPermissionKeys
     public const string IdentitySessionsManage = "identity/sessions:manage";
     public const string IdentityLinksRead = "identity/links:read";
     public const string IdentityLinksManage = "identity/links:manage";
-}
-
-public sealed record PermissionAuthorizationRequirement(string Permission) : IAuthorizationRequirement;
-
-public sealed record PermissionSetAuthorizationRequirement : IAuthorizationRequirement
-{
-    public PermissionSetAuthorizationRequirement(PermissionRequirementMode mode, IReadOnlyList<string> permissions)
-    {
-        ArgumentNullException.ThrowIfNull(permissions);
-
-        if (mode is not (PermissionRequirementMode.Any or PermissionRequirementMode.All))
-            throw new ArgumentOutOfRangeException(nameof(mode));
-
-        var canonicalPermissions = permissions
-            .Select(PermissionKey.NormalizeRequirement)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(permission => permission, StringComparer.Ordinal)
-            .ToArray();
-        if (canonicalPermissions.Length == 0)
-            throw new ArgumentException("At least one permission is required.", nameof(permissions));
-
-        Mode = mode;
-        Permissions = Array.AsReadOnly(canonicalPermissions);
-    }
-
-    public PermissionRequirementMode Mode { get; }
-
-    public IReadOnlyList<string> Permissions { get; }
 }

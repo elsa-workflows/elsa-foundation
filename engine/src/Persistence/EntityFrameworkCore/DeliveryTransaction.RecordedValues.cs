@@ -1,3 +1,4 @@
+using Elsa.Actors.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
@@ -8,10 +9,8 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 internal sealed partial class DeliveryTransaction
 {
     public async Task<StoredRecordedValue?> HoldRecordedValueAsync(RecordedValueKey key, CancellationToken token) =>
-        await store.Dialect.Hold<RecordedValueEntity>(store.Engine,
-                "\"Tenant\" = {0} AND \"Reference\" = {1} AND \"Revision\" = {2} AND \"Ordinal\" = {3} AND \"ActivityExecution\" = {4}",
-                key.Tenant, key.Reference, key.Revision, key.Ordinal, key.ActivityExecution).SingleOrDefaultAsync(token) is { } row
-            ? new((ActorRecordedValueStatus)row.Status, row.ExpiresAt, row.Payload) : null;
+        await HoldRowAsync(key, token) is { } row
+            ? new((ActorRecordedValueStatus)row.Status, row.ExpiresAt, CompressedContent.Decompress(row.Payload)) : null;
 
     public Task AddRecordedValueReadAsync(RecordedValueKey key, string subject, string correlation, long at, CancellationToken token)
     {
@@ -23,16 +22,17 @@ internal sealed partial class DeliveryTransaction
         return store.Engine.SaveChangesAsync(token);
     }
 
-    public async Task EraseRecordedValueAsync(RecordedValueKey key, CancellationToken token)
+    public async Task<bool> EraseRecordedValueAsync(RecordedValueKey key, CancellationToken token)
     {
-        var row = (await store.Engine.Set<RecordedValueEntity>().FindAsync([key.Tenant, key.Reference, key.Revision, key.Ordinal], token))!;
-        await RemovePayloadsAsync([row], ActorRecordedValueStatus.Erased, token);
+        if (await HoldRowAsync(key, token) is not { } row) return false;
+        if (row.Payload is not null) await RemovePayloadsAsync([row], ActorRecordedValueStatus.Erased, token);
+        return true;
     }
 
     public async Task<int> ExpireRecordedValuesAsync(string tenant, long now, int limit, CancellationToken token)
     {
         // Only the keys are read: the payloads that go can be large.
-        var expired = await store.Dialect.HoldFree<RecordedValueEntity>(store.Engine, "\"Tenant\" = {0} AND \"ExpiresAt\" <= {1}",
+        var expired = await store.Db.HoldFree<RecordedValueEntity>(store.Engine, "\"Tenant\" = {0} AND \"ExpiresAt\" <= {1}",
                 nameof(RecordedValueEntity.ExpiresAt), limit, tenant, now)
             .Select(row => new RecordedValueEntity
             {
@@ -43,6 +43,11 @@ internal sealed partial class DeliveryTransaction
         await RemovePayloadsAsync(expired, ActorRecordedValueStatus.Expired, token);
         return expired.Count;
     }
+
+    private Task<RecordedValueEntity?> HoldRowAsync(RecordedValueKey key, CancellationToken token) =>
+        store.Db.Hold<RecordedValueEntity>(store.Engine,
+            "\"Tenant\" = {0} AND \"Reference\" = {1} AND \"Revision\" = {2} AND \"Ordinal\" = {3} AND \"ActivityExecution\" = {4}",
+            key.Tenant, key.Reference, key.Revision, key.Ordinal, key.ActivityExecution).SingleOrDefaultAsync(token);
 
     private Task RemovePayloadsAsync(IReadOnlyList<RecordedValueEntity> rows, ActorRecordedValueStatus status, CancellationToken token)
     {

@@ -51,6 +51,7 @@ export default defineConfig({
       include: [
         "src/**/*.ts",
         "../Client/src/sdk/**/*.ts",
+        "../Client/src/sdk/**/*.tsx",
         "../Client/src/auth/**/*.ts",
         "../Client/src/auth/**/*.tsx"
       ],

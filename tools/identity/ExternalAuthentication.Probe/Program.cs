@@ -312,8 +312,8 @@ static ConnectionRecord Connection(string key, string displayName, string issuer
 };
 internal sealed class ProbeSecrets(string clientSecret, bool available) : ISecretValueResolver
 {
-    public ValueTask<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult(available && (reference.Name is "client-company" or "client-partner") && (reference.TypeName is null or "text") && (reference.Scope is null or "identity/external")
+    public Task<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default) =>
+        Task.FromResult(available && (reference.Name is "client-company" or "client-partner") && (reference.TypeName is null or "text") && (reference.Scope is null or "identity/external")
             ? ResolvedSecret.Success(clientSecret, new() { Id = reference.Name, TenantId = tenantId, Name = reference.Name, Scope = reference.Scope, Status = SecretStatus.Active, CurrentVersion = 1 })
             : ResolvedSecret.Failure(SecretResolutionFailureCode.NotFound, "Unknown owned probe reference."));
 }

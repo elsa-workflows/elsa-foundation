@@ -15,6 +15,8 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 // engine, and the stored rows must equal one expected result.
 internal static partial class PlaybackChecks
 {
+    private static readonly string LongestActivityId = new('f', 64);
+
     // Each array is one record message, so one journal row. The first row (the probe's start) holds f1.
     private static readonly string[] ParityCorpus =
     [
@@ -51,7 +53,11 @@ internal static partial class PlaybackChecks
          {"NativeStructure":1,"Kind":5,"At":1000,"Frame":"self","Node":"n","Parent":"self"}]
         """,
         "[" + string.Join(", ", Enumerable.Range(0, 12).Select(i =>
-            $$"""{"NativeStructure":1,"Kind":2,"At":{{i}},"Frame":"w{{i}}","Node":"n","Parent":"{{(i == 0 ? "d2" : "w" + (i - 1))}}"}""")) + "]"
+            $$"""{"NativeStructure":1,"Kind":2,"At":{{i}},"Frame":"w{{i}}","Node":"n","Parent":"{{(i == 0 ? "d2" : "w" + (i - 1))}}"}""")) + "]",
+        $$"""
+        [{"NativeStructure":1,"Kind":2,"At":1004,"Frame":"{{LongestActivityId}}","Node":"n"},
+         {"NativeStructure":1,"Kind":2,"At":1005,"Frame":"at-limit-child","Node":"n","Parent":"{{LongestActivityId}}"}]
+        """
     ];
 
     /// <summary>A step the corpus must store: its corpus row and place in it, its parent, its observation and the scopes that hold it (none when its parents do not reach a root).</summary>
@@ -78,7 +84,9 @@ internal static partial class PlaybackChecks
         Step(2, 1, "zz", "f1", 2, 1000, "late", "zz", "f1"),
         Step(2, 3, "self", "self", 5, 1000, "n"),
         .. Enumerable.Range(0, 12).Select(i => Step(3, i, "w" + i, i == 0 ? "d2" : "w" + (i - 1), 2, i, "n",
-            [.. Enumerable.Range(0, i + 1).Select(scope => "w" + scope), "d2", "a", "f1"]))
+            [.. Enumerable.Range(0, i + 1).Select(scope => "w" + scope), "d2", "a", "f1"])),
+        Step(4, 0, LongestActivityId, null, 2, 1004, "n", LongestActivityId),
+        Step(4, 1, "at-limit-child", LongestActivityId, 2, 1005, "n", "at-limit-child", LongestActivityId)
     ];
 
     internal static async Task<int> RunWriterParityAsync(bool server)
@@ -135,9 +143,10 @@ internal static partial class PlaybackChecks
                 [{"NativeStructure":1,"Kind":6,"At":1000,"Frame":"incident","Node":"n","Parent":"f1","Code":"test\u0000incident","Open":true},
                  {"NativeStructure":1,"Kind":7,"At":1001,"Frame":"warning","Node":"n","Parent":"f1","Code":"test.warning","Message":"not a playback value","Severity":"Information","Details":{"fixture":"not a playback value"}},
                  {"NativeStructure":1,"Kind":7,"At":1002,"Frame":"f1","Node":"n","Code":"test.warning","Message":"","Severity":"Warning"},
+                 {"NativeStructure":1,"Kind":8,"At":1002,"Frame":"incident","Node":"n","Parent":"f1","Successor":"retried","Reason":"not a playback value"},
                  {"NativeStructure":1,"Kind":3,"At":1003,"Frame":"f1","Node":"n"},
                  {"NativeStructure":1,"Kind":2,"At":1003,"Frame":"after-diagnostic","Node":"after","Parent":"f1"}]
-                """, 5);
+                """, 6);
             var diagnosticUpper = expected;
             await VerifyDiagnosticPlaybackAsync();
             var rowStarts = new long[ParityCorpus.Length];
@@ -155,7 +164,8 @@ internal static partial class PlaybackChecks
                 """[{"NativeStructure":1,"Kind":7,"At":1003,"Frame":"f1","Node":"n","Code":"test.warning","Message":"m","Severity":"Error"}]""",
                 """[{"NativeStructure":1,"Kind":7,"At":1003,"Frame":"f1","Node":"n","Code":"test.warning","Message":"m","Severity":"Warning","Details":{"bad":42}}]""",
                 """[{"NativeStructure":1,"Kind":7,"At":1003,"Frame":"f1","Node":"n","Code":"test.warning","Code":"other","Message":"m","Severity":"Warning"}]""",
-                """[{"NativeStructure":1,"Kind":8,"At":1003,"Frame":"f1","Node":"n","Code":"test.future"}]""",
+                """[{"NativeStructure":1,"Kind":9,"At":1003,"Frame":"f1","Node":"n","Code":"test.future"}]""",
+                """[{"NativeStructure":1,"Kind":8,"At":1003,"Frame":"f1","Node":"n","Successor":"f2"}]""",
                 // An activity id is a key of at most 64 characters. A longer one must not fail the commit.
                 $$"""[{"NativeStructure":1,"Kind":2,"At":1003,"Frame":"{{new string('f', 65)}}","Node":"n"}]""",
                 $$"""[{"NativeStructure":1,"Kind":2,"At":1003,"Frame":"long-parent","Node":"n","Parent":"{{new string('p', 65)}}"}]"""
@@ -169,7 +179,7 @@ internal static partial class PlaybackChecks
                 "a reopened reader still refuses malformed and unsupported observations above the frozen prefix");
 
             async Task<ActorPlaybackPage?> ReadPlaybackAsync(long? upper = null) =>
-                await new EfStore(Open)
+                await new ComposedStore(Open)
                     .Reads.ReadPlaybackAsync(scope.Tenant, probe.Id, new(100, null, null, null, upper), token);
 
             async Task VerifyDiagnosticPlaybackAsync()
@@ -177,7 +187,7 @@ internal static partial class PlaybackChecks
                 var page = await ReadPlaybackAsync(diagnosticUpper);
                 Require(page is { Availability: ActorPlaybackAvailability.Available, Count: 2, Items.Count: 2 } &&
                     page.Items[0].Observation == healthy.Items[0].Observation && page.Items[0].NextActivity == "after-diagnostic",
-                    "valid incidents and warnings leave the original and subsequent steps playable without diagnostic content");
+                    "valid incidents, warnings and retries leave the original and subsequent steps playable without diagnostic content");
             }
 
             async Task RecordDiagnosticRowAsync(string id, string payload, int count)
@@ -249,7 +259,7 @@ internal static partial class PlaybackChecks
                 using var expectedObservation = JsonDocument.Parse(wanted.Observation);
                 Require(JsonElement.DeepEquals(observation.RootElement, expectedObservation.RootElement), $"{label} keeps the observation of {wanted.Activity} ({step.Observation})");
                 // An activity is the first of its own scope without a row. No expected scopes: its path to the root is unknown.
-                var scopes = wanted.Scopes.Length == 0 ? [EfStore.UnknownScope] : wanted.Scopes.Where(scope => scope != wanted.Activity);
+                var scopes = wanted.Scopes.Length == 0 ? [PlaybackWriter.UnknownScope] : wanted.Scopes.Where(scope => scope != wanted.Activity);
                 Require(step.Scopes.Order(StringComparer.Ordinal).SequenceEqual(scopes.Order(StringComparer.Ordinal)),
                     $"{label} stores the scopes of {wanted.Activity}");
             }

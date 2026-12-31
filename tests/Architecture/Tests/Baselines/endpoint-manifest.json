@@ -383,6 +383,84 @@
       "contentTypes": [
         "application/json"
       ],
+      "displayName": "HTTP: GET /_elsa/studio/preferences/{namespace}/default",
+      "methods": [
+        "GET"
+      ],
+      "owner": "Elsa.Studio.Preferences.Api",
+      "ownerKind": "Module",
+      "responses": [
+        {
+          "bodyType": "Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument",
+          "contentTypes": [
+            "application/json"
+          ],
+          "statusCode": 200
+        },
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 401
+        },
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 403
+        }
+      ],
+      "route": {
+        "value": "/_elsa/studio/preferences/{param}/default"
+      },
+      "securityDisposition": {
+        "kind": "Permission",
+        "value": "Elsa.Permission:v1:a:Kg.U1RVRElPL1BSRUZFUkVOQ0VTOlJFQUQ"
+      },
+      "sourceIdentity": "ElsaStudioPreferencesApiEndpointsGetDefault"
+    },
+    {
+      "authoringModel": "Minimal API",
+      "contentTypes": [
+        "application/json"
+      ],
+      "displayName": "HTTP: PUT /_elsa/studio/preferences/{namespace}/default",
+      "methods": [
+        "PUT"
+      ],
+      "owner": "Elsa.Studio.Preferences.Api",
+      "ownerKind": "Module",
+      "responses": [
+        {
+          "bodyType": "Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument",
+          "contentTypes": [
+            "application/json"
+          ],
+          "statusCode": 200
+        },
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 401
+        },
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 403
+        }
+      ],
+      "route": {
+        "value": "/_elsa/studio/preferences/{param}/default"
+      },
+      "securityDisposition": {
+        "kind": "Permission",
+        "value": "Elsa.Permission:v1:a:Kg.U1RVRElPL1BSRUZFUkVOQ0VTL0RFRkFVTFRTOk1BTkFHRQ"
+      },
+      "sourceIdentity": "ElsaStudioPreferencesApiEndpointsPutDefault"
+    },
+    {
+      "authoringModel": "Minimal API",
+      "contentTypes": [
+        "application/json"
+      ],
       "displayName": "HTTP: GET /capabilities",
       "methods": [
         "GET"
@@ -3811,6 +3889,35 @@
         "value": "Elsa.Permission:v1:s:V09SS0ZMT1dTL1JVTlRJTUU6UkVBRA"
       },
       "sourceIdentity": "ElsaWorkflowsRuntimeApiEndpointsListInstancesPage"
+    },
+    {
+      "authoringModel": "Minimal API",
+      "contentTypes": [
+        "application/json"
+      ],
+      "displayName": "HTTP: POST runtime/workflows/instances/retry",
+      "methods": [
+        "POST"
+      ],
+      "owner": "WorkflowsRuntimeApi",
+      "ownerKind": "Module",
+      "responses": [
+        {
+          "bodyType": "System.Collections.Generic.IReadOnlyList\u00601[[Elsa.Workflows.Runtime.Api.Runs.EngineRunsRetry\u002BRunView, Elsa.Workflows.Runtime.Api, Version=4.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+          "contentTypes": [
+            "application/json"
+          ],
+          "statusCode": 200
+        }
+      ],
+      "route": {
+        "value": "/runtime/workflows/instances/retry"
+      },
+      "securityDisposition": {
+        "kind": "Permission",
+        "value": "Elsa.Permission:v1:s:V09SS0ZMT1dTL1JVTlRJTUU6TUFOQUdF"
+      },
+      "sourceIdentity": "RetryWorkflowRuns"
     },
     {
       "authoringModel": "Minimal API",

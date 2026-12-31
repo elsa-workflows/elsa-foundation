@@ -20,6 +20,8 @@ using Elsa.Workflows.Engine.Serving.ActivationStrategies;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
+using Elsa.Workflows.Engine.Core.WorkloadClasses;
+using Elsa.Workflows.Engine.Hosting.WorkloadClasses;
 using Elsa.Workflows.Engine.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -104,9 +106,9 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         Category = "Performance", DefaultValue = "1000")]
     public int TenantRequestsPerSecond { get; set; } = 1000;
 
-    /// <summary>Unset: the default pool alone, which every job without a pool under <see cref="Jobs"/> is in.</summary>
+    /// <summary>Unset: the default pool alone, which every job is in that gets no pool from <see cref="Jobs"/> or <see cref="WorkloadClasses"/>.</summary>
     [ManifestSetting(DisplayName = "Job pools",
-        Description = "The worker pools that this host is in. It runs the background jobs of these pools and no others. Unset puts it in the pool 'default', where every job goes that has no Pool under Jobs.",
+        Description = "The worker pools that this host is in. It runs the background jobs of these pools and no others. Unset puts it in the pool 'default', where every job goes that has no Pool under Jobs and no JobPool from its workload class.",
         Category = "Runtime")]
     public string[]? JobPools { get; set; }
 
@@ -116,11 +118,23 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         Category = "Runtime")]
     public int? JobAttempts { get; set; }
 
+    /// <summary>A stopping host that gives a job back counts too, so a low limit also ends long jobs that several deployments interrupt.</summary>
+    [ManifestSetting(DisplayName = "Lost job attempts",
+        Description = "How many attempts of a background job may be lost, because the host died or stopped, before the job fails instead of running again. It keeps a job that ends its host every time from taking down one host after another.",
+        Category = "Runtime", DefaultValue = "10")]
+    public int LostJobAttempts { get; set; } = 10;
+
     /// <summary>The settings of single jobs, by the name of the job. A background activity's job has the name of its activity type.</summary>
     [ManifestSetting(DisplayName = "Jobs",
         Description = "Settings of single background jobs, by job name or activity type: MaxAttempts, FirstDelay and Pool. They cannot turn retries on for a job whose module leaves them off.",
         Category = "Runtime")]
     public IDictionary<string, JobSettings>? Jobs { get; set; }
+
+    /// <summary>Unset: all work is ordinary work.</summary>
+    [ManifestSetting(DisplayName = "Workload classes",
+        Description = "Kinds of work, by name, that get their own part of the engine so that other workflows don't wait behind them: Number, Workers, Workflows, Sources and JobPool. Every host needs the same classes. Needs a database server.",
+        Category = "Performance")]
+    public IDictionary<string, WorkloadClassSettings>? WorkloadClasses { get; set; }
 
     [ManifestSetting(DisplayName = "Tenant", Description = "The tenant bound to this shell's engine ingress and reads.", Category = "Runtime", DefaultValue = "default")]
     public string Tenant { get; set; } = "default";
@@ -181,7 +195,8 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         if (TenantRequestsPerSecond < 1)
             throw new InvalidOperationException("Set TenantRequestsPerSecond to 1 or more.");
         var publisherScope = PreparedStandaloneStarts ? EmbeddedActorTenant.Bind(Tenant) : null;
-        var storage = EngineShellStorage.Create(Provider, SqlitePath, ConnectionString, TenantRequestsPerSecond, publisherScope);
+        var storage = EngineShellStorage.Create(Provider, SqlitePath, ConnectionString, TenantRequestsPerSecond, publisherScope,
+            WorkloadClasses is { Count: > 0 } ? new(WorkloadClasses, EmbeddedActorTenant.Bind(Tenant).Tenant) : null);
         PreparedStandaloneRequestFanOut = storage.ServesStandaloneSources;
         PreparedStandaloneRequestResponses = storage.ServesStandaloneSources;
         if (storage.IsSelected) ConfigureStoreSettings(storage);
@@ -210,7 +225,7 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         storage.AtomicFirstTurnSetting = AtomicFirstTurn;
         storage.AtomicFirstTurnOwnersSetting = AtomicFirstTurnOwners;
         storage.AtomicGroupCommit = AtomicGroupCommit ?? true;
-        storage.AtomicGroupCommitInFlight = AtomicGroupCommitInFlight ?? Elsa.Workflows.Engine.Actors.InlineRootRequests.DefaultGroupCommitInFlight;
+        storage.AtomicGroupCommitInFlight = AtomicGroupCommitInFlight ?? InlineRootRequests.DefaultGroupCommitInFlight;
     }
 
     public void PostConfigureServices(IServiceCollection services)
@@ -228,6 +243,7 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
             }
         }
         services.TryAddSingleton<IWorkflowExecutableStartPolicy, AllowWorkflowExecutableStartPolicy>();
+        if (WorkloadClasses is { Count: > 0 }) services.TryAddSingleton<IWorkloadClassifier>(new ConfiguredWorkloadClassifier(WorkloadClasses));
         // IRuntimeSecretMask is a replacement contract: this host registers its default with TryAdd, so a host that composes
         // its own first keeps it, and a second registration fails startup here, naming each, instead of the last one winning.
         var masks = ImplementationsOf(services, typeof(IRuntimeSecretMask));
@@ -235,6 +251,8 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
             throw new Elsa.Workflows.Runtime.Core.Exceptions.MultipleRuntimeSecretMasksException(masks);
         if (ImplementationsOf(services, typeof(IJobDispatcher)) is { Length: > 1 } dispatchers)
             throw new InvalidOperationException($"A host can leave its background jobs to one scheduler, but several are registered: {string.Join(", ", dispatchers)}.");
+        if (ImplementationsOf(services, typeof(IWorkloadClassifier)) is { Length: > 1 } classifiers)
+            throw new InvalidOperationException($"A host has one workload classifier, but several are registered: {string.Join(", ", classifiers)}.");
     }
 
     private static string[] ImplementationsOf(IServiceCollection services, Type contract) => services
@@ -260,14 +278,18 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         var valueRecording = ValueRecordingLimits();
         if (JobsPerHost < 1 || JobsPerWorkflow < 1)
             throw new InvalidOperationException("Set JobsPerHost and JobsPerWorkflow to 1 or more.");
+        if (LostJobAttempts < 1)
+            throw new InvalidOperationException("Set LostJobAttempts to 1 or more.");
         if (JobAttempts < 1 || Jobs?.Values.Any(job => job.MaxAttempts < 1 || job.FirstDelay < TimeSpan.Zero) == true)
             throw new InvalidOperationException("Set JobAttempts, and MaxAttempts under Jobs, to 1 or more, and FirstDelay to zero or longer.");
         var pools = JobPools ?? [JobPool.Default];
-        if (pools.Length == 0 || !pools.Concat(Jobs?.Values.Select(job => job.Pool).OfType<string>() ?? []).All(JobPool.IsName))
-            throw new InvalidOperationException("Name at least one pool in JobPools, or leave it out. A pool name there, and in Pool under Jobs, " +
-                "has 1 to 64 letters, digits, dashes and underscores.");
-        var jobs = new EngineJobSettings(JobsPerHost, JobsPerWorkflow, JobAttempts, new Dictionary<string, JobSettings>(Jobs ?? new Dictionary<string, JobSettings>(), StringComparer.OrdinalIgnoreCase),
-            [.. pools.Select(pool => pool.ToLowerInvariant()).Distinct()]);
+        var classPools = (WorkloadClasses?.Values ?? []).Where(settings => settings.JobPool is not null)
+            .ToDictionary(settings => settings.Number, settings => settings.JobPool!.ToLowerInvariant());
+        if (pools.Length == 0 || !pools.Concat(Jobs?.Values.Select(job => job.Pool).OfType<string>() ?? []).Concat(classPools.Values).All(JobPool.IsName))
+            throw new InvalidOperationException("Name at least one pool in JobPools, or leave it out. A pool name there, in Pool under Jobs, and in " +
+                "JobPool under WorkloadClasses has 1 to 64 letters, digits, dashes and underscores.");
+        var jobs = new EngineJobSettings(JobsPerHost, JobsPerWorkflow, JobAttempts, LostJobAttempts, new Dictionary<string, JobSettings>(Jobs ?? new Dictionary<string, JobSettings>(), StringComparer.OrdinalIgnoreCase),
+            [.. pools.Select(pool => pool.ToLowerInvariant()).Distinct()], classPools);
         services.AddSingleton(jobs);
         services.AddSingleton<EngineJobs>();
         services.AddSingleton(storage);
@@ -297,7 +319,6 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
             return current => ReferenceEquals(current, admission) ? admission.InvocationId : null;
         });
         services.AddSingleton(retention);
-        services.AddSingleton(new ShellRestartRequirement(SelectedFeatureName));
         services.AddSingleton(sp =>
         {
             var scopes = sp.GetRequiredService<IServiceScopeFactory>();
@@ -343,12 +364,17 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         services.AddSingleton(sp =>
         {
             storage.MigrateOptions = sp.GetRequiredService<IOptions<EfMigrateOptions>>().Value;
+            storage.Workloads?.Use(sp.GetRequiredService<IWorkloadClassifier>(), sp.GetRequiredService<EngineServing>().Registry,
+                sp.GetRequiredService<ILogger<WorkloadPlacement>>());
             // The runtime looks for the dispatcher when it starts, because a dispatcher may use IJobRunner, which needs the runtime.
             return new EngineShellRuntime(storage, sp.GetRequiredService<EngineServing>(), sp.GetRequiredService<PortableNativeExpressions>(),
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILoggerFactory>(),
             persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, testTenant, sp.GetRequiredService<EngineJobs>(),
-            sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>(), sp.GetService<IJobDispatcher>, sp.GetService<EngineEventPublicationRelay>(), PreparedStandaloneStarts, valueRecording);
+            JobStopGrace(sp.GetRequiredService<IOptions<HostOptions>>().Value.ShutdownTimeout), sp.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? default,
+            sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>(), sp.GetService<IJobDispatcher>,
+            sp.GetRequiredService<StuckEngine>().End, sp.GetService<EngineEventPublicationRelay>(), PreparedStandaloneStarts, valueRecording);
         });
+        services.AddSingleton<StuckEngine>();
         services.AddSingleton<IJobRunner, EngineJobRunner>();
         if (storage.ServesStandaloneSources)
             services.AddSingleton<IRuntimeAuthoredStandaloneEventAvailability, EngineStandaloneEventAvailability>();
@@ -404,10 +430,13 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         services.AddShellTerminator<StopEngineShell>(LifecyclePhase.Start, order: 100);
     }
 
-    private static void AddStoreServices(IServiceCollection services, EngineShellStorage storage)
+    private void AddStoreServices(IServiceCollection services, EngineShellStorage storage)
     {
         if (storage.CanSharePublicationState)
             services.AddScoped<IWorkflowActivationRouteGuard, EnginePeerRouteGuard>();
+        else
+            // A reload runs the new engine beside the old one for a while, as two hosts would.
+            services.AddSingleton(new ShellRestartRequirement(SelectedFeatureName));
     }
 
     internal virtual void ConfigureHostServices(IServiceCollection services, EngineShellStorage storage, BoundScope tenant)
@@ -459,4 +488,8 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
     private bool ServesRequestEndpoints(IServiceProvider services) =>
         AllowsRequestEndpoints && services.GetRequiredService<IServiceProviderIsService>()
             .IsService(typeof(IRuntimePreparedRequestAdapter));
+
+    // A third for requests that wait for an answer, a third for jobs, and the rest to save and hand over the workflows.
+    private static TimeSpan JobStopGrace(TimeSpan shutdownTimeout) =>
+        shutdownTimeout == Timeout.InfiniteTimeSpan ? shutdownTimeout : shutdownTimeout / 3;
 }

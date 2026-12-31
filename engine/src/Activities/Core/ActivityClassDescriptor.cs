@@ -1,7 +1,9 @@
+using System.Collections;
 using System.ComponentModel;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Elsa.Primitives.Extensions;
 using Elsa.Primitives.Models;
 
@@ -15,12 +17,11 @@ internal static class ActivityClassDescriptor
     {
         if (type.IsAbstract)
             throw new InvalidOperationException($"Activity class '{type.FullName}' must be concrete.");
-        var declaration = type.GetCustomAttribute<ActivityAttribute>(inherit: false) ??
-            throw new InvalidOperationException($"Activity class '{type.FullName}' must declare an activity key.");
+        var declaration = type.GetCustomAttribute<ActivityAttribute>(inherit: false);
         var version = VersionAttribute.Of(type);
         var result = ResultType(type);
-        var inputs = DeclaredInputs(type).Select(input => ReadInput(type, input.Member, input.Attribute)).ToArray();
-        var outputs = result?.GetProperties(InstanceProperties).Select(ReadOutput).OfType<ActivityOutputDescriptor>().ToArray() ?? [];
+        var inputs = ActivityInputAttribute.InputsOf(type).Select(input => ReadInput(type, input.Property, input.Key)).ToArray();
+        var outputs = DeclaredOutputs(result).Select(ReadOutput).ToArray();
         var outcomes = type.GetCustomAttributes<ActivityOutcomeAttribute>().Select(outcome => outcome.Key).ToArray();
         var slots = type.GetCustomAttributes<ActivityChildSlotAttribute>().Select(ReadSlot).ToArray();
         var structure = type.GetCustomAttribute<ActivityStructureAttribute>();
@@ -40,18 +41,18 @@ internal static class ActivityClassDescriptor
         var replacedTypes = type.GetCustomAttributes<ReplacesActivityTypeAttribute>(inherit: false)
             .Select(replaced => replaced.TypeName).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
-        return new ActivityDescriptor(declaration.Type, version, kind, inputs, outputs, outcomes, slots,
+        return new ActivityDescriptor(ActivityAttribute.KeyOf(type), version, kind, inputs, outputs, outcomes, slots,
             structure is null ? null : new(structure.Kind, structure.SchemaVersion, structure.Mode, structure.SupportsScopedVariables),
             type.IsDefined(typeof(TriggerActivityAttribute)),
             type.GetCustomAttribute<ActivitySideEffectProfileAttribute>()?.Profile ?? SideEffectProfile.External,
-            type.IsDefined(typeof(EffectFreeAttribute)), type.IsDefined(typeof(WaitsOnTimerOnlyAttribute)),
-            background is null ? null : new(TimeoutInputKey(type, background.TimeoutInput), background.DefaultTimeoutMilliseconds, background.TimeoutOutcome)
+            background is null ? null : new(InputKey(type, background.TimeoutInput), background.DefaultTimeoutMilliseconds, background.TimeoutOutcome)
             {
+                TimeoutFaultInput = InputKey(type, background.TimeoutFaultInput),
                 MaxAttempts = background.MaxAttempts, FirstRetryDelayMilliseconds = background.FirstRetryDelayMilliseconds
             },
-            new ActivityPresentation(DisplayName(type), Category(type), type.GetCustomAttribute<DescriptionAttribute>()?.Description, declaration.Icon)
+            new ActivityPresentation(DisplayName(type), Category(type), type.GetCustomAttribute<DescriptionAttribute>()?.Description, declaration?.Icon)
             {
-                IsDiscoverable = declaration.IsDiscoverable,
+                IsDiscoverable = declaration?.IsDiscoverable ?? true,
                 Palette = palette is null ? null : new(palette.ContainerModes, palette.SlotIds, palette.AncestorActivityTypes,
                     palette.ResourceKinds, palette.Description)
             })
@@ -63,7 +64,7 @@ internal static class ActivityClassDescriptor
             },
             CaseOutcomes = caseOutcomes is null ? null : new(caseOutcomes.SlotName, caseOutcomes.ModeProperty, caseOutcomes.EveryMatchMode),
             ScriptInput = scriptInput,
-            AccessesWorkflowState = declaration.AccessesWorkflowState,
+            AccessesWorkflowState = declaration?.AccessesWorkflowState ?? false,
             ReplacedTypes = replacedTypes.Length == 0 ? null : replacedTypes
         };
     }
@@ -77,10 +78,8 @@ internal static class ActivityClassDescriptor
             ? category
             : type.Assembly.GetName().Name?.Split('.', StringSplitOptions.RemoveEmptyEntries).LastOrDefault()?.Humanize();
 
-    private static string? TimeoutInputKey(Type type, string? name) =>
-        name is not null && type.GetProperty(name, InstanceProperties)?.GetCustomAttribute<ActivityInputAttribute>() is { } input
-            ? input.Key ?? name
-            : name;
+    private static string? InputKey(Type type, string? name) =>
+        ActivityInputAttribute.InputsOf(type).FirstOrDefault(input => input.Property.Name == name).Key ?? name;
 
     private static ActivityKind Kind(Type type)
     {
@@ -112,35 +111,64 @@ internal static class ActivityClassDescriptor
 
     internal static IReadOnlyCollection<Type> ValueTypes(Type type)
     {
-        var types = DeclaredInputs(type).Select(input => input.Member.PropertyType).ToHashSet();
+        var types = ActivityInputAttribute.InputsOf(type).Select(input => input.Property.PropertyType).ToHashSet();
         if (ResultType(type) is not { } result)
             return types;
         types.Add(result);
-        types.UnionWith(result.GetProperties(InstanceProperties)
-            .Where(property => property.IsDefined(typeof(OutputAttribute)))
-            .Select(property => property.PropertyType));
+        types.UnionWith(DeclaredOutputs(result).Select(property => property.PropertyType));
         return types;
     }
 
-    internal static IEnumerable<(PropertyInfo Member, ActivityInputAttribute Attribute)> DeclaredInputs(Type type)
+    /// <summary>The public properties a caller of the type sees: one that hides another with <c>new</c> replaces it.</summary>
+    internal static IEnumerable<PropertyInfo> VisibleProperties(Type type)
     {
-        foreach (var member in type.GetProperties(InstanceProperties))
-            if (member.GetCustomAttribute<ActivityInputAttribute>() is { } input)
-                yield return (member, input);
+        var properties = type.GetProperties(InstanceProperties).Where(property => property.GetIndexParameters().Length == 0).ToArray();
+        return properties.Where(property => !properties.Any(other =>
+            other.Name == property.Name && other.DeclaringType!.IsSubclassOf(property.DeclaringType!)));
     }
 
-    private static ActivityInputDescriptor ReadInput(Type activity, PropertyInfo property, ActivityInputAttribute input)
+    // A result that is one value, such as text, a number, a list or a type with its own JSON form, has no outputs of its own.
+    private static IEnumerable<PropertyInfo> DeclaredOutputs(Type? result)
     {
-        var key = input.Key ?? property.Name;
+        if (result is null)
+            return [];
+        var isOneValue = result.IsEnum || result.Namespace is "System" || result.Namespace?.StartsWith("System.", StringComparison.Ordinal) is true ||
+            typeof(IEnumerable).IsAssignableFrom(result) || result.IsDefined(typeof(JsonConverterAttribute), inherit: false);
+        return VisibleProperties(result)
+            .Where(property => !property.IsDefined(typeof(ActivityIgnoreAttribute)) &&
+                (property.IsDefined(typeof(OutputAttribute)) || !isOneValue && IsOutputByConvention(property)));
+    }
+
+    private static bool IsOutputByConvention(PropertyInfo property) =>
+        property.GetMethod is { IsPublic: true } &&
+        property.GetCustomAttribute<JsonIgnoreAttribute>() is not { Condition: JsonIgnoreCondition.Always } &&
+        // A path splits at dots, so it can't name such a member.
+        property.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name is null or { Length: > 0 } &&
+        property.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name.Contains('.') is not true;
+
+    // A service or a callback is no value that a workflow can give.
+    private static bool CannotHoldInput(PropertyInfo property)
+    {
         var type = property.PropertyType;
+        return typeof(Delegate).IsAssignableFrom(type) || typeof(Type).IsAssignableFrom(type) ||
+            type == typeof(CancellationToken) ||
+            type.IsInterface && !typeof(IEnumerable).IsAssignableFrom(type) && !property.IsDefined(typeof(JsonConverterAttribute)) &&
+            !type.IsDefined(typeof(JsonConverterAttribute), inherit: false) && !type.IsDefined(typeof(JsonDerivedTypeAttribute), inherit: false);
+    }
+
+    private static ActivityInputDescriptor ReadInput(Type activity, PropertyInfo property, string key)
+    {
+        var type = property.PropertyType;
+        if (CannotHoldInput(property))
+            throw new InvalidOperationException($"Activity input '{activity.FullName}.{property.Name}' has type '{type.FullName}', which can't hold a workflow value. " +
+                "Take a service through the constructor, make the setter private, or mark the property with [ActivityIgnore].");
+        var input = property.GetCustomAttribute<ActivityInputAttribute>() ?? new();
         var connection = property.GetCustomAttribute<ActivityConnectionAttribute>()?.ConnectionType;
         var refusal = activity.GetCustomAttributes<RefusesSecretBindingAttribute>()
             .SingleOrDefault(attribute => StringComparer.Ordinal.Equals(attribute.InputKey, key));
-        if (input.IsCredential && (type != typeof(string) || !string.IsNullOrWhiteSpace(input.DefaultValue) || refusal is not null))
-            throw new InvalidOperationException($"Activity '{activity.FullName}' declares credential input '{key}' which cannot accept a secret binding.");
 
         var reference = TypeReferenceFactory.FromClrType(type, TypeAliasConvention.CanonicalAlias);
-        return new ActivityInputDescriptor(key, reference.Alias, property.IsDefined(typeof(RequiredAttribute)) || property.IsDefined(typeof(RequiredMemberAttribute)),
+        var descriptor = new ActivityInputDescriptor(key, reference.Alias, property.IsDefined(typeof(RequiredAttribute)) || property.IsDefined(typeof(RequiredMemberAttribute)),
             input.IsSensitive || input.IsCredential, input.IsCredential, input.WorkflowReference, connection)
         {
             CollectionKind = reference.CollectionKind.ToString(),
@@ -148,18 +176,22 @@ internal static class ActivityClassDescriptor
             IsNullable = new NullabilityInfoContext().Create(property).WriteState == NullabilityState.Nullable,
             OmitNullLiteral = input.OmitNullLiteral,
             SecretBindingRefusal = refusal?.Reason,
+            CredentialKeys = input.CredentialKeys,
             DisplayName = input.DisplayName ?? property.Name.Humanize(),
             Description = input.Description,
             Category = input.Category,
             Order = input.Order,
             Tier = Enum.IsDefined(input.Tier) ? input.Tier : null,
             DefaultValue = ReadDefault(type, input.DefaultValue),
-            DefaultSyntax = input.DefaultSyntax ?? (connection is null ? null : "Connection"),
-            UIHint = input.UIHint ?? (connection is null ? null : "connection-picker"),
-            Options = ActivityInputOptions.Read(activity, property, input, () => DeclaredInputs(activity).Select(other => other.Attribute.Key ?? other.Member.Name)),
+            DefaultSyntax = input.DefaultSyntax,
+            UIHint = input.UIHint,
+            Options = ActivityInputOptions.Read(activity, property, input, () => ActivityInputAttribute.InputsOf(activity).Select(other => other.Key)),
             OptionsProvider = input.OptionsProvider,
             OptionsProviderDependencies = input.OptionsProviderDependencies ?? []
         };
+        return descriptor.RefusesItsSecret
+            ? throw new InvalidOperationException($"Activity '{activity.FullName}' declares credential input '{key}' which cannot accept a secret binding.")
+            : descriptor;
     }
 
     private static JsonElement? ReadDefault(Type type, string? value)
@@ -181,20 +213,21 @@ internal static class ActivityClassDescriptor
         }
     }
 
-    private static ActivityOutputDescriptor? ReadOutput(PropertyInfo property)
+    private static ActivityOutputDescriptor ReadOutput(PropertyInfo property)
     {
-        if (property.GetCustomAttribute<OutputAttribute>() is not { } output)
-            return null;
-
+        var output = property.GetCustomAttribute<OutputAttribute>();
         var reference = TypeReferenceFactory.FromClrType(property.PropertyType, TypeAliasConvention.CanonicalAlias);
-        return new ActivityOutputDescriptor(output.Key ?? property.Name, reference.Alias,
-            output.Path ?? JsonNamingPolicy.CamelCase.ConvertName(property.Name), output.IsRequired, output.HasSourceRepresentation ? output.SourceRepresentation : null)
+        return new ActivityOutputDescriptor(output?.Key ?? property.Name, reference.Alias,
+            output?.Path ?? property.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name ?? JsonNamingPolicy.CamelCase.ConvertName(property.Name),
+            // Only a declared output promises its value: an activity can complete without a result.
+            output?.IsRequired ?? false,
+            output is { HasSourceRepresentation: true } ? output.SourceRepresentation : null)
         {
             CollectionKind = reference.CollectionKind.ToString(),
             Element = reference.Element,
             IsNullable = new NullabilityInfoContext().Create(property).ReadState == NullabilityState.Nullable,
-            DisplayName = output.DisplayName ?? property.Name.Humanize(),
-            Description = output.Description
+            DisplayName = output?.DisplayName ?? property.Name.Humanize(),
+            Description = output?.Description
         };
     }
 

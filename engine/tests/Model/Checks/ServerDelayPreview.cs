@@ -20,7 +20,7 @@ internal static class ServerDelayPreview
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        var store = new EfStore(Open);
+        var store = new ComposedStore(Open);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;
@@ -45,7 +45,7 @@ internal static class ServerDelayPreview
                     if (input.InboxKey.Scope == -1) applications.Add((input, now)); else ordinary.Add((input, now));
             });
         await using var activation = await host.TryActivateAsync(stop) ?? throw new InvalidOperationException("The timer owner could not take its partition.");
-        var owner = (Worker)activation;
+        var owner = (OwnerDriver)activation;
         var epoch = owner.Fences.Single().Epoch;
 
         if (restart is null)
@@ -64,10 +64,10 @@ internal static class ServerDelayPreview
             var due = checked(issuedAt + DelayMs);
             Check(wait.Due == due, "the saved deadline must be the issuing turn time plus the authored Delay");
             await using var db = Open();
-            var key = CreationProtocol.Origin(image.Actor.Id, image.Actor.Creation) + "#" + wait.Key;
+            var key = CreationAddress.Origin(image.Actor.Id, image.Actor.Creation) + "#" + wait.Key;
             Check(await db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" m JOIN "elsa_engine_actor" i ON m."Target" = i."Id" AND m.xmin = i.xmin
-                   WHERE m."Id" = {key} AND m."InboxScope" = {EfStore.RootSelfScope} AND m."Due" = {due} AND NOT m."Done"
+                   WHERE m."Id" = {key} AND m."InboxScope" = {StoreProbe.RootSelfScope} AND m."Due" = {due} AND NOT m."Done"
                      AND i."Id" = {image.Actor.Id} AND i."Revision" = {image.Revision}) AS "Value"
                 """).SingleAsync(stop), "the timer and its waiting checkpoint must share a transaction");
             if (recall)
@@ -81,11 +81,11 @@ internal static class ServerDelayPreview
                     waiting.Frames.Values.Any(f => f.Node == "finish") && !waiting.Variables.ContainsKey("result"),
                     "approval must win the race while the original Delay is pending");
                 Check((await admission.ReadPendingDirectAsync(scope.Tenant, reference.Id, stop)).Single() == pending &&
-                    !await db.Messages.AnyAsync(m => m.Target == image.Actor.Id && m.InboxScope == EfStore.RootSelfScope, stop),
+                    !await db.Messages.AnyAsync(m => m.Target == image.Actor.Id && m.InboxScope == StoreProbe.RootSelfScope, stop),
                     "the scoped recall removes its private timer and retains the exact ordinary message");
                 Check(await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" i JOIN "elsa_engine_journal" j ON i."Id" = j."Actor" AND j."Revision" = i."Revision"
-                        JOIN "elsa_engine_message" m ON m."Target" = i."Id" AND m."Done" AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope}
+                        JOIN "elsa_engine_message" m ON m."Target" = i."Id" AND m."Done" AND m."InboxScope" = {InboxKey.OccurrenceScope}
                         WHERE i."Id" = {image.Actor.Id} AND i."Revision" = {won.Revision} AND m.xmin = i.xmin AND j.xmin = i.xmin) AS "Value"
                     """).SingleAsync(stop), "the ordinary approval, winning checkpoint and journal must share a transaction");
             }
@@ -161,7 +161,7 @@ internal static class ServerDelayPreview
         var afterPass = (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))!;
         await using (var db = Open())
             Check(suffix.Next is not null && (await api.TailAsync(scope, actor, suffix.Next, stop)).Items.Count == 0 &&
-                afterPass.Revision == finished.Revision && afterPass.State == finished.State && !await db.Messages.AnyAsync(m => m.InboxScope == EfStore.RootSelfScope && m.Target == cold.Actor.Id, stop) &&
+                afterPass.Revision == finished.Revision && afterPass.State == finished.State && !await db.Messages.AnyAsync(m => m.InboxScope == StoreProbe.RootSelfScope && m.Target == cold.Actor.Id, stop) &&
                 (await api.TailAsync(scope, actor, cursor, stop)).Items.SequenceEqual(suffix.Items), "timer consumption and journal must remain stable");
         Console.WriteLine($"finished {Environment.ProcessId} {actor.Id} epoch {epoch} due {restart.Due} applied {applications.Single().Now} checkpoint {finished.TerminalAt} timer 1 early-check {observedBeforeDue} already-due {ready.Now >= restart.Due}");
         return 0;

@@ -40,7 +40,8 @@ internal sealed record ExpressionDescriptorView(
     string Type,
     string DisplayName,
     string? Description,
-    ExpressionEditingModeView EditingMode);
+    ExpressionEditingModeView EditingMode,
+    string? ShortName = null);
 
 internal sealed record ExpressionDescriptorsResponse(IReadOnlyCollection<ExpressionDescriptorView> Items);
 

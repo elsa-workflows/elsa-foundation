@@ -22,23 +22,22 @@ internal static class RootParkRetryChecks
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "park.db") }.ConnectionString);
             var events = new RootPublicEventHost(Probe.ActorType);
             EngineDb Open() => new(options.Options, events);
-            var store = new EfStore(Open) { SharesWorkerJobOrigin = (_, data) => data == Probe.Carrier };
+            var store = new ComposedStore(Open) { SharesWorkerJobOrigin = (_, data) => data == Probe.Carrier };
             await using var db = Open();
             await ProductStore.PrepareAsync(db, token);
             await store.PrepareOwnerAsync(token);
 
             const string tenant = "park-retry";
             // Larger than what a recovery delivers at once.
-            var input = "with null\0 and unmatched \ud800" + new string('x', ParkRecoveryCredit.LimitBytes);
+            var input = "with null\0 and unmatched \ud800" + new string('x', ParkedOperatorCommands.RecoveryBytes);
             var probe = new Probe();
-            var adapter = new ActorAdapter(store.WorkerHeaders(store.BindWorkerNode(probe.Withholds)), probe, store.RootSelfIssuer,
-                rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
+            var adapter = store.Adapter(store.BindWorkerNode(), probe, heldReplies: false, contributions: false);
             var admission = new RootAdmission(Open, TimeSpan.FromMinutes(1));
 
             var early = await StartAsync("early");
             Check(await admission.AdmitDirectAsync(tenant, early.Id, "before-first-turn", "note", null, cancellationToken: token) == true,
                 "a message arrives before the first turn");
-            EfStore.RootImage parked;
+            StoreProbe.RootSnapshot parked;
             await using (var owner = await OwnAsync("first"))
             {
                 parked = await DriveAsync(owner, early, row => row is { Status: InstanceStatus.Faulted, Revision: 2 });
@@ -69,7 +68,7 @@ internal static class RootParkRetryChecks
             }
             probe.Repaired = true;
             await using var last = await OwnAsync("third");
-            var running = RootSelection.SealRunning(await admission.OpenJournalCursorAsync(token), tenant, ended.Id);
+            var running = ParkedOperatorSelections.SealRunning(await admission.OpenJournalCursorAsync(token), tenant, ended.Id);
             Check((await admission.OperateAsync(tenant, ended, "end", Kinds.Terminate, running, null, null, token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "an operator ends a workflow between its Retry and the delivery of the start");
             await CheckNothingIsKeptAsync(await DriveAsync(last, ended, row => row.Status == InstanceStatus.Cancelled));
@@ -78,7 +77,7 @@ internal static class RootParkRetryChecks
             await CheckSharedOriginAsync(last);
             return 0;
 
-            async Task FinishAsync(Worker successor)
+            async Task FinishAsync(OwnerDriver successor)
             {
                 await DriveAsync(successor, early, row => row.State is not null && probe.Notes == 1);
                 Check(probe.Starts.SequenceEqual([input, input, input]), "the next host delivers the same start once, before the message that arrived after it");
@@ -91,22 +90,22 @@ internal static class RootParkRetryChecks
                 await CheckNothingIsKeptAsync(finished);
             }
 
-            async Task CheckTooManyArrivalsAsync(Worker owner)
+            async Task CheckTooManyArrivalsAsync(OwnerDriver owner)
             {
                 probe.Results.Clear();
                 var crowded = await StartAsync("crowded");
                 var failed = await DriveAsync(owner, crowded, row => row.Status == InstanceStatus.Faulted);
                 Check(await CanRecoverAsync(crowded, ActorCore.RecoverMode.Retry) && await CanRecoverAsync(crowded, ActorCore.RecoverMode.Resume),
                     "a workflow that has a state offers a Retry and a Resume");
-                for (var index = 0; index <= ParkLimits.PageRows; index++)
+                for (var index = 0; index <= ParkedOperatorCommands.PageRows; index++)
                     await admission.AdmitDirectAsync(tenant, crowded.Id, "arrival-" + index, "note", null, cancellationToken: token);
-                await DriveAsync(owner, crowded, _ => db.Messages.Count(row => row.Target == failed.Actor.Id && row.InboxScope == InboxKey.FoundationOccurrenceScope && row.Done) > ParkLimits.PageRows);
+                await DriveAsync(owner, crowded, _ => db.Messages.Count(row => row.Target == failed.Actor.Id && row.InboxScope == InboxKey.OccurrenceScope && row.Done) > ParkedOperatorCommands.PageRows);
                 Check(!await CanRecoverAsync(crowded, ActorCore.RecoverMode.Retry) && !await CanRecoverAsync(crowded, ActorCore.RecoverMode.Resume),
                     "it offers neither once more has arrived than one recovery can deliver");
             }
 
             // Detached background work counts as work of the workflow that started it.
-            async Task CheckSharedOriginAsync(Worker owner)
+            async Task CheckSharedOriginAsync(OwnerDriver owner)
             {
                 probe.Repaired = false;
                 var starter = await DriveAsync(owner, await StartAsync("starter", Probe.Starter), row => row.Status == InstanceStatus.Finished);
@@ -120,8 +119,8 @@ internal static class RootParkRetryChecks
                     """).SingleAsync(token) == starter.Actor.Id, "the job of a retried start still belongs to the workflow that started it");
             }
 
-            async Task CheckNothingIsKeptAsync(EfStore.RootImage ended) =>
-                Check(!await db.Messages.AnyAsync(row => row.Target == ended.Actor.Id && row.InboxScope != InboxKey.FoundationOccurrenceScope, token),
+            async Task CheckNothingIsKeptAsync(StoreProbe.RootSnapshot ended) =>
+                Check(!await db.Messages.AnyAsync(row => row.Target == ended.Actor.Id && row.InboxScope != InboxKey.OccurrenceScope, token),
                     "nothing that the workflow kept is left");
 
             async Task<ActorCore.ActorRef> StartAsync(string operation, string definition = "{}") =>
@@ -130,30 +129,30 @@ internal static class RootParkRetryChecks
             async Task RecoverAsync(ActorCore.ActorRef target, string operation, bool retry)
             {
                 var mark = await ReadMarkAsync(target);
-                var selection = RootSelection.SealPark(await admission.OpenJournalCursorAsync(token), tenant, target.Id, mark.Revision, mark.At);
+                var selection = ParkedOperatorSelections.SealPark(await admission.OpenJournalCursorAsync(token), tenant, target.Id, mark.Revision, mark.At);
                 Check(await CanRecoverAsync(target, ActorCore.RecoverMode.Retry) &&
-                      (await admission.OperateAsync(tenant, target, operation, Kinds.Recover, selection, null, null, token, retryFailedDelivery: retry))
+                      (await admission.OperateAsync(tenant, target, operation, ActorCore.Kinds.Recover, selection, null, null, token, retryFailedDelivery: retry))
                           .Outcome == ActorCore.AdmissionOutcome.Accepted, $"the workflow offers a Retry, and {operation} is accepted");
             }
 
             async Task<bool> CanRecoverAsync(ActorCore.ActorRef target, ActorCore.RecoverMode mode) =>
-                await store.Reads.CanRecoverAsync(tenant, target.Id, await ReadMarkAsync(target), mode, token);
+                await store.Snapshot.CanRecoverAsync(tenant, target.Id, await ReadMarkAsync(target), mode, token);
 
-            async Task<FoundationParkMark> ReadMarkAsync(ActorCore.ActorRef target) =>
-                await store.Reads.ReadActorAsync(tenant, target.Id, token) is ({ ParkRevision: { } revision, ParkAt: { } at }, _)
+            async Task<ParkStamp> ReadMarkAsync(ActorCore.ActorRef target) =>
+                await store.Snapshot.ReadActorAsync(tenant, target.Id, token) is ({ ParkRevision: { } revision, ParkAt: { } at }, _)
                     ? new(revision, at) : throw new InvalidOperationException("The workflow isn't parked.");
 
-            async Task<Worker> OwnAsync(string name)
+            async Task<OwnerDriver> OwnAsync(string name)
             {
-                var worker = new Worker(name, 0, store, adapter, new WorkerOptions { Lease = TimeSpan.FromSeconds(30), PassTurnBudget = 1, MaxAttempts = 3 });
-                Check(await new DurableHost([worker]).ActivateAsync(0, token) == worker, $"the {name} host takes the partition");
+                var worker = new OwnerDriver(name, 0, store.WorkerStore, adapter, new DriverOptions { Lease = TimeSpan.FromSeconds(30), PassTurnBudget = 1, MaxAttempts = 3 });
+                Check(await new OwnerHost([worker]).ActivateAsync(0, token) == worker, $"the {name} host takes the partition");
                 return worker;
             }
 
-            async Task<EfStore.RootImage> DriveAsync(Worker owner, ActorCore.ActorRef target, Func<EfStore.RootImage, bool> ready, bool stopBeforeNextTurn = false)
+            async Task<StoreProbe.RootSnapshot> DriveAsync(OwnerDriver owner, ActorCore.ActorRef target, Func<StoreProbe.RootSnapshot, bool> ready, bool stopBeforeNextTurn = false)
             {
                 probe.HoldsStart = stopBeforeNextTurn;
-                await using var jobs = CheckJobWorkers.Run(store, owner, adapter, tenant, probe);
+                await using var jobs = owner.StartJobs(store, adapter, tenant, probe);
                 while (true)
                 {
                     if (await store.ReadFirstRootAsync(tenant, target.Id, token) is { } row && ready(row)) return row;

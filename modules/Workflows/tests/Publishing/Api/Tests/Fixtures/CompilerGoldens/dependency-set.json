@@ -18,8 +18,8 @@
     }
   ],
   "identity": {
-    "artifactHash": "sha256:7367758520bd664f9810ab44d922ea7e9bbb4eab444bb789ca73ae71025117cd",
-    "artifactId": "artifact-7367758520bd",
+    "artifactHash": "sha256:e8b0e21ef560f35f82244485382b54008ff42a3122c0812b65a3ccd82c629a03",
+    "artifactId": "artifact-e8b0e21ef560",
     "artifactVersion": "1.0.0",
     "definitionId": "definition-1",
     "definitionVersionId": "version-1"
@@ -44,7 +44,6 @@
               "consumerKey": "elsa.activity-registry",
               "payload": {
                 "background": null,
-                "effectFree": false,
                 "inputs": [
                   {
                     "category": null,
@@ -53,7 +52,7 @@
                     "defaultSyntax": null,
                     "defaultValue": null,
                     "description": null,
-                    "displayName": "Text",
+                    "displayName": null,
                     "isCredential": false,
                     "isNullable": true,
                     "isSensitive": false,
@@ -75,11 +74,11 @@
                 "outcomes": [],
                 "outputs": [],
                 "presentation": {
-                  "category": "Tests",
+                  "category": null,
                   "description": null,
                   "icon": null,
                   "isDiscoverable": true,
-                  "name": "Test Write Line Activity",
+                  "name": "Test.WriteLine",
                   "palette": null
                 },
                 "result": {
@@ -91,8 +90,7 @@
                 "structure": null,
                 "type": "Test.WriteLine",
                 "valueOutcomes": null,
-                "version": "1.0.0",
-                "waitsOnTimerOnly": false
+                "version": "1.0.0"
               },
               "schemaVersion": "1"
             },
@@ -133,7 +131,6 @@
               "consumerKey": "elsa.activity-registry",
               "payload": {
                 "background": null,
-                "effectFree": false,
                 "inputs": [
                   {
                     "category": null,
@@ -142,7 +139,7 @@
                     "defaultSyntax": null,
                     "defaultValue": null,
                     "description": null,
-                    "displayName": "Text",
+                    "displayName": null,
                     "isCredential": false,
                     "isNullable": true,
                     "isSensitive": false,
@@ -164,11 +161,11 @@
                 "outcomes": [],
                 "outputs": [],
                 "presentation": {
-                  "category": "Tests",
+                  "category": null,
                   "description": null,
                   "icon": null,
                   "isDiscoverable": true,
-                  "name": "Test Write Line Activity",
+                  "name": "Test.WriteLine",
                   "palette": null
                 },
                 "result": {
@@ -180,8 +177,7 @@
                 "structure": null,
                 "type": "Test.WriteLine",
                 "valueOutcomes": null,
-                "version": "1.0.0",
-                "waitsOnTimerOnly": false
+                "version": "1.0.0"
               },
               "schemaVersion": "1"
             },
@@ -221,18 +217,17 @@
       "consumerKey": "elsa.activity-registry",
       "payload": {
         "background": null,
-        "effectFree": false,
         "inputs": [],
         "isTrigger": false,
         "kind": "Composite",
         "outcomes": [],
         "outputs": [],
         "presentation": {
-          "category": "Tests",
+          "category": null,
           "description": null,
           "icon": null,
           "isDiscoverable": true,
-          "name": "Pinned Sequence",
+          "name": "Sample.Sequence",
           "palette": null
         },
         "result": {
@@ -246,7 +241,7 @@
             "childProperty": null,
             "collectionProperty": null,
             "conditionProperty": null,
-            "displayName": "Activities",
+            "displayName": "Sequence.Activities",
             "itemIdProperty": null,
             "key": "Sequence.Activities",
             "labelProperty": null,
@@ -262,8 +257,7 @@
         },
         "type": "Sample.Sequence",
         "valueOutcomes": null,
-        "version": "1.0.0",
-        "waitsOnTimerOnly": false
+        "version": "1.0.0"
       },
       "schemaVersion": "1"
     },

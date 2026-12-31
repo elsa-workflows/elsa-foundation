@@ -134,7 +134,9 @@ public abstract class ExternalAuthenticationHttpTestBase
 
         public static async Task<HttpHost> Start(Action<IServiceCollection>? configure = null, bool databaseManagement = true)
         {
-            var host = new HttpHost { Company = await ControlledOidcServer.Start(), Partner = await ControlledOidcServer.Start() };
+            var host = new HttpHost();
+            host.Company = await ControlledOidcServer.Start(host.Clock);
+            host.Partner = await ControlledOidcServer.Start(host.Clock);
             Directory.CreateDirectory(host.directory);
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
             builder.Logging.ClearProviders();
@@ -290,8 +292,8 @@ public abstract class ExternalAuthenticationHttpTestBase
     {
         public int Version = 1;
         public bool Available = true;
-        public ValueTask<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(Available ? ResolvedSecret.Success(ControlledOidcServer.ClientSecret, new()
+        public Task<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Available ? ResolvedSecret.Success(ControlledOidcServer.ClientSecret, new()
                 { Id = reference.Name, TenantId = tenantId, Name = reference.Name, Scope = reference.Scope, Status = SecretStatus.Active, CurrentVersion = Version })
                 : ResolvedSecret.Failure(SecretResolutionFailureCode.NotFound, "not available"));
     }
@@ -318,12 +320,12 @@ public abstract class ExternalAuthenticationHttpTestBase
             await roles.SaveAsync((await roles.FindAsync("default", role))! with { Permissions = permissions.ToHashSet(StringComparer.Ordinal) });
     }
 
-    private protected sealed class CapturedSecurityEvents : IAuthEventSink
+    private protected sealed class CapturedSecurityEvents : IAuditEventSink
     {
-        public ConcurrentQueue<AuthEvent> Items { get; } = new();
+        public ConcurrentQueue<AuditEvent> Items { get; } = new();
         public bool Throw;
-        public ValueTask EmitAsync(AuthEvent authEvent, CancellationToken cancellationToken = default)
-        { if (Throw) throw new InvalidOperationException("notification-secret-canary"); Items.Enqueue(authEvent); return ValueTask.CompletedTask; }
+        public ValueTask EmitAsync(AuditEvent auditEvent)
+        { if (Throw) throw new InvalidOperationException("notification-secret-canary"); Items.Enqueue(auditEvent); return ValueTask.CompletedTask; }
     }
 
     private protected static object AttachRequest(JsonElement state) => new

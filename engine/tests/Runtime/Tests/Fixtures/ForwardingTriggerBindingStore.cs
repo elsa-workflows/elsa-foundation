@@ -16,24 +16,9 @@ internal abstract class ForwardingTriggerBindingStore(IWorkflowTriggerBindingSto
     public virtual ValueTask PrepareActivationAsync(string activationId, IReadOnlyCollection<WorkflowTriggerBinding> bindings, CancellationToken cancellationToken = default) =>
         inner.PrepareActivationAsync(activationId, bindings, cancellationToken);
 
-    public virtual ValueTask<WorkflowTriggerBindingPage> ListByActivationAsync(WorkflowTriggerBindingActivationPageQuery query, CancellationToken cancellationToken = default) =>
-        inner.ListByActivationAsync(query, cancellationToken);
-
-    public virtual ValueTask ActivateAsync(string activationId, string? replacedActivationId, CancellationToken cancellationToken = default) =>
-        inner.ActivateAsync(activationId, replacedActivationId, cancellationToken);
+    public virtual ValueTask<IReadOnlyList<WorkflowTriggerBinding>> ListByActivationAsync(string activationId, CancellationToken cancellationToken = default) =>
+        inner.ListByActivationAsync(activationId, cancellationToken);
 
     public virtual ValueTask<WorkflowActivationProjectionState> FindActivationStateAsync(string activationId, CancellationToken cancellationToken = default) =>
         inner.FindActivationStateAsync(activationId, cancellationToken);
-
-    public virtual ValueTask DeleteByActivationAsync(string activationId, CancellationToken cancellationToken = default) =>
-        inner.DeleteByActivationAsync(activationId, cancellationToken);
-
-    public virtual ValueTask<WorkflowTriggerBindingPage> ListByStimulusAsync(WorkflowTriggerBindingPageQuery query, CancellationToken cancellationToken = default) =>
-        inner.ListByStimulusAsync(query, cancellationToken);
-
-    public virtual ValueTask<WorkflowTriggerBindingPage> ListByArtifactAsync(WorkflowTriggerBindingArtifactPageQuery query, CancellationToken cancellationToken = default) =>
-        inner.ListByArtifactAsync(query, cancellationToken);
-
-    public virtual ValueTask<WorkflowTriggerBindingPage> ListByStimulusTypeAsync(WorkflowTriggerBindingTypePageQuery query, CancellationToken cancellationToken = default) =>
-        inner.ListByStimulusTypeAsync(query, cancellationToken);
 }

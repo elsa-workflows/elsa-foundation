@@ -2,9 +2,10 @@ import { describeActivationSource, type Publication, type PublicationIntent, typ
 import type { PromotionPreflightAssessment } from "../workflow-model/workflowDesignApi";
 import type { ActivityCatalogItem, ActivityNode, WorkflowDefinitionDetails, WorkflowDefinitionState, WorkflowDefinitionVersionDetails, WorkflowDraft } from "../workflow-model/workflowTypes";
 import { getChildSlots, readStructureDesignFacet, type ActivityCatalogLookup, type ChildSlot } from "../workflow-model/workflowAdapter";
+import { stableJson } from "../shared/stableJson";
 
 export type PublicationReviewPhase = "review" | "publishing" | "validationBlocked" | "savedFailure" | "partialFailure" | "success";
-export type PublicationProgressStep = "saving" | "promoting" | "preflight" | "publishing";
+export type PublicationProgressStep = "saving" | "promoting" | "publishing";
 export type PublicationVersionSelection =
   | { mode: "automatic" }
   | { mode: "exact"; requestedVersion: string };
@@ -19,7 +20,6 @@ export interface PublicationChangeSummary {
   activities: PublicationChangeCount;
   inputs: PublicationChangeCount;
   outputs: PublicationChangeCount;
-  triggers: PublicationChangeCount;
 }
 
 export interface PublicationReviewState {
@@ -43,7 +43,6 @@ export interface PublicationReviewState {
   slotsUnavailableReason?: string;
   slotVersions: Record<string, WorkflowDefinitionVersionDetails>;
   catalog: ActivityCatalogItem[];
-  triggerActivityVersionIds: string[];
   intent: PublicationIntent;
   preflight?: PublicationPreflight;
   versionPreflight?: PromotionPreflightAssessment;
@@ -80,9 +79,6 @@ export function createPublicationReview(input: {
   const draftSnapshot = structuredClone(input.draft);
   const { errors: validationErrors, warnings: validationWarnings } = splitPublicationValidations(draftSnapshot.validationErrors);
   if (!draftSnapshot.state.rootActivity) validationErrors.unshift("Workflow has no root activity.");
-  const triggerActivityVersionIds = input.catalog
-    .filter(activity => activity.executionType.toLowerCase() === "trigger")
-    .map(activity => activity.activityVersionId);
   const initialSlotName = policy.defaultAction === "replace" ? policy.defaultSlotName : "";
 
   return {
@@ -97,14 +93,12 @@ export function createPublicationReview(input: {
     changes: summarizePublicationChanges(
       input.slotVersions[initialSlotName]?.state ?? null,
       draftSnapshot.state,
-      new Set(triggerActivityVersionIds),
       input.catalog),
     policy,
     slots: input.slots,
     slotsUnavailableReason: input.slotsUnavailableReason,
     slotVersions: input.slotVersions,
     catalog: input.catalog,
-    triggerActivityVersionIds,
     versionSelection: { mode: "automatic" },
     versionPreflightSupported: false,
     exactVersionSupported: false,
@@ -229,7 +223,6 @@ export function publicationBaselineFor(review: PublicationReviewState, slotName:
 export function summarizePublicationChanges(
   before: WorkflowDefinitionState | null,
   after: WorkflowDefinitionState,
-  triggerActivityVersionIds: ReadonlySet<string> = new Set(),
   catalog: ActivityCatalogLookup = undefined
 ): PublicationChangeSummary {
   const beforeActivities = collectActivities(before?.rootActivity, catalog);
@@ -237,11 +230,7 @@ export function summarizePublicationChanges(
   return {
     activities: compareCollections(beforeActivities, afterActivities, activity => activityFingerprint(activity, catalog)),
     inputs: compareCollections(before?.inputs ?? [], after.inputs ?? []),
-    outputs: compareCollections(before?.outputs ?? [], after.outputs ?? []),
-    triggers: compareCollections(
-      beforeActivities.filter(activity => isTriggerActivity(activity, triggerActivityVersionIds)),
-      afterActivities.filter(activity => isTriggerActivity(activity, triggerActivityVersionIds)),
-      activity => activityFingerprint(activity, catalog))
+    outputs: compareCollections(before?.outputs ?? [], after.outputs ?? [])
   };
 }
 
@@ -351,7 +340,6 @@ export function publicationChangesFor(review: PublicationReviewState, slotName: 
   return summarizePublicationChanges(
     review.slotVersions[slotName]?.state ?? null,
     review.draftSnapshot.state,
-    new Set(review.triggerActivityVersionIds),
     review.catalog);
 }
 
@@ -391,13 +379,6 @@ function compareCollections<T>(
 
 function indexValues<T>(values: T[], serialize: (value: T) => string) {
   return new Map(values.map((value, index) => [valueKey(value, index), serialize(value)]));
-}
-
-function isTriggerActivity(value: unknown, triggerActivityVersionIds: ReadonlySet<string>) {
-  return Boolean(value && typeof value === "object"
-    && "activityVersionId" in value
-    && typeof value.activityVersionId === "string"
-    && triggerActivityVersionIds.has(value.activityVersionId));
 }
 
 function activityFingerprint(activity: ActivityNode, catalog: ActivityCatalogLookup) {
@@ -449,13 +430,4 @@ function valueKey(value: unknown, index: number) {
     }
   }
   return `index:${index}`;
-}
-
-function stableJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
-  if (!value || typeof value !== "object") return JSON.stringify(value);
-  return `{${Object.entries(value)
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([key, child]) => `${JSON.stringify(key)}:${stableJson(child)}`)
-    .join(",")}}`;
 }

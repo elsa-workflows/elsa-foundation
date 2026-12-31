@@ -6,6 +6,7 @@ import {
   createWorkflowTag, getWorkflowTag, listWorkflowTags, workflowTagAssignmentKey,
   type WorkflowTag, type WorkflowTagAssignment
 } from "../definitions/workflowOrganizationApi";
+import { workflowTagLabel } from "./workflowTagLabel";
 
 const normalize = (name: string) => name.trim().toUpperCase();
 const merge = (current: WorkflowTag[], next: WorkflowTag[]) => [...new Map([...current, ...next].map(tag => [tag.id, tag])).values()];
@@ -76,12 +77,7 @@ export function WorkflowTagAssignmentsEditor({ context, assignments, disabled, a
   useEffect(() => {
     if (open && activeIndex >= 0) document.getElementById(`${id}-option-${activeIndex}`)?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, id, open]);
-  const labelFor = (assignment: WorkflowTagAssignment) => {
-    const tag = catalog.find(item => item.id === assignment.tagId);
-    const value = tag?.values.find(item => item.id === assignment.valueId);
-    const label = tag ? `${tag.name}${assignment.valueId ? `: ${value?.name ?? "Unavailable value"}` : ""}` : `Unavailable tag: ${assignment.tagId}`;
-    return `${label}${tag?.deprecated || value?.deprecated ? " (retired)" : ""}`;
-  };
+  const labelFor = (assignment: WorkflowTagAssignment) => workflowTagLabel(assignment, catalog);
   const remove = (assignment: WorkflowTagAssignment) => onChange(assignments.filter(item => workflowTagAssignmentKey(item) !== workflowTagAssignmentKey(assignment)));
   const select = (assignment: WorkflowTagAssignment) => {
     const tag = catalog.find(item => item.id === assignment.tagId);

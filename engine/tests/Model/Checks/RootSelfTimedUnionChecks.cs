@@ -24,7 +24,7 @@ internal static class RootSelfTimedUnionChecks
                     DataSource = Path.Combine(directory!.FullName, "union.db")
                 }.ConnectionString);
             EngineDb Open() => new EngineDb(options.Options, new(Probe.ActorType));
-            var store = new EfStore(Open);
+            var store = new ComposedStore(Open);
             await using var db = Open();
             const string tenant = "mixed-sends";
             var admission = new RootAdmission(Open, TimeSpan.Zero);
@@ -32,13 +32,12 @@ internal static class RootSelfTimedUnionChecks
 
             var actor = new Probe();
             await store.PrepareOwnerAsync(token);
-            var rootScope = store.BindWorkerNode(actor.Withholds);
-            var adapter = new ActorAdapter(new EfStore.RootHeaders(rootScope), actor, store.RootSelfIssuer,
-                rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
+            var rootScope = store.BindWorkerNode();
+            var adapter = store.Adapter(rootScope, actor, heldReplies: false, useChildHandles: false, contributions: false);
 
-            var storeProxy = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
-            var observed = (ServerRootParkOpeningChecks.ObservedCommit)(object)storeProxy;
-            observed.Store = store;
+            var storeProxy = DispatchProxy.Create<IWorkerStore, ObservedCommit>();
+            var observed = (ObservedCommit)(object)storeProxy;
+            observed.Store = store.WorkerStore;
             var negativeVerified = false;
             observed.Write = async (batch, ct) =>
             {
@@ -61,12 +60,12 @@ internal static class RootSelfTimedUnionChecks
                 return await store.CommitAsync(batch, ct);
             };
 
-            await using var worker = new Worker("mixed-sends", 0, storeProxy, adapter, new WorkerOptions
+            await using var worker = new OwnerDriver("mixed-sends", 0, storeProxy, adapter, new DriverOptions
             {
                 Lease = TimeSpan.FromSeconds(60), PassTurnBudget = 1
             });
-            Check(await new DurableHost([worker]).ActivateAsync(0, token) == worker, "the qualified owner takes the partition");
-            await using var jobs = CheckJobWorkers.Run(store, worker, adapter, tenant, actor);
+            Check(await new OwnerHost([worker]).ActivateAsync(0, token) == worker, "the qualified owner takes the partition");
+            await using var jobs = worker.StartJobs(store, adapter, tenant, actor);
             var first = await StartAsync("first");
             var second = await StartAsync("second");
             await DriveAsync(() => Task.FromResult(actor.Invocations == 2 && actor.Count("immediate") == 2));
@@ -76,9 +75,9 @@ internal static class RootSelfTimedUnionChecks
             foreach (var image in new[] { firstImage, secondImage })
             {
                 var rows = await RowsAsync(image.Actor.Id);
-                Check(rows.Count(row => row.InboxScope == EfStore.RootTimedJobScope) == 2 &&
-                    rows.Count(row => row.InboxScope == EfStore.RootSelfScope) == 2 &&
-                    JobRegistry.Read(image.Jobs) is [{ Generation: 0 }],
+                Check(rows.Count(row => row.InboxScope == StoreProbe.RootTimedJobScope) == 2 &&
+                    rows.Count(row => row.InboxScope == StoreProbe.RootSelfScope) == 2 &&
+                    StateFamilyFixture.ReadJobs(image.Jobs) is [{ Generation: 0 }],
                     "each mixed turn keeps its own pending deadline, ticket and two self timers");
             }
             Check(negativeVerified, "an otherwise valid root input cannot be forged by copying a self envelope");
@@ -95,7 +94,7 @@ internal static class RootSelfTimedUnionChecks
                 (await admission.AdmitAsync(tenant, id, new StartSpec(Probe.ActorType, id), cancellationToken: token)).Reference;
 
             Task<MessageEntity[]> RowsAsync(string actorId) => db.Messages.AsNoTracking().Where(message => message.Target == actorId &&
-                (message.InboxScope == EfStore.RootSelfScope || message.InboxScope == EfStore.RootTimedJobScope)).ToArrayAsync(token);
+                (message.InboxScope == StoreProbe.RootSelfScope || message.InboxScope == StoreProbe.RootTimedJobScope)).ToArrayAsync(token);
 
             async Task DriveAsync(Func<Task<bool>> ready)
             {

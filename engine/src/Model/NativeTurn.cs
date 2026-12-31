@@ -52,6 +52,8 @@ internal interface INativeTurn
     void StartDetachedWork(DetachedRegisteredWorkRequest request) =>
         throw new NotSupportedException("The turn does not carry detached activity work.");
     void CancelChild(WaitEntry child);
+    /// <summary>The worker pool for the jobs of this run that have none of their own, or null for the default pool.</summary>
+    string? JobPool { get; }
     void StartJob(string key, BackgroundArgs arguments, TimeSpan? timeout, string? pool);
     void StartRegisteredWork(string key, RegisteredWorkRequest arguments, TimeSpan? timeout, string? pool) =>
         throw new NotSupportedException("The turn does not carry registered activity work.");
@@ -70,6 +72,8 @@ internal interface INativeTurn
     void RecordIncident(Frame frame, ActivityFault fault, bool open) => RecordFrameOutcome(NativeJournalKind.Incident, frame);
     /// <summary>A warning the frame's step raised (#6795). A turn without the structural journal keeps none.</summary>
     void RecordWarning(Frame frame, NativeWarning warning) { }
+    /// <summary>An operator's retry of a held frame.</summary>
+    void RecordRetry(Frame source, string successor, string reason) => Record($"retry:{source.Id}:{successor}");
     internal static char OutcomeCode(NativeJournalKind kind) => kind switch
     {
         NativeJournalKind.Completed => 'c',

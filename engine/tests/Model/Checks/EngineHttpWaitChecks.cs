@@ -7,7 +7,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -238,7 +238,7 @@ internal static class EngineHttpWaitChecks
             };
             await using var database = Open();
             Require(await ServerDatabase.IsEmptyAsync(database, token), "the event fixture uses a dedicated empty database");
-            var cold = new EfStore(Open);
+            var cold = new ComposedStore(Open);
             await ProductStore.PrepareAsync(Open, token);
             var requests = ServerHosting.CreateRequests(Open, node, model.Type);
             var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(Open, model.Type, Authorize,
@@ -246,7 +246,7 @@ internal static class EngineHttpWaitChecks
             var owner = await ServerHosting.StartAsync(Open, node, new ParkProbe(model), EndProcess, loop, token, Console.Error.WriteLine,
                 (IReplyTransport)requests);
             return new(owner, foundation, foundation, requests.ReadClockAsync, ct => EventCountAsync(Open, ct),
-                () => requests.Pending.All.Count == 0, EventRace: race);
+                () => RequestLog.From(requests.HeldEdge).All.Count == 0, EventRace: race);
         }
 
         if (provider == "sqlite")
@@ -263,14 +263,14 @@ internal static class EngineHttpWaitChecks
         }
 
         long Now() => HostClock.Now;
-        var memory = new InMemoryStore(1, Now);
-        var pending = new Requests(node);
-        var worker = new Worker(node, 0, memory, new ActorAdapter(memory, model, (pending, node),
-            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory),
-            new WorkerOptions { Lease = TimeSpan.FromMinutes(1), Transport = new HttpWaitTransport(pending) });
-        var memoryOwner = await new DurableHost([worker]).ActivateAsync(0, token)
+        var memory = new InMemoryFixture(1, Now);
+        var pending = new RequestLog(node);
+        var worker = new SimulatedOwner(node, 0, memory.Store, memory.Bind(model, (pending, node),
+            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported),
+            new OwnerSettings { Lease = TimeSpan.FromMinutes(1), Transport = new HttpWaitTransport(pending) });
+        var memoryOwner = await worker.ActivateAsync(0, token)
             ?? throw new InvalidOperationException("The fixture owner failed to activate.");
-        return new(memoryOwner, new InMemoryIngress(memory, pending, node), new ActorList(memory, 16), _ => new(Now()),
+        return new(memoryOwner, memory.Ingress(pending, node), memory.Reads(16), _ => new(Now()),
             _ => Task.FromResult(memory.FoundationEvents.Count), () => pending.All.Count == 0, PumpAsync);
 
         async Task PumpAsync()
@@ -341,7 +341,7 @@ internal static class EngineHttpWaitChecks
         Console.WriteLine(description);
     }
 
-    private sealed class HttpWaitTransport(Requests requests) : IReplyTransport
+    private sealed class HttpWaitTransport(RequestLog requests) : IReplyTransport
     {
         public void Send(string node, Reply reply) => requests.Receive(reply);
     }

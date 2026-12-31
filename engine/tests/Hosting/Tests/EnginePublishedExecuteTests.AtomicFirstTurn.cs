@@ -57,7 +57,7 @@ using Declared = Elsa.Activities;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
-/// <summary>Atomic first turn (PostgreSQL): an eligible published Balanced start runs its first burst and commits it in one transaction, covered by its activation's protection row.</summary>
+/// <summary>Atomic first turn (PostgreSQL): an eligible published Balanced start runs its first turn and commits it in one transaction, covered by its activation's protection row.</summary>
 public sealed partial class EnginePublishedExecuteTests
 {
     [Theory]
@@ -155,7 +155,7 @@ public sealed partial class EnginePublishedExecuteTests
     }
 
     [Declared.Activity(CredentialLeafAlias), Declared.Version("1.0.0"), Declared.ActivityOutcome("Done")]
-    [Declared.EffectFree, Declared.ActivitySideEffectProfile(Declared.SideEffectProfile.ReplaySafe)]
+    [Declared.ActivitySideEffectProfile(Declared.SideEffectProfile.ReplaySafe)]
     public sealed class CredentialLeaf : Declared.Activity<bool>
     {
         [Declared.ActivityInput(IsCredential = true)]
@@ -187,7 +187,7 @@ public sealed partial class EnginePublishedExecuteTests
     [SkippableTheory]
     [InlineData(1)]
     [InlineData(2)]
-    public async Task Atomic_first_turn_commits_the_first_burst_with_its_pin(int owners)
+    public async Task Atomic_first_turn_commits_with_its_pin(int owners)
     {
         ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
@@ -196,14 +196,13 @@ public sealed partial class EnginePublishedExecuteTests
         var shared = database.ConnectionString;
         var edge = new SlotLockEdge();
         await using var app = await BuildAtomicHostAsync(shared, shared, edge, token, firstTurn: true, owners);
-        // Eligible: a Sequence of literal WriteLines ends Finished in its first burst with nothing sent.
+        // Eligible: a Sequence of literal WriteLines ends Finished in its first turn with nothing sent.
         var eligible = ExecutableOf("first-turn-eligible", "first-turn-eligible", Sequence("sequence",
             WriteLine("first", Literal("text", "first line")), WriteLine("second", Literal("text", "second line"))));
         var retracted = ExecutableOf("first-turn-retracted", "first-turn-retracted", Sequence("sequence",
             WriteLine("only", Literal("text", "runs, then its publication is gone"))));
-        // Not eligible: terminal output is outside the one shape the shared commit takes.
         var output = ExecutableOf("first-turn-output", "first-turn-output", Sequence("sequence",
-            SetOutput("output", "message", Literal("value", "durable admission"))));
+            SetOutput("output", "message", Literal("value", "first turn"))));
         await app.Services.GetRequiredService<EngineShellRuntime>().PrepareStoreAsync(token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
@@ -234,7 +233,7 @@ public sealed partial class EnginePublishedExecuteTests
             var bound = EmbeddedActorTenant.Bind(Scope.Value);
             var reads = await shell.ReadAsync(token);
 
-            // The receipt already carries the committed end of the first burst. A new owner can briefly hold no partition;
+            // The receipt already carries the committed end of the first turn. A new owner can briefly hold no partition;
             // such a start takes durable admission, so retry until an owner takes one inline.
             WorkflowExecutionStartDispatchView first;
             List<ActorCore.ActorRef> admittedDurably = [];
@@ -274,7 +273,7 @@ public sealed partial class EnginePublishedExecuteTests
                 Assert.Equal("Committed", next.PersistenceOutcome);
                 Assert.Equal("Finished", next.ActorStatus);
                 Assert.Equal(new(Revision: 1, HistoryRows: 1, Messages: 0), await ReadStoredRunAsync(engine, next.WorkflowExecutionId!, token));
-                Assert.True(await engine.Set<StartReceiptEntity>().AnyAsync(receipt => receipt.Reference == next.WorkflowExecutionId, token));
+                Assert.True(await engine.StartReceiptRows().AnyAsync(receipt => receipt.Reference == next.WorkflowExecutionId, token));
                 await AssertWrittenInOneTransactionAsync(runtime, [next.WorkflowExecutionId!], token);
                 // The owner of the start's partition, read right after its commit was acknowledged. It counts as the
                 // committing owner only when the partition's epoch is still the one of that read at the end of the loop.
@@ -282,19 +281,20 @@ public sealed partial class EnginePublishedExecuteTests
                 if (await StillHeldAsync(holder)) committingOwners.Add(holder.Owner!);
                 committed++;
             }
-            Assert.False(await engine.Set<PreparedStartEntity>().AnyAsync(token) || await engine.Set<MessageEntity>().AnyAsync(token));
+            Assert.False(await engine.Set<PreparedStartEntity>().AnyAsync(token) || await engine.MessageRows().AnyAsync(token));
 
-            // A workflow outside the gate takes durable admission: accepted without a committed first turn, then it runs.
-            var durable = await StartAsync(output, HttpStatusCode.OK);
-            Assert.NotEqual("Committed", durable.PersistenceOutcome);
-            var later = new ActorCore.ActorRef(Assert.IsType<string>(durable.WorkflowExecutionId));
-            ActorCore.ActorView? ended;
-            while ((ended = await reads.GetAsync(bound, later, token)) is not { Header.Status: ActorCore.ActorStatus.Finished })
-                await Task.Delay(50, token);
+            // The output of the run is stored in the same commit.
+            WorkflowExecutionStartDispatchView produced;
+            do produced = await StartAsync(output, HttpStatusCode.OK, HttpStatusCode.GatewayTimeout);
+            while (produced.PersistenceOutcome == "Unknown" && owners > 1);
+            Assert.Equal("Committed", produced.PersistenceOutcome);
+            var later = new ActorCore.ActorRef(Assert.IsType<string>(produced.WorkflowExecutionId));
+            var ended = Assert.IsType<ActorCore.ActorView>(await reads.GetAsync(bound, later, token));
+            Assert.Equal(ActorCore.ActorStatus.Finished, ended.Header.Status);
             var written = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(reads).ReadTerminalOutputAsync(bound, later,
                 ended.Header.EndedAt!.Value, includeValues: true, cancellationToken: token);
             using (var document = JsonDocument.Parse(written!.Values!))
-                Assert.Equal("durable admission", document.RootElement.GetProperty("message").GetString());
+                Assert.Equal("first turn", document.RootElement.GetProperty("message").GetString());
 
             // The publication is retracted after the burst ran and before the commit locks the slot row: nothing is recorded.
             var births = await BirthsAsync();
@@ -331,9 +331,9 @@ public sealed partial class EnginePublishedExecuteTests
                 return Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
             }
 
-            Task<int> BirthsAsync() => engine.Set<RootBirthEntity>().CountAsync(token);
+            Task<int> BirthsAsync() => engine.RootBirthRows().CountAsync(token);
 
-            Task<bool> StillHeldAsync(PartitionEntity holder) => engine.Set<PartitionEntity>().AnyAsync(partition =>
+            Task<bool> StillHeldAsync(ActorTables.PartitionRow holder) => engine.PartitionRows().AnyAsync(partition =>
                 partition.Id == holder.Id && partition.Epoch == holder.Epoch && partition.Owner == holder.Owner, token);
         }
         finally { await shell.StopAsync(CancellationToken.None); }
@@ -341,21 +341,21 @@ public sealed partial class EnginePublishedExecuteTests
 
     [Trait("Database", "Server")]
     [SkippableFact]
-    public async Task Atomic_first_turn_records_a_start_the_shared_commit_does_not_take()
+    public async Task Atomic_first_turn_records_an_operation_once()
     {
         ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
         await using var database = await ServerTestDatabase.CreateAsync("atomic_first_turn_recorded", token);
         var shared = database.ConnectionString;
-        // The test's gate lets every workflow take the local owner. The wrapper can offer one operation twice.
+        // The wrapper can offer one operation twice.
         var repeat = false;
         ActorCore.ActorRef? firstOfRepeated = null;
         InlineStartOutcome? secondOfRepeated = null;
         // Or offer one operation several times at once, as concurrent attempts of one keyed Execute reach the owner.
         var copies = 0;
         InlineStartOutcome[]? together = null;
-        await using var app = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true, eligible: _ => true,
+        await using var app = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true,
             inlineRoute: route => async (operation, spec, workflow, ct) =>
             {
                 if (copies > 0)
@@ -370,11 +370,8 @@ public sealed partial class EnginePublishedExecuteTests
                 return secondOfRepeated.Value;
             });
         var terminal = ExecutableOf("recorded-terminal", "recorded-terminal", Sequence("sequence",
-            WriteLine("only", Literal("text", "terminal first burst"))));
-        // Terminal output is outside the one shape the shared commit takes.
-        var output = ExecutableOf("recorded-output", "recorded-output", Sequence("sequence",
-            SetOutput("output", "message", Literal("value", "recorded by durable admission"))));
-        // A first burst that stops at a Delay commits on the owner with the timer it sends.
+            WriteLine("only", Literal("text", "terminal first turn"))));
+        // A first turn that stops at a Delay commits on the owner with the timer it sends.
         var waiting = ExecutableOf("recorded-waiting", "recorded-waiting", Sequence("sequence",
             Node("delay", Types.Delay, [Literal("Duration", "00:00:01", "TimeSpan")])));
         await app.Services.GetRequiredService<EngineShellRuntime>().PrepareStoreAsync(token);
@@ -385,7 +382,7 @@ public sealed partial class EnginePublishedExecuteTests
         await runtime.Database.MigrateAsync(token);
         await using var engine = ServerTestDatabase.OpenEngine(shared);
         var coordinator = stores.GetRequiredService<IWorkflowActivationCoordinator>();
-        foreach (var executable in new[] { terminal, output, waiting })
+        foreach (var executable in new[] { terminal, waiting })
         {
             await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable, token);
             var id = executable.Identity;
@@ -404,8 +401,6 @@ public sealed partial class EnginePublishedExecuteTests
             await app.StartAsync(token);
             var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
             using var http = new HttpClient { BaseAddress = new(address) };
-            var bound = EmbeddedActorTenant.Bind(Scope.Value);
-            var reads = await shell.ReadAsync(token);
 
             // Wait until an owner takes starts inline, so the cases below are known to have run on it.
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -415,25 +410,9 @@ public sealed partial class EnginePublishedExecuteTests
                 await Task.Delay(100, token);
             }
 
-            // The burst ran on the owner and ended with terminal output. The start is not refused: durable admission
-            // takes the same operation and the run is recorded once, with its output.
-            var births = await BirthsAsync();
-            var recorded = await StartAsync(output);
-            Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Accepted), recorded.CommandDispatchStatus);
-            Assert.NotEqual("Committed", recorded.PersistenceOutcome);
-            var actor = new ActorCore.ActorRef(Assert.IsType<string>(recorded.WorkflowExecutionId));
-            ActorCore.ActorView? ended;
-            while ((ended = await reads.GetAsync(bound, actor, token)) is not { Header.Status: ActorCore.ActorStatus.Finished })
-                await Task.Delay(50, token);
-            var written = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(reads).ReadTerminalOutputAsync(bound, actor,
-                ended.Header.EndedAt!.Value, includeValues: true, cancellationToken: token);
-            using (var document = JsonDocument.Parse(written!.Values!))
-                Assert.Equal("recorded by durable admission", document.RootElement.GetProperty("message").GetString());
-            Assert.Equal(births + 1, await BirthsAsync());
-
             // One operation offered twice: the first commits, the second finds its receipt. That is a refusal of the
             // start, the owner keeps its generation, and durable admission answers with the first run.
-            births = await BirthsAsync();
+            var births = await BirthsAsync();
             repeat = true;
             var again = await StartAsync(terminal);
             repeat = false;
@@ -510,7 +489,7 @@ public sealed partial class EnginePublishedExecuteTests
                 return await http.SendAsync(request, token);
             }
 
-            Task<int> BirthsAsync() => engine.Set<RootBirthEntity>().CountAsync(token);
+            Task<int> BirthsAsync() => engine.RootBirthRows().CountAsync(token);
         }
         finally { await shell.StopAsync(CancellationToken.None); }
     }
@@ -528,9 +507,9 @@ public sealed partial class EnginePublishedExecuteTests
         await using var app = await BuildAtomicHostAsync(shared, shared, edge, token, firstTurn: true);
         var left = ExecutableOf("burst-left", "burst-left", Sequence("sequence", WriteLine("only", Literal("text", "left"))));
         var right = ExecutableOf("burst-right", "burst-right", Sequence("sequence", WriteLine("only", Literal("text", "right"))));
-        // Not eligible: its turns reach the owner through durable admission and share commit batches with the starts above.
-        var durable = ExecutableOf("burst-durable", "burst-durable", Sequence("sequence",
-            SetOutput("output", "message", Literal("value", "ordinary turn"))));
+        // Durable mode: its turns reach the owner through durable admission and share commit batches with the starts above.
+        var durable = WithMode(ExecutableOf("burst-durable", "burst-durable", Sequence("sequence", WriteLine("only", Literal("text", "ordinary turn")))),
+            PersistenceMode.Durable);
         // Two partitions, so the ordinary turns and the shared starts of one batch meet in the same partition's journal.
         var store = ServerTestDatabase.Options<Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb>(shared);
         // The partition count is fixed at creation, so the store is prepared here, as the host does it. The shell then finds an
@@ -579,7 +558,7 @@ public sealed partial class EnginePublishedExecuteTests
                 }
             }
 
-            Assert.Equal(2, await engine.Set<PartitionEntity>().CountAsync(token));
+            Assert.Equal(2, await engine.PartitionRows().CountAsync(token));
 
             // Eligible starts of both definitions arrive at a steady pace, whether or not earlier ones were answered, so
             // some are always queued on the owner when it begins its next batch. Meanwhile durable starts are admitted
@@ -695,29 +674,23 @@ public sealed partial class EnginePublishedExecuteTests
                     await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token)));
             }
 
-            Task<int> BirthsAsync() => engine.Set<RootBirthEntity>().CountAsync(token);
+            Task<int> BirthsAsync() => engine.RootBirthRows().CountAsync(token);
         }
         finally { await shell.StopAsync(CancellationToken.None); }
     }
 
     [Trait("Database", "Server")]
     [SkippableFact]
-    public async Task Atomic_first_turn_takes_a_parallel_and_commits_a_wait_with_its_timer()
+    public async Task Atomic_first_turn_commits_a_wait_with_its_timers()
     {
         ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
         await using var database = await ServerTestDatabase.CreateAsync("atomic_first_turn_gate", token);
         var shared = database.ConnectionString;
-        // The product gate decides. The test records what it admits and what the owner answers.
-        var admittedByProductGate = new System.Collections.Concurrent.ConcurrentBag<string>();
+        // Records what the owner answers.
         var ownerOutcomes = new System.Collections.Concurrent.ConcurrentBag<(string Definition, InlineStartDisposition Disposition)>();
-        await using var app = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true, eligible: workflow =>
-        {
-            var admitted = EnginePublishedRunDispatcher.IsOwnerFirstBurst(workflow);
-            if (admitted) admittedByProductGate.Add(workflow.Definition);
-            return admitted;
-        }, inlineRoute: route => async (operation, spec, workflow, ct) =>
+        await using var app = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true, inlineRoute: route => async (operation, spec, workflow, ct) =>
         {
             var outcome = await route(operation, spec, workflow, ct);
             ownerOutcomes.Add((workflow.Definition, outcome.Disposition));
@@ -732,7 +705,6 @@ public sealed partial class EnginePublishedExecuteTests
                 Slot("Parallel.Branch[right]", WriteLine("r", Literal("text", "right branch")))]));
         var waiting = ExecutableOf("gate-waiting", "gate-waiting", Sequence("sequence",
             Node("delay", Types.Delay, [Literal("Duration", "00:00:05", "TimeSpan")])));
-        // Two branches that each arm a timer: the gate admits the shape, the shared commit takes one timer only.
         var twice = ExecutableOf("gate-two-timers", "gate-two-timers", Node("fork", Types.Parallel,
             structure: Structure("elsa.parallel.structure", new
             {
@@ -770,7 +742,7 @@ public sealed partial class EnginePublishedExecuteTests
             var bound = EmbeddedActorTenant.Bind(Scope.Value);
             var reads = await shell.ReadAsync(token);
 
-            // A Parallel of WriteLines passes the product gate and its first burst commits on the owner: Finished at
+            // The first turn of a Parallel commits on the owner: Finished at
             // revision 1, written with its birth.
             WorkflowExecutionStartDispatchView forked;
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -779,19 +751,17 @@ public sealed partial class EnginePublishedExecuteTests
                 Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(20), "No owner took the Parallel inline.");
                 await Task.Delay(100, token);
             }
-            Assert.Contains(admittedByProductGate, definition => definition == parallel.Identity.DefinitionId);
             Assert.Equal("Finished", forked.ActorStatus);
             Assert.Equal(1, (await ReadStoredRunAsync(engine, forked.WorkflowExecutionId!, token)).Revision);
             await AssertWrittenInOneTransactionAsync(runtime, [forked.WorkflowExecutionId!], token);
 
-            // A first burst that stops at one Delay commits on the owner. Execute answers long before the 5 seconds are
+            // A first turn that stops at one Delay commits on the owner. Execute answers long before the 5 seconds are
             // over. The timer row the test then reads was written by the transaction that wrote the birth, the waiting
             // checkpoint and the history row (no pin: the protection row covers it), and Execute answers after that transaction, so the row was there
             // before the answer.
             var asked = System.Diagnostics.Stopwatch.GetTimestamp();
             var delayed = await StartAsync(waiting);
             var answered = System.Diagnostics.Stopwatch.GetElapsedTime(asked);
-            Assert.Contains(admittedByProductGate, definition => definition == waiting.Identity.DefinitionId);
             Assert.Equal([InlineStartDisposition.Committed], ownerOutcomes.Where(item => item.Definition == waiting.Identity.DefinitionId).Select(item => item.Disposition));
             Assert.True(answered < TimeSpan.FromSeconds(2.5), $"Execute was held for {answered.TotalMilliseconds:F0} ms.");
             Assert.Equal("Committed", delayed.PersistenceOutcome);
@@ -807,28 +777,14 @@ public sealed partial class EnginePublishedExecuteTests
             // The timer was applied once: one more history row, revision 2, and no timer row left.
             Assert.Equal(new(Revision: 2, HistoryRows: 2, Messages: 0), await ReadStoredRunAsync(engine, actor.Id, token));
 
-            // A start whose burst does not end in a form the shared commit takes is not kept in memory, although its
-            // 3 second wait is shorter than the owner's in-memory limit. The owner refuses it, Execute answers at once
-            // from durable admission, and its timers are rows in the store before the run finishes.
+            // Two timers commit in the same way, and the run ends when both have fired.
             asked = System.Diagnostics.Stopwatch.GetTimestamp();
             var forkedWait = await StartAsync(twice);
-            answered = System.Diagnostics.Stopwatch.GetElapsedTime(asked);
-            Assert.Contains(admittedByProductGate, definition => definition == twice.Identity.DefinitionId);
-            // The owner ran the burst and refused it: it was not unavailable, and it did not hold the start.
-            Assert.Equal([InlineStartDisposition.Refused], ownerOutcomes.Where(item => item.Definition == twice.Identity.DefinitionId).Select(item => item.Disposition));
-            Assert.True(answered < TimeSpan.FromSeconds(2.5), $"Execute was held for {answered.TotalMilliseconds:F0} ms.");
-            Assert.Null(forkedWait.PersistenceOutcome);
+            Assert.Equal([InlineStartDisposition.Committed], ownerOutcomes.Where(item => item.Definition == twice.Identity.DefinitionId).Select(item => item.Disposition));
+            Assert.Equal("Running", forkedWait.ActorStatus);
             actor = new ActorCore.ActorRef(Assert.IsType<string>(forkedWait.WorkflowExecutionId));
-            int timers;
-            while ((timers = await MessagesOf(engine, [actor.Id]).CountAsync(message => message.Due > 0, token)) == 0)
-            {
-                // The rows exist from the first turn's commit until the timers fire, 3 seconds later. A test that sees the
-                // run finished without having seen them cannot tell whether the timers were durable, so it fails.
-                Assert.False((await reads.GetAsync(bound, actor, token))?.Header.Status == ActorCore.ActorStatus.Finished,
-                    "The run finished before the test saw its timer rows.");
-                await Task.Delay(25, token);
-            }
-            Assert.Equal(2, timers);
+            Assert.Equal(2, await MessagesOf(engine, [actor.Id]).CountAsync(message => message.Due > 0, token));
+            Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(asked) < TimeSpan.FromSeconds(3), "The test read the timer rows too late to tell.");
             while (await reads.GetAsync(bound, actor, token) is not { Header.Status: ActorCore.ActorStatus.Finished })
                 await Task.Delay(50, token);
             Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(asked) >= TimeSpan.FromSeconds(3));
@@ -913,7 +869,7 @@ public sealed partial class EnginePublishedExecuteTests
             // not run out, the run has not moved, and its timer row is in the store.
             Assert.Equal(new(Revision: 1, HistoryRows: 1, Messages: 1), await ReadStoredRunAsync(engine, reference, token));
             leaseUntil = await (from partition in PartitionOf(engine, reference)
-                join node in engine.Set<NodeEntity>() on partition.Owner equals node.Id
+                join node in engine.NodeRows() on partition.Owner equals node.Id
                 where partition.Epoch == epoch
                 select node.LeaseUntil).SingleOrDefaultAsync(token);
             Assert.True(leaseUntil > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), "The first host gave the partition up or its lease had run out.");
@@ -1138,7 +1094,7 @@ public sealed partial class EnginePublishedExecuteTests
                 Assert.Equal(ActorCore.ActorStatus.Finished, view.Header.Status);
             }
             // Each owner keeps at most the ended ones of its bound once its next pass has run.
-            var kept = 4 * new Elsa.Workflows.Engine.Durable.WorkerOptions().MaxEndedInstances;
+            var kept = 4 * Elsa.Actors.Testing.WorkerDefaults.MaxEndedInstances;
             var settled = System.Diagnostics.Stopwatch.StartNew();
             // A few more can be in flight at a given moment: an ended actor whose final row is being reloaded is not yet
             // counted as kept.

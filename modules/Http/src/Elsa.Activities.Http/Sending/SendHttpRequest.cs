@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.Http.Headers;
+using System.Reflection;
 using System.Text;
 using System.Text.Json.Serialization;
 using Elsa.Activities.Http.Headers;
@@ -16,7 +17,10 @@ namespace Elsa.Activities.Http.Sending;
 /// the <em>outcome</em> encodes the branch, so a workflow can react without faulting. A transport failure completes with
 /// <see cref="HttpActivityOutcomes.Failed"/>, a timeout with <see cref="HttpActivityOutcomes.Timeout"/> and a body over
 /// 256 KiB with <see cref="HttpActivityOutcomes.ResponseTooLarge"/>. An invalid input faults with
-/// <c>http.request.invalid</c> before anything is sent.
+/// <c>http.request.invalid</c> before anything is sent. With <see cref="FailWhenRequestFails"/> on, a transport failure, a
+/// timeout and a status that would select <see cref="HttpActivityOutcomes.Failed"/> or
+/// <see cref="HttpActivityOutcomes.UnmatchedStatusCode"/> fault too, without a result, so that the incident strategy of the
+/// workflow applies.
 /// </para>
 /// <para>
 /// <b>Outcomes.</b> Without <see cref="ExpectedStatusCodes"/>, a 2xx response selects <c>Done</c> and any other
@@ -34,7 +38,8 @@ namespace Elsa.Activities.Http.Sending;
 /// </para>
 /// </remarks>
 [Activity("Elsa.SendHttpRequest", Icon = "Send")]
-[Background(TimeoutInput = nameof(Timeout), DefaultTimeoutMilliseconds = DefaultTimeoutMilliseconds, TimeoutOutcome = HttpActivityOutcomes.Timeout)]
+[Background(TimeoutInput = nameof(Timeout), DefaultTimeoutMilliseconds = DefaultTimeoutMilliseconds, TimeoutOutcome = HttpActivityOutcomes.Timeout,
+    TimeoutFaultInput = nameof(FailWhenRequestFails))]
 [ActivityPalette(Description = "Sends an outbound HTTP request and captures the response.")]
 [ActivityOutcome("Done")]
 [ActivityOutcome(HttpActivityOutcomes.Failed)]
@@ -52,8 +57,9 @@ public sealed class SendHttpRequest(
     private const int DefaultTimeoutMilliseconds = 60_000;
     private const int MaxResponseBytes = 256 * 1_024;
     private const string IdempotencyKeyHeader = "Idempotency-Key";
+    // The definition is refused when it sets one of these. The run refuses them too, for a header map made while it runs.
     private static readonly HashSet<string> CredentialHeaders =
-        new(["authorization", "proxy-authorization", "cookie", "x-api-key"], StringComparer.OrdinalIgnoreCase);
+        new(typeof(SendHttpRequest).GetProperty(nameof(RequestHeaders))!.GetCustomAttribute<ActivityInputAttribute>()!.CredentialKeys!, StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> ReturnedCredentials =
         new(["set-cookie", "set-cookie2", "authorization", "proxy-authorization", "x-api-key"], StringComparer.OrdinalIgnoreCase);
     private static readonly Encoding[] MarkedEncodings = [Encoding.UTF8, Encoding.UTF32, Encoding.Unicode, Encoding.BigEndianUnicode];
@@ -72,12 +78,18 @@ public sealed class SendHttpRequest(
     /// Optional request body text, encoded with the declared charset or UTF-8. A value that is not text is sent as its
     /// JSON text. Empty text sends an empty body; null sends none.
     /// </summary>
-    [ActivityInput(Key = nameof(Content), Tier = InputTier.Essential)]
+    [ActivityInput(Key = nameof(Content), Tier = InputTier.Essential, UIHint = ActivityInputUIHints.MultiLine)]
     [JsonConverter(typeof(HttpBodyTextJsonConverter))]
     public string? Content { get; set; }
 
     /// <summary>Media type and optional charset for the request body. Defaults to <c>text/plain</c> with UTF-8.</summary>
-    [ActivityInput(Key = nameof(ContentType), DefaultValue = "text/plain", DefaultSyntax = "Literal", Options = ["text/plain", "application/json"], Tier = InputTier.Optional)]
+    [ActivityInput(
+        Key = nameof(ContentType),
+        UIHint = ActivityInputUIHints.ComboBox,
+        Options = ["text/plain", "application/json", "application/x-www-form-urlencoded", "application/xml"],
+        DefaultValue = "text/plain",
+        DefaultSyntax = "Literal",
+        Tier = InputTier.Optional)]
     public string? ContentType { get; set; }
 
     /// <summary>
@@ -85,7 +97,7 @@ public sealed class SendHttpRequest(
     /// as in Elsa 3, one string; several values of one header are sent as the platform sends them (comma-separated). A
     /// credential header is refused: bind <see cref="Connection"/>.
     /// </summary>
-    [ActivityInput(Key = nameof(RequestHeaders), Tier = InputTier.Optional)]
+    [ActivityInput(Key = nameof(RequestHeaders), Tier = InputTier.Optional, CredentialKeys = ["Authorization", "Proxy-Authorization", "Cookie", "X-Api-Key"])]
     [JsonConverter(typeof(HttpHeaderValuesJsonConverter))]
     public IDictionary<string, string[]>? RequestHeaders { get; set; }
 
@@ -98,7 +110,25 @@ public sealed class SendHttpRequest(
     public ConnectionReference? Connection { get; set; }
 
     /// <summary>Optional set of status codes that should branch on the matching numeric outcome; others branch on <c>Unmatched</c>.</summary>
-    [ActivityInput(Key = nameof(ExpectedStatusCodes), Tier = InputTier.Optional)]
+    [ActivityInput(Key = nameof(ExpectedStatusCodes), UIHint = ActivityInputUIHints.ComboBox, Tier = InputTier.Optional)]
+    [ActivityInputOption("200 OK", 200)]
+    [ActivityInputOption("201 Created", 201)]
+    [ActivityInputOption("202 Accepted", 202)]
+    [ActivityInputOption("204 No Content", 204)]
+    [ActivityInputOption("301 Moved Permanently", 301)]
+    [ActivityInputOption("302 Found", 302)]
+    [ActivityInputOption("304 Not Modified", 304)]
+    [ActivityInputOption("400 Bad Request", 400)]
+    [ActivityInputOption("401 Unauthorized", 401)]
+    [ActivityInputOption("403 Forbidden", 403)]
+    [ActivityInputOption("404 Not Found", 404)]
+    [ActivityInputOption("409 Conflict", 409)]
+    [ActivityInputOption("422 Unprocessable Content", 422)]
+    [ActivityInputOption("429 Too Many Requests", 429)]
+    [ActivityInputOption("500 Internal Server Error", 500)]
+    [ActivityInputOption("502 Bad Gateway", 502)]
+    [ActivityInputOption("503 Service Unavailable", 503)]
+    [ActivityInputOption("504 Gateway Timeout", 504)]
     [JsonConverter(typeof(HttpStatusCodesJsonConverter))]
     public ICollection<int>? ExpectedStatusCodes { get; set; }
 
@@ -106,6 +136,15 @@ public sealed class SendHttpRequest(
     [ActivityInput(Key = nameof(Timeout), DefaultValue = "00:01:00", DefaultSyntax = "Literal", Tier = InputTier.Optional)]
     [JsonConverter(typeof(HttpTimeoutJsonConverter))]
     public TimeSpan? Timeout { get; set; }
+
+    /// <summary>
+    /// Whether the activity fails, instead of selecting an outcome, when the connection failed, no answer came in time or the status
+    /// is not one that the workflow expects. The workflow's incident strategy then decides what happens, such as waiting for a retry.
+    /// </summary>
+    [ActivityInput(Key = nameof(FailWhenRequestFails), DisplayName = "Fail when the request fails",
+        Description = "Fail instead of choosing an outcome when there is no answer, or a status that is not expected (by default, not 2xx). The response is not kept. The workflow's incident strategy then applies.",
+        DefaultValue = "false", DefaultSyntax = "Literal", Tier = InputTier.Optional)]
+    public bool FailWhenRequestFails { get; set; }
 
     protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
@@ -128,8 +167,12 @@ public sealed class SendHttpRequest(
             if (response.RequestMessage?.RequestUri is { } answered && answered != sent)
                 return Fault("http.client.redirects", "The HTTP client followed a redirect. Use a client that keeps redirects disabled.");
 
-            var headers = ResponseHeaders(response, mask, context.EffectKey);
             var status = (int)response.StatusCode;
+            var outcome = ResponseOutcome(status, response.IsSuccessStatusCode);
+            if (FailWhenRequestFails && outcome is (HttpActivityOutcomes.Failed or HttpActivityOutcomes.UnmatchedStatusCode))
+                return RequestFailed($"The server answered with status {status}.");
+
+            var headers = ResponseHeaders(response, mask, context.EffectKey);
             var (body, oversized, charset) = await ReadBodyAsync(response, deadline.Token);
             if (charset is not null)
                 return Fault("http.response.invalid", mask is null
@@ -138,15 +181,19 @@ public sealed class SendHttpRequest(
             if (oversized)
                 return Complete(new(status, null, headers), HttpActivityOutcomes.ResponseTooLarge);
 
-            return Complete(new(status, mask?.Mask(context.EffectKey, body!) ?? body, headers), ResponseOutcome(status, response.IsSuccessStatusCode));
+            return Complete(new(status, mask?.Mask(context.EffectKey, body!) ?? body, headers), outcome);
         }
         catch (OperationCanceledException) when (!context.CancellationToken.IsCancellationRequested)
         {
-            return Complete(SendHttpRequestResult.NoResponse, HttpActivityOutcomes.Timeout);
+            return FailWhenRequestFails
+                ? RequestFailed("No answer came within the time limit.")
+                : Complete(SendHttpRequestResult.NoResponse, HttpActivityOutcomes.Timeout);
         }
         catch (Exception transport) when (transport is HttpRequestException or IOException or InvalidDataException && !context.CancellationToken.IsCancellationRequested)
         {
-            return Complete(SendHttpRequestResult.NoResponse, HttpActivityOutcomes.Failed);
+            return FailWhenRequestFails
+                ? RequestFailed("The connection failed before an answer was read.")
+                : Complete(SendHttpRequestResult.NoResponse, HttpActivityOutcomes.Failed);
         }
         catch (Exception) when (mask is not null)
         {
@@ -158,6 +205,8 @@ public sealed class SendHttpRequest(
             mask?.Release(context.EffectKey);
         }
     }
+
+    private static ActivityTransition RequestFailed(string message) => Fault("http.request.failed", message);
 
     private string ResponseOutcome(int status, bool succeeded)
     {

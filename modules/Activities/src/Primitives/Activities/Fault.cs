@@ -33,7 +33,7 @@ public sealed class Fault : Activity<ActivityUnit>
     public string? Code { get; set; }
 
     /// <summary>The fault message recorded on the incident. Defaults to <see cref="DefaultMessage"/> when unset.</summary>
-    [ActivityInput(Key = "message", Order = 10)]
+    [ActivityInput(Key = "message", Order = 10, UIHint = ActivityInputUIHints.MultiLine)]
     public string? Message { get; set; }
 
     /// <summary>An optional classification for the fault, recorded as fault metadata.</summary>
@@ -44,9 +44,10 @@ public sealed class Fault : Activity<ActivityUnit>
     [ActivityInput(Key = "faultType", Order = 30)]
     public string? FaultType { get; set; }
 
-    /// <summary>Returns a non-retryable fault using the hydrated inputs and defaults for blank code or message values.</summary>
+    /// <summary>Returns a final fault using the hydrated inputs and defaults for blank code or message values.</summary>
     protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
-        ValueTask.FromResult(Fault(Coalesce(Code, DefaultCode), Coalesce(Message, DefaultMessage), Category, FaultType));
+        ValueTask.FromResult(new ActivityTransition(ActivityTransitionKind.Fault,
+            Fault: new ActivityFault(Coalesce(Code, DefaultCode), Coalesce(Message, DefaultMessage), category: Category, faultType: FaultType) { IsFinal = true }));
 
     private static string Coalesce(string? value, string fallback) =>
         string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();

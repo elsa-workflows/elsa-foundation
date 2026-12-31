@@ -64,6 +64,7 @@ internal static class WorkerIndexStartupChecks
         await PrepareAsync();
         var prepared = await StartingRowsAsync();
         Check(created != prepared, "the restored indexes let the host prepare the store");
+        await CheckPartitionIdentityAsync();
         foreach (var (index, damage) in Cases)
         {
             await CheckAsync(index, damage, "a prepared store", PrepareAsync);
@@ -96,9 +97,38 @@ internal static class WorkerIndexStartupChecks
                     (file, stop) => EngineMigrations.ApplyAsync("Sqlite", file, Validate, cancellationToken: stop), token);
         }
 
+        // A store can have the right number of partitions but the wrong addresses.
+        async Task CheckPartitionIdentityAsync()
+        {
+            var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
+            var count = await admission.VerifyAsync(token);
+            await db.Partitions.Where(row => row.Id == 0).ExecuteUpdateAsync(set => set.SetProperty(row => row.Id, count), token);
+            try
+            {
+                await ExpectRefusalAsync(PrepareAsync, "the installer");
+                await ExpectRefusalAsync(() => admission.VerifyAsync(token), "the request host");
+            }
+            finally
+            {
+                await db.Partitions.Where(row => row.Id == count).ExecuteUpdateAsync(set => set.SetProperty(row => row.Id, 0), token);
+            }
+            await PrepareAsync();
+            Check(await admission.VerifyAsync(token) == count && await StartingRowsAsync() == prepared,
+                "restoring the original partition addresses reopens the store with the same issuer");
+
+            async Task ExpectRefusalAsync(Func<Task> open, string caller)
+            {
+                var refused = false;
+                try { await open(); }
+                catch (StoreFormatException error) when (error.Message.Contains("partitions", StringComparison.Ordinal)) { refused = true; }
+                Check(refused && await StartingRowsAsync() == prepared && await db.Partitions.AnyAsync(row => row.Id == count, token),
+                    $"{caller} refuses a shifted partition without replacing the issuer or repairing the store");
+            }
+        }
+
         async Task StartOwnerAsync()
         {
-            var workers = CheckJobWorkers.For(Tenant);
+            var workers = RoutedJob.For(Tenant);
             await using var owner = server
                 ? await ServerHosting.StartAsync(Open, Node, actor, Escalate, null, token, null,
                     ServerHosting.CreateRequests(Open, Node, actor.Type), jobWorkers: workers)
@@ -109,7 +139,7 @@ internal static class WorkerIndexStartupChecks
         async Task CheckAsync(string index, string damage, string store, Func<Task> open)
         {
             var name = "IX_elsa_engine_worker_assignment_" + index;
-            await using var engine = EngineDialect.For(db).Open(db);
+            await using var engine = db.OpenActorContext();
             var installed = engine.GetService<IDesignTimeModel>().Model.GetRelationalModel().FindTable("elsa_engine_worker_assignment", null)!
                 .Indexes.Single(candidate => candidate.Name == name);
             var definition = Sql(CreateIndexOperation.CreateFrom(installed));
@@ -147,9 +177,9 @@ internal static class WorkerIndexStartupChecks
 
         async Task<string> StartingRowsAsync()
         {
-            await using var engine = EngineDialect.For(db).Open(db);
-            var issuer = await StoreIssuer.FindAsync(engine, token);
-            return $"{await db.Partitions.CountAsync(token)}/{await db.Nodes.CountAsync(token)}/{(issuer is null ? "none" : Convert.ToHexString(issuer.Key))}";
+            await using var engine = db.OpenActorContext();
+            var issuer = await AdmissionProbe.IssuerAsync(engine, token);
+            return $"{await db.Partitions.CountAsync(token)}/{await db.Nodes.CountAsync(token)}/{issuer}";
         }
     }
 

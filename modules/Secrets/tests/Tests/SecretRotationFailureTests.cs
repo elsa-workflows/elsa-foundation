@@ -3,22 +3,21 @@ using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
-using Elsa.Secrets.Persistence;
-using Elsa.Secrets.Stores;
+using Elsa.Secrets.Management.Rotate;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Elsa.Secrets.Tests;
 
-/// <summary>A rotation that fails halfway: the store refuses the new value, or another writer saves the secret first.</summary>
+/// <summary>Concurrent rotations, cancellation and writes interrupted before the secret is saved.</summary>
 public sealed class SecretRotationFailureTests : IAsyncDisposable
 {
     private const string Name = "payments.api";
 
     // Rotations of one secret wait for each other across the process, so a stuck one must not hold up the next test.
     private readonly string _tenantId = Guid.NewGuid().ToString("N");
-    private readonly InMemorySecretRepository _secrets = new();
+    private readonly InMemorySecretRecordStore _secrets = new();
     private readonly GatedStore _store = new();
     private readonly ServiceProvider _provider;
     private readonly ISecretManager _manager;
@@ -27,11 +26,103 @@ public sealed class SecretRotationFailureTests : IAsyncDisposable
     {
         var configuration = new ConfigurationBuilder().Build();
         _provider = new ServiceCollection()
-            .AddSingleton<ISecretRepository>(_secrets)
+            .AddSingleton<ISecretRecordStore>(_secrets)
             .AddSingleton<ISecretStoreRegistry>(new SecretStoreRegistry([_store]))
             .AddSecrets(configuration)
             .BuildServiceProvider();
         _manager = _provider.GetRequiredService<ISecretManager>();
+    }
+
+    [Fact]
+    public async Task Cancelling_a_waiter_keeps_the_next_rotation_behind_the_current_writer()
+    {
+        await CreateAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var request = new RotateSecretRequest { Value = "new" };
+        var finish = new TaskCompletionSource<SecretPayload>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _store.Write = () =>
+        {
+            _store.Write = null;
+            writing.SetResult();
+            return finish.Task;
+        };
+
+        var first = _manager.RotateAsync(_tenantId, Name, request, timeout.Token).AsTask();
+        try
+        {
+            await writing.Task.WaitAsync(timeout.Token);
+            using var cancelled = new CancellationTokenSource();
+            var waiting = _manager.RotateAsync(_tenantId, "  PAYMENTS.API  ", request, cancelled.Token).AsTask();
+            Assert.False(waiting.IsCompleted);
+            cancelled.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting).WaitAsync(timeout.Token);
+
+            var next = _manager.RotateAsync(_tenantId, Name, request, timeout.Token).AsTask();
+            Assert.False(next.IsCompleted);
+            finish.SetResult(SecretPayload.FromValue("new"));
+            Assert.Equal(2, (await first.WaitAsync(timeout.Token)).CurrentVersion);
+            Assert.Equal(3, (await next.WaitAsync(timeout.Token)).CurrentVersion);
+        }
+        finally
+        {
+            finish.TrySetResult(SecretPayload.FromValue("new"));
+        }
+    }
+
+    [Fact]
+    public async Task The_last_writer_retires_the_gate_even_after_a_waiter_cancels()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var first = await SecretRotationGate.EnterAsync(_tenantId, Name, timeout.Token);
+        Task<SecretRotationGate> waiting;
+        try
+        {
+            using var cancelled = new CancellationTokenSource();
+            var abandoned = SecretRotationGate.EnterAsync(_tenantId, Name, cancelled.Token);
+            cancelled.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned).WaitAsync(timeout.Token);
+            waiting = SecretRotationGate.EnterAsync(_tenantId, Name, timeout.Token);
+            Assert.False(waiting.IsCompleted);
+        }
+        finally
+        {
+            first.Exit();
+        }
+
+        var second = await waiting;
+        var third = SecretRotationGate.EnterAsync(_tenantId, Name, timeout.Token);
+        try
+        {
+            Assert.False(third.IsCompleted);
+        }
+        finally
+        {
+            second.Exit();
+        }
+        (await third).Exit();
+
+        var later = await SecretRotationGate.EnterAsync(_tenantId, Name, timeout.Token);
+        later.Exit();
+        Assert.NotSame(first, later);
+    }
+
+    [Fact]
+    public async Task A_busy_rotation_does_not_block_another_tenant_or_name()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var busy = await SecretRotationGate.EnterAsync(_tenantId, Name, timeout.Token);
+        try
+        {
+            var otherName = await SecretRotationGate.EnterAsync(_tenantId, "other.name", timeout.Token);
+            otherName.Exit();
+            var otherTenant = await SecretRotationGate.EnterAsync("other-tenant", Name, timeout.Token);
+            otherTenant.Exit();
+        }
+        finally
+        {
+            busy.Exit();
+        }
     }
 
     [Theory]

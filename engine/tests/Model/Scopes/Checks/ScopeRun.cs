@@ -1,7 +1,9 @@
 using System.Text.Json.Nodes;
 using Elsa.Actors.Addressing;
-using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Partitions;
+using Elsa.Actors.Durable;
+using Elsa.Actors.Partitions;
+using Elsa.Actors.Simulation;
+using Elsa.Actors.Testing;
 using Elsa.Workflows.Engine.Simulation;
 using Elsa.Workflows.Engine.Simulation.Native;
 
@@ -10,7 +12,7 @@ namespace Elsa.Workflows.Engine.Model.Scopes.Checks;
 /// <summary>One workflow run on two simulated hosts, which a check stops, moves to the other host and reads from its stored state.</summary>
 internal sealed class ScopeRun
 {
-    private readonly World _world = new(new Config(2, 1, Flaw.None, Native: true)) { Auto = true };
+    private readonly World _world = new(new Config(2, 1, SimulationFlaw.None, CreateWorkload: NativeWorkload.Create(NativeFlaw.None))) { Auto = true };
     private readonly InstanceRef _target = InstanceRef.In(0, "scopes");
     private int _host, _messages;
 
@@ -28,9 +30,9 @@ internal sealed class ScopeRun
 
     private Actor Actor => _world.Of(_host, 0);
 
-    public NativeState State => Json.Read<NativeState>(_world.Store.Instances[_target.Id].State);
+    public NativeState State => Json.Read<NativeState>(_world.Instances[_target.Id].State);
 
-    public InstanceStatus Status => _world.Store.Instances[_target.Id].Status;
+    public InstanceStatus Status => _world.Instances[_target.Id].Status;
 
     public string? Variable(string name) => State.Variables.GetValueOrDefault(name)?.ToString();
 
@@ -63,16 +65,16 @@ internal sealed class ScopeRun
         for (var i = 0; i < 300; i++)
         {
             Apply(new("poll", Actor.Id));
-            if (Actor.Worker.NeedsLoad) Apply(new("load", Actor.Id));
-            if (Actor.Worker.Ready.Contains(_target.Id)) Apply(new("turn", Actor.Id, S: _target.Id));
-            else if (!Actor.Worker.NeedsFlush && !Actor.Worker.NeedsMeet)
+            if (Actor.NeedsLoad) Apply(new("load", Actor.Id));
+            if (Actor.Ready.Contains(_target.Id)) Apply(new("turn", Actor.Id, S: _target.Id));
+            else if (!Actor.NeedsFlush && !Actor.NeedsMeet)
             {
                 Check(stop is null, "the run ended before the state that the check waits for");
                 return;
             }
-            if (Actor.Worker.NeedsFlush) Apply(new("flush", Actor.Id));
-            if (stop is not null && _world.Store.Instances.ContainsKey(_target.Id) && stop(State)) return;
-            if (Actor.Worker.NeedsMeet) Apply(new("meet", Actor.Id));
+            if (Actor.NeedsFlush) Apply(new("flush", Actor.Id));
+            if (stop is not null && _world.Instances.ContainsKey(_target.Id) && stop(State)) return;
+            if (Actor.NeedsMeet) Apply(new("meet", Actor.Id));
         }
         throw new InvalidOperationException("The run did not come to rest.");
     }

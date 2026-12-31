@@ -18,7 +18,7 @@ internal static class PurchaseFlowchart
             ("join", Gateway.ParallelJoin)),
         ("bypassed", false));
 
-    internal static NativeState State(EfStore.RootImage image) => Json.Read<NativeState>(image.State!);
+    internal static NativeState State(StoreProbe.RootSnapshot image) => Json.Read<NativeState>(image.State!);
     internal static bool IsJoin(Contract.JournalEntry entry) =>
         entry.Entry.Contains(":j:", StringComparison.Ordinal) && entry.Entry.Contains(":join:", StringComparison.Ordinal);
 }

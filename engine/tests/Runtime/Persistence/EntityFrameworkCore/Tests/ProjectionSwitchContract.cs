@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Globalization;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Xunit;
@@ -10,20 +11,21 @@ using static Elsa.Persistence.EntityFrameworkCore.Tests.ProviderFailures;
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 
 /// <summary>
-/// How an activation projection switch of either EF projection store, and the trigger-binding store's read of a
-/// projection's state, retry (#2265): what they read again, what they report once their attempts run out, and what they
-/// must not retry. Every scenario starts with <see cref="Candidate"/> prepared, with one row.
+/// How the EF activation switch retries, and how the trigger-binding store's read of a projection's state does (#2265):
+/// what they read again, what they report once their attempts run out, and what they must not retry. Every scenario
+/// starts with an empty slot and <see cref="Candidate"/> prepared, with one row in the store it names.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <see cref="Scenarios"/> run on every provider. The switch scenarios inject the race at a fixed point: a save that fails,
-/// or a state moved inside the switch's own transaction. The state-read scenarios, for the trigger-binding store alone
-/// (the schedule store answers from the state and reads no rows), let another context commit between two of the read's
-/// statements, which run outside any transaction.
+/// <see cref="Scenarios"/> inject their fault at a fixed point. The commit scenarios make the switch's save fail; that is
+/// the same save whichever store's rows it writes, so they run once. The projection scenario runs for each store: rows
+/// that disagree with their state. The state-read scenarios, for the trigger-binding store alone (the schedule store
+/// answers from the state and reads no rows), let another context commit between two of the read's statements, which run
+/// outside any transaction.
 /// </para>
 /// <para>
-/// <see cref="InterleavedSwitchScenarios"/> let another context commit inside a switch's transaction. SQLite begins it with
-/// <c>BEGIN IMMEDIATE</c>, so that cannot happen there, and these run on PostgreSQL.
+/// <see cref="InterleavedSwitchScenarios"/> let another context commit while a switch's transaction is open. SQLite begins
+/// it with <c>BEGIN IMMEDIATE</c>, so that cannot happen there, and they run on PostgreSQL.
 /// </para>
 /// </remarks>
 internal static class ProjectionSwitchContract
@@ -33,8 +35,9 @@ internal static class ProjectionSwitchContract
     private const string Candidate = "activation-a";
     private const string Other = "activation-b";
     private static readonly string[] BothStores = [TriggerBindings, RecurringSchedules];
+    private static readonly string CandidateSwitch = ProjectionStoreHarness.SwitchName(Candidate);
 
-    private static readonly Dictionary<string, Func<ProjectionStoreHarness, Task>> Switches = new()
+    private static readonly Dictionary<string, Func<ProjectionStoreHarness, Task>> Commits = new()
     {
         ["a-switch-that-lost-its-write-reads-again-and-switches"] = async harness =>
         {
@@ -51,13 +54,13 @@ internal static class ProjectionSwitchContract
 
             var (failure, tracked) = await SwitchAsync(harness, saves);
 
-            Assert.Equal($"{harness.Projection(Candidate)} changed concurrently; retry the operation.", Assert.IsType<InvalidOperationException>(failure).Message);
+            Assert.Equal($"{CandidateSwitch} changed concurrently; retry the operation.", Assert.IsType<InvalidOperationException>(failure).Message);
             Assert.IsType<DbUpdateConcurrencyException>(failure.InnerException);
             Assert.Equal((EfWriteRetry.DefaultMaxAttempts, 0), (saves.Attempts, tracked));
             await AssertPreparedAsync(harness);
         },
-        // A deadlock victim's transaction is gone, so the switch reads again in a new one. Two switches that update the same
-        // pair of projections in opposite orders, such as a completion and a failed sequence's restore, can deadlock.
+        // A deadlock victim's transaction is gone, so the switch reads again in a new one. Switches of two slots that
+        // write shared rows in opposite orders can deadlock.
         ["a-switch-chosen-as-a-deadlock-victim-retries-and-switches"] = async harness =>
         {
             var saves = FailingSaveInterceptor.WrappedDeadlock(failures: 1);
@@ -73,7 +76,7 @@ internal static class ProjectionSwitchContract
 
             var (failure, tracked) = await SwitchAsync(harness, saves);
 
-            Assert.Equal($"{harness.Projection(Candidate)} encountered a transient write conflict; retry the operation.", Assert.IsType<InvalidOperationException>(failure).Message);
+            Assert.Equal($"{CandidateSwitch} encountered a transient write conflict; retry the operation.", Assert.IsType<InvalidOperationException>(failure).Message);
             Assert.Equal((EfWriteRetry.DefaultMaxAttempts, 0), (saves.Attempts, tracked));
             await AssertPreparedAsync(harness);
         },
@@ -84,37 +87,17 @@ internal static class ProjectionSwitchContract
 
             var (failure, tracked) = await SwitchAsync(harness, saves);
 
-            Assert.Equal($"{harness.Projection(Candidate)} could not be committed.", Assert.IsType<InvalidOperationException>(failure).Message);
+            Assert.Equal($"{CandidateSwitch} could not be committed.", Assert.IsType<InvalidOperationException>(failure).Message);
             Assert.Equal((1, 0), (saves.Attempts, tracked));
             await AssertPreparedAsync(harness);
-        },
-        // The state moves after the switch read it and before it reads the rows. The switch reads again before it writes
-        // anything: a switch that wrote first would lose its write to the revision and also converge, with two saves.
-        ["a-switch-whose-state-moved-while-it-read-reads-again-before-it-writes"] = async harness =>
-        {
-            var moves = MoveStatesBeforeRows(harness, times: 1);
-            var saves = new SaveCounter();
+        }
+    };
 
-            Assert.Null((await SwitchAsync(harness, moves, saves)).Failure);
-
-            Assert.Equal((1, 1), (moves.Interleaved, saves.Saves));
-            await AssertServesAsync(harness);
-        },
-        ["a-switch-whose-state-keeps-moving-while-it-reads-reports-it-changed-concurrently-and-rolls-back"] = async harness =>
-        {
-            var moves = MoveStatesBeforeRows(harness);
-            var saves = new SaveCounter();
-
-            var (failure, tracked) = await SwitchAsync(harness, moves, saves);
-
-            Assert.Equal($"{harness.Projection(Candidate)} changed concurrently; retry the operation.", Assert.IsType<InvalidOperationException>(failure).Message);
-            Assert.Null(failure.InnerException);
-            Assert.Equal((EfWriteRetry.DefaultMaxAttempts, 0, 0), (moves.Interleaved, saves.Saves, tracked));
-            await AssertPreparedAsync(harness);
-        },
-        // The direction a retry must not hide: rows that disagree with a state nothing moved are corrupt, reported as such
-        // at once, not retried as a concurrent switch until the attempts run out.
-        ["a-switch-whose-rows-disagree-with-a-state-that-stood-still-reports-the-projection-corrupt"] = async harness =>
+    private static readonly Dictionary<string, Func<ProjectionStoreHarness, Task>> Projections = new()
+    {
+        // The direction a retry must not hide: rows that disagree with their state are corrupt, reported as such at once,
+        // not retried as a concurrent switch until the attempts run out.
+        ["a-switch-whose-rows-disagree-with-their-state-reports-the-projection-corrupt"] = async harness =>
         {
             await harness.DeleteRowsAsync(Candidate);
 
@@ -149,7 +132,7 @@ internal static class ProjectionSwitchContract
         // revision, so a read that compared revisions alone would report the new projection corrupt.
         ["a-state-read-across-a-projection-deleted-and-prepared-again-answers-for-the-new-one"] = async harness =>
         {
-            var again = PrepareAgainAt(harness, inTransaction: false, ProjectionReadPoint.BeforeRows);
+            var again = PrepareAgainBeforeRows(harness, inTransaction: false);
             await using var context = harness.Open(again);
 
             Assert.Equal(WorkflowActivationProjectionState.Prepared, await harness.FindStateAsync(context, Candidate));
@@ -161,20 +144,25 @@ internal static class ProjectionSwitchContract
 
     private static readonly Dictionary<string, Func<ProjectionStoreHarness, Task>> InterleavedSwitches = new()
     {
-        // The switch read the first generation's state and the second's rows: comparing revisions alone, it would report
-        // the new projection corrupt.
-        ["a-switch-that-read-a-state-deleted-and-prepared-again-before-its-rows-switches-the-new-one"] = harness =>
-            ASwitchAcrossAProjectionPreparedAgainAsync(harness, ProjectionReadPoint.BeforeRows),
-        // The switch read the first generation's state and rows, then the second's state at the same revision: comparing
-        // revisions alone, it would find nothing moved and write the first generation's content over the second's.
-        ["a-switch-that-read-a-projection-deleted-and-prepared-again-switches-the-new-one"] = harness =>
-            ASwitchAcrossAProjectionPreparedAgainAsync(harness, ProjectionReadPoint.BeforeStateAgain)
+        // Another host discards the candidate and prepares it again with other content while the switch's transaction is
+        // open. The switch still reads the first generation, so its write must lose: it reads again and switches the second.
+        ["a-switch-across-a-projection-discarded-and-prepared-again-reads-again-and-switches-the-new-one"] = async harness =>
+        {
+            var again = PrepareAgainBeforeRows(harness, inTransaction: true);
+            await using var context = harness.Open(again);
+
+            await harness.SwitchAsync(context, Candidate);
+
+            Assert.Equal(1, again.Interleaved);
+            await AssertServesAsync(harness, generation: 2);
+        }
     };
 
     private static readonly Dictionary<string, Func<ProjectionStoreHarness, Task>> AllScenarios =
-        Switches.Concat(StateReads).Concat(InterleavedSwitches).ToDictionary(scenario => scenario.Key, scenario => scenario.Value);
+        Commits.Concat(Projections).Concat(StateReads).Concat(InterleavedSwitches).ToDictionary(scenario => scenario.Key, scenario => scenario.Value);
 
-    public static TheoryData<string, string> Scenarios => Cases((BothStores, Switches.Keys), ([TriggerBindings], StateReads.Keys));
+    public static TheoryData<string, string> Scenarios =>
+        Cases(([TriggerBindings], Commits.Keys), (BothStores, Projections.Keys), ([TriggerBindings], StateReads.Keys));
 
     public static TheoryData<string, string> InterleavedSwitchScenarios => Cases((BothStores, InterleavedSwitches.Keys));
 
@@ -201,36 +189,21 @@ internal static class ProjectionSwitchContract
 
     private static DbUpdateConcurrencyException LostRace() => new("Another writer moved a revision.");
 
-    /// <summary>Switches <see cref="Candidate"/> on through a context that carries <paramref name="interceptors"/>: what it threw, and how many entries it still tracks.</summary>
+    /// <summary>Switches the slot to <see cref="Candidate"/> through a context that carries <paramref name="interceptors"/>: what it threw, and how many entries it still tracks.</summary>
     private static async Task<(Exception? Failure, int Tracked)> SwitchAsync(ProjectionStoreHarness harness, params IInterceptor[] interceptors)
     {
         await using var context = harness.Open(interceptors);
-        var failure = await Record.ExceptionAsync(() => harness.ActivateAsync(context, Candidate).AsTask());
+        var failure = await Record.ExceptionAsync(() => harness.SwitchAsync(context, Candidate));
         return (failure, context.ChangeTracker.Entries().Count());
     }
 
-    private static async Task ASwitchAcrossAProjectionPreparedAgainAsync(ProjectionStoreHarness harness, ProjectionReadPoint point)
-    {
-        var again = PrepareAgainAt(harness, inTransaction: true, point);
-        await using var context = harness.Open(again);
-
-        await harness.ActivateAsync(context, Candidate);
-
-        Assert.Equal(1, again.Interleaved);
-        await AssertServesAsync(harness, generation: 2);
-    }
-
-    /// <summary>Deletes <see cref="Candidate"/>'s projection and prepares it again with other content, once, at <paramref name="point"/>.</summary>
-    private static InterleaveProjectionRead PrepareAgainAt(ProjectionStoreHarness harness, bool inTransaction, ProjectionReadPoint point) =>
-        new(harness.StateTable, inTransaction, point, async _ =>
+    /// <summary>Discards <see cref="Candidate"/> and prepares it again with other content, once, between a read of its state and of its rows.</summary>
+    private static InterleaveProjectionRead PrepareAgainBeforeRows(ProjectionStoreHarness harness, bool inTransaction) =>
+        new(harness.StateTable, inTransaction, async () =>
         {
-            await harness.DeleteAsync(Candidate);
-            await harness.PrepareAsync(Candidate, generation: 2);
+            await harness.DiscardAsync(Candidate);
+            await harness.PrepareAgainAsync(Candidate);
         }, times: 1);
-
-    /// <summary>Moves the states inside a switch's own transaction, between its read of a state and of its rows.</summary>
-    private static InterleaveProjectionRead MoveStatesBeforeRows(ProjectionStoreHarness harness, int times = int.MaxValue) =>
-        new(harness.StateTable, inTransaction: true, ProjectionReadPoint.BeforeRows, harness.MoveStatesAsync, times);
 
     /// <summary>
     /// Serves <see cref="Candidate"/> beside a prepared <see cref="Other"/>, and switches the slot from one to the other,
@@ -239,13 +212,12 @@ internal static class ProjectionSwitchContract
     private static async Task<InterleaveProjectionRead> SwitchBackAndForthBeforeRowsAsync(ProjectionStoreHarness harness, int times = int.MaxValue)
     {
         await harness.PrepareAsync(Other);
-        await harness.ActivateAsync(Candidate);
+        await harness.SwitchAsync(Candidate);
         var serving = Candidate;
-        return new(harness.StateTable, inTransaction: false, ProjectionReadPoint.BeforeRows, async _ =>
+        return new(harness.StateTable, inTransaction: false, async () =>
         {
-            var replaced = serving;
             serving = serving == Candidate ? Other : Candidate;
-            await harness.ActivateAsync(serving, replaced);
+            await harness.SwitchAsync(serving);
         }, times);
     }
 
@@ -260,43 +232,22 @@ internal static class ProjectionSwitchContract
         Assert.Equal(WorkflowActivationProjectionState.Prepared, await harness.FindStateAsync(Candidate));
         Assert.Equal([(1, false)], await harness.RowsAsync(Candidate));
     }
-
-    private sealed class SaveCounter : SaveChangesInterceptor
-    {
-        public int Saves { get; private set; }
-
-        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
-        {
-            Saves++;
-            return ValueTask.FromResult(result);
-        }
-    }
-}
-
-/// <summary>Where <see cref="InterleaveProjectionRead"/> lets another writer in.</summary>
-internal enum ProjectionReadPoint
-{
-    /// <summary>After a projection's state was read, before its rows are.</summary>
-    BeforeRows,
-
-    /// <summary>After a projection's rows were read, before its state is read again.</summary>
-    BeforeStateAgain
 }
 
 /// <summary>
-/// Runs <c>interleave</c> at <c>point</c> of a projection read, at most <c>times</c> times. A read of <c>stateTable</c> is
-/// a state read and any other a rows read; only reads inside a transaction count, or only reads outside one, as
-/// <c>inTransaction</c> says: a switch reads inside its own, a state read and a completion's reads before it switches
-/// outside any.
+/// Runs <c>interleave</c> after a projection's state was read and before its rows are, at most <c>times</c> times. A read
+/// of <c>stateTable</c> is a state read and any other a rows read; only reads inside a transaction count, or only reads
+/// outside one, as <c>inTransaction</c> says: a switch reads inside its own, a state read outside any. The two reads belong
+/// to one transaction, so a switch's next attempt starts afresh.
 /// </summary>
 internal sealed class InterleaveProjectionRead(
     string stateTable,
     bool inTransaction,
-    ProjectionReadPoint point,
-    Func<DbCommand, Task> interleave,
+    Func<Task> interleave,
     int times = int.MaxValue) : DbCommandInterceptor
 {
-    private bool? _previousWasStateRead;
+    private DbTransaction? _transaction;
+    private bool _previousWasStateRead;
 
     public int Interleaved { get; private set; }
 
@@ -308,11 +259,13 @@ internal sealed class InterleaveProjectionRead(
     {
         if ((command.Transaction is not null) != inTransaction)
             return result;
+        if (!ReferenceEquals(command.Transaction, _transaction))
+            (_transaction, _previousWasStateRead) = (command.Transaction, false);
         var stateRead = command.CommandText.Contains(stateTable, StringComparison.Ordinal);
-        if (_previousWasStateRead == !stateRead && stateRead == (point == ProjectionReadPoint.BeforeStateAgain) && Interleaved < times)
+        if (_previousWasStateRead && !stateRead && Interleaved < times)
         {
             Interleaved++;
-            await interleave(command);
+            await interleave();
         }
         _previousWasStateRead = stateRead;
         return result;
@@ -320,13 +273,20 @@ internal sealed class InterleaveProjectionRead(
 }
 
 /// <summary>
-/// One EF projection store over one database and persistence scope, as <see cref="ProjectionSwitchContract"/> drives it.
-/// Each activation it prepares has one row, whose content carries a generation, so a projection prepared again with other
-/// content can be told from the first.
+/// One slot and one EF projection store over one database and persistence scope, as <see cref="ProjectionSwitchContract"/>
+/// drives them. Each activation it prepares has one row in that store, whose content carries a generation, so a projection
+/// prepared again with other content can be told from the first, and no row in the other store.
 /// </summary>
 internal abstract class ProjectionStoreHarness(Func<IInterceptor[], RuntimeDbContext> open, string scope)
 {
+    protected const string DefinitionId = "definition-a";
+    private const string SlotName = "default";
+    protected static readonly string SlotId = WorkflowActivationSlotIdentity.Create(DefinitionId, SlotName);
+    private static readonly DateTimeOffset Now = WorkflowActivationCrashContract.Now;
     protected static readonly DateTimeOffset NextOccurrence = new(2026, 9, 15, 12, 0, 0, TimeSpan.Zero);
+
+    /// <summary>How the switch names a switch of the slot to an activation in its failures.</summary>
+    public static string SwitchName(string activationId) => $"Activation '{activationId}' of definition '{DefinitionId}' slot '{SlotName}'";
 
     public static ProjectionStoreHarness For(string store, Func<IInterceptor[], RuntimeDbContext> open, string scope) => store switch
     {
@@ -344,19 +304,53 @@ internal abstract class ProjectionStoreHarness(Func<IInterceptor[], RuntimeDbCon
 
     public RuntimeDbContext Open(params IInterceptor[] interceptors) => open(interceptors);
 
-    public ValueTask ActivateAsync(RuntimeDbContext context, string activationId, string? replacedActivationId = null) =>
-        ActivateAsync(Stores(context), activationId, replacedActivationId);
+    /// <summary>Switches the slot to the activation, in place of the one it names, through <paramref name="context"/>.</summary>
+    public async Task SwitchAsync(RuntimeDbContext context, string activationId)
+    {
+        var stores = Stores(context);
+        var slot = await stores.Authority.FindAsync(DefinitionId, SlotName);
+        var transition = await stores.Switch.TryActivateAsync(new(DefinitionId, SlotName, activationId, WorkflowActivationSource.Publishing, slot?.Revision ?? 0, Now));
+        Assert.True(transition.Succeeded, transition.Diagnostic);
+    }
 
     public ValueTask<WorkflowActivationProjectionState> FindStateAsync(RuntimeDbContext context, string activationId) =>
         FindStateAsync(Stores(context), activationId);
 
-    public Task PrepareAsync(string activationId, int generation = 1) => ThroughAsync(context => PrepareAsync(Stores(context), activationId, generation).AsTask());
+    /// <summary>Stores what a switch needs of an activation: its executable, its source reference and its prepared projections.</summary>
+    public Task PrepareAsync(string activationId) => ThroughAsync(async context =>
+    {
+        var stores = Stores(context);
+        var artifactId = $"artifact-of-{activationId}";
+        await stores.Executables.SaveAsync(RuntimeEventExecutableTestFixture.Create(
+            new(artifactId, DefinitionId, "version-1", "1.0.0", $"sha256:{artifactId}"), "node-a", "projection-switch", Now));
+        await stores.References.SaveAsync(new(
+            SourceReferenceId: WorkflowActivationReferenceIdentity.Create(activationId),
+            ArtifactId: artifactId,
+            SourceKind: "workflow-definition-version",
+            SourceId: "version-1",
+            SourceVersion: "1.0.0",
+            DefinitionId: DefinitionId,
+            DefinitionVersionId: "version-1",
+            ArtifactVersion: "1.0.0",
+            CreatedAt: Now,
+            PublishedAt: Now,
+            Scope: WorkflowExecutableReferenceScope.Published)
+        {
+            ActivationId = activationId,
+            SlotId = SlotId
+        });
+        await PrepareAsync(stores, activationId, generation: 1);
+    });
 
-    public Task ActivateAsync(string activationId, string? replacedActivationId = null) => ThroughAsync(context => ActivateAsync(context, activationId, replacedActivationId).AsTask());
+    /// <summary>Prepares a discarded activation's projections again, with other content. A discard leaves its executable and its source reference.</summary>
+    public Task PrepareAgainAsync(string activationId) => ThroughAsync(context => PrepareAsync(Stores(context), activationId, generation: 2));
+
+    public Task SwitchAsync(string activationId) => ThroughAsync(context => SwitchAsync(context, activationId));
 
     public Task<WorkflowActivationProjectionState> FindStateAsync(string activationId) => ThroughAsync(context => FindStateAsync(context, activationId).AsTask());
 
-    public Task DeleteAsync(string activationId) => ThroughAsync(context => DeleteAsync(Stores(context), activationId).AsTask());
+    /// <summary>Discards an activation that does not serve, as the call that prepared it does when it gives up.</summary>
+    public Task DiscardAsync(string activationId) => ThroughAsync(async context => Assert.True(await Stores(context).Switch.TryDiscardAsync(activationId)));
 
     /// <summary>The generation and serving flag of each of the activation's rows.</summary>
     public Task<(int Generation, bool IsActive)[]> RowsAsync(string activationId) => ThroughAsync(context => RowsAsync(Stores(context), activationId));
@@ -364,22 +358,10 @@ internal abstract class ProjectionStoreHarness(Func<IInterceptor[], RuntimeDbCon
     /// <summary>Deletes the activation's rows and leaves its state as it stands.</summary>
     public Task DeleteRowsAsync(string activationId) => ThroughAsync(context => DeleteRowsAsync(context, EfRelationalIdentity.Encode(activationId)));
 
-    /// <summary>Moves every projection state of the scope on a revision, switching nothing, inside the transaction <paramref name="command"/> runs in.</summary>
-    public async Task MoveStatesAsync(DbCommand command)
-    {
-        await using var context = Open();
-        context.Database.SetDbConnection(command.Connection);
-        await context.Database.UseTransactionAsync(command.Transaction);
-        await MoveRevisionsAsync(context);
-    }
-
-    protected abstract ValueTask PrepareAsync(ActivationStores stores, string activationId, int generation);
-    protected abstract ValueTask ActivateAsync(ActivationStores stores, string activationId, string? replacedActivationId);
+    protected abstract Task PrepareAsync(ActivationStores stores, string activationId, int generation);
     protected abstract ValueTask<WorkflowActivationProjectionState> FindStateAsync(ActivationStores stores, string activationId);
-    protected abstract ValueTask DeleteAsync(ActivationStores stores, string activationId);
     protected abstract Task<(int Generation, bool IsActive)[]> RowsAsync(ActivationStores stores, string activationId);
     protected abstract Task DeleteRowsAsync(RuntimeDbContext context, string encodedActivationId);
-    protected abstract Task MoveRevisionsAsync(RuntimeDbContext context);
 
     private ActivationStores Stores(RuntimeDbContext context) => ActivationStores.EntityFramework(context, scope);
 
@@ -403,32 +385,27 @@ internal abstract class ProjectionStoreHarness(Func<IInterceptor[], RuntimeDbCon
 
         public override string Projection(string activationId) => $"Trigger-binding activation projection '{activationId}'";
 
-        protected override ValueTask PrepareAsync(ActivationStores stores, string activationId, int generation) =>
-            stores.Bindings.PrepareActivationAsync(activationId,
+        protected override async Task PrepareAsync(ActivationStores stores, string activationId, int generation)
+        {
+            await stores.Bindings.PrepareActivationAsync(activationId,
             [
-                new(WorkflowTriggerBinding.BuildId(activationId, "artifact-a", "node-a", "hash-a"), "artifact-a", "definition-a", "1", "artifact-hash",
+                new(WorkflowTriggerBinding.BuildId(activationId, "artifact-a", "node-a", "hash-a"), "artifact-a", DefinitionId, "1", "artifact-hash",
                     "node-a", "Event", "hash-a", null, new Dictionary<string, string> { [GenerationKey] = generation.ToString(CultureInfo.InvariantCulture) },
-                    DateTimeOffset.UnixEpoch, activationId, "slot-a")
+                    DateTimeOffset.UnixEpoch, activationId, SlotId)
             ]);
-
-        protected override ValueTask ActivateAsync(ActivationStores stores, string activationId, string? replacedActivationId) =>
-            stores.Bindings.ActivateAsync(activationId, replacedActivationId);
+            await stores.Schedules.PrepareActivationAsync(activationId, []);
+        }
 
         protected override ValueTask<WorkflowActivationProjectionState> FindStateAsync(ActivationStores stores, string activationId) =>
             stores.Bindings.FindActivationStateAsync(activationId);
 
-        protected override ValueTask DeleteAsync(ActivationStores stores, string activationId) => stores.Bindings.DeleteByActivationAsync(activationId);
-
         protected override async Task<(int Generation, bool IsActive)[]> RowsAsync(ActivationStores stores, string activationId) =>
-            (await stores.Bindings.ListByActivationAsync(new WorkflowTriggerBindingActivationPageQuery(activationId))).Items
+            (await stores.Bindings.ListByActivationAsync(activationId))
             .Select(binding => (int.Parse(binding.Metadata[GenerationKey], CultureInfo.InvariantCulture), binding.IsActive))
             .ToArray();
 
         protected override Task DeleteRowsAsync(RuntimeDbContext context, string encodedActivationId) =>
             context.WorkflowTriggerBindings.Where(x => x.ScopeKey == ScopeKey && x.ActivationId == encodedActivationId).ExecuteDeleteAsync();
-
-        protected override Task MoveRevisionsAsync(RuntimeDbContext context) =>
-            context.WorkflowTriggerBindingProjectionStates.Where(x => x.ScopeKey == ScopeKey).ExecuteUpdateAsync(state => state.SetProperty(x => x.Revision, x => x.Revision + 1));
     }
 
     private sealed class RecurringScheduleHarness(Func<IInterceptor[], RuntimeDbContext> open, string scope) : ProjectionStoreHarness(open, scope)
@@ -438,20 +415,18 @@ internal abstract class ProjectionStoreHarness(Func<IInterceptor[], RuntimeDbCon
         public override string Projection(string activationId) => $"Recurring-schedule activation projection '{activationId}'";
 
         // The generation is the interval in minutes, so a second generation differs in the content its fingerprints cover.
-        protected override ValueTask PrepareAsync(ActivationStores stores, string activationId, int generation) =>
-            stores.Schedules.PrepareActivationAsync(activationId,
+        protected override async Task PrepareAsync(ActivationStores stores, string activationId, int generation)
+        {
+            await stores.Schedules.PrepareActivationAsync(activationId,
             [
                 new(RecurringTriggerSchedule.BuildId(activationId, "artifact-a", "node-a"), "artifact-a", "node-a", "Timer", "hash-a",
-                    RecurringScheduleKind.Interval, $"PT{generation}M", NextOccurrence, DateTimeOffset.UnixEpoch, activationId, "slot-a")
+                    RecurringScheduleKind.Interval, $"PT{generation}M", NextOccurrence, DateTimeOffset.UnixEpoch, activationId, SlotId)
             ]);
-
-        protected override ValueTask ActivateAsync(ActivationStores stores, string activationId, string? replacedActivationId) =>
-            stores.Schedules.ActivateAsync(activationId, replacedActivationId);
+            await stores.Bindings.PrepareActivationAsync(activationId, []);
+        }
 
         protected override ValueTask<WorkflowActivationProjectionState> FindStateAsync(ActivationStores stores, string activationId) =>
             stores.Schedules.FindActivationStateAsync(activationId);
-
-        protected override ValueTask DeleteAsync(ActivationStores stores, string activationId) => stores.Schedules.DeleteByActivationAsync(activationId);
 
         protected override async Task<(int Generation, bool IsActive)[]> RowsAsync(ActivationStores stores, string activationId) =>
             (await stores.Schedules.ListByActivationAsync(activationId))
@@ -460,8 +435,5 @@ internal abstract class ProjectionStoreHarness(Func<IInterceptor[], RuntimeDbCon
 
         protected override Task DeleteRowsAsync(RuntimeDbContext context, string encodedActivationId) =>
             context.RecurringTriggerSchedules.Where(x => x.ScopeKey == ScopeKey && x.ActivationId == encodedActivationId).ExecuteDeleteAsync();
-
-        protected override Task MoveRevisionsAsync(RuntimeDbContext context) =>
-            context.RecurringTriggerScheduleProjectionStates.Where(x => x.ScopeKey == ScopeKey).ExecuteUpdateAsync(state => state.SetProperty(x => x.Revision, x => x.Revision + 1));
     }
 }

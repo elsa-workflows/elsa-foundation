@@ -6,8 +6,8 @@ using static Elsa.Workflows.Engine.Model.TestWf;
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 /// <summary>
-/// The release 1 activity ports of the old core's control flow and primitives (K6; GA test drive card 3): Switch, For,
-/// Do, Break, WriteLines and Fault, each in every mode on the in-memory store.
+/// The control-flow and primitive activities, listed as "activity ports" in the check output: Switch, For, Do, Break,
+/// WriteLines and Fault, each in every mode on the in-memory store.
 /// </summary>
 internal static class PortChecks
 {
@@ -43,7 +43,7 @@ internal static class PortChecks
         yield return Workflow("port-switch-number", Switch("sw", Literal(2), (Case("2"), Set("s", "a", 1))), ("a", null));
         // A Value is read only on reaching a case without a condition: a number beside matching conditions does not fault.
         yield return Workflow("port-switch-unread", Sequence("root", Switch("sw", Literal(2), (Case("yes", Literal(true)), Set("s", "output", "matched")), (Case("2"), null)), Hold()), ("output", null));
-        // An empty label is a label: the old core allows it, and an empty Value matches it.
+        // An empty label is a label, and an empty Value matches it.
         yield return Workflow("port-switch-blank", Sequence("root", Switch("sw", Literal(""), (Case(""), Set("s", "output", "blank"))), Hold()), ("output", null));
 
         // MatchAny (spec 1233): every matching case runs, a matching case without a branch adds its label, the Flowchart
@@ -126,6 +126,14 @@ internal static class PortChecks
                 Set("out", "output", Expr("seen + ' ' + n + ' ' + m")), Hold()),
             ("seen", 0), ("n", 0), ("m", 0), ("output", null));
 
+        // A connected Break is handled by its Flowchart: only the Break branch runs, and the loop around it goes on.
+        yield return Workflow("port-break-connected", Sequence("root",
+                ForEach("each", Expr("[1, 2]"), Flowchart("flow",
+                    [Sequence("block", Break("brk")), Set("done", "seen", Expr("seen + 'd'")), Set("broke", "seen", Expr("seen + currentItem"))],
+                    [new("block", "done"), new("block", "broke", "Break")])),
+                Set("out", "output", Expr("seen")), Hold()),
+            ("seen", ""), ("output", null));
+
         foreach (var child in new[] { "port-switch-invalid", "port-switch-null", "port-switch-number", "port-for-zero", "port-lines-invalid", "port-fault", "port-fault-default" })
             yield return Workflow("port-parent-" + child, Sequence("root", Dispatch("child", child, wait: true).Capture("result"), Hold()), ("result", null));
 
@@ -152,8 +160,8 @@ internal static class PortChecks
             foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })
             {
                 var outbound = new List<OutboundSending>();
-                var store = new InMemoryStore(1, () => Environment.TickCount64);
-                var owner = new Owner("ports", 0, store, registry, new Network(), native: new NativeOptions { OnOutbound = outbound.Add });
+                var store = new InMemoryFixture(1, () => Environment.TickCount64);
+                var owner = new Owner("ports", 0, store.Store, registry, new Network(), native: new NativeOptions { OnOutbound = outbound.Add });
                 await owner.StartAsync();
 
                 async Task<NativeState?> Run(string workflow)
@@ -182,6 +190,8 @@ internal static class PortChecks
                 check(passes == "1 3 2", $"{mode}: Do runs once on a false condition, repeats while it holds, and stops on Break ('{passes}')");
                 var broken = Output(await Run("port-break"));
                 check(broken == "1 3 2", $"{mode}: Break ends ForEach through a Switch, and While through a Flowchart, from a node and from an If's branch ('{broken}')");
+                var connected = Output(await Run("port-break-connected"));
+                check(connected == "12", $"{mode}: a connected Break runs its branch and the loop goes on ('{connected}')");
                 var unread = Output(await Run("port-switch-unread"));
                 check(unread == "matched", $"{mode}: a Value that is not a string is not read when a condition matches first ('{unread}')");
                 var blankLabel = Output(await Run("port-switch-blank"));
@@ -226,7 +236,7 @@ internal static class PortChecks
                     $"{mode}: a reached condition that is not a Boolean faults the Switch ({invalid?.Status} {FaultOf(invalid)?.Code})");
                 var nullCondition = await Child("port-switch-null");
                 check(nullCondition?.Status == "Faulted" && FaultOf(nullCondition)?.Code == "switch.condition.invalid",
-                    $"{mode}: a condition that evaluates to null faults, as on the old core ({FaultOf(nullCondition)?.Code})");
+                    $"{mode}: a condition that evaluates to null faults ({FaultOf(nullCondition)?.Code})");
                 var number = await Child("port-switch-number");
                 check(number?.Status == "Faulted" && FaultOf(number)?.Code == "switch.value.invalid", $"{mode}: a Value that is not a string faults the Switch ({FaultOf(number)?.Code})");
                 var badLines = await Child("port-lines-invalid");

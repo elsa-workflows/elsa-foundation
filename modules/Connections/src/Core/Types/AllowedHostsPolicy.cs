@@ -28,6 +28,27 @@ public sealed record AllowedHostsPolicy(string Kind, IReadOnlyList<string> Hosts
         return false;
     }
 
+    /// <summary>
+    /// True when this policy allows every host that <paramref name="other"/> allows. False when <paramref name="other"/>
+    /// names no host, because then nothing is known about where it leads.
+    /// </summary>
+    public bool Covers(AllowedHostsPolicy other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        if (string.Equals(Kind, AnyKind, StringComparison.Ordinal))
+            return true;
+
+        return !string.Equals(other.Kind, AnyKind, StringComparison.Ordinal) && other.Hosts.Count > 0 &&
+            other.Hosts.All(host => Hosts.Any(pattern => PatternCovers(pattern, host)));
+    }
+
+    // "*.example.com" covers "*.eu.example.com", because it covers every host that ends with ".eu.example.com".
+    private static bool PatternCovers(string pattern, string other)
+    {
+        var trimmed = other.Trim();
+        return string.Equals(pattern.Trim(), trimmed, StringComparison.OrdinalIgnoreCase) || HostMatches(trimmed, pattern);
+    }
+
     private static bool HostMatches(string host, string pattern)
     {
         if (string.IsNullOrWhiteSpace(pattern))

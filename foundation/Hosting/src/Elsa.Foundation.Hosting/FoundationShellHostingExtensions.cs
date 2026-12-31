@@ -1,8 +1,10 @@
+using Elsa.Foundation.Hosting.Reloading;
 using Elsa.Modularity.Core.Contracts;
 using CShells.AspNetCore.Extensions;
 using CShells.DependencyInjection;
 using CShells.Lifecycle;
 using CShells.Nuplane;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -53,16 +55,34 @@ public static class FoundationShellHostingExtensions
     public static ShellActivationTracker AddFoundationShellHosting(this IHostApplicationBuilder builder, Action<CShellsBuilder>? configure = null)
     {
         var services = builder.Services;
+        services.AddSingleton<HostStopTimes>();
+        services.AddHostedService(provider => provider.GetRequiredService<HostStopTimes>());
+        // Ahead of CShells, so that what it started stops after the shells that use it.
+        services.AddSingleton<HostPreparation>();
+        services.AddHostedService(provider => provider.GetRequiredService<HostPreparation>());
+        services.AddShellInitializer<HostPreparationInitializer>(LifecyclePhase.Prepare, HostPreparationInitializer.PrepareOrder);
+        services.AddSingleton<IStartupFilter>(provider => provider.GetRequiredService<HostStopTimes>());
+        services.AddSingleton<IDrainPolicy>(provider => provider.GetRequiredService<HostStopTimes>());
+        services.AddSingleton(provider => provider.GetRequiredService<HostStopTimes>().ShellGrace);
         services.AddCShellsAspNetCore(shells =>
         {
             shells.WithNuplaneFeatureDiscovery()
                 .ShareSingletonWithShells<IReconciliationTriggerIngress>()
-                .ShareSingletonWithShells<IPackageArchiveReader>();
+                .ShareSingletonWithShells<IPackageArchiveReader>()
+                .ShareSingletonWithShells<HostPreparation>()
+                .ShareSingletonWithShells<SettingsFiles>()
+                .ShareSingletonWithShells<ShellReload>()
+                .ShareSingletonWithShells<HostStopTimes>()
+                // A shell with a lifetime of its own would never hear that the host stops.
+                .ShareSingletonWithShells<IHostApplicationLifetime>();
             configure?.Invoke(shells);
             shells.WithConfigurationProvider(builder.Configuration);
         });
 
-        RestartRequiredShellSettingsPreparer.Register(services);
+        services.AddShellReload();
+        ShellReplacementGuard.Register(services);
+        if (ReloadOnSettingsChange.IsEnabled(builder.Configuration))
+            services.AddHostedService<ReloadOnSettingsChange>();
         services.AddHostedService<BlockedThreadPoolGuard>();
         services.AddShellActivationRunner();
         var tracker = new ShellActivationTracker();

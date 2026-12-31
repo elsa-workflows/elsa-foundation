@@ -41,16 +41,17 @@ Elsa__Cluster__Membership__EntityFrameworkCore__ConnectionString="Host=db;Databa
   (FR-033); use PostgreSQL, SQL Server or MySQL across machines.
 - **Locks.** A lock excludes only the processes that reach the same lock store, so a cluster composes
   `DatabaseDistributedLocking` (`Elsa.Locking.Database`), which holds its locks in the shared PostgreSQL, SQL Server or
-  MySQL database (#2192). A shell that composes `FileSystemDistributedLocking` on its default, node-local folder refuses to
-  start once the durable provider is enabled, naming both ways out: the database lock, or a `LocksFolderPath` every host
-  shares. SQLite has no database lock, so a SQLite composition keeps the file-system lock and is single-node by
+  MySQL database (#2192). It takes over from `FileSystemDistributedLocking` in a shell that has both. A shell whose locks stay in
+  the default, node-local folder of the latter refuses to start once the durable provider is enabled or
+  `Elsa:Persistence:EntityFramework:Provider` or the default persistence resource is a database server, naming both ways out: the database lock, or a
+  `LocksFolderPath` every host shares. A database that only a module's own `Provider` or a shell's own resource names isn't seen. SQLite has no database lock, so a SQLite composition keeps the file-system lock and is single-node by
   definition: several processes on that machine share one explicit `LocksFolderPath`. What a lock guarantees to a
   `[SingleNodeTask]` is one at a time, at shell start, and no more; see the [Tasks extension points](../../foundation/Tasks/src/Elsa.Tasks/EXTENSION_POINTS.md).
   The git workflow export takes no lock at all: every Writer node exports, and the fast-forward-only push keeps one
   writer per branch (#2197; see the section "Several Writer nodes of one catalog" in
   `modules/Git/src/Elsa.Workflows.Design.Reconciliation.Git/README.md`).
 - **Migrations.** The membership table is an EF module of its own (`Cluster.Membership`). Under the default policy the
-  first host to start creates it; under `Elsa:Persistence:EntityFramework:Migrate:Policy=Validate` a host refuses to start
+  first host to start creates it; under `Elsa:Persistence:EntityFramework:Migrate:Policy=Validate` a host isn't ready
   until `dotnet elsa persistence apply` has created it, like any other module.
 - **Half a configuration is refused.** Settings under `EntityFrameworkCore` without `Enabled` stop the host at startup,
   naming the key, because a host that meant to join a cluster and silently stayed a cluster of one is exactly the failure
@@ -59,12 +60,13 @@ Elsa__Cluster__Membership__EntityFrameworkCore__ConnectionString="Host=db;Databa
   modules, which Nuplane refuses without it ([Selecting the EF provider engine](pinning-and-closures.md#selecting-the-ef-provider-engine)); each
   module's own `Provider` feature setting chooses the engine it binds, and membership's `Provider` the one its table
   uses. They are normally all the same.
-- **Share the Data Protection key ring too.** Membership does not share it. A feed-loaded feature that signs users in
-  or checks antiforgery tokens protects them with the host's key ring, so hosts behind one load balancer refuse each
-  other's cookies unless every host sets `Elsa:DataProtection:EntityFrameworkCore:Enabled=true` (with its `Provider`,
-  and the same database), and a certificate under `Elsa:DataProtection:Certificate` to encrypt the keys at rest. A
-  clustered host without it logs a warning as it starts and still starts; a cluster whose features sign nobody in has
-  nothing to share. See [Data Protection key ring](../reference/identity-configuration.md#data-protection-key-ring).
+- **Share the Data Protection key ring too.** Membership does not share it. Features protect sign-in cookies,
+  antiforgery tokens, sessions of an external identity provider and the continuation tokens of paged run history with
+  the host's key ring, so hosts behind one load balancer refuse each other's unless every host sets
+  `Elsa:DataProtection:EntityFrameworkCore:Enabled=true` (with its `Provider`, and the same database), and a certificate
+  under `Elsa:DataProtection:Certificate` to encrypt the keys at rest. A clustered host without it logs a warning as it
+  starts and still starts. See
+  [Data Protection key ring](../reference/identity-configuration.md#data-protection-key-ring).
 
 **What one host publishes, the others serve.** On PostgreSQL, SQL Server and MySQL, a workflow published on one host can
 be started through the API on every host at once. Its HTTP endpoints and event starts, a replacement and an unpublication
@@ -91,6 +93,51 @@ its parent when the run is a child. The new run does everything from the beginni
 Where Studio offers both, don't choose **Resume without retry**: it drops what the run failed on.
 
 A new outcome isn't refused: an older host never takes it.
+
+Studio shows the activity labels, help texts and options of the newest release, on every host and also after you go back to
+the older one.
+
+**Stopping a host.** Tell the host to stop with SIGTERM, as `docker stop`, Docker Compose and Kubernetes do. There is nothing to
+drain first: the stop does that, within `ShutdownTimeoutSeconds` (30 by default, one setting for the whole host).
+
+1. At once, the host accepts no new connections and takes no more background jobs.
+2. Requests in progress get a third of the time, 10 of the 30 seconds. Then their connections are closed, and the log names each one.
+   A request that waits for a background job that has not started yet gets its answer only if another host runs that job in time.
+3. The engine saves its runs and gives them to the other hosts. Background jobs that still run get a third of the time to finish.
+   After that they are cancelled, and another host starts them again at once. Without another host, they wait for the next start.
+
+The log says when the engine stops, how many jobs it waits for, how many it cancelled and how long the stop took. A warning that
+the "deadline killed the drain" means that the host couldn't save everything in time, for example because the database didn't answer.
+[The metrics](../monitoring.md) show stopping nodes, active turns and jobs, and forced stops.
+
+A host that is killed, or doesn't finish in time, loses no recorded work. Another host goes on with its runs and jobs about 15 seconds
+later, when its leases have run out, and nobody has to do anything. What was under way then happens again. `Send HTTP Request` sends
+the same `Idempotency-Key` for it, so that the receiver can recognise it. The exception are workflows with the persistence mode
+**Ephemeral**: such a run lives in memory until it waits, fails or starts a background job, and is gone when its host is killed. Use
+another mode for work that may not be lost.
+
+Give the host the time that it needs before it is killed:
+
+- **Docker** kills after 10 seconds by default. Use `docker stop --time 40`, or `stop_grace_period: 40s` in Docker Compose.
+- **Kubernetes** kills after `terminationGracePeriodSeconds`, 30 by default, and that includes the `preStop` hook. While a pod stops,
+  requests still arrive for a few seconds, until every load balancer knows. The host refuses them, so let it wait before it stops:
+
+```yaml
+spec:
+  terminationGracePeriodSeconds: 50 # 10 for preStop, 30 for ShutdownTimeoutSeconds, 10 to spare
+  containers:
+    - name: elsa
+      lifecycle:
+        preStop:
+          exec:
+            command: ["sleep", "10"]
+      readinessProbe:
+        httpGet: { path: /health/ready, port: 8080 }
+      livenessProbe:
+        httpGet: { path: /health/live, port: 8080 }
+```
+
+If your jobs or requests take longer than 10 seconds, raise `ShutdownTimeoutSeconds` to three times that, and the grace period with it.
 
 **Rolling a new module version out.** Install the new release of an EF module on one host and it reads the new schema
 version, but the version is finalized only once every live host can read it (spec 181). Until then that host writes the

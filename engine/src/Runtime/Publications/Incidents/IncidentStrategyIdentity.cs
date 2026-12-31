@@ -53,5 +53,6 @@ internal static class IncidentStrategyIdentity
 
     private static bool IsBuiltInAlias(string alias) =>
         StringComparer.OrdinalIgnoreCase.Equals(alias, IncidentStrategyBuiltIns.FaultReference.Alias) ||
-        StringComparer.OrdinalIgnoreCase.Equals(alias, IncidentStrategyBuiltIns.ContinueWithIncidentsReference.Alias);
+        StringComparer.OrdinalIgnoreCase.Equals(alias, IncidentStrategyBuiltIns.ContinueWithIncidentsReference.Alias) ||
+        StringComparer.OrdinalIgnoreCase.Equals(alias, IncidentStrategyBuiltIns.WaitForRetryReference.Alias);
 }

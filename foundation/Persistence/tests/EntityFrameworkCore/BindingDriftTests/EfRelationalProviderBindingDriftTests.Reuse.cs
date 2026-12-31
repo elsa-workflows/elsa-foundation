@@ -98,15 +98,21 @@ public sealed partial class EfRelationalProviderBindingDriftTests
     [Fact]
     public void Warm_provider_binding_does_not_pay_expression_compilation_allocations_each_time()
     {
-        static void BindOne() => EfRelationalProviderBinding.UseSqlite(
-            new DbContextOptionsBuilder(), "Data Source=allocation.db", "history", "Migrations");
-        BindOne();
+        // A single call can leave runtime warm-up in the measured batch.
+        BindBatch();
         var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 100; i++) BindOne();
+        BindBatch();
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        // Includes EF option/extension construction; the baseline is 2.31 MB for these 100 calls.
-        // This budget excludes repeated compilation while allowing the remaining provider allocations.
-        Assert.InRange(allocated, 0, 2 * 1024 * 1024);
+
+        // Allow EF option construction (2.5 MB), but catch repeated expression compilation (3.6 MB).
+        Assert.InRange(allocated, 0, 3 * 1024 * 1024);
+
+        static void BindBatch()
+        {
+            for (var i = 0; i < 100; i++)
+                EfRelationalProviderBinding.UseSqlite(
+                    new DbContextOptionsBuilder(), "Data Source=allocation.db", "history", "Migrations");
+        }
     }
 
     [Fact]

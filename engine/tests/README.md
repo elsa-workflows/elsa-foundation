@@ -15,6 +15,12 @@ and the rest every night.
 | `Persistence/EntityFrameworkCore/Conformance` | Those rules on PostgreSQL, SQL Server, MySQL and SQLite, and locking, deadlocks and lost connections between several sessions |
 | `Model/Checks` | Workflows, HTTP, jobs and schedules on the shipped hosts |
 
+The command-line runners stay here and combine workflow cases with the shared
+[actor simulator](../../foundation/Actors/tests/Simulation),
+[store conformance cases](../../foundation/Actors/tests/Persistence/Conformance) and
+[relational fixtures](../../foundation/Actors/tests/Persistence/EntityFrameworkCore).
+Run the [actor runtime unit tests](../../foundation/Actors/tests/Tests) with `dotnet test foundation/Actors/tests/Tests`.
+
 ## Run one
 
 ```bash

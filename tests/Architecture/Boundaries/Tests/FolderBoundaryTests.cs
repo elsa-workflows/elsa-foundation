@@ -25,6 +25,8 @@ public sealed class FolderBoundaryTests
         ("Elsa.Integrations.Connectors.OAuth2", "Elsa.Activities.Http"),
         ("Elsa.Integrations.Connectors.Slack", "Elsa.Activities.Http"),
         ("Elsa.Integrations.Sdk", "Elsa.Activities.Http"),
+        // The generator runs in the compiler of a connector, never in an app. A copy in the SDK's own package would run twice in a project that also uses Elsa.Hosting.
+        ("Elsa.Integrations.Sdk", "Elsa.Workflows.Design.CodeGeneration"),
         // OAuth2 also uses the built-in connection services.
         ("Elsa.Integrations.Connectors.OAuth2", "Elsa.Connections"),
         ("Elsa.Workflows.Design.Reconciliation.Git", "Elsa.Workflows.Design.Reconciliation"),
@@ -73,6 +75,15 @@ public sealed class FolderBoundaryTests
         var wrong = ModuleReferences().Except(ReviewedReferences).Select(reference => $"{reference.From} -> {reference.To}");
 
         AssertNone("Reference the other module's .Core, or add the reference to ReviewedReferences with its reason:", wrong);
+    }
+
+    [Fact]
+    public void Nothing_depends_on_paced_calls()
+    {
+        var wrong = References().Where(reference => reference.To.Module == "PacedCalls" && reference.From.Module != "PacedCalls")
+            .Select(reference => $"{reference.From.Name} -> {reference.To.Name}");
+
+        AssertNone("A host chooses this preview module itself, so nothing may bring it along:", wrong);
     }
 
     [Fact]

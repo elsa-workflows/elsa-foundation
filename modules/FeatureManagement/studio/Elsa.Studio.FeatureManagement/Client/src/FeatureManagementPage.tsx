@@ -42,6 +42,7 @@ import {
   stageFeatureToggle,
   toDraftFeature,
   type DraftFeature,
+  type FeatureApplyOutcome,
   type FeatureApplyResult,
   type FeatureBrowseLocation,
   type FeatureCatalogResponse,
@@ -55,7 +56,7 @@ import { FeatureInspector } from "./FeatureInspector";
 
 const ModulesChangedEventName = "elsa-studio:modules-changed";
 
-let featureCompletion: { hostId: FeatureHostId; message: string; targetKey:string } | null = null;
+let featureCompletion: { hostId: FeatureHostId; outcome: FeatureApplyOutcome; targetKey:string } | null = null;
 
 let featureVisitVersion = 0;
 
@@ -108,7 +109,7 @@ function endFeatureApplyAttempt() {
   removeFeatureNavigationObserverIfIdle();
 }
 
-function retainFeatureCompletion(hostId: FeatureHostId, message: string, visitVersion: number, targetKey:string) {
+function retainFeatureCompletion(hostId: FeatureHostId, outcome: FeatureApplyOutcome, visitVersion: number, targetKey:string) {
   if (typeof window === "undefined"
     || !isFeatureManagementPath(window.location.pathname)
     || visitVersion !== featureVisitVersion) {
@@ -116,7 +117,7 @@ function retainFeatureCompletion(hostId: FeatureHostId, message: string, visitVe
   }
 
   clearFeatureCompletion();
-  featureCompletion = { hostId, message, targetKey };
+  featureCompletion = { hostId, outcome, targetKey };
   observeFeatureNavigation();
 }
 
@@ -137,7 +138,7 @@ export function FeatureManagementScreen({ moduleApi }: { moduleApi: ElsaStudioMo
   const activeHost = hosts.find(host => host.id === activeHostId) ?? hosts[0];
   const hostState = hostStates[activeHost.id];
   const { catalog, draft, selectedId, checkedFeatureIds, selectedCategory, filterText, loading, applying, status, error, enabledRoots, stateCauses } = hostState;
-  const completionMessage = featureCompletion?.hostId === activeHost.id && featureCompletion.targetKey === activeHost.key ? featureCompletion.message : status;
+  const completion = featureCompletion?.hostId === activeHost.id && featureCompletion.targetKey === activeHost.key ? featureCompletion.outcome : status;
   const refreshHostRef = useRef(refreshHost);
   refreshHostRef.current = refreshHost;
 
@@ -153,10 +154,10 @@ export function FeatureManagementScreen({ moduleApi }: { moduleApi: ElsaStudioMo
   }, [hosts]);
 
   useLayoutEffect(() => {
-    if (completionMessage) {
+    if (completion) {
       completionRef.current?.focus();
     }
-  }, [activeHost.id, completionMessage]);
+  }, [activeHost.id, completion]);
 
   const baselineById = useMemo(
     () => featureIndexById(catalog?.features.map(toDraftFeature) ?? []),
@@ -399,17 +400,19 @@ export function FeatureManagementScreen({ moduleApi }: { moduleApi: ElsaStudioMo
         "/modularity/features/apply",
         JSON.parse(JSON.stringify(snapshot.payload)));
       if (host.key !== currentTargetKey(host.id)) return;
-      const message = `Applied ${response.featureDescriptorCount} descriptor(s); reloaded ${response.reloadedShellCount} shell(s).`;
+      const outcome: FeatureApplyOutcome = response.reloadedShellCount > 0
+        ? { tone: "success", message: `Applied ${response.featureDescriptorCount} descriptor(s); reloaded ${response.reloadedShellCount} shell(s).` }
+        : { tone: "warning", message: `Applied ${response.featureDescriptorCount} descriptor(s). The change is saved but not in effect, because the running shell kept its previous settings. The host log says why.` };
       updateHostState(snapshot.hostId, state => ({
         ...state,
         catalog: response.catalog,
         draft: response.catalog.features.map(toDraftFeature),
         enabledRoots: [],
         stateCauses: new Map(),
-        status: message,
+        status: outcome,
         applying: false
       }));
-      retainFeatureCompletion(snapshot.hostId, message, applyVisitVersion, snapshot.targetKey);
+      retainFeatureCompletion(snapshot.hostId, outcome, applyVisitVersion, snapshot.targetKey);
       clearReview();
 
       if (snapshot.hostId === "studio") {
@@ -573,9 +576,9 @@ export function FeatureManagementScreen({ moduleApi }: { moduleApi: ElsaStudioMo
       <StudioTabPanel baseId={hostTabsBaseId} index={hosts.findIndex(item => item.id === activeHost.id)} className="feature-management-host-panel">
 
       {!reviewSnapshot && error ? <StudioAlert tone="danger">{error}</StudioAlert> : null}
-      {!reviewSnapshot && completionMessage ? (
+      {!reviewSnapshot && completion ? (
         <div ref={completionRef} tabIndex={-1} data-feature-apply-completion>
-          <StudioAlert tone="success">{completionMessage}</StudioAlert>
+          <StudioAlert tone={completion.tone}>{completion.message}</StudioAlert>
         </div>
       ) : null}
       <div className={`feature-management-layout${isOverview ? " overview" : ""}`}>
@@ -623,7 +626,7 @@ export function FeatureManagementScreen({ moduleApi }: { moduleApi: ElsaStudioMo
                       title={group.label}
                       description={group.description}
                       icon={<Layers size={18} aria-hidden="true" />}
-                      tone={group.problemCount > 0 ? "warning" : group.pendingCount > 0 ? "accent" : "neutral"}
+                      tone={group.problemCount > 0 ? "warning" : group.pendingCount > 0 ? "info" : "neutral"}
                       onClick={() => openCapability(group.id)}
                       footer={
                         <div className="feature-management-capability-footer">

@@ -10,11 +10,11 @@ The [walkthrough](https://github.com/elsa-workflows/elsa-foundation/blob/78ada52
 Use the [Elsa glossary](../glossary/elsa.md) and [framework glossary](../glossary/root.md) for canonical terms;
 this page is a reference for persisted records, their writers and their query paths.
 
-The physical inventory below comes from [EngineDb and EfStore](../../engine/src/Persistence/EntityFrameworkCore/EfStore.cs) and the [row classes](../../engine/src/Persistence/EntityFrameworkCore/EngineEntities.cs),
-[database dialects](../../engine/src/Persistence/EntityFrameworkCore/EngineDialect.cs) and
+The physical inventory below comes from [EngineDb](../../engine/src/Persistence/EntityFrameworkCore/EngineDb.cs), [EfStore](../../foundation/Actors/src/Persistence/EntityFrameworkCore/Commits/EfStore.cs) and the [row classes](../../foundation/Actors/src/Persistence/Schema/EntityFrameworkCore/Entities.cs),
+[database dialects](../../foundation/Actors/src/Persistence/EntityFrameworkCore/Commits/EngineDialect.cs) and
 [MongoStore](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/mongo/Kernel.Mongo/MongoStore.cs).
-The [store contract](../../engine/src/Elsa.Workflows.Engine/Durable/Store.cs) states the operations independently of either provider.
-The [in-memory store](../../engine/src/Elsa.Workflows.Engine/Durable/InMemoryStore.cs) is the executable reference,
+The [store contract](../../foundation/Actors/src/Actors/Durable/Store.cs) states the operations independently of either provider.
+The [in-memory store](../../foundation/Actors/src/Actors/Durable/InMemoryStore.cs) is the executable reference,
 not another physical schema.
 
 ## Providers
@@ -89,25 +89,25 @@ matches only its own tenant's subscriptions. In the proposed release 1 encoding 
 match is a 64-character SHA-256 digest of the stored event's qualified key and id, and the delivery's wire id is `ev:`
 and a digest of the event id, instance, creation and wait, so a delivery's key has a fixed size whatever its names;
 the components travel in the delivery's payload ([observability](observability.md#resolving-a-park-a-bounded-drain)).
-The publisher and catch-up paths select canonical persisted events and subscriptions using provider equality;
+The publisher and catch-up paths select the persisted events and subscriptions by their exact keys;
 they do not build identity or payload from a retried caller's replacement values. MongoDB keeps the match in its composite `_id`.
 
 | Boundary | Representation and limit |
 |---|---|
-| Public actor names | Canonical spelling comes from the stored row. SQL Server/MySQL resolve equality with the database, including its configured case, accent and padding behavior; other providers use ordinal equality. A missing equivalent batch uses its first requested spelling. |
+| Public actor names | Compared exactly on every provider: two ids that differ in case or in an accent are two actors. The engine schema pins a binary collation on its id and name columns for that, and the engine keeps an actor in memory under its id as written (`IWorkerStore`, remarks). SQL Server ignores a space at the end of a value under every collation, so the engine refuses a name that ends in one. |
 | Private issued IDs | Kept as text. Generated references make them up, so every database can hold them. |
 | Opaque keys in JSON | `DurableKeyJson` preserves unsupported UTF-16 units and escapes tagged property names. It applies to annotated framework keys and registries, not every application state field. |
 | Event match and delivery id (proposed) | `Match` is 64 ASCII hex characters and an event delivery's `Id` 67, on every provider (128 and 134 bytes in SQL Server's UTF-16), computed from the persisted event and subscription rows. Both include the event row's publication `Incarnation`, a 16-byte random value the engine generates on every provider before the row's insert, unique and never reused, so a later publication of the same key and event id never shares a delivery key or a `Match` with an earlier one (sixth review R6-B2, [observability](observability.md#resolving-a-park-a-bounded-drain)). Today's JSON match measured 24,787 bytes for four names at 1,024 bytes each ([observability](observability.md#resolving-a-park-a-bounded-drain)). |
 | Publish ticket (proposed) | A turn's publish ticket carries the event in the delivery header's framing: a versioned, length-prefixed header (the qualified key, the generated event id, `~` and the ticket's issued id, at most `N` + 130 bytes at the origin limit (seventh review R7-M1), and the keep window) and a presence flag, then the payload bytes verbatim, with no JSON re-encoding, so the ticket is at most `C` plus the payload limit, under the row cap; its first match step inserts the event row and rewrites the ticket without the payload. An outside publish's ticket (id `pub:` and a 64-digit SHA-256 of `(Q(t, key), id, incarnation)`, 68 ASCII bytes on every provider) carries the header, with the event row's incarnation, and no payload, since the publish's own transaction writes the event row. Every publish ticket also carries the match step's subscription cursor. Today's ticket is the JSON of an `EventRow`, whose escaping measured 99,729,457 bytes for a 16,621,568-byte event of `<` (fifth review R5-M1, [observability](observability.md#resolving-a-park-a-bounded-drain)). |
-| Caller-key binding (proposed) | One row per tenant and caller key, the key `Q(t, key)` in a pinned column unique under the pinned collation, holding the actor id and the reuse window. Written by a store-side insert-or-read before a keyed request is routed and never deleted, so every equivalent spelling reaches one actor ([tenancy](tenancy.md#names-one-namespace-per-tenant)). |
+| Caller-key binding (proposed) | One row per tenant and caller key, the key `Q(t, key)` in a pinned, unique column, holding the latest creation and the reuse window. Written by a store-side insert-or-read before a keyed request is routed and never deleted ([tenancy](tenancy.md#names-one-namespace-per-tenant)). |
 | Projected message metadata (proposed) | Every field a recovery page reads (full key, `Kind`, `Sender` and the fixed fields) has an admission limit checked at every ingress, giving a per-row maximum `M` = 24 KiB below the page bound `B` = 4 MiB ([observability](observability.md#resolving-a-park-a-bounded-drain)). The engine's limit is the tighter one where a provider declares its own. Unmeasured until K4. |
 
 Child addresses are bounded issuer identities containing destination partition, issuer partition, fenced epoch
 and checked ordinal. They do not recursively concatenate their parent's address. Event starts use a provider
 sequence/counter. The associated creator message handle still has the provider's own key-width limit.
-See [Messages](../../engine/src/Elsa.Workflows.Engine/Durable/Messages.cs),
-[DurableKeyJson](../../engine/src/Elsa.Workflows.Engine/Durable/DurableKeyJson.cs) and
-[ChildIssuer](../../engine/src/Elsa.Workflows.Engine/Durable/ChildIssuer.cs).
+See [Messages](../../foundation/Actors/src/Actors/Durable/Messages.cs),
+[DurableKeyJson](../../foundation/Actors/src/Actors/Storage/DurableKeyJson.cs) and
+[ChildIssuer](../../foundation/Actors/src/Actors/Durable/ChildIssuer.cs).
 
 ### References name their partition
 
@@ -115,7 +115,7 @@ The reference of a run, which callers see as its id, is 64 uppercase hexadecimal
 
 The partition is in the reference so that a host can tell where a run lives without asking a store. One database does not need that: `elsa_engine_root` finds a run by its reference. A deployment that spreads partitions over several databases does, and callers keep references for as long as they like, so the format cannot change after 4.0. Callers treat a reference as opaque. A reference with other partition digits names no run, because lookups compare the whole reference.
 
-Three digits allow 4,096 partitions, so a store refuses to be prepared with more (`EfStore.PrepareMigratedStoreAsync`). The shipped PostgreSQL store creates 1,024 by default and the SQLite store 1.
+Three digits allow 4,096 partitions, so a store refuses to be prepared with more (`EngineDb.PrepareMigratedStoreAsync`). The shipped PostgreSQL store creates 1,024 by default and the SQLite store 1.
 
 ### Transactions across partitions
 
@@ -171,7 +171,7 @@ row's `ReleasedBy` marker and uses `seq` only to order its pages
 SQL Server/MySQL/PostgreSQL assign message sequence values through engine generation; SQLite assigns them explicitly.
 A sequence value and a journal position have different allocation rules.
 
-The [checkpoint contract](../../engine/src/Elsa.Workflows.Engine/Durable/Store.cs) deliberately keeps workflow
+The [checkpoint contract](../../foundation/Actors/src/Actors/Durable/Store.cs) deliberately keeps workflow
 fields and durable-layer fields in one instance row. There is no separate physical record per activity or variable
 in these providers. The engine does not search inside model state.
 The separate [values-by-reference witness](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/models/Values/VALUES.md) does not add a values table or
@@ -185,10 +185,10 @@ recover's `ParkRecord` always fits ([observability](observability.md#recover)).
 
 The [shared commit-clock probe](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/models/Clock.Run/README.md) is the canonical account
 of the optional API and its qualification limits. The logical
-[instance row](../../engine/src/Elsa.Workflows.Engine/Durable/Store.cs) now has nullable `CommitTimes`, separate
+[instance row](../../foundation/Actors/src/Actors/Durable/Store.cs) now has nullable `CommitTimes`, separate
 from opaque `State`: a serialized map of reference strings to nullable 64-bit epoch milliseconds. New requests
 carry null until stamped; retained committed facts carry their immutable timestamp. The implementation is in
-[CommitClock.cs](../../engine/src/Elsa.Workflows.Engine/Durable/CommitClock.cs).
+[CommitClock.cs](../../foundation/Actors/src/Actors/Durable/CommitClock.cs).
 
 `IWorkerStore.CommitClockAvailable` defaults to false. The in-memory prototype advertises support and stamps new
 facts in the same synchronous atomic apply as the checkpoint; it returns that authoritative time in `Committed.Now`,
@@ -210,13 +210,13 @@ or default.
 
 | Record | Creation and update | Removal or retention boundary |
 |---|---|---|
-| Partition | Created once for each configured virtual partition: 1,024 by default on every store (K1). A node owns a set of them, which may be scattered. A take changes owner and increments that row's epoch; every owner commit checks the fence of each partition it touches. A partition row holds no lease: its owner's node record does (node lease amendment). Journal-bearing commits advance each touched partition's position. | Release clears owner only at the matching epoch, for one row or a subset; the rest of the set is untouched. Partition rows are not swept. Partition count is fixed at store creation, and a store refuses to open at another count. |
+| Partition | Created once for each configured virtual partition: 1,024 by default on every store (K1). A node owns a set of them, which may be scattered. A take changes owner and increments that row's epoch; every owner commit checks the fence of each partition it touches. A partition row holds no lease: its owner's node record does (node lease amendment). Journal-bearing commits advance each touched partition's position. | Release clears owner only at the matching epoch, for one row or a subset; the rest of the set is untouched. Partition rows are not swept. The number of ordinary partitions is fixed at store creation, and a store refuses to open at another count, apart from whole [partition groups](ownership-and-fencing.md#partition-groups) behind them. |
 | MongoDB inbox clock | Created at store initialization, or upserted by an outside add; increments before attempting its message insert. | Not swept. A duplicate add may advance this clock without adding another message. |
 | Node | The node's heartbeat, and every take, inserts or updates its database-time `SeenAt` and `LeaseUntil` (`seenAt`, `leaseUntil`). Membership counts only heartbeats inside the supplied window; a take reads `LeaseUntil` of each owner it takes from. | The current sweep does not delete stale node rows. Expiry from the live count is not physical deletion. |
 | Instance | Created with its first durable checkpoint; subsequent commits replace its opaque state and increment revision. Finish, fault and cancellation remain stored states. Suspension remains a checkpoint flag. | The workflow actor accepts delete only after the instance ends; the store deletion matches its expected revision and removes the row. There is no automatic completed-instance retirement in this schema. |
 | Message | Inserted by an outside/API add or in a sender's fenced commit. Polling reads it; later commits mark it seen, put it on trial, hold it, consume it or mark it done. | Ordinary consumed messages are deleted. Handled messages with a retention window remain `Done` until sweep. Pending messages are not swept merely because their window elapsed. |
 | Subscription | A turn subscribes/unsubscribes atomically with its checkpoint. A registrar separately upserts start subscriptions. Repeated subscribe/unsubscribe is idempotent. | A turn can remove a wait; forced termination or parking can remove all waits of the instance. No subscription TTL or periodic subscription sweep is configured. |
-| Event | Publisher inserts `(key,id)` once. Both publisher and start registrar read the other side to close their registration race. Proposed (fifth review R5-M2): every publish, outside ones included, is first an engine-issued publish ticket whose paged match step reads the committed subscriptions; a turn's first match step inserts the event row from its ticket, while an outside publish inserts its event row with its ticket and its match step reads that existing row; a non-keeping wait receives exactly the events whose match step reads its row; a keeping wait is entitled to the events of its keys with `KeepUntil` ≥ `P0` that its catch-up finds; a start subscription is a keeping wait whose catch-up is an engine-issued meet ticket; a repeated idempotent subscribe keeps the row's first `RegisteredAt` ([observability](observability.md#recover)). | Kept-event lookup includes events with `KeepUntil >= now`; sweep deletes those with `KeepUntil < now`. Proposed: in batches of at most `P_page` events ordered by `KeepUntil`, each its own transaction, the sweep locks the tenant's horizon row, deletes in one statement only events whose `KeepUntil` has passed, whose publish ticket is not pending, within its window or Park-kept (a turn's dead letter does not count; a dead-lettered outside ticket holds its event row until its deduplication window ends), and that no coverage entry of their key covers with `P0` ≤ `KeepUntil`, filtered before the batch limit, and raises `H`; a registering commit takes the horizon share locks of its tenants first, in tenant-id order (on MongoDB, a write to the conflict document of each key, `eventConflict (tenant, hash of key)`, whose conflicts the owner retries); an outside publish inserts its event row by insert-or-read under provider equality with its ticket, so the event row is its receipt, and an admission after the sweep is a new publication with a new incarnation (sixth review R6-B2); the message sweep keeps a `Done` event delivery while an event row has its `Match`, which names the incarnation; on MongoDB a batch reads candidates past a persistent cursor and writes conflict documents only for the events it deletes (sixth review R6-M3). |
+| Event | Publisher inserts `(key,id)` once. Both publisher and start registrar read the other side to close their registration race. Proposed (fifth review R5-M2): every publish, outside ones included, is first an engine-issued publish ticket whose paged match step reads the committed subscriptions; a turn's first match step inserts the event row from its ticket, while an outside publish inserts its event row with its ticket and its match step reads that existing row; a non-keeping wait receives exactly the events whose match step reads its row; a keeping wait is entitled to the events of its keys with `KeepUntil` ≥ `P0` that its catch-up finds; a start subscription is a keeping wait whose catch-up is an engine-issued meet ticket; a repeated idempotent subscribe keeps the row's first `RegisteredAt` ([observability](observability.md#recover)). | Kept-event lookup includes events with `KeepUntil >= now`; sweep deletes those with `KeepUntil < now`. Proposed: in batches of at most `P_page` events ordered by `KeepUntil`, each its own transaction, the sweep locks the tenant's horizon row, deletes in one statement only events whose `KeepUntil` has passed, whose publish ticket is not pending, within its window or Park-kept (a turn's dead letter does not count; a dead-lettered outside ticket holds its event row until its deduplication window ends), and that no coverage entry of their key covers with `P0` ≤ `KeepUntil`, filtered before the batch limit, and raises `H`; a registering commit takes the horizon share locks of its tenants first, in tenant-id order (on MongoDB, a write to the conflict document of each key, `eventConflict (tenant, hash of key)`, whose conflicts the owner retries); an outside publish inserts its event row by insert-or-read with its ticket, so the event row is its receipt, and an admission after the sweep is a new publication with a new incarnation (sixth review R6-B2); the message sweep keeps a `Done` event delivery while an event row has its `Match`, which names the incarnation; on MongoDB a batch reads candidates past a persistent cursor and writes conflict documents only for the events it deletes (sixth review R6-M3). |
 | Journal | A commit with non-null journal content appends at the partition's allocated positions. Full stores history entries; State stores `[]`; ordinary Minimal turns omit a journal row. | Explicit instance delete removes its positive-revision history. Deletion markers and other non-positive rows remain. No age-based journal sweep exists here. |
 | Custom-handle registry | The checkpoint commit records composed recallable sends and creator handles with their private origin identity. | A successful commit can remove a locally consumed matching custom entry or a recalled extant unfinished delivery. Remote consumption does not update the sender checkpoint. Recalling an already-removed delivery can fail the required row-count check and roll back the registry update; stale entries can remain until instance deletion. No registry TTL or sweeper is configured. |
 | Event-start allocator and insertion stripes | Initialization creates the fixed objects. Accepted event starts advance the provider sequence/counter. | Counters, sequences and the fixed MySQL stripe rows are not swept. The delivery's retention boundary determines its acceptance receipt's lifetime. |
@@ -264,7 +264,7 @@ is which operation is authorized to write which records. An outside insert canno
 | Heartbeat / runtime membership and the node lease | Database time and the partitions this process owns with their epochs (a read, in the node write's statement or transaction); then, outside it, the live node count and free/expired partitions | Upserts the node's `SeenAt` and `LeaseUntil`, its only write; the Worker stands down every partition it held when it sent the heartbeat that is missing from the answer or at another epoch, and releases (or takes back) every listed partition it does not hold at that epoch and is not taking, pending partitions being taken back and never released; an answer from before a reset is discarded. The host renews only while its Workers complete passes. |
 | Commit / partition owner | Expected epoch and position of every partition the batch touches (the k-row fence, its rows locked in ascending id); expected instance revision; required message affected-row counts | Checkpoints, inbox changes, outgoing inbox rows, waits and journal; each touched partition's journal allocation (and, on MongoDB, its fence count). No lease. All-or-none transaction: one stale fence rolls the whole batch back. |
 | Poll / owner | The owned set's partitions, each row's unseen mark against its own partition's epoch, unfinished messages, due horizon and limit | None. One query over the set, in order-key order. Returns database time even when no messages qualify. |
-| Load / owner | Requested actor IDs under provider equality | None; returns canonical names and checkpoints. A cold SQL Server/MySQL lookup combines these in its existing query; equivalent hot aliases share the cached slot. |
+| Load / owner | Requested actor IDs, compared exactly | None; returns the checkpoint of each id that exists. |
 | Add / external API | Ordinary scope-zero message identity | Inserts one inbox row unless its ordinary ID exists; supplied private scope is stripped. MongoDB first advances its separate inbox clock. |
 | AddEvent / publisher or registrar | Exact stored event/subscription match and existing receipt | Inserts a private matched delivery or returns the prior accepted target. A new event start also allocates its physical address. SQL serialization and insertion are one transaction. |
 | Publish / event publisher | Event key and ID | Inserts the kept event; the publisher selects canonical persisted event/subscription matches and adds their delivery messages as separate operations. |
@@ -308,8 +308,8 @@ Its aggregate first returns the primary's time through the partition document, t
 SQL returns database time through a left join, including the empty-inbox result.
 There is no poll predicate on `KeepUntil`, target status, suspension, job state, attempts or trial.
 
-After the poll, the [owner loop](../../engine/src/Elsa.Workflows.Engine/Durable/Worker.cs) and
-[workflow actor](../../engine/tests/SampleActors/WorkflowInstance.cs) do the remaining work:
+After the poll, the [owner loop](../../foundation/Actors/src/Actors/Durable/Worker.cs) and
+[workflow actor](../../foundation/Actors/tests/Testing/SampleActors/WorkflowInstance.cs) do the remaining work:
 
 - Deliver future timers only when due, even if they entered memory inside the horizon.
 - Hold suspended instances' ordinary messages while allowing their control commands through.

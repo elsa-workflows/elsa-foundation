@@ -638,7 +638,8 @@ public sealed class EfActivityDesignStores(
         EnsureTenant(definition.TenantId);
         EnsureTenant(version.TenantId);
         PrepareVersion(version);
-        var material = new { definition.ActivityTypeKey, definition.Category, definition.DisplayName, definition.Description, version.Version, version.DefinitionId, version.Hash, version.ProviderKey, version.ProviderSchemaVersion, version.ConsumerKey, version.ConsumerSchemaVersion, version.SourceKind, version.SourceId, version.ExecutionType, DescriptorPayload = version.DescriptorPayload.ValueKind == JsonValueKind.Undefined ? (JsonElement?)null : version.DescriptorPayload, version.Inputs, version.Outputs, version.DesignFacets };
+        // The hash stands for the contract. What another build shows differently doesn't make it another operation.
+        var material = new { definition.ActivityTypeKey, version.Version, version.DefinitionId, version.Hash, version.SourceKind, version.SourceId };
         if (atomic is null)
         {
             await db.EnsureTypeKeyIsFreeAsync(definition, cancellationToken);
@@ -664,7 +665,8 @@ public sealed class EfActivityDesignStores(
             throw new ArgumentException("An activity version requires a definition and version identity.", nameof(version));
         if (!await ById(Access(db.ActivityDefinitions.AsNoTracking()), version.DefinitionId).AnyAsync(x => x.TenantId == version.TenantId, cancellationToken))
             throw new InvalidOperationException("The activity version definition owner was not found in the same tenant.");
-        var material = new { version.DefinitionId, version.Version, version.Hash, version.ProviderKey, version.ProviderSchemaVersion, version.ConsumerKey, version.ConsumerSchemaVersion, version.SourceKind, version.SourceId, version.ExecutionType, DescriptorPayload = version.DescriptorPayload.ValueKind == JsonValueKind.Undefined ? (JsonElement?)null : version.DescriptorPayload, version.Inputs, version.Outputs, version.DesignFacets };
+        // The hash stands for the contract. What another build shows differently doesn't make it another operation.
+        var material = new { version.DefinitionId, version.Version, version.Hash, version.SourceKind, version.SourceId };
         if (atomic is null)
         {
             if (await ByReference(Access(db.ActivityDefinitionVersions), nameof(ActivityDefinitionVersion.DefinitionId), version.DefinitionId).AnyAsync(x => x.SemVerSortKey == version.SemVerSortKey, cancellationToken)) throw new ActivityDefinitionVersionConflictException(version.DefinitionId, version.Version);
@@ -679,109 +681,46 @@ public sealed class EfActivityDesignStores(
         }, tenantId: version.TenantId, cancellationToken: cancellationToken);
     }
 
-    public async Task RefreshPaletteHintsAsync(
-        DesignOperationKey operationKey,
-        ActivityDefinitionVersion version,
-        string? expectedOldFacetsSource,
-        CancellationToken cancellationToken = default)
+    public async Task<bool> ExecuteAsync(ActivityDefinitionVersion stored, IActivityDefinitionVersion incoming, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(operationKey);
-        ArgumentNullException.ThrowIfNull(version);
-        EnsureTenant(version.TenantId);
-        PrepareVersion(version);
-        var incomingFacetsSource = version.DesignFacetsSource;
-        var stored = await ById(Access(db.ActivityDefinitionVersions.AsNoTracking()), version.Id).SingleAsync(cancellationToken);
-        // Restrict this exception to the palette facet. Even a direct caller cannot replace structure,
-        // outcome, icon or other descriptor content through this presentation refresh.
-        static JsonElement OtherFacets(string? source) => JsonSerializer.SerializeToElement(
-            (JsonSerializer.Deserialize<ActivityDesignFacet[]>(source ?? "[]", Json) ?? [])
-            .Where(facet => facet.Kind != "elsa.activity-palette"), Json);
-        static bool SameFacets(string? left, string? right)
-        {
-            using var a = JsonDocument.Parse(left ?? "[]");
-            using var b = JsonDocument.Parse(right ?? "[]");
-            return Elsa.Serialization.Core.JsonCanonicalForm.Equals(a.RootElement, b.RootElement);
-        }
-        if (stored.Hash != version.Hash || !Elsa.Serialization.Core.JsonCanonicalForm.Equals(OtherFacets(stored.DesignFacetsSource), OtherFacets(incomingFacetsSource)))
-            throw new InvalidOperationException("A palette refresh cannot change executable identity or other design facets.");
-        if (SameFacets(stored.DesignFacetsSource, incomingFacetsSource))
-        {
-            version.LastModifiedAt = stored.LastModifiedAt;
-            return;
-        }
+        ArgumentNullException.ThrowIfNull(stored);
+        ArgumentNullException.ThrowIfNull(incoming);
+        EnsureTenant(stored.TenantId);
+        var refreshed = ActivityDefinitionVersion.From(incoming);
+        PrepareVersion(refreshed);
         var now = DateTimeOffset.UtcNow;
         var token = Guid.NewGuid().ToByteArray();
-        var updated = await ById(Access(db.ActivityDefinitionVersions), version.Id)
-            .Where(row => row.Hash == version.Hash && row.DesignFacetsSource == expectedOldFacetsSource)
+        // A version that this pass added is still tracked. Changing it below must not become part of a later save.
+        db.ChangeTracker.Clear();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // ExecuteUpdateAsync passes by the guard on write-once columns (PropertySaveBehavior.Throw).
+        var updated = await ById(Access(db.ActivityDefinitionVersions), stored.Id)
+            .Where(row => row.InputsSource == stored.InputsSource && row.OutputsSource == stored.OutputsSource &&
+                row.DesignFacetsSource == stored.DesignFacetsSource)
             .ExecuteUpdateAsync(updates => updates
-                .SetProperty(row => row.DesignFacetsSource, incomingFacetsSource)
+                .SetProperty(row => row.InputsSource, refreshed.InputsSource)
+                .SetProperty(row => row.OutputsSource, refreshed.OutputsSource)
+                .SetProperty(row => row.DesignFacetsSource, refreshed.DesignFacetsSource)
                 .SetProperty(row => row.LastModifiedAt, now)
                 .SetProperty(row => EF.Property<byte[]>(row, "ConcurrencyToken"), token), cancellationToken);
-        if (updated == 1)
+        if (updated == 1 && await PublicationOf(stored.Id).AsNoTracking().SingleOrDefaultAsync(cancellationToken) is { } publication)
         {
-            version.LastModifiedAt = now;
-            return;
+            var contract = ActivityVersionPresentation.Show(publication.Contract, incoming);
+            await PublicationOf(stored.Id).ExecuteUpdateAsync(updates => updates
+                .SetProperty(row => row.Contract, contract)
+                .SetProperty(row => row.LastModifiedAt, now)
+                .SetProperty(row => EF.Property<byte[]>(row, "ConcurrencyToken"), token), cancellationToken);
         }
-        stored = await ById(Access(db.ActivityDefinitionVersions.AsNoTracking()), version.Id).SingleAsync(cancellationToken);
-        if (stored.Hash == version.Hash && SameFacets(stored.DesignFacetsSource, incomingFacetsSource))
-        {
-            version.LastModifiedAt = stored.LastModifiedAt;
-            return;
-        }
-        throw new DbUpdateConcurrencyException("The catalog entry changed during a palette hints refresh.");
+        await transaction.CommitAsync(cancellationToken);
+        var current = HydrateVersion(await ById(Access(db.ActivityDefinitionVersions.AsNoTracking()), stored.Id).SingleAsync(cancellationToken));
+        (stored.InputsSource, stored.OutputsSource, stored.DesignFacetsSource) = (current.InputsSource, current.OutputsSource, current.DesignFacetsSource);
+        (stored.Inputs, stored.Outputs, stored.DesignFacets) = (current.Inputs, current.Outputs, current.DesignFacets);
+        stored.LastModifiedAt = current.LastModifiedAt;
+        return updated == 1;
     }
 
-    public async Task RefreshAsync(
-        DesignOperationKey operationKey,
-        ActivityDefinitionVersion version,
-        string? expectedOldHash,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(operationKey);
-        ArgumentNullException.ThrowIfNull(version);
-        EnsureTenant(version.TenantId);
-        PrepareVersion(version);
-        var incomingHash = version.Hash;
-        var inputsSource = version.InputsSource;
-        var now = DateTimeOffset.UtcNow;
-        var token = Guid.NewGuid().ToByteArray();
-        // ExecuteUpdateAsync bypasses PropertySaveBehavior.Throw on Hash/InputsSource. That is the
-        // sanctioned input-presentation refresh: compare-and-swap on the old hash, and stamp concurrency
-        // bookkeeping the same way SaveChanges would. operationKey is unused; the hash CAS is the
-        // retry token.
-        var updated = await ById(Access(db.ActivityDefinitionVersions), version.Id)
-            .Where(row => row.Hash == expectedOldHash)
-            .ExecuteUpdateAsync(
-                updates => updates
-                    .SetProperty(row => row.Hash, incomingHash)
-                    .SetProperty(row => row.InputsSource, inputsSource)
-                    .SetProperty(row => row.LastModifiedAt, now)
-                    .SetProperty(row => EF.Property<byte[]>(row, "ConcurrencyToken"), token),
-                cancellationToken);
-        if (updated == 1)
-        {
-            version.LastModifiedAt = now;
-            return;
-        }
-
-        var stored = await ById(Access(db.ActivityDefinitionVersions.AsNoTracking()), version.Id)
-            .SingleOrDefaultAsync(cancellationToken);
-        if (stored is not null &&
-            ActivityDefinitionVersionRefresh.Classify(stored.Hash, expectedOldHash, incomingHash) ==
-            ActivityDefinitionVersionRefresh.Outcome.AlreadyWritten)
-        {
-            version.LastModifiedAt = stored.LastModifiedAt;
-            return;
-        }
-
-        throw new ActivityVersionHashMismatchException(
-            definitionId: version.DefinitionId,
-            activityTypeKey: version.Definition?.ActivityTypeKey ?? version.DefinitionId,
-            persistedVersion: stored?.Version ?? version.Version,
-            incomingVersion: version.Version,
-            persistedHash: stored?.Hash,
-            incomingHash: incomingHash ?? string.Empty);
-    }
+    private IQueryable<ActivityDefinitionVersionPublication> PublicationOf(string versionId) =>
+        ByReference(Access(db.ActivityDefinitionVersionPublications), nameof(ActivityDefinitionVersionPublication.DefinitionVersionId), versionId);
 
     private static void ValidateCreate(CreateActivityDefinitionRequest request)
     {

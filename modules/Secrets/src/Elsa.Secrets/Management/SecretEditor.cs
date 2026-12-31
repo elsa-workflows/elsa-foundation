@@ -1,5 +1,5 @@
-using Elsa.Secrets.Auditing;
 using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Auditing;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Persistence;
 
@@ -7,7 +7,7 @@ namespace Elsa.Secrets.Management;
 
 /// <summary>The one way to change a stored secret: load it, apply the change, save against the loaded revision, audit.</summary>
 internal sealed class SecretEditor(
-    ISecretRepository repository,
+    ISecretRecordStore recordStore,
     ISecretNameValidator nameValidator,
     SecretAuditTrail audit,
     TimeProvider timeProvider)
@@ -39,14 +39,14 @@ internal sealed class SecretEditor(
         CancellationToken cancellationToken) =>
         audit.RecordFailureAsync(tenantId, operation, name, async () =>
         {
-            var loaded = await repository.FindWithRevisionAsync(tenantId, nameValidator.Normalize(name), cancellationToken);
+            var loaded = await recordStore.FindWithRevisionAsync(tenantId, nameValidator.Normalize(name), cancellationToken);
             if (loaded is null or { Secret.Status: SecretStatus.Deleted })
                 return required ? throw new SecretNotFoundException() : (Secret?)null;
 
             var secret = loaded.Secret;
             await change(secret);
             secret.UpdatedAt = timeProvider.GetUtcNow();
-            var saved = await repository.SaveAsync(secret, loaded.Revision, cancellationToken);
+            var saved = await recordStore.SaveAsync(secret, loaded.Revision, cancellationToken);
             if (saved.Status is not SecretRevisionSaveStatus.Saved)
                 throw lostSave?.Invoke(secret) ?? (saved.Status is SecretRevisionSaveStatus.NotFound ? new SecretNotFoundException() : new SecretChangedException());
 

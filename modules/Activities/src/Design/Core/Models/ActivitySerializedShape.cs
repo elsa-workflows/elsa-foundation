@@ -49,7 +49,7 @@ public sealed record ActivitySerializedMember(
 /// </summary>
 /// <remarks>
 /// Revisions describe the queried source contract, activity-value profile, and actual metadata asset
-/// independently. They never become fields in an existing catalog definition or its content hash.
+/// independently. They never become fields in an existing catalog definition or its hash.
 /// CollectionKind remains on Type even when the JSON shape is Map or Collection.
 /// </remarks>
 public sealed record ActivitySerializedShape(

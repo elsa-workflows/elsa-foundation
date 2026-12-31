@@ -353,16 +353,7 @@ internal static class WorkerRunner
         NuplanePackageSet packages,
         CancellationToken cancellationToken)
     {
-        var descriptor = new
-        {
-            contextVersion = request.ContextVersion,
-            source = request.ContextSource,
-            hostDirectory = request.HostDirectory,
-            hostName = request.HostName,
-            environment = request.Environment,
-            shell = request.Shell,
-            explicitSelection = true
-        };
+        var descriptor = ContextDescriptor(request, request.ContextVersion, request.ContextSource, request.Shell, explicitSelection: true);
         var context = tooling.CreateConfigurationContext(descriptor, cancellationToken);
         try
         {
@@ -441,16 +432,7 @@ internal static class WorkerRunner
         WorkerRequest request,
         CancellationToken cancellationToken)
     {
-        var descriptor = new
-        {
-            contextVersion = 1,
-            source = "workbench-json-v1",
-            hostDirectory = request.HostDirectory,
-            hostName = request.HostName,
-            environment = request.Environment,
-            shell = (string?)null,
-            explicitSelection = false
-        };
+        var descriptor = ContextDescriptor(request, 1, WorkerContextSources.WorkbenchJson, shell: null, explicitSelection: false);
         var context = tooling.CreateConfigurationContext(descriptor, cancellationToken);
         try
         {
@@ -468,6 +450,25 @@ internal static class WorkerRunner
         {
             ToolingEntryPoint.DisposeConfigurationContext(context);
         }
+    }
+
+    private static Dictionary<string, object?> ContextDescriptor(
+        WorkerRequest request, int? version, string? source, string? shell, bool explicitSelection)
+    {
+        var descriptor = new Dictionary<string, object?>
+        {
+            ["contextVersion"] = version,
+            ["source"] = source,
+            ["hostDirectory"] = request.HostDirectory,
+            ["hostName"] = request.HostName,
+            ["environment"] = request.Environment,
+            ["shell"] = shell,
+            ["explicitSelection"] = explicitSelection
+        };
+        // Only sent when it is needed: a host whose tooling predates the field refuses a descriptor that has it.
+        if (ImageBuilderProfile.Open(request.HostDirectory!) is { } profile)
+            descriptor["shellsFile"] = profile.ShellSettingsPath;
+        return descriptor;
     }
 
     private static string Validate(WorkerRequest request)

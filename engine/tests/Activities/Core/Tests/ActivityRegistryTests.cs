@@ -34,23 +34,65 @@ public sealed class ActivityRegistryTests
     }
 
     [Fact]
-    public void Reads_data_activities_again_after_the_source_changes()
+    public void Reads_a_source_once_and_names_it_as_the_provider()
     {
-        var source = new TestSource();
-        var registry = new ActivityRegistry([], [source]);
-        Assert.Empty(registry.All);
-
         var published = Register("Acme.Invoice", "1.0.0");
-        source.Published = [published];
+        var source = new TestSource(published);
+        var registry = new ActivityRegistry([], [source]);
 
         Assert.Same(published, Assert.Single(registry.All));
         Assert.Same(published, registry.Find("Acme.Invoice", "1.0.0"));
+        Assert.Equal(1, source.Reads);
+        Assert.Equal(typeof(TestSource), published.ProvidedBy);
     }
 
     [Fact]
-    public void Refuses_CLR_keys_invalid_versions_and_duplicate_pins()
+    public void Refuses_what_only_a_class_can_give()
     {
-        Assert.Throws<ArgumentException>(() => new ActivityRegistry([Register("Acme.Activities.Invoice", "1.0.0")]));
+        var invoice = Register("Acme.Invoice", "1.0.0").Descriptor;
+
+        Assert.Contains("has children, so it needs a class", Refusal(invoice with { Kind = ActivityKind.Composite }), StringComparison.Ordinal);
+        Assert.Contains("write a class for another one", Refusal(invoice with { Inputs = [new("Order", "Acme.Order", true)] }), StringComparison.Ordinal);
+        Assert.Contains("cannot accept a secret", Refusal(invoice with { Inputs = [new("Pin", "Int32", true, IsCredential: true)] }), StringComparison.Ordinal);
+        Assert.Contains("more than one input with key 'Note'", Refusal(invoice with { Inputs = [new("Note", "String", true), new("Note", "Int32", true)] }), StringComparison.Ordinal);
+
+        static string Refusal(ActivityDescriptor descriptor) => Assert.Throws<ArgumentException>(() =>
+            new ActivityRegistration(descriptor, (_, _) => throw new InvalidOperationException("Not created."))).Message;
+    }
+
+    [Fact]
+    public void An_input_is_read_as_its_declared_type_and_a_mistake_names_the_activity()
+    {
+        var descriptor = Register("Acme.Invoice", "1.0.0").Descriptor with
+        {
+            Inputs = [new("Amount", "Int32", true), new("Copies", "Int32", false)]
+        };
+        var inputs = new ActivityInputs(descriptor, new Dictionary<string, object?> { ["Amount"] = 3 });
+
+        Assert.Equal(3, inputs.Get<int>("Amount"));
+        Assert.Null(inputs.Get<int?>("Copies"));
+        Assert.Equal("Acme.Invoice's input 'Copies' has no value. Read it as Int32?.", Mistake(() => inputs.Get<int>("Copies")));
+        Assert.Equal("Acme.Invoice's input 'Amount' is Int32, not String.", Mistake(() => inputs.Get<string>("Amount")));
+        Assert.Equal("Acme.Invoice has no input 'Total'.", Mistake(() => inputs.Get<int?>("Total")));
+
+        static string Mistake(Action read) => Assert.Throws<InvalidOperationException>(read).Message;
+    }
+
+    [Fact]
+    public void A_key_can_have_a_group_between_its_owner_and_its_name() =>
+        Assert.NotNull(new ActivityRegistry([Register("Acme.Orders.CreateInvoice", "1.0.0")]).Find("Acme.Orders.CreateInvoice", "1.0.0"));
+
+    [Theory]
+    [InlineData("Invoice")]
+    [InlineData("Acme.Billing.Orders.Invoice")]
+    [InlineData("Acme..Invoice")]
+    [InlineData("Acme.orders.Invoice")]
+    public void Refuses_a_key_of_another_form(string key) =>
+        Assert.Throws<ArgumentException>(() => new ActivityRegistry([Register(key, "1.0.0")]));
+
+    [Fact]
+    public void Refuses_invalid_versions_and_duplicate_pins()
+    {
         Assert.Throws<ArgumentException>(() => new ActivityRegistry([Register("Acme.Invoice", "1.0")]));
         Assert.Throws<ArgumentException>(() => new ActivityRegistry([Register("Acme.Invoice", "1.0.0"), Register("Acme.Invoice", "1.0.0+build")]));
     }
@@ -165,10 +207,54 @@ public sealed class ActivityRegistryTests
     }
 
     [Fact]
-    public void Refuses_a_class_without_its_own_type_key()
+    public void A_class_without_attributes_is_described_by_its_public_members()
     {
-        var services = new ServiceCollection();
-        Assert.Throws<InvalidOperationException>(() => services.AddActivity<UndeclaredInvoice>());
+        var descriptor = Describe<Receipt>();
+
+        Assert.Equal("Elsa.Receipt", descriptor.Type);
+        Assert.Equal([("Customer", true), ("Amount", false), ("Note", false)], descriptor.Inputs.Select(input => (input.Key, input.Required)));
+        Assert.Equal([("Number", "no", false), ("Reference", "reference", false), ("Total", "total", true)],
+            descriptor.Outputs.Select(output => (output.Key, output.Path!, output.IsRequired)));
+    }
+
+    [Fact]
+    public void A_result_that_is_one_value_has_no_outputs()
+    {
+        Assert.Empty(Describe<Returns<string>>().Outputs);
+        Assert.Empty(Describe<Returns<DateTimeOffset?>>().Outputs);
+        Assert.Empty(Describe<Returns<IReadOnlyList<InvoiceResult>>>().Outputs);
+        Assert.Empty(Describe<Returns<JsonElement>>().Outputs);
+        Assert.Empty(Describe<Returns<Money>>().Outputs);
+    }
+
+    [Fact]
+    public void A_property_that_hides_another_replaces_it()
+    {
+        var descriptor = Describe<PrintedReceipt>();
+
+        Assert.Equal(("Content", "String"), Assert.Single(descriptor.Inputs.Select(input => (input.Key, input.Type))));
+        Assert.Equal(("Content", "String"), Assert.Single(descriptor.Outputs.Select(output => (output.Key, output.Type))));
+    }
+
+    [Fact]
+    public void Two_classes_are_versions_of_one_activity_only_when_both_declare_the_key()
+    {
+        static ActivityRegistration Of(Type type, string key, string version) => new(type, Describe<Receipt>() with { Type = key, Version = version }, _ => null!);
+
+        Assert.Throws<ArgumentException>(() => new ActivityRegistry([Of(typeof(Receipt), "Elsa.Receipt", "1.0.0"), Of(typeof(PrintedReceipt), "Elsa.Receipt", "1.2.0")]));
+        Assert.Equal(2, new ActivityRegistry([Of(typeof(Invoice), "Acme.Invoice", "1.2.0"), Of(typeof(InvoiceV2), "Acme.Invoice", "2.0.0")]).All.Count);
+    }
+
+    [Theory]
+    [InlineData("Acme.Billing", "Acme.SendInvoice")]
+    [InlineData("my-shop", "MyShop.SendInvoice")]
+    public void A_key_without_a_declaration_names_the_assembly_and_the_class(string assembly, string key) =>
+        Assert.Equal(key, ActivityKeyConvention.KeyOf(assembly, "SendInvoice"));
+
+    [Fact]
+    public void Refuses_a_property_that_cannot_be_an_input()
+    {
+        Assert.Contains("TakesService.Sequence", Refusal<TakesService>(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -194,21 +280,54 @@ public sealed class ActivityRegistryTests
     {
         Assert.Contains("offers 'many'", Refusal<UploadWithUnreadableParts>(), StringComparison.Ordinal);
         Assert.Contains("offers 'auto'", Refusal<UploadWithUnreadableRetries>(), StringComparison.Ordinal);
-
-        static string Refusal<TActivity>() where TActivity : class, IActivity =>
-            Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddActivity<TActivity>()).Message;
+        Assert.Contains("is not a text or a number", Refusal<UploadWithComboBoxForDate>(), StringComparison.Ordinal);
+        Assert.Contains("is sensitive", Refusal<UploadWithComboBoxForSecret>(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void A_combo_box_takes_numbers_and_lists_of_numbers()
+    {
+        var inputs = Describe<UploadWithComboBoxForNumbers>().Inputs;
+
+        Assert.All(inputs, input => Assert.Equal([("One", 1)], input.Options.Select(option => (option.Label, option.Value.GetInt32()))));
+        Assert.Equal(["Retries", "Sizes"], inputs.Select(input => input.Key));
+    }
+
+    [Fact]
+    public void An_enum_input_offers_its_members_unless_it_declares_options_or_combines_flags()
+    {
+        var inputs = Describe<UploadWithEnums>().Inputs.ToDictionary(input => input.Key);
+
+        Assert.Equal([("Never", "Never"), ("When Newer", "WhenNewer")], Offered("Existing"));
+        Assert.Equal([("Never", "Never")], Offered("Declared"));
+        Assert.Empty(Offered("Provided"));
+        Assert.Empty(Offered("Combined"));
+        Assert.Equal([("Small", "Small"), ("Extra Large", "ExtraLarge")], Offered("Renamed"));
+        Assert.Equal([("Small", "s"), ("Extra Large", "xl")], Offered("Converted"));
+
+        IEnumerable<(string, string?)> Offered(string key) => inputs[key].Options.Select(option => (option.Label, option.Value.GetString()));
+    }
+
+    private static string Refusal<TActivity>() where TActivity : class, IActivity =>
+        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddActivity<TActivity>()).Message;
+
+    private static ActivityDescriptor Describe<TActivity>() where TActivity : class, IActivity =>
+        Assert.Single(new ServiceCollection().AddActivity<TActivity>().BuildServiceProvider().GetServices<ActivityRegistration>()).Descriptor;
 
     private static ActivityRegistration Register(string type, string version, string? unavailable = null) =>
         new(new ActivityDescriptor(type, version, ActivityKind.Leaf, [], [], ["Done"], [], null, false,
-            SideEffectProfile.ReplaySafe, false, false, null, new ActivityPresentation("Invoice")),
-            _ => throw new InvalidOperationException("Registry queries must not activate an activity."), unavailable);
+            SideEffectProfile.ReplaySafe, null, new ActivityPresentation("Invoice")),
+            (_, _) => throw new InvalidOperationException("Registry queries must not activate an activity."), unavailable);
 
-    private sealed class TestSource : IActivitySource
+    private sealed class TestSource(params ActivityRegistration[] published) : IActivitySource
     {
-        public IReadOnlyList<ActivityRegistration> Published { get; set; } = [];
+        public int Reads { get; private set; }
 
-        public IEnumerable<ActivityRegistration> Activities() => Published;
+        public IEnumerable<ActivityRegistration> Activities()
+        {
+            Reads++;
+            return published;
+        }
     }
 
     private sealed class InvoiceSequence
@@ -229,7 +348,68 @@ public sealed class ActivityRegistryTests
             ValueTask.FromResult(Complete(new InvoiceResult(++sequence.Next)));
     }
 
-    private sealed class UndeclaredInvoice(InvoiceSequence sequence) : Invoice(sequence);
+    private class Returns<T> : Activity<T>
+    {
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    private sealed class Receipt : Returns<ReceiptResult>
+    {
+        public required string Customer { get; set; }
+        public decimal Amount { get; init; } = 10;
+        public string? Note { get; set; }
+
+        [ActivityIgnore]
+        public string? Trace { get; set; }
+        public int Attempts { get; private set; }
+        public string Label => $"{Customer} {Attempts}";
+        public static int Printed { get; set; }
+    }
+
+    private sealed record ReceiptResult(
+        [property: JsonPropertyName("no")] int Number,
+        string? Reference,
+        [property: Output(DisplayName = "Total amount")] decimal? Total,
+        [property: Output, ActivityIgnore] string Checksum,
+        [property: JsonIgnore] string Internal,
+        [property: JsonPropertyName("tax.rate")] decimal TaxRate);
+
+    private class Printed<T> : Returns<T>
+    {
+        public object? Content { get; set; }
+    }
+
+    private sealed class PrintedReceipt : Printed<PrintedResult>
+    {
+        public new string? Content { get; set; }
+    }
+
+    private record PrintedContent(object? Content);
+
+    private sealed record PrintedResult(string Text) : PrintedContent(Text)
+    {
+        public new string Content => Text;
+
+        [ActivityIgnore]
+        public string Text { get; } = Text;
+    }
+
+    [Activity("Acme.Invoice"), Version("2.0.0")]
+    private sealed class InvoiceV2 : Returns<int>;
+
+    [JsonConverter(typeof(MoneyConverter))]
+    private sealed record Money(decimal Amount, string Currency);
+
+    private sealed class MoneyConverter : JsonConverter<Money>
+    {
+        public override Money Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) => throw new NotSupportedException();
+        public override void Write(Utf8JsonWriter writer, Money value, JsonSerializerOptions options) => throw new NotSupportedException();
+    }
+
+    private sealed class TakesService : Returns<int>
+    {
+        public IServiceProvider? Sequence { get; set; }
+    }
 
     [Activity("Acme.InvoiceBatch"), Version("1.0.0")]
     private sealed class InvoiceBatch : CompositeActivity<InvoiceResult>
@@ -274,6 +454,60 @@ public sealed class ActivityRegistryTests
         [ActivityInput(Options = ["auto"])]
         public int Retries { get; set; }
     }
+
+    [Activity("Acme.UploadWithComboBoxForDate"), Version("1.0.0")]
+    private sealed class UploadWithComboBoxForDate : UploadBase
+    {
+        [ActivityInput(UIHint = ActivityInputUIHints.ComboBox)]
+        public DateTime Day { get; set; }
+    }
+
+    [Activity("Acme.UploadWithComboBoxForNumbers"), Version("1.0.0")]
+    private sealed class UploadWithComboBoxForNumbers : UploadBase
+    {
+        [ActivityInput(UIHint = ActivityInputUIHints.ComboBox), ActivityInputOption("One", 1)]
+        public int? Retries { get; set; }
+
+        [ActivityInput(UIHint = ActivityInputUIHints.ComboBox), ActivityInputOption("One", 1)]
+        public ICollection<int?>? Sizes { get; set; }
+    }
+
+    [Activity("Acme.UploadWithComboBoxForSecret"), Version("1.0.0")]
+    private sealed class UploadWithComboBoxForSecret : UploadBase
+    {
+        [ActivityInput(UIHint = ActivityInputUIHints.ComboBox, IsSensitive = true)]
+        public string? Token { get; set; }
+    }
+
+    [Activity("Acme.UploadWithEnums"), Version("1.0.0")]
+    private sealed class UploadWithEnums : UploadBase
+    {
+        [ActivityInput]
+        public Overwrite? Existing { get; set; }
+
+        [ActivityInput, ActivityInputOption("Never", Overwrite.Never)]
+        public Overwrite Declared { get; set; }
+
+        [ActivityInput(OptionsProvider = "acme.overwrite")]
+        public Overwrite Provided { get; set; }
+
+        [ActivityInput]
+        public FileShare Combined { get; set; }
+
+        [ActivityInput]
+        public RenamedSize Renamed { get; set; }
+
+        [ActivityInput]
+        public ConvertedSize Converted { get; set; }
+    }
+
+    private enum Overwrite { Never, WhenNewer }
+
+    // A run ignores this name, because the enum has no converter of its own.
+    private enum RenamedSize { Small, [JsonStringEnumMemberName("xl")] ExtraLarge }
+
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    private enum ConvertedSize { [JsonStringEnumMemberName("s")] Small, [JsonStringEnumMemberName("xl")] ExtraLarge, Largest = ExtraLarge }
 
     private sealed class CountConverter : JsonConverter<int>
     {

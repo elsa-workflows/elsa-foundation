@@ -58,9 +58,11 @@ public sealed class EngineScheduleReconciliationTests
                 new(new string('C', 64), EngineScheduleClaim.Stimulus(new("artifact", "trigger", Native.NativeSchedule.Interval, "PT1S")), Now)));
         var stop = active with { Scope = Unqualified, Owner = null, Revision = 3 };
         var foreign = stop with { Scope = new(new("foreign"), "foreign") };
-        // Existing persisted deliveries keep their original token-less start.
         var pinned = Actor.Start(Native.NativeExecutionModel.Start("artifact", triggerNode: "trigger",
-            trigger: System.Text.Json.Nodes.JsonValue.Create(Key), definition: "definition"));
+            trigger: System.Text.Json.Nodes.JsonValue.Create(Key), definition: "definition") with
+        {
+            ExecutableSelection = JsonSerializer.Serialize(executable.Identity)
+        });
         var older = Offer(Unqualified, 5);
         var named = Offer(Named, 6);
         var malformed = Offer(Unqualified, 7) with { PinnedStart = "{}" };
@@ -395,14 +397,21 @@ public sealed class EngineScheduleReconciliationTests
             return ValueTask.FromResult(0);
         }
 
-        public async ValueTask<bool> TryAcceptAsync(RuntimeScheduleOccurrence occurrence, Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock,
-            CancellationToken cancellationToken = default)
+        public async ValueTask<RuntimeScheduleAttemptOutcome> TryAcceptAsync(RuntimeScheduleOccurrence occurrence, WorkflowExecutableIdentity material,
+            DateTimeOffset attemptDeadline, Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock, CancellationToken cancellationToken = default)
         {
             CheckScope(occurrence.Scope);
+            Require(material == occurrence.Executable && attemptDeadline == occurrence.AcceptBefore,
+                "the worker hands the store the verified offer's material and deadline");
             Require(await readScheduleClock(cancellationToken) == Now, "the Runtime acceptor samples the live Foundation clock");
             fixture.Accepted = occurrence;
-            return true;
+            return RuntimeScheduleAttemptOutcome.Accepted;
         }
+
+        public ValueTask<RuntimeScheduleAttemptOutcome> TryHandoffAsync(RuntimeScheduleOccurrence origin, RuntimeScheduleOccurrence successor,
+            WorkflowExecutableIdentity material, string continuity, DateTimeOffset attemptDeadline,
+            Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
 
         private void CheckScope(TriggerScope scope) =>
             Require(access.Current.RequireScope() == scope.Persistence && ++_calls == 1, "every Runtime operation uses a fresh bound shell scope");

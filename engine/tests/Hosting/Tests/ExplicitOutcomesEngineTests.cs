@@ -21,8 +21,8 @@ using Declared = Elsa.Activities;
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 /// <summary>
-/// Spec 1208 on an engine host: the run half of the removed core's outcome tests, against the outcomes a step selects in
-/// a flowchart. acme.check-stock asks a partner whether an item exists.
+/// Spec 1208 on an engine host: the outcomes a step selects in a flowchart. acme.check-stock asks a partner whether an
+/// item exists.
 /// </summary>
 public sealed class ExplicitOutcomesEngineTests
 {
@@ -204,7 +204,7 @@ public sealed class ExplicitOutcomesEngineTests
         };
         var descriptor = new Declared.ActivityDescriptor(key, "1.0.0", Declared.ActivityKind.Leaf,
             [new(input, "String", false) { CollectionKind = "List", IsNullable = true }], [], staticOutcomes, [],
-            null, false, Declared.SideEffectProfile.ReplaySafe, false, false, null, new("Choose"))
+            null, false, Declared.SideEffectProfile.ReplaySafe, null, new("Choose"))
         {
             Result = typed ? new("Boolean") : null,
             ValueOutcomes = new(input, catchAll) { SelectsOnEveryCompletion = mode == "unconditional" }
@@ -217,7 +217,7 @@ public sealed class ExplicitOutcomesEngineTests
             new Dictionary<string, RuntimeInputBinding> { [input] = Literal(input, choices) },
             new Dictionary<string, string>(), activityContract: contract);
         var calls = 0;
-        var registration = new Declared.ActivityRegistration(descriptor with { Version = installedVersion }, _ =>
+        var registration = new Declared.ActivityRegistration(descriptor with { Version = installedVersion }, (_, _) =>
         {
             calls++;
             return new PublishedChoice(typed, selected);

@@ -36,19 +36,27 @@ internal sealed class EngineJobHandlers(EngineJobs jobs, PersistenceScope persis
     private async ValueTask<JobHandler?> FindExecutableAsync(WaitingJob job, string executable, CancellationToken token)
     {
         if (WorkflowActor.DescribeStart(job.ActorType, job.TypeData)?.ExecutableSelection is not { } selection) return null;
-        if (RegisteredWork.WaitId(job.Key) is { } wait)
-            return ReadWork(job, wait) is { } work && await model.CanRouteRegisteredWaitAsync(executable, selection, work.Node, token)
-                ? new(workflows, work.Name) : null;
-        return ReadArguments<BackgroundArgs>(job) is { } arguments && arguments.ExecutableSelection == selection &&
-            await model.FindPublishedLeafAsync(executable, arguments, token) is { } activity ? new(workflows, activity.Hosted?.Activity) : null;
+        try
+        {
+            if (RegisteredWork.WaitId(job.Key) is { } wait)
+                return ReadWork(job, wait) is { } work && await model.CanRouteRegisteredWaitAsync(executable, selection, work.Node, token)
+                    ? new(workflows, work.Name) : null;
+            return ReadArguments<BackgroundArgs>(job) is { } arguments && arguments.ExecutableSelection == selection &&
+                await model.FindPublishedLeafAsync(executable, arguments, token) is { } activity ? new(workflows, activity.Hosted?.Activity) : null;
+        }
+        catch (NativeMappingRefusedException refusal) when (refusal.IsRegistrationRefusal)
+        {
+            jobs.ReportMissingActivity(executable, refusal.Message);
+            return null;
+        }
     }
 
     private JobSchedule? ReadSchedule(WaitingJob job)
     {
         if (schedules?.ReadPickupOccurrence(job.Tenant, job.Actor, job.Key, job.Arguments, job.Deadline, job.ScheduleState) is not { } occurrence) return null;
         var scope = new TriggerScope(persistenceScope, persistenceScope.Value == PersistenceScope.DefaultValue ? null : tenant.Tenant);
-        return EngineScheduleAuthority.ReadOffer(occurrence, scope, tenant, out _, out _) is { } offer
-            ? new(offer.Executable.DefinitionId, offer.ScheduleKey) : null;
+        return EngineScheduleAuthority.ReadOffer(occurrence, scope, tenant) is { Occurrence: var verified }
+            ? new(verified.Executable.DefinitionId, verified.ScheduleKey) : null;
     }
 
     private RegisteredWorkRequest? ReadWork(WaitingJob job, string wait) =>
