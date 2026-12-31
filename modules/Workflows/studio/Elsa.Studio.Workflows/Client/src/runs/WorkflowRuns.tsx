@@ -21,10 +21,9 @@ import { hasUnattributedChildDefinition } from "./workflowInstanceInspection";
 
 type Run = WorkflowInstanceSummary & { id: string };
 
-/** What an action on several runs did, in words such as "deleted" and "could not be deleted". */
+/** What an action on several runs did. "failed" says what became of the runs in "failures", such as "could not be deleted". */
 interface RunsResult {
-  count: number;
-  done: string;
+  done?: string;
   failed: string;
   failures: { name: string; reason: string }[];
 }
@@ -32,6 +31,8 @@ interface RunsResult {
 const partSize = 50;
 /** As many as a confirmation can name and still be read. */
 const namedRuns = 5;
+/** Long enough for most retried runs to show how it went. */
+const retrySettles = 2000;
 const noNames: ReadonlyMap<string, string> = new Map();
 const statuses = ["Pending", "Running", "Suspended", "Completed", "Faulted", "Cancelled"].map(value => ({ value, label: value }));
 const views = [{ id: "all", label: "All" }, { id: "attention", label: "Needs attention", empty: "No runs need your attention right now." }];
@@ -44,6 +45,8 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
   const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
   const [deleting, setDeleting] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  /** Runs that the list may still show as they were before their retry. */
+  const [retried, setRetried] = useState<ReadonlySet<string>>(new Set());
   const [result, setResult] = useState<RunsResult | null>(null);
   const cancellation = useRunCancellation(context);
 
@@ -70,6 +73,11 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
     while (!page.items.length && page.nextCursor) page = await listWorkflowInstances(context, { ...request, cursor: page.nextCursor }, signal);
     return { items: page.items.map(run => ({ ...run, id: run.workflowExecutionId })), next: page.nextCursor };
   });
+  useEffect(() => {
+    if (!retried.size) return;
+    const timer = setTimeout(async () => { await list.onRefresh(); setRetried(new Set()); }, retrySettles);
+    return () => clearTimeout(timer);
+  }, [retried]);
   const runs = list.items.filter(run => !deleted.has(run.id));
   const definitionIds = [...new Set([
     ...runs.filter(run => !hasUnattributedChildDefinition(run)).map(run => run.definitionId),
@@ -86,7 +94,7 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
 
   const canManage = (run: Run) => run.canManage !== false;
   const waitsForRetry = (run: Run) => run.needsAttention === true && run.status !== "Faulted";
-  const canRetry = (run: Run) => retryable && canManage(run) && waitsForRetry(run);
+  const canRetry = (run: Run) => retryable && canManage(run) && waitsForRetry(run) && !retried.has(run.id);
   const busy = deleting || retrying || cancellation.pending !== null;
   const clearFeedback = () => { setResult(null); cancellation.clearFeedback(); };
   const pathOf = (run: Run) => `/workflows/instances/${encodeURIComponent(run.id)}?${new URLSearchParams({ returnTo: runListPath(location) })}`;
@@ -108,7 +116,7 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
     }
     setDeleted(current => new Set([...current, ...removed]));
     setSelected(current => new Set([...current].filter(id => !removed.includes(id))));
-    setResult({ count: removed.length, done: "deleted", failed: "could not be deleted", failures });
+    setResult({ done: removed.length ? `${countRuns(removed.length)} deleted.` : undefined, failed: "could not be deleted", failures });
     setDeleting(false);
     await list.onRefresh();
   };
@@ -123,9 +131,11 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
     const { statuses, failure } = await requestRetryOfRuns(context, targets.map(run => run.id));
     const failures = targets.filter(run => statuses.get(run.id) !== "Requested")
       .map(run => ({ name: labelOf(run), reason: describeMissingRetry(statuses.get(run.id)) ?? `Not sent. ${failure}` }));
-    setSelected(current => new Set([...current].filter(id => statuses.get(id) !== "Requested")));
+    const requested = targets.filter(run => statuses.get(run.id) === "Requested").map(run => run.id);
+    setSelected(current => new Set([...current].filter(id => !requested.includes(id))));
+    setRetried(new Set(requested));
     setResult({
-      count: targets.length - failures.length, done: "asked to retry",
+      done: requested.length ? `Retry requested for ${countRuns(requested.length)}. A run that fails again shows "Retry needed" again.` : undefined,
       failed: [...statuses.values()].includes("Unknown") ? "could not be confirmed as retried" : "could not be retried", failures
     });
     setRetrying(false);
@@ -168,7 +178,8 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
     selection={deletable || retryable ? {
       selected, onChange: setSelected, getLabel: labelOf, canSelect: run => deletable ? canManage(run) : canRetry(run),
       actions: chosen => <>
-        {chosen.some(canRetry) ? <StudioButton disabled={busy} onClick={() => void retry(chosen.filter(canRetry))}>{retrying ? "Retrying…" : "Retry failed activities"}</StudioButton> : null}
+        {chosen.some(canRetry) ? <StudioButton disabled={busy} onClick={() => void retry(chosen.filter(canRetry))}>{retrying ? "Retrying…"
+          : chosen.every(canRetry) ? "Retry failed activities" : `Retry failed activities (${chosen.filter(canRetry).length} of ${countRuns(chosen.length)})`}</StudioButton> : null}
         {deletable ? <StudioButton variant="danger" disabled={busy} onClick={() => void remove(chosen)}>{deleting ? "Deleting…" : "Delete"}</StudioButton> : null}
       </>
     } : undefined}
@@ -181,7 +192,7 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
       { id: "started", header: "Started", render: run => <StudioTimestamp value={run.startedAt ?? run.createdAt} format="short" /> },
       { id: "status", header: "Status", kind: "status", render: run => <>
         <WorkflowStatusBadge status={run.status} subStatus={run.subStatus} />
-        {waitsForRetry(run) ? <> <StatusChip tone="warning">Retry needed</StatusChip></> : null}
+        {waitsForRetry(run) ? <> <StatusChip tone={retried.has(run.id) ? "info" : "warning"}>{retried.has(run.id) ? "Retry requested" : "Retry needed"}</StatusChip></> : null}
       </> },
       { id: "duration", header: "Duration", priority: "low", render: run => formatDuration(run.startedAt ?? run.createdAt, run.completedAt ?? run.updatedAt) },
       { id: "id", header: "Run ID", priority: "low", render: run => <CopyableIdentifier label="Run ID" labelPlacement="external" value={run.id} /> }
@@ -199,10 +210,13 @@ function describeMissingRetry(status?: RunRetryStatus) {
   }
 }
 
-function RunsResultNotice({ count, done, failed, failures }: RunsResult) {
-  const runs = (value: number) => `${value} ${value === 1 ? "run" : "runs"}`;
+function countRuns(count: number) {
+  return `${count} ${count === 1 ? "run" : "runs"}`;
+}
+
+function RunsResultNotice({ done, failed, failures }: RunsResult) {
   return <StudioAlert tone={failures.length ? "danger" : "info"}>
-    {count > 0 ? `${runs(count)} ${done}. ` : null}{failures.length > 0 ? `${runs(failures.length)} ${failed}.` : null}
+    {done}{failures.length > 0 ? `${done ? " " : ""}${countRuns(failures.length)} ${failed}.` : null}
     {failures.length > 0 ? <ul>{failures.map(failure => <li key={failure.name}>{failure.name}: {failure.reason}</li>)}</ul> : null}
   </StudioAlert>;
 }

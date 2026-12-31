@@ -178,16 +178,36 @@ describe("Runs", () => {
     show();
     await vi.waitFor(() => expect(checkbox("done")).not.toBeNull());
     for (const id of ["first", "second", "done"]) checkbox(id)!.click();
-    await vi.waitFor(() => expect(button("Retry failed activities")).toBeDefined());
+    await vi.waitFor(() => expect(button("Retry failed activities (2 of 3 runs)")).toBeDefined());
 
-    button("Retry failed activities").click();
+    button("Retry failed activities (2 of 3 runs)").click();
 
-    await settled("1 run asked to retry. 1 run could not be retried.");
+    await settled('Retry requested for 1 run. A run that fails again shows "Retry needed" again. 1 run could not be retried.');
     expect(postJson).toHaveBeenCalledTimes(1);
     expect(postJson).toHaveBeenCalledWith("/runtime/workflows/instances/retry",
       { workflowExecutionIds: ["first", "second"], operationId: expect.any(String), reason: "Retried from Studio" });
     expect(host.textContent).toContain("Order intake (second): No failed activity waits for a retry anymore.");
     expect(["first", "second", "done"].map(id => checkbox(id)!.checked)).toEqual([false, true, true]);
+  });
+
+  it("shows a retried run as requested until the list had time to catch up", async () => {
+    links = [pageLink, retryLink];
+    answer = () => page([run("fixed", { status: "Running", needsAttention: true }), run("broken", { status: "Running", needsAttention: true })]);
+    postJson.mockResolvedValue(["fixed", "broken"].map(workflowExecutionId => ({ workflowExecutionId, status: "Requested" })));
+    show();
+    await vi.waitFor(() => expect(checkbox("broken")).not.toBeNull());
+    for (const id of ["fixed", "broken"]) checkbox(id)!.click();
+    await vi.waitFor(() => expect(button("Retry failed activities")).toBeDefined());
+
+    button("Retry failed activities").click();
+
+    await vi.waitFor(() => expect(row("fixed")!.textContent).toContain("Retry requested"));
+    expect(row("broken")!.textContent).toContain("Retry requested");
+    expect(await menu("broken")).toEqual(["Open executable"]);
+    answer = () => page([run("fixed", { status: "Completed" }), run("broken", { status: "Running", needsAttention: true })]);
+    await vi.waitFor(() => expect(row("broken")!.textContent).toContain("Retry needed"), 4000);
+    expect(row("fixed")!.textContent).toContain("Completed");
+    expect(row("fixed")!.textContent).not.toContain("Retry");
   });
 
   it("asks again, for the same operation, for the runs that got no answer or came too late", async () => {
@@ -203,7 +223,7 @@ describe("Runs", () => {
 
     button("Retry failed activities").click();
 
-    await vi.waitFor(() => expect(host.textContent).toContain("1 run asked to retry. 1 run could not be confirmed as retried."), 4000);
+    await vi.waitFor(() => expect(host.textContent).toContain("1 run could not be confirmed as retried."), 4000);
     expect(host.textContent).toContain("Order intake (second): The server didn't answer. Check the run before you try again.");
     const bodies = postJson.mock.calls.map(([, body]) => body as { workflowExecutionIds: string[]; operationId: string });
     expect(bodies.map(body => body.workflowExecutionIds)).toEqual([["first", "second"], ["first", "second"], ["second"]]);

@@ -99,10 +99,11 @@ export async function runsNeedingAttentionJourney(page: Page, info: TestInfo, ca
   await runRow(page, batchRun).getByRole("checkbox").check();
   await runRow(page, childRun!.workflowExecutionId).getByRole("checkbox").check();
   await capture(page, info, "runs-selected-for-retry");
-  await page.getByRole("button", { name: "Retry failed activities", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "1 run asked to retry." })).toBeVisible();
+  await page.getByRole("button", { name: "Retry failed activities (1 of 2 runs)", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Retry requested for 1 run." })).toBeVisible();
+  await expect(runRow(page, batchRun)).not.toContainText("Retry needed");
   await capture(page, info, "runs-asked-to-retry");
-  // No activity waits while the retry runs, and the list doesn't refresh by itself.
+  // No activity waits while the retry runs, so the list may have refreshed itself too early.
   await expect.poll(async () => [undefined, secondIncident].includes(await waitingIncident()), { timeout: 30_000 }).toBe(false);
   await page.goto("/workflows/instances?needsAttention=true");
   await expect(runRow(page, batchRun)).toContainText("Retry needed");
