@@ -3,7 +3,8 @@ name: Studio browser tests
 # Every spec in studio/tests/browser, on fixture pages in Chromium: on a ready pull request that changes the Studio
 # frontend, and every night from nightly.yml. The journeys on a real host are nightly.yml's `studio-ux`.
 #
-# Not part of CI's `Build & test`: marking a draft ready starts these tests, but not CI.
+# Marking a draft ready starts these tests, but not CI, so CI's `Build & test` can't wait for them on the pull request.
+# The merge queue refuses a pull request whose newest run here did not pass.
 
 on:
   workflow_call:
