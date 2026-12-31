@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 using Elsa.Testing;
 
@@ -51,6 +52,16 @@ public sealed class GetAttentionItemsEndpointTests
     }
 
     [Fact]
+    public async Task Leaving_out_the_filter_selects_no_contributor()
+    {
+        var service = new StubAggregationService();
+
+        await GetEndpoint().RequestDelegate!(CreateContext(service));
+
+        Assert.True(service.Query!.ContributorIds is null or { Count: 0 });
+    }
+
+    [Fact]
     public async Task Enum_values_are_written_in_camel_case()
     {
         var context = CreateContext(new StubAggregationService());
@@ -75,6 +86,11 @@ public sealed class GetAttentionItemsEndpointTests
         await GetEndpoint().RequestDelegate!(context);
 
         Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
+        context.Response.Body.Position = 0;
+        using var body = await JsonDocument.ParseAsync(context.Response.Body);
+        Assert.Equal(400, body.RootElement.GetProperty("status").GetInt32());
+        Assert.Equal(["Contributor IDs cannot be empty."],
+            body.RootElement.GetProperty("errors").GetProperty("generalErrors").EnumerateArray().Select(x => x.GetString()));
     }
 
     [Fact]
@@ -125,10 +141,12 @@ public sealed class GetAttentionItemsEndpointTests
         ClaimsPrincipal? principal = null,
         string? queryString = null)
     {
-        var services = new ServiceCollection().AddLogging().AddSingleton(service).AddElsaEndpoints().BuildServiceProvider();
+        var services = new ServiceCollection().AddLogging();
+        new AttentionApiFeature().ConfigureServices(services);
+        services.Replace(ServiceDescriptor.Singleton(service));
         var context = new DefaultHttpContext
         {
-            RequestServices = services,
+            RequestServices = services.BuildServiceProvider(),
             User = principal ?? new ClaimsPrincipal(new ClaimsIdentity(authenticationType: "test"))
         };
         context.Response.Body = new MemoryStream();
