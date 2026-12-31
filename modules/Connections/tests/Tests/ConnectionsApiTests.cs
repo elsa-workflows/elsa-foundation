@@ -238,10 +238,16 @@ public sealed class ConnectionsApiTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    [Fact]
-    public async Task OAuthRedirectUri_RequiresPublicBaseUrl()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("relative/path")]
+    [InlineData("/elsa")]
+    [InlineData("ftp://app.example/elsa")]
+    [InlineData("https://user@app.example/elsa")]
+    [InlineData("https://@app.example/elsa")]
+    public async Task The_redirect_uri_requires_an_HTTP_base_url_without_user_information(string? publicBaseUrl)
     {
-        await using var host = await StartHostAsync(publicBaseUrl: null);
+        await using var host = await StartHostAsync(publicBaseUrl);
         using var client = host.GetTestClient();
 
         using var response = await client.SendAsync(Authed(HttpMethod.Get, "/connections/any/oauth-redirect-uri"));
@@ -257,7 +263,7 @@ public sealed class ConnectionsApiTests
         await using var host = await StartHostAsync(configure: services => services.AddSingleton<IOAuthCallbackHandler>(handler));
         using var client = host.GetTestClient();
 
-        using var response = await client.GetAsync($"{ConnectionsApi.OAuthCallbackPath}?code=c&state=s&error=denied&error_description=No%20consent");
+        using var response = await client.GetAsync($"{ConnectionsOptions.OAuthCallbackPath}?code=c&state=s&error=denied&error_description=No%20consent");
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal("""{"status":"refused","message":"No consent"}""", await response.Content.ReadAsStringAsync());

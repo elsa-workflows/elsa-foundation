@@ -16,10 +16,9 @@ internal sealed class GetOAuthRedirectUriEndpoint(IOptions<ConnectionsOptions> o
 
     public override Task<OAuthRedirectUriResponse> HandleAsync(CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(options.Value.PublicBaseUrl))
-            throw new OAuthAuthorizationException("Elsa:Connections:PublicBaseUrl must be configured before an OAuth redirect URI can be issued.");
-
-        var origin = options.Value.PublicBaseUrl.TrimEnd('/');
-        return Task.FromResult(new OAuthRedirectUriResponse { RedirectUri = origin + ConnectionsApi.OAuthCallbackPath });
+        var redirectUri = options.Value.GetOAuthRedirectUri()
+            ?? throw new OAuthAuthorizationException(
+                "Set Elsa:Connections:PublicBaseUrl to an absolute HTTP or HTTPS URL without user information.");
+        return Task.FromResult(new OAuthRedirectUriResponse { RedirectUri = redirectUri });
     }
 }

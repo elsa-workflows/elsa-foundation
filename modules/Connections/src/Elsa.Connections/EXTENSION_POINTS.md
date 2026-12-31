@@ -73,8 +73,11 @@ The built-in `http` connection type supports `api-key` (header or query), `basic
 
 ## OAuth callback
 
-The redirect URI is `{PublicBaseUrl}/_elsa/connections/oauth/callback`. `PublicBaseUrl` is required; the API does not
-fall back to the request host. The [OAuth2 connector](../../../Integrations/src/Connectors/OAuth2/README.md#refresh-ac-5)
+Use `ConnectionsOptions.GetOAuthRedirectUri()` for the URI to register with the provider. It keeps the
+deployment path in `PublicBaseUrl`, drops any query or fragment and appends `/_elsa/connections/oauth/callback`.
+Configure an absolute HTTP or HTTPS URL with a host and no user information. The API returns HTTP 400
+for an invalid base URL and never uses the request host as a fallback.
+The [OAuth2 connector](../../../Integrations/src/Connectors/OAuth2/README.md#refresh-ac-5)
 checks the connection and updates its grant through Secrets. `HttpConnectionApplication`,
 `HttpConnectionRequestOptionKeys` and `HttpConnectionHostGuard` stay internal; authenticators use
 `HttpConnectionCredentials`.
@@ -86,7 +89,7 @@ checks the connection and updates its grant through Secrets. `HttpConnectionAppl
 - `POST /connections/picker` Studio picker.
 - `GET/PUT/DELETE /connections/{name}` metadata.
 - `POST /connections/{name}/revoke` and `/test`.
-- `GET /connections/{name}/oauth-redirect-uri` builds `{PublicBaseUrl}/_elsa/connections/oauth/callback`.
+- `GET /connections/{name}/oauth-redirect-uri` returns the [OAuth redirect URI](#oauth-callback).
 - `POST /connections/{name}/oauth/authorize` starts an interactive authorization flow. Tenant-scoped
   and guarded by `connections:manage`. Dispatches to `IOAuthAuthorizeBeginHandler`; unhandled when
   no handler claims the request.

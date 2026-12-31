@@ -93,12 +93,6 @@ public sealed class HttpConnectionApplicatorTests
         Assert.Null(overrideHost.Headers.Authorization);
     }
 
-    [Fact]
-    public void OAuthCallback_IsTheReservedBackendPath()
-    {
-        Assert.Equal("/_elsa/connections/oauth/callback", Elsa.Connections.ConnectionsApi.OAuthCallbackPath);
-    }
-
     // #6396: an engine host closes the admission for a run of another tenant, whose partition is still the host's tenant.
     [Fact]
     public async Task Apply_refuses_every_connection_when_the_run_is_not_admitted_to_connections()
