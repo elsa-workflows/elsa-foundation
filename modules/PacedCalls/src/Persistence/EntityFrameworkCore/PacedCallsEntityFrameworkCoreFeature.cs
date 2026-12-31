@@ -10,7 +10,8 @@ namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore;
 [ManifestFeatureCategory("Persistence")]
 [UsesEfModule(PacedCallsEfModule.Name)]
 [ShellFeature(name: "PacedCallsEntityFrameworkCore", DisplayName = "Paced Calls Entity Framework Core",
-    Description = "Keeps the calls that wait for an external endpoint in the database, and holds all hosts to the endpoint's limits.")]
+    Description = "Keeps the calls that wait for an external endpoint in the database, and holds all hosts to the endpoint's limits.",
+    DependsOn = ["PacedCalls"])]
 public class PacedCallsEntityFrameworkCoreFeature : IShellFeature
 {
     [ManifestSetting(DisplayName = "Provider", Description = "Sqlite, SqlServer, PostgreSql or MySql; the host supplies the selected provider package.", Category = "Persistence")]

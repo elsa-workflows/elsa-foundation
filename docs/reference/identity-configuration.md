@@ -255,8 +255,9 @@ is required.
 
 ### Data Protection key ring
 
-The sign-in cookie and the antiforgery tokens are protected with ASP.NET Core Data Protection, whose key ring is the
-host's: `Elsa.Workbench` and `Elsa.Foundation.Host` compose it once on the host container with
+The sign-in cookie, the antiforgery tokens, the sessions of an external identity provider and the continuation tokens of
+paged run history are protected with ASP.NET Core Data Protection, whose key ring is the host's:
+`Elsa.Workbench` and `Elsa.Foundation.Host` compose it once on the host container with
 `AddConfiguredDataProtection(configuration)` (`Elsa.Foundation.DataProtection`), and every shell reads the host's key store.
 Its application name is configured, `Elsa` by default, never derived from the host's content root, so the hosts of one
 deployment still read each other's payloads when they share a key ring, wherever each is installed.
@@ -277,9 +278,8 @@ deployment still read each other's payloads when they share a key ring, wherever
   store (its own database or `EntityFrameworkCore:Schema`), or both.
 - **Clustered hosts share it.** A host that enables durable cluster membership but keeps its key ring to itself logs a
   warning as it starts, naming `Elsa:DataProtection:EntityFrameworkCore:Enabled`: behind a load balancer without sticky
-  sessions, a cookie or antiforgery token issued by one host is refused by the next. It is a warning rather than a
-  refusal because only the shells that sign users in need it, and a cluster whose features sign nobody in has nothing
-  to share.
+  sessions, a cookie, antiforgery token or continuation token issued by one host is refused by the next. It is a
+  warning rather than a refusal because only the shells that protect something need it.
 - **Keys are encrypted at rest only with a certificate.** Without one, each key's secret is stored as written, and
   whoever can read the table can forge a sign-in; the host warns about that every time it starts. DPAPI is not used,
   because it ties the keys to one machine, which defeats sharing them.
@@ -382,10 +382,17 @@ Its optional [HTTP API](../../modules/Identity/src/ExternalAuthentication/Api/RE
 feature composition, trusted public callback base, existing themed chooser, correlation/antiforgery protocol and
 administrator preview. Its artifact store and Data Protection keys must be shared for the corresponding deployment
 mode. The reference Workbench registers the optional `FoundationIdentityExternalAuthentication`,
-`FoundationIdentityExternalAuthenticationApi`, `FoundationIdentityExternalOidc` and
+`FoundationIdentityExternalAuthenticationApi`, `FoundationIdentityExternalOidc`,
+`FoundationIdentityExternalOidcTokenFile` and
 `FoundationIdentityExternalAuthenticationEntityFrameworkCore` assemblies. Enable the desired features explicitly
 in shell configuration and configure their IAM, Secrets, persistence and public callback settings as documented
 by the owning API; registration alone does not enable managed sign-in.
+
+### Sign-in without a client secret
+
+The host can prove itself to the provider with a token that its platform keeps up to date, such as the workload identity of
+AKS. This is the optional feature `FoundationIdentityExternalOidcTokenFile`; its
+[README](../../modules/Identity/src/ExternalAuthentication/TokenFile/README.md) describes the setup and how to replace it.
 
 ### Roles from the identity provider
 

@@ -62,6 +62,7 @@
     <ProjectReference Include="../../../modules/Decisions/src/Persistence/Core/Elsa.Decisions.Persistence.Core.csproj" />
     <ProjectReference Include="../../../modules/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../modules/PacedCalls/src/Core/Elsa.PacedCalls.Core.csproj" />
+    <ProjectReference Include="../../../modules/PacedCalls/src/Elsa.PacedCalls/Elsa.PacedCalls.csproj" />
     <ProjectReference Include="../../../modules/PacedCalls/src/Persistence/EntityFrameworkCore/Elsa.PacedCalls.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\modules\Activities\src\Design\Api\Elsa.Activities.Design.Api.csproj" />
     <ProjectReference Include="..\..\..\modules\AI\src\Api\Elsa.AI.Api.csproj" />
@@ -242,6 +243,7 @@
   <ItemGroup>
     <ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication.csproj" />
     <ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/Oidc/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.csproj" />
+    <ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/TokenFile/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -102,6 +102,7 @@ not automatic constitution violations.
 | Agent authoring and immutable compilation | [`modules/Agent/src/Design/EXTENSION_POINTS.md`](modules/Agent/src/Design/EXTENSION_POINTS.md) |
 | Agent authoring API | [`modules/Agent/src/Api/EXTENSION_POINTS.md`](modules/Agent/src/Api/EXTENSION_POINTS.md) |
 | Foundation Identity external authentication | [`modules/Identity/src/ExternalAuthentication/Core/EXTENSION_POINTS.md`](modules/Identity/src/ExternalAuthentication/Core/EXTENSION_POINTS.md) |
+| Foundation Identity managed OpenID Connect | [`modules/Identity/src/ExternalAuthentication/Oidc/EXTENSION_POINTS.md`](modules/Identity/src/ExternalAuthentication/Oidc/EXTENSION_POINTS.md) |
 | Foundation Identity (authentication providers, IAM contracts, permissions, ownership capabilities) | [`foundation/Identity/src/Core/EXTENSION_POINTS.md`](foundation/Identity/src/Core/EXTENSION_POINTS.md) |
 | Foundation Identity ASP.NET Core Identity EF adapter (opt-in framework stores, authentication, session invalidation, and seeding over the shared EF authority) | [`modules/Identity/src/AspNetCoreIdentity/EntityFrameworkCore/EXTENSION_POINTS.md`](modules/Identity/src/AspNetCoreIdentity/EntityFrameworkCore/EXTENSION_POINTS.md) |
 | Foundation Identity EF persistence (opt-in complete IAM authority and provider-configuration backend; OpenIddict boundary) | [`modules/Identity/src/Persistence/EntityFrameworkCore/README.md`](modules/Identity/src/Persistence/EntityFrameworkCore/README.md) |
@@ -137,7 +138,8 @@ not automatic constitution violations.
 
 | Domain | Catalog |
 |---|---|
-| Paced Calls core (retry and pacing rules, store) | [`modules/PacedCalls/src/Core/EXTENSION_POINTS.md`](modules/PacedCalls/src/Core/EXTENSION_POINTS.md) |
+| Paced Calls core (endpoints, call handlers, retry and pacing rules, store) | [`modules/PacedCalls/src/Core/EXTENSION_POINTS.md`](modules/PacedCalls/src/Core/EXTENSION_POINTS.md) |
+| Paced Calls (activity, worker) | [`modules/PacedCalls/src/Elsa.PacedCalls/EXTENSION_POINTS.md`](modules/PacedCalls/src/Elsa.PacedCalls/EXTENSION_POINTS.md) |
 | Paced Calls EF persistence | [`modules/PacedCalls/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](modules/PacedCalls/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
 
 ### Persistence

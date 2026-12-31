@@ -230,7 +230,7 @@ export function externalAuthenticationError(error: unknown): string {
     "role-delegation-forbidden": "Choose existing Elsa roles within your permission and deployment limits.",
     "deployment-override-forbidden": "This deployment does not permit an override for this connection.",
     "database-management-disabled": "Connections are managed by this deployment and are read-only here.",
-    "connection-not-ready": "Complete the connection settings, secret reference and provisioning policy before enabling it.",
+    "connection-not-ready": "Complete the connection settings, client credential and provisioning policy before enabling it.",
     "provider-test-timeout": "The provider did not respond in time. Check its availability and retry.",
     "antiforgery-required": "Your request protection expired. Refresh and retry."
   };

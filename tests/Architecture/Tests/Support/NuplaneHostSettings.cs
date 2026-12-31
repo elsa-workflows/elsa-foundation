@@ -1,4 +1,5 @@
 using Elsa.Testing;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using static Elsa.Architecture.Tests.RepoPaths;
 
@@ -16,6 +17,11 @@ internal static class NuplaneHostSettings
     /// place of its committed ones (#2084), relative to the host's directory.
     /// </summary>
     internal const string ComputedVersionsDirectory = "ComputedVersions";
+
+    /// <summary>The Microsoft assemblies of the ASP.NET Core shared framework, by name, with their files.</summary>
+    internal static IReadOnlyDictionary<string, string> FrameworkAssemblies { get; } =
+        Directory.EnumerateFiles(Path.GetDirectoryName(typeof(WebApplication).Assembly.Location)!, "Microsoft.*.dll")
+            .ToDictionary(file => Path.GetFileNameWithoutExtension(file), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Every host under <c>apps</c> whose <c>appsettings.json</c> shares at least one assembly, in ordinal order.</summary>
     internal static IEnumerable<string> HostsThatShareAssemblies() =>

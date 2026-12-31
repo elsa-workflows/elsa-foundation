@@ -12,7 +12,7 @@ namespace Elsa.Actors.Instances;
 /// follows the order in which slots were added and removed.
 /// </para>
 /// <para>
-/// Not thread-safe and takes no lock: like every field of <c>WorkerMemory</c> it relies on the Worker.
+/// Not thread-safe and takes no lock: it relies on the Worker.
 /// </para>
 /// </summary>
 internal sealed class InstanceCache(Flaw flaws)

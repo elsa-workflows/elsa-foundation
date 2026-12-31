@@ -14,8 +14,7 @@ public sealed class PacedCallTests
         Name = "orders",
         CallTimeout = TimeSpan.FromSeconds(30),
         RetryDelay = new(TimeSpan.FromSeconds(5), 2, TimeSpan.FromMinutes(5)),
-        MaxAttempts = 3,
-        MaxAge = TimeSpan.FromHours(1)
+        MaxAttempts = 3
     };
 
     [Fact]
@@ -66,9 +65,19 @@ public sealed class PacedCallTests
     [Fact]
     public void A_failed_call_past_its_maximum_age_gives_up()
     {
-        var call = Settle(Start(NewCall() with { CreatedAt = Now.AddHours(-1) }), Unavailable);
+        var call = Settle(Start(NewCall() with { ExpiresAt = Now }), Unavailable);
 
         Assert.Equal((PacedCallStatus.Done, PacedCallOutcome.GaveUp), (call.Status, call.Outcome));
+    }
+
+    [Theory]
+    [InlineData(false, PacedCallOutcome.GaveUp)]
+    [InlineData(true, PacedCallOutcome.Unknown)]
+    public void A_call_that_expires_may_have_arrived_when_its_host_stopped_halfway(bool underWay, PacedCallOutcome outcome)
+    {
+        var call = underWay ? Start(NewCall()) : NewCall();
+
+        Assert.Equal((outcome, underWay), call.Expire(Now) is var expired ? (expired.Outcome!.Value, expired.MayHaveArrived) : default);
     }
 
     [Fact]
@@ -76,7 +85,7 @@ public sealed class PacedCallTests
     {
         var call = Settle(Start(NewCall()), Unknown);
 
-        Assert.Equal((PacedCallStatus.Done, PacedCallOutcome.Unknown, "timed out"), (call.Status, call.Outcome, call.Reason));
+        Assert.Equal((PacedCallStatus.Done, PacedCallOutcome.Unknown, "timed out", true), (call.Status, call.Outcome, call.Reason, call.MayHaveArrived));
     }
 
     [Fact]
@@ -135,7 +144,7 @@ public sealed class PacedCallTests
     }
 
     private static PacedCall NewCall() =>
-        new() { Id = "call-1", Endpoint = "orders", Request = "{}", CreatedAt = Now, DueAt = Now };
+        new() { Id = "call-1", Endpoint = "orders", RunId = "run", WaitId = "wait", Request = "{}", CreatedAt = Now, DueAt = Now, ExpiresAt = Now.AddHours(1) };
 
     private PacedCall Start(PacedCall call, bool isTest = false) => call.Start(_endpoint, isTest, Now);
 

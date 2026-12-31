@@ -30,8 +30,8 @@ internal sealed record OidcSettings(string Authority, Uri AuthorityUri, string C
             string.IsNullOrWhiteSpace(client) || client.Length > 400 || client.Any(char.IsControl) ||
             scopes.Length > 2048 || !scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("openid", StringComparer.Ordinal) ||
             scopes.Any(value => value != ' ' && (value < 0x21 || value > 0x7e || value is '"' or '\\')) ||
-            authentication is not ("none" or "client_secret_basic" or "client_secret_post") || !Algorithms.Contains(algorithm) ||
-            (authentication == "none" ? record.Secrets.Count != 0 : !record.Secrets.ContainsKey("clientSecret")))
+            authentication is not ("none" or "client_secret_basic" or "client_secret_post" or "private_key_jwt") || !Algorithms.Contains(algorithm) ||
+            (authentication is "none" or "private_key_jwt" ? record.Secrets.Count != 0 : !record.Secrets.ContainsKey("clientSecret")))
             throw new OidcFailure(ExternalProtocolFailure.InvalidConfiguration);
         return new(authority, uri, client, scopes, authentication, algorithm);
     }

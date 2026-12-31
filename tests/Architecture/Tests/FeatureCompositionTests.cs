@@ -450,6 +450,8 @@ public sealed class FeatureCompositionTests
                 ["DatabaseDistributedLocking"] = new() { ["Provider"] = "PostgreSql", ["ConnectionString"] = "Host=127.0.0.1;Database=elsa" },
                 // Activation clones the remote, so the remote is a local repository and the clone stays in the directory.
                 ["WorkflowsDesignGitReconciliation"] = new() { ["RemoteUrl"] = GitRemote(directory), ["LocalCachePath"] = Path.Join(directory, "git-clone") },
+                // Refuses to start without the authorities that may receive the token of the host.
+                ["FoundationIdentityExternalOidcTokenFile"] = new() { ["Authorities:0"] = "https://identity.example", ["TokenFile"] = Path.Join(directory, "token") },
             };
         }
 

@@ -49,10 +49,19 @@ internal sealed class EfSecretRecordStore(SecretsDbContext context) : ISecretRec
         if (IsContradictory(request))
             return new SecretRecordStorePage([], 0);
 
-        if (request.Search is not null)
-            await EnsureSubstringSearchCatalogBound(tenantId, cancellationToken);
+        var catalog = context.Secrets.AsNoTracking().Where(row => row.TenantId == tenantId);
+        var names = request.Names.NormalizedNames;
+        if (names.Count > 0)
+            catalog = request.Names.Exclude
+                ? catalog.Where(row => !names.Contains(row.NormalizedName))
+                : catalog.Where(row => names.Contains(row.NormalizedName));
+        else if (!request.Names.Exclude)
+            return new SecretRecordStorePage([], 0);
 
-        var query = ListQuery(tenantId, request);
+        if (request.Search is not null)
+            await EnsureSubstringSearchCatalogBound(catalog, cancellationToken);
+
+        var query = ListQuery(catalog, request);
         var totalCount = await query.LongCountAsync(cancellationToken);
         var records = await query
             .OrderBy(row => row.NormalizedName)
@@ -193,9 +202,8 @@ internal sealed class EfSecretRecordStore(SecretsDbContext context) : ISecretRec
         return record;
     }
 
-    private IQueryable<SecretRecord> ListQuery(string tenantId, SecretRecordStoreListRequest request)
+    private static IQueryable<SecretRecord> ListQuery(IQueryable<SecretRecord> query, SecretRecordStoreListRequest request)
     {
-        var query = context.Secrets.AsNoTracking().Where(row => row.TenantId == tenantId);
         if (request.Search is not null)
         {
             var searchKey = SecretsSearchKeys.SearchKey(request.Search);
@@ -260,10 +268,9 @@ internal sealed class EfSecretRecordStore(SecretsDbContext context) : ISecretRec
         return query;
     }
 
-    private async Task EnsureSubstringSearchCatalogBound(string tenantId, CancellationToken cancellationToken)
+    private static async Task EnsureSubstringSearchCatalogBound(IQueryable<SecretRecord> catalog, CancellationToken cancellationToken)
     {
-        var count = await context.Secrets.AsNoTracking()
-            .CountAsync(row => row.TenantId == tenantId, cancellationToken);
+        var count = await catalog.CountAsync(cancellationToken);
         if (count > MaximumSubstringSearchCatalogRows)
         {
             throw new InvalidOperationException(

@@ -1,4 +1,6 @@
 #nullable enable
+Elsa.Foundation.Identity.ExternalAuthentication.Oidc.IOidcClientAssertionSource
+Elsa.Foundation.Identity.ExternalAuthentication.Oidc.IOidcClientAssertionSource.GetAsync(string! authority, string! clientId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
 Elsa.Foundation.Identity.ExternalAuthentication.Oidc.ManagedOidcFeature
 Elsa.Foundation.Identity.ExternalAuthentication.Oidc.ManagedOidcFeature.AllowLoopbackHttpForDevelopment.get -> bool
 Elsa.Foundation.Identity.ExternalAuthentication.Oidc.ManagedOidcFeature.AllowLoopbackHttpForDevelopment.set -> void

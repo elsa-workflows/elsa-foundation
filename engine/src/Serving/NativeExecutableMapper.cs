@@ -111,6 +111,7 @@ internal static partial class NativeExecutableMapper
                 throw NativeMappingRefusedException.Activity(invalid.Node, $"{message} Change the node so that it follows this rule.");
             }
             workflow.Recordable = new(() => mapping.RecordableValues(workflow));
+            workflow.DescriptionHash = new(() => JsonHashInput.Hash(Native.NativeRecoveryMaterial.Describe(workflow)));
             return workflow;
         }
         catch (NativeMappingRefusedException refused) when (!refused.IsRegistrationRefusal && HasOlderClass(executable, registrations))

@@ -99,6 +99,8 @@ internal sealed partial class Burst
     {
         if (!turn.HasExactIdentity || _s.Mode is not (Modes.Balanced or Modes.Durable))
             throw new InvalidOperationException("Selective item retry requires a persisted Balanced or Durable workflow.");
+        if (_wf.DescriptionHash is null)
+            throw new InvalidOperationException("Selective item retry requires a published workflow.");
         _s.InterventionEnabled = true;
     }
 
@@ -156,7 +158,7 @@ internal sealed partial class Burst
 
     private void PinRecoveryIdentity(Frame frame)
     {
-        frame.RecoveryMaterial ??= NativeRecoveryMaterial.Describe(_wf);
+        frame.WorkflowDescriptionHash ??= _wf.DescriptionHash!.Value;
         frame.OperationKey ??= turn.OperationOrigin + "/activity/" + frame.Id;
     }
 

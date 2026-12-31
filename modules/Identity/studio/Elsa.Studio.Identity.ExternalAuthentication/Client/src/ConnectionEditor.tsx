@@ -24,6 +24,7 @@ export function ConnectionEditor({ client, catalog, view, seed, busy, onSave, on
   const authReadOnly = readOnly || busy || Boolean(view?.document.enabled);
   const credential = form.secrets.clientSecret;
   const authentication = form.settings.clientAuthentication ?? (credential ? "client_secret_basic" : "none");
+  const usesSecret = authentication === "client_secret_basic" || authentication === "client_secret_post";
   useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
   useEffect(() => {
     if (readOnly || !catalog.capabilities.canManageUsers) return;
@@ -57,10 +58,10 @@ export function ConnectionEditor({ client, catalog, view, seed, busy, onSave, on
     if (!form.settings.authority?.trim() || !form.settings.clientId?.trim()) { setLocalError("Enter the provider's issuer URL and registered client ID."); return; }
     try { const issuer = new URL(form.settings.authority.trim()); if (issuer.username || issuer.password) { setLocalError("The issuer URL must not contain credentials. Choose a secret reference for client authentication."); return; } }
     catch { setLocalError("Enter a valid issuer URL."); return; }
-    if (authentication !== "none" && !credential?.name.trim()) { setLocalError("Choose an existing text secret reference for this client."); return; }
+    if (usesSecret && !credential?.name.trim()) { setLocalError("Choose an existing text secret reference for this client."); return; }
     const document = structuredClone(form);
     document.settings.authority = document.settings.authority.trim(); document.settings.clientId = document.settings.clientId.trim();
-    if (authentication === "none") document.secrets = {};
+    if (!usesSecret) document.secrets = {};
     await onSave(document);
   }
 
@@ -91,9 +92,10 @@ export function ConnectionEditor({ client, catalog, view, seed, busy, onSave, on
       <div><label htmlFor={`${id}-client`}>Client ID</label><input id={`${id}-client`} value={form.settings.clientId ?? ""} onChange={event => setting("clientId", event.target.value)} required maxLength={400} autoComplete="off" /></div>
       <div><label htmlFor={`${id}-scopes`}>Requested scopes</label><input id={`${id}-scopes`} value={form.settings.scopes ?? "openid profile email"} onChange={event => setting("scopes", event.target.value)} maxLength={2048} /></div>
       <div><label htmlFor={`${id}-authentication`}>Client authentication</label><select id={`${id}-authentication`} value={authentication} onChange={event => setting("clientAuthentication", event.target.value)}>
-        <option value="client_secret_basic">Client secret — HTTP Basic</option><option value="client_secret_post">Client secret — form body</option><option value="none">Public client — no secret</option>
+        <option value="client_secret_basic">Client secret — HTTP Basic</option><option value="client_secret_post">Client secret — form body</option><option value="private_key_jwt">Signed token from the host — no secret</option><option value="none">Public client — no secret</option>
       </select></div></div>
-      {authentication !== "none" ? <div className="external-auth-secret">
+      {authentication === "private_key_jwt" ? <p className="external-auth-callout">The Elsa host proves itself with a token that it gets from its platform, such as AKS. The host has to be set up for this.</p> : null}
+      {usesSecret ? <div className="external-auth-secret">
         <label htmlFor={`${id}-secret`}>Client secret reference</label><input id={`${id}-secret`} value={credential?.name ?? ""} onChange={event => secret(event.target.value)} maxLength={256} autoComplete="off" />
         <small>Enter an existing text secret's name, never the secret value.</small>
         <label htmlFor={`${id}-scope`}>Secret scope (optional)</label><input id={`${id}-scope`} value={credential?.scope ?? ""} onChange={event => secret(credential?.name ?? "", event.target.value || null)} maxLength={256} autoComplete="off" />

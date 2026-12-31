@@ -875,11 +875,13 @@ internal sealed class EngineActivationCoordinator(
         if (!HasPublicationScope())
             throw new InvalidOperationException("The publication restore requires the engine shell's configured tenant.");
 
+        // One time for every page: the store refuses a continuation token under another one.
+        var now = timeProvider.GetUtcNow();
         var definitions = new SortedSet<string>(StringComparer.Ordinal);
         string? continuation = null;
         do
         {
-            var page = await sourceReferenceStore.ListPageAsync(new WorkflowExecutableSourceReferencePageQuery(liveOnly: true, now: timeProvider.GetUtcNow(),
+            var page = await sourceReferenceStore.ListPageAsync(new WorkflowExecutableSourceReferencePageQuery(liveOnly: true, now: now,
                 limit: RuntimeStorePageRequest.MaximumLimit, continuationToken: continuation), cancellationToken);
             foreach (var reference in page.Items)
                 if (reference.ActivationId is not null) definitions.Add(reference.DefinitionId);

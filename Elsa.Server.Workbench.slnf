@@ -160,6 +160,7 @@
       "modules/Identity/src/ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication.csproj",
       "modules/Identity/src/ExternalAuthentication/Oidc/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.csproj",
       "modules/Identity/src/ExternalAuthentication/Persistence/EntityFrameworkCore/Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.csproj",
+      "modules/Identity/src/ExternalAuthentication/TokenFile/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.csproj",
       "modules/Identity/src/Oidc/Elsa.Foundation.Identity.Oidc.csproj",
       "modules/Identity/src/OpenIddict/Behavior/Elsa.Foundation.Identity.OpenIddict.Behavior.csproj",
       "modules/Identity/src/OpenIddict/Elsa.Foundation.Identity.OpenIddict/Elsa.Foundation.Identity.OpenIddict.csproj",

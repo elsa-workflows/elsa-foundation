@@ -44,7 +44,9 @@ internal sealed class InMemorySecretRecordStore : ISecretRecordStore
         lock (_gate)
             snapshot = [.. _secrets.Values.Concat(_deleted.Values.SelectMany(deleted => deleted.Values)).Select(stored => stored.Secret)];
 
-        var filtered = snapshot.Where(secret => string.Equals(secret.TenantId, tenantId, StringComparison.Ordinal));
+        var filtered = snapshot.Where(secret =>
+            string.Equals(secret.TenantId, tenantId, StringComparison.Ordinal) && request.Names.Matches(secret.Name));
+
         if (request.Status is not null)
             filtered = filtered.Where(secret => secret.Status == request.Status);
         if (request.ExcludedStatus is not null)

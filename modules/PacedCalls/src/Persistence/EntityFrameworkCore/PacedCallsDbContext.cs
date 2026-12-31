@@ -49,7 +49,7 @@ public abstract class PacedCallsDbContext(DbContextOptions options) : DbContext(
         gate.ToTable("elsa_paced_endpoints");
         gate.Property<string>(TenantId).HasMaxLength(256);
         gate.Property<string>(EfSchemaVersion.ColumnName).HasMaxLength(32).IsRequired();
-        gate.Property(x => x.Endpoint).HasMaxLength(128);
+        gate.Property(x => x.Endpoint).HasMaxLength(PacedEndpoint.MaxNameLength);
         gate.HasKey(TenantId, nameof(EndpointGate.Endpoint));
     }
 
@@ -59,13 +59,15 @@ public abstract class PacedCallsDbContext(DbContextOptions options) : DbContext(
         call.Property<string>(TenantId).HasMaxLength(256);
         call.Property<string>(EfSchemaVersion.ColumnName).HasMaxLength(32).IsRequired();
         call.Property(x => x.Id).HasMaxLength(128);
-        call.Property(x => x.Endpoint).HasMaxLength(128);
+        call.Property(x => x.Endpoint).HasMaxLength(PacedEndpoint.MaxNameLength);
+        call.Property(x => x.RunId).HasMaxLength(256);
+        call.Property(x => x.WaitId).HasMaxLength(256);
         call.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
         call.Property(x => x.Outcome).HasConversion<string>().HasMaxLength(16);
         call.HasKey(TenantId, nameof(PacedCall.Id));
-        // The first one finds the next call, the second one the oldest.
-        call.HasIndex(TenantId, nameof(PacedCall.Endpoint), nameof(PacedCall.Status), nameof(PacedCall.DueAt), nameof(PacedCall.Id));
-        call.HasIndex(TenantId, nameof(PacedCall.Endpoint), nameof(PacedCall.Status), nameof(PacedCall.CreatedAt));
+        // The first one finds the next call and the finished ones, the second one those that waited too long.
+        call.HasIndex(TenantId, nameof(PacedCall.Status), nameof(PacedCall.Endpoint), nameof(PacedCall.DueAt), nameof(PacedCall.Id));
+        call.HasIndex(TenantId, nameof(PacedCall.Status), nameof(PacedCall.ExpiresAt));
     }
 
     private sealed class UtcTicksConverter() : ValueConverter<DateTimeOffset, long>(
