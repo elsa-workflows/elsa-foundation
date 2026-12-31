@@ -89,7 +89,7 @@ async function requestRetryOfSomeRuns(context: StudioEndpointContext, path: stri
       left = left.filter(id => statuses.get(id) === "Busy");
       if (tries === triesPerRequest) return;
     } catch (error) {
-      if (error instanceof StudioHttpError && error.status < 500) throw error;
+      if (error instanceof StudioHttpError && error.status >= 400 && error.status < 500) throw error;
       left.forEach(id => statuses.set(id, "Unknown"));
       if (tries === triesPerRequest) throw error;
     }
