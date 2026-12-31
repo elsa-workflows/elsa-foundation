@@ -28,13 +28,13 @@ internal static class AgentJsonBounds
                 {
                     if (!names.Add(property.Name))
                         throw new AgentSchemaException(path, "agent.json.duplicate", "JSON object member names must be unique.");
-                    Visit(property.Value, AgentSchemaValidator.Path(path, property.Name), depth + 1, ref remaining);
+                    Visit(property.Value, AgentJsonPath.Append(path, property.Name), depth + 1, ref remaining);
                 }
                 break;
             case JsonValueKind.Array:
                 var index = 0;
                 foreach (var item in value.EnumerateArray())
-                    Visit(item, AgentSchemaValidator.Path(path, (index++).ToString(System.Globalization.CultureInfo.InvariantCulture)), depth + 1, ref remaining);
+                    Visit(item, AgentJsonPath.Append(path, (index++).ToString(System.Globalization.CultureInfo.InvariantCulture)), depth + 1, ref remaining);
                 break;
             case JsonValueKind.Number:
                 var raw = value.GetRawText();

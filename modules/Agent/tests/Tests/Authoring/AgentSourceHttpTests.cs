@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using Elsa.Agent.Core;
+using Elsa.Agent.Core.Sources;
 using Elsa.Agent.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Core.Contracts;

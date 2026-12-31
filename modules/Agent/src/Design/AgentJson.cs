@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Elsa.Agent.Core;
+namespace Elsa.Agent.Design;
 
 internal static class AgentJson
 {

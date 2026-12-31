@@ -22,9 +22,10 @@ public class AgentDesignFeature : IShellFeature
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<AgentSchemaValidator>();
         services.AddScoped<AgentSchemaCompiler>();
-        services.AddScoped<AgentActivityProvider>();
-        services.AddScoped<IActivityProvider>(sp => sp.GetRequiredService<AgentActivityProvider>());
-        services.AddScoped<IActivityTemplateProviderCompiler>(sp => sp.GetRequiredService<AgentActivityProvider>());
-        services.AddScoped<IActivityTemplateDependencyDiscoverer>(sp => sp.GetRequiredService<AgentActivityProvider>());
+        services.AddScoped<AgentPublicationPreparer>();
+        services.AddScoped<AgentCompatibility>();
+        services.AddScoped<IActivityProvider, AgentActivityProvider>();
+        services.AddScoped<IActivityTemplateProviderCompiler, AgentTemplateCompiler>();
+        services.AddScoped<IActivityTemplateDependencyDiscoverer, AgentDependencyDiscoverer>();
     }
 }

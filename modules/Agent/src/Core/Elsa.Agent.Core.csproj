@@ -1,12 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <ProjectReference Include="../../../../foundation/Primitives/src/Primitives/Elsa.Primitives.csproj" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
-    <InternalsVisibleTo Include="Elsa.Agent.Design" />
-    <InternalsVisibleTo Include="Elsa.Agent.Tests" />
-  </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="../../../../foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj" />
+    <ProjectReference Include="../../../../foundation/Primitives/src/Primitives/Elsa.Primitives.csproj" />
   </ItemGroup>
 </Project>

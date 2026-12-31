@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Elsa.Agent.Core;
+using Elsa.Agent.Core.Sources;
 using Elsa.Persistence.Core;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Core.Contracts;

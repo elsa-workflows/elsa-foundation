@@ -7,6 +7,7 @@ using System.Text.Json;
 using Elsa.Agent.Api;
 using Elsa.Agent.Connections;
 using Elsa.Agent.Core;
+using Elsa.Agent.Core.ModelClients;
 using Elsa.Api.Capabilities;
 using Elsa.Connections.Core.Types;
 using Elsa.Foundation.Identity.Core.Authorization;

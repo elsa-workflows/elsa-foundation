@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Elsa.Agent.Core;
 
@@ -19,22 +20,7 @@ public sealed record AgentRuntimeDescriptor(
     string? TemplateHash = null,
     string? SourceReferenceId = null)
 {
-    /// <summary>Explicit native invocation contract profile. Null retains the legacy fresh-only public boundary.</summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    /// <summary>The profile of the invocation options a call may pass. Null means that a call takes none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? InvocationControlsProfile { get; init; }
 }
-
-/// <summary>Native persisted provenance supplied by the runtime, never an authorization grant from a caller.</summary>
-public sealed record AgentInvocationIdentity(
-    string? TenantId,
-    string PersistencePartition,
-    string WorkflowExecutionId,
-    string ActivityExecutionId,
-    string OperationKey,
-    string ArtifactId,
-    string ArtifactHash,
-    string DefinitionVersionId,
-    string TemplateHash);
-
-/// <summary>Current model metadata; its fingerprint changes whenever effective support changes.</summary>
-public sealed record AgentModelCapabilities(string Fingerprint, JsonElement SettingsSchema, bool SupportsJsonSchema, int MaximumOutputTokens);
