@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.IO;
+using Elsa.Actors.Jobs;
 using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Persistence.Conformance.Jobs;
@@ -151,6 +152,8 @@ public static partial class WorkerStagedWakeChecks
         }
 
         public Task<int> SweepWorkerReceiptsAsync(string tenant, int limit, CancellationToken token) => Task.FromResult(0);
+        public Task<StartedJob?> ReadStartedWorkerJobAsync(JobStart start, string? stateForActorType, CancellationToken token) => throw new NotSupportedException();
+        public Task<bool> TryReturnStartedWorkerJobAsync(JobStart start, CancellationToken token) => throw new NotSupportedException();
         public ValueTask<long> ReadWorkerTimeAsync(CancellationToken token) => ValueTask.FromResult(10_000L);
         public Task<WorkerCallbackBinding?> ReadWorkerBindingAsync(WorkerJobGrant grant, CancellationToken token,
             WorkerCallbackBinding? deniedBinding = null, string? expectedPayload = null) => throw Unexpected();

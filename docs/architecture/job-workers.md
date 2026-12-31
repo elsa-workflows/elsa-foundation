@@ -35,9 +35,10 @@ Every host runs background jobs, for all workflows of the cluster
 
 1. The workflow's owner saves the job with the turn that starts it, as a ticket and as a waiting row in
    `elsa_engine_worker_assignment`.
-2. Any host with a free slot takes the job, unless the job belongs to a [worker pool](#worker-pools) that the host is not
-   in. The database hands out the slots of a workflow, so its limit holds over all hosts. The host has the job for 15 seconds
-   and renews that every 5 seconds while the job runs.
+2. The host that saves the job starts it at once when it has a free slot: the same save gives it the job. Otherwise any host with
+   a free slot takes it, unless the job belongs to a [worker pool](#worker-pools) that the host is not in. The database hands out
+   the slots of a workflow, so its limit holds over all hosts. The host has the job for 15 seconds and renews that every 5 seconds
+   while the job runs.
 3. The workflow's current owner applies the result once, whichever host that is. An owner in the same host takes it from memory and ends the
    job in the turn that applies it. When that turn is not saved within 250 milliseconds, or the owner is another host, the job's host saves
    the result by itself. A host that dies before either leaves the job to be run again. While the owner's turn runs, the job keeps its
@@ -181,6 +182,7 @@ if (context.LostAttempts > 0)
 an operator who retries the activity: that is new work with a new effect key. Three limits:
 
 - **It can be a false alarm.** The host may have died, or given the job back while it stopped, before the code sent anything.
+  The same goes for a host that starts its own job but lost the answer to its save, or needs longer than the 15 seconds to find the code.
 - **The earlier attempt may still be running.** A host that froze can wake up and send after all. Only a service that recognises
   the effect key closes that gap.
 - **An inline activity gets no signal.** It runs again when its host dies before the turn is saved, so in Balanced and Ephemeral mode

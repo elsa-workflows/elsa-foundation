@@ -169,7 +169,7 @@ file static class OrdinaryTurn
         Held: turn.Held)
     {
         Command = command, Header = turn.Header, FoundationSelfRecalls = turn.FoundationSelfRecalls, FoundationCascade = turn.FoundationCascade,
-        FoundationRootChildSends = turn.FoundationRootChildSends, Contributions = turn.Contributions,
+        FoundationRootChildSends = turn.FoundationRootChildSends, Contributions = turn.Contributions, JobStarts = turn.JobStarts,
         FoundationRetainedResponse = turn.FoundationRetainedResponse
     };
 

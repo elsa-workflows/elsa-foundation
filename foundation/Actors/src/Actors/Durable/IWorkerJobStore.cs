@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Elsa.Actors.Jobs;
 
 namespace Elsa.Actors.Durable;
 
@@ -22,6 +23,13 @@ internal interface IWorkerJobStore
     /// <summary>Ends an offer that nobody took, so that the job waits for a worker again.</summary>
     Task<bool> TryReturnOfferedWorkerJobAsync(OfferedWorkerJob offer, CancellationToken token);
     Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker, int limit, TimeSpan lease, CancellationToken token);
+    /// <summary>
+    /// Reads a job after the commit that should have given it to this host. Null when the host did not get it. The job counts as entered,
+    /// so the host may run its code without another write.
+    /// </summary>
+    Task<StartedJob?> ReadStartedWorkerJobAsync(JobStart start, string? stateForActorType, CancellationToken token);
+    /// <summary>Gives back a job that a commit gave to this host, and whose code the host has not run. The attempt does not count.</summary>
+    Task<bool> TryReturnStartedWorkerJobAsync(JobStart start, CancellationToken token);
     ValueTask<long> ReadWorkerTimeAsync(CancellationToken token);
     FoundationSelfIssuer? WorkerIssuer { get; }
     Task<WorkerCallbackBinding?> ReadWorkerBindingAsync(WorkerJobGrant grant, CancellationToken token,

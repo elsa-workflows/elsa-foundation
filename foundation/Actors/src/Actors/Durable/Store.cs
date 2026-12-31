@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 using Elsa.Actors.Addressing;
+using Elsa.Actors.Jobs;
 using Elsa.Actors.Ownership;
 using Elsa.Actors.Storage;
 
@@ -158,6 +159,8 @@ public sealed record TurnCommit(
     internal IReadOnlyList<Message>? FoundationRootChildSends { get; init; }
     internal IReadOnlyList<Message>? FoundationRootPublications { get; init; }
     internal TurnContributions? Contributions { get; init; }
+    /// <summary>The jobs of <see cref="Sent"/> that the committing host runs itself.</summary>
+    internal IReadOnlyList<JobStart> JobStarts { get; init; } = [];
     internal RetainedRootResponse? FoundationRetainedResponse { get; init; }
 }
 

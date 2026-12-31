@@ -71,6 +71,7 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             FoundationRootChildSends = unit.FoundationRootChildSends,
             FoundationRootPublications = unit.FoundationRootPublications,
             Contributions = unit.Contributions,
+            JobStarts = unit.JobStarts,
             FoundationRetainedResponse = unit.FoundationRetainedResponse,
             FoundationHeldPromotions = promotions,
             FoundationReleasedHolds = releases,

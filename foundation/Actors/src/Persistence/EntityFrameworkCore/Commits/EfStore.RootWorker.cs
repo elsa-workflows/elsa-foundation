@@ -443,7 +443,7 @@ internal sealed partial class EfStore
             header.Header.TypeData, header.Header.Labels, turn.Journal);
         var image = new InstanceRow(row.Id, "", "", row.Status, "null", row.Revision, null).WithFoundationState(stored);
         var relatives = PrepareRootChildEffects(root, row, turn.FoundationRootChildSends ?? [], fence);
-        return new(new TurnCommit(row.Id, null, null, [], [], EncodeRootSends(root, turn.Sent), [], [], turn.Journal),
+        return new(new TurnCommit(row.Id, null, null, [], [], EncodeRootSends(root, turn.Sent), [], [], turn.Journal) { JobStarts = turn.JobStarts },
             new RootTurnCheckpoint(root, row, StoredState.Encode(image), content, state is null ? null : RootSelfContent.Encode(state),
                 header.TerminalGrowth, inputs, commandsOnly, [.. turn.FoundationSelfRecalls?.Select(key => key.Id) ?? []], RootSelfIssuer)
             {
@@ -459,6 +459,6 @@ internal sealed partial class EfStore
         if (turn.Contributions is { } contributions && !SupportsContributions(turn, contributions)) throw RootShape();
         var relatives = PrepareRootChildEffects(root, row, turn.FoundationRootChildSends ?? [], fence);
         var prepared = PrepareFirstRoot(root, start, fence, row, turn.Journal!);
-        return WithRootChildEffects(prepared with { JournalTurn = prepared.JournalTurn! with { Sent = EncodeRootSends(root, turn.Sent) } }, relatives, row.Parent);
+        return WithRootChildEffects(prepared with { JournalTurn = prepared.JournalTurn! with { Sent = EncodeRootSends(root, turn.Sent), JobStarts = turn.JobStarts } }, relatives, row.Parent);
     }
 }

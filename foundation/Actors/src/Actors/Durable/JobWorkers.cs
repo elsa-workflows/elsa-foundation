@@ -10,10 +10,10 @@ namespace Elsa.Actors.Durable;
 /// partition, whichever host owns it, and each owner applies the results of the partitions it owns.
 /// </summary>
 /// <param name="pools">The worker pools that the host is in, or null for the default pool alone.</param>
-internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateForActorType,
+internal sealed partial class JobWorkers(IReadOnlyList<string> tenants, string? stateForActorType,
     Func<QueuedWorkerDispatch, CancellationToken, ValueTask<JobRoute?>> find, int jobsPerHost, int jobsPerWorkflow,
     TimeSpan? workerLease = null, Action<JobQueueState>? queueChanged = null, Func<JobOffer, CancellationToken, ValueTask>? offer = null,
-    IReadOnlyList<string>? pools = null, IReadOnlyList<string>? otherPools = null, CancellationToken hostStopping = default)
+    IReadOnlyList<string>? pools = null, IReadOnlyList<string>? otherPools = null, CancellationToken hostStopping = default) : IJobStarter
 {
     /// <summary>The tenants whose jobs this host runs.</summary>
     internal IReadOnlyList<string> Tenants => tenants;
@@ -53,7 +53,10 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
     private static readonly TimeSpan RefusedOfferPause = TimeSpan.FromSeconds(5);
 
     // The owner that runs the jobs of this host, while one does.
-    private sealed record Host(IWorkerJobStore Store, ActorAdapter Adapter, Action<Exception> ReportError, CancellationToken Stop);
+    private sealed record Host(IWorkerJobStore Store, ActorAdapter Adapter, Action<Exception> ReportError, CancellationToken Stop)
+    {
+        internal RunningTasks Started { get; } = new();
+    }
     private Host? _host;
 
     // The owners of this host that take a result without it being stored first.
@@ -98,6 +101,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
         if (Interlocked.CompareExchange(ref adapter.WakeQueued, signalWaiting, null) != null)
             throw new InvalidOperationException("The adapter already has job workers.");
         Volatile.Write(ref adapter.WakeRunning, signalRunning);
+        Volatile.Write(ref adapter.JobStarter, this);
         var results = CreatePending(tenants.Count);
         ImmutableInterlocked.Update(ref _results, current => current.AddRange(results));
         var owner = handIn is null ? null : new LocalOwner(owns, handIn);
@@ -110,6 +114,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
         finally
         {
             if (owner is not null) ImmutableInterlocked.Update(ref _owners, current => current.Remove(owner));
+            Volatile.Write(ref adapter.JobStarter, null);
             Volatile.Write(ref adapter.WakeRunning, null);
             Interlocked.CompareExchange(ref adapter.WakeQueued, null, signalWaiting);
             ImmutableInterlocked.Update(ref _results, current => current.RemoveRange(results));
@@ -134,6 +139,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
             {
                 Volatile.Write(ref _host, null);
                 Volatile.Write(ref _waiting, []);
+                await host.Started.CloseAsync();
                 foreach (var scopes in waiting) scopes.Dispose();
                 _pickup.Release();
             }
@@ -528,7 +534,8 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
         return await Task.WhenAny(taken, Task.Delay(HandInPatience, abandon)) == taken && await taken;
     }
 
-    private async Task ExecuteAsync(Host host, QueuedWorkerDispatch dispatch, WorkerJobGrant grant, ContractActor handler, CancellationToken abandon)
+    private async Task ExecuteAsync(Host host, QueuedWorkerDispatch dispatch, WorkerJobGrant grant, ContractActor handler, CancellationToken abandon,
+        EnteredWork? entered = null)
     {
         using var measured = EngineMetrics.Jobs.Begin();
         var (store, adapter, reportError, stop) = host;
@@ -541,13 +548,15 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
         using var work = new HandlerCancellation(granted.Token, abandon);
         try
         {
-            var now = await store.ReadWorkerTimeAsync(lease.Token);
+            var now = entered?.Now ?? await store.ReadWorkerTimeAsync(lease.Token);
             if (grant.LeaseUntil <= now) return;
             expiry.CancelAfter(TimeSpan.FromMilliseconds(grant.LeaseUntil - now));
 
             // A synchronous handler can run before the entry call returns its task.
-            var callback = Task.Run(() => store.TryExecuteQualifiedWorkerJobAsync(
-                grant, WorkerFor(dispatch), adapter, work.Token, dispatch.TicketPayload, dispatch.Binding, handler), work.Token);
+            var callback = Task.Run(() => entered is not null
+                ? WorkerJobExecution.ExecuteEnteredWorkerJobAsync(grant, adapter, entered.Entry, entered.IsRunning.TryTake, work.Token, handler)
+                : store.TryExecuteQualifiedWorkerJobAsync(
+                    grant, WorkerFor(dispatch), adapter, work.Token, dispatch.TicketPayload, dispatch.Binding, handler), work.Token);
             var attempt = FinishAsync(callback);
             await Task.WhenAll(attempt, RenewAsync(attempt));
         }
@@ -561,7 +570,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
             try { outcome = await callback.WaitAsync(granted.Token); }
             catch (OperationCanceledException) when (abandon.IsCancellationRequested && !granted.IsCancellationRequested)
             {
-                await store.TryReleaseWorkerGrantAsync(grant, lease.Token);
+                if (entered is not { IsRunning.IsTaken: false }) await store.TryReleaseWorkerGrantAsync(grant, lease.Token);
                 return;
             }
             if (outcome is null) return;

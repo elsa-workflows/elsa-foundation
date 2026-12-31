@@ -38,6 +38,10 @@ public static class JobChecks
             New("an owner that stops gives back the results that wait for it", HandedInWhileStopping),
             New("a suspended workflow gives a handed-in result back", HandedInWhileSuspended),
             New("a workflow that fails on a handed-in result keeps it", HandedInFailure),
+            New("a commit gives its job to the host that commits", OwnJob),
+            New("a commit gives a host no more jobs than the workflow may run", OwnJobsWithinLimit),
+            New("a host that can't run its own job gives it back uncounted", OwnJobReturned),
+            New("a job that its host doesn't start waits again when the lease ends", OwnJobOfLostHost),
             New("the receipt of a result goes once its time is over", ExpiredReceipt),
             New("the job of a lost worker waits again", LostWorker),
             New("an attempt that never ran is not counted", UnusedAttempt),
@@ -294,6 +298,65 @@ public static class JobChecks
         await host.RunUntilAsync(async () => await host.ReadStatusAsync(Tenant, workflow.Actor!.Value.Id, default) is ActorStatus.Faulted);
         Equal(StageWorkerCompletion.AlreadyAccepted, await host.Jobs.StageWorkerCompletionAsync(grant, broken, default), "the result that the workflow keeps");
         Equal(new(0, 0), await host.Jobs.CountWorkerJobsAsync(Queue, 10, null, default), "the counts");
+    }
+
+    private static async Task OwnJob(JobHost host)
+    {
+        var starter = new RecordingStarter(limit: 2);
+        host.Starter = starter;
+        var workflow = await StartAsync(host, "order", "mail");
+        var start = starter.Started.Single();
+        Equal(0, (await WaitingAsync(host)).Length, "jobs that wait for a worker");
+
+        var started = await host.Jobs.ReadStartedWorkerJobAsync(start, null, default);
+        That(started is { Grant.AttemptNumber: 1, Work: not null }, "the host did not get its job");
+        That(await host.HandInAsync(started!.Grant, Sent), "the workflow did not take the result");
+        await ReceivesAsync(host, workflow, "sent");
+    }
+
+    private static async Task OwnJobsWithinLimit(JobHost host)
+    {
+        var starter = new RecordingStarter(limit: 1);
+        host.Starter = starter;
+        await StartAsync(host, "order", "mail", "invoice");
+        That(starter.Started is [var mail, var invoice] && await host.Jobs.ReadStartedWorkerJobAsync(mail, null, default) is not null &&
+            await host.Jobs.ReadStartedWorkerJobAsync(invoice, null, default) is null, "the host got more jobs than one, or none");
+        Equal("invoice", (await WaitingAsync(host)).Single().Job.Key, "the job that waits");
+    }
+
+    private static async Task OwnJobReturned(JobHost host)
+    {
+        var starter = new RecordingStarter(limit: 2);
+        host.Starter = starter;
+        await StartAsync(host, "order", "mail");
+        That(await host.Jobs.TryReturnStartedWorkerJobAsync(starter.Started.Single(), default), "the host could not give the job back");
+        Equal(1, (await TakeAsync(host, "mail")).Grant.AttemptNumber, "the first attempt that can run");
+    }
+
+    private static async Task OwnJobOfLostHost(JobHost host)
+    {
+        var starter = new RecordingStarter(limit: 2, ShortLease);
+        host.Starter = starter;
+        await StartAsync(host, "order", "mail");
+        await Task.Delay(ShortLease);
+        var lost = (await ExpiredAsync(host)).Single();
+        Equal(starter.Started.Single().Attempt, lost.Attempt, "the lost job");
+        That(await host.Jobs.TryExpireWorkerGrantAsync(lost, default), "the job was not taken from the lost host");
+        Equal(2, (await TakeAsync(host, "mail")).Grant.AttemptNumber, "the next attempt");
+    }
+
+    /// <summary>Asks for every job, and leaves it to the case to run it.</summary>
+    private sealed class RecordingStarter(int limit, TimeSpan? lease = null) : IJobStarter
+    {
+        internal List<JobStart> Started { get; } = [];
+
+        public IReadOnlyList<JobStart> Reserve(TurnOutcome turn) =>
+            [.. turn.Sent.Where(message => message is { Kind: Kinds.Job, InboxScope: > 0 }).Select(message => new JobStart(
+                new(Tenant, message.Target.Partition, turn.Instance, turn.Row!.Creation, message.Read<JobTicket>().Key, message.JobGeneration),
+                "host", Guid.NewGuid().ToString("N"), lease ?? Lease, limit))];
+
+        public void Start(JobStart start) => Started.Add(start);
+        public void Withdraw(JobStart start) => throw new ConformanceException("the job was not created");
     }
 
     private static async Task ExpiredReceipt(JobHost host)
