@@ -19,7 +19,8 @@ namespace Elsa.Activities.Http.Sending;
 /// 256 KiB with <see cref="HttpActivityOutcomes.ResponseTooLarge"/>. An invalid input faults with
 /// <c>http.request.invalid</c> before anything is sent. With <see cref="FailWhenRequestFails"/> on, a transport failure, a
 /// timeout and a status that would select <see cref="HttpActivityOutcomes.Failed"/> or
-/// <see cref="HttpActivityOutcomes.UnmatchedStatusCode"/> fault too, so that the incident strategy of the workflow applies.
+/// <see cref="HttpActivityOutcomes.UnmatchedStatusCode"/> fault too, without a result, so that the incident strategy of the
+/// workflow applies.
 /// </para>
 /// <para>
 /// <b>Outcomes.</b> Without <see cref="ExpectedStatusCodes"/>, a 2xx response selects <c>Done</c> and any other
@@ -137,11 +138,11 @@ public sealed class SendHttpRequest(
     public TimeSpan? Timeout { get; set; }
 
     /// <summary>
-    /// Whether the activity fails, instead of selecting an outcome, when no answer came in time or the status is not one that the
-    /// workflow expects. The workflow's incident strategy then decides what happens, such as waiting for a retry.
+    /// Whether the activity fails, instead of selecting an outcome, when the connection failed, no answer came in time or the status
+    /// is not one that the workflow expects. The workflow's incident strategy then decides what happens, such as waiting for a retry.
     /// </summary>
     [ActivityInput(Key = nameof(FailWhenRequestFails), DisplayName = "Fail when the request fails",
-        Description = "Fail this activity, instead of using an outcome, when no answer comes in time or the status is not an expected one. The incident strategy of the workflow then applies, such as Wait for retry.",
+        Description = "Fail this activity, instead of using an outcome, when the connection fails, no answer comes in time or the status is not an expected one. The response is then not kept. The incident strategy of the workflow then applies, such as Wait for retry.",
         DefaultValue = "false", DefaultSyntax = "Literal", Tier = InputTier.Setting)]
     public bool FailWhenRequestFails { get; set; }
 
@@ -166,8 +167,12 @@ public sealed class SendHttpRequest(
             if (response.RequestMessage?.RequestUri is { } answered && answered != sent)
                 return Fault("http.client.redirects", "The HTTP client followed a redirect. Use a client that keeps redirects disabled.");
 
-            var headers = ResponseHeaders(response, mask, context.EffectKey);
             var status = (int)response.StatusCode;
+            var outcome = ResponseOutcome(status, response.IsSuccessStatusCode);
+            if (FailWhenRequestFails && outcome is (HttpActivityOutcomes.Failed or HttpActivityOutcomes.UnmatchedStatusCode))
+                return RequestFailed($"The server answered with status {status}.");
+
+            var headers = ResponseHeaders(response, mask, context.EffectKey);
             var (body, oversized, charset) = await ReadBodyAsync(response, deadline.Token);
             if (charset is not null)
                 return Fault("http.response.invalid", mask is null
@@ -176,9 +181,6 @@ public sealed class SendHttpRequest(
             if (oversized)
                 return Complete(new(status, null, headers), HttpActivityOutcomes.ResponseTooLarge);
 
-            var outcome = ResponseOutcome(status, response.IsSuccessStatusCode);
-            if (FailWhenRequestFails && outcome is (HttpActivityOutcomes.Failed or HttpActivityOutcomes.UnmatchedStatusCode))
-                return RequestFailed($"The server answered with status {status}.");
             return Complete(new(status, mask?.Mask(context.EffectKey, body!) ?? body, headers), outcome);
         }
         catch (OperationCanceledException) when (!context.CancellationToken.IsCancellationRequested)

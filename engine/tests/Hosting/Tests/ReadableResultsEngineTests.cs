@@ -145,7 +145,7 @@ public sealed class ReadableResultsEngineTests
         using var handler = new Answers(true);
         using var services = HttpServices(handler);
         var registration = SendHttpRegistration(services);
-        Assert.Equal(new Elsa.Activities.BackgroundPlacement("Timeout", 60_000, "Timeout"), registration.Descriptor.Background);
+        Assert.Equal(new Elsa.Activities.BackgroundPlacement("Timeout", 60_000, "Timeout") { TimeoutFaultInput = "FailWhenRequestFails" }, registration.Descriptor.Background);
         Assert.IsAssignableFrom<Elsa.Activities.IActivity>(registration.Create(services));
 
         var inputs = new List<RuntimeInputBinding> { Literal("Url", "https://partner.example/items/7", "Uri") };
@@ -176,6 +176,20 @@ public sealed class ReadableResultsEngineTests
 
         Assert.True(turn.Status == ActorCore.ActorStatus.Finished, turn.Output?.ToJsonString());
         AssertJson(Designer(SendHttpRequestResult.NoResponse), turn.Output!["$result"]);
+    }
+
+    [Fact]
+    public async Task Send_http_request_that_fails_when_the_request_fails_faults_at_the_time_limit()
+    {
+        var workflow = MapRegisteredHttp(Executable(SendHttp("send", [Literal("Url", "https://partner.example/items/7", "Uri"),
+            Literal("Timeout", "PT0.1S", "TimeSpan"), Literal("FailWhenRequestFails", true, "Boolean")])));
+        using var handler = new NeverAnswers();
+        using var services = HttpServices(handler);
+        var model = HttpModel(workflow, services);
+
+        var turn = await (await NativeTurn.StartAsync(model, workflow)).FinishJobsAsync(model);
+
+        Assert.Equal(ActorCore.ActorStatus.Faulted, turn.Status);
     }
 
     [Theory]
@@ -415,6 +429,15 @@ public sealed class ReadableResultsEngineTests
             MediaType = request.Content.Headers.ContentType?.MediaType;
             foreach (var (name, values) in request.Headers) Headers[name] = values.ToArray();
             return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+    }
+
+    private sealed class NeverAnswers : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            throw new InvalidOperationException();
         }
     }
 

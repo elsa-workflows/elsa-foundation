@@ -493,10 +493,9 @@ public sealed class InstalledCredentialAndBackgroundTests
 
         Assert.Equal(Contract.ActorStatus.Faulted, done.Status);
         Assert.Equal("job", done.Output?["Code"]?.GetValue<string>());
-        Assert.Equal("timeout", done.Output?["Message"]?.GetValue<string>());
+        Assert.Equal("The activity did not finish within its time limit.", done.Output?["Message"]?.GetValue<string>());
     }
 
-    // The host gives a cancelled job back, or its workflow is gone. Neither is a timeout.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -515,9 +514,10 @@ public sealed class InstalledCredentialAndBackgroundTests
 
         var result = Assert.IsType<Native.BackgroundResult>(await model.ExecuteJobAsync(new TenantJob(first.Instance.Ref, key, arguments, Tenant), CancellationToken.None));
 
-        Assert.Equal(faults ? ("Faulted", "timeout") : ("TimedOut", null), (result.Outcome, result.Fault?.Message));
+        Assert.Equal(faults ? ("Faulted", "The activity did not finish within its time limit.") : ("TimedOut", null), (result.Outcome, result.Fault?.Message));
     }
 
+    // The host gives a cancelled job back, or its workflow is gone. Neither is a timeout.
     [Fact]
     public async Task A_cancelled_job_does_not_time_out()
     {
