@@ -22,7 +22,8 @@ internal static class WorkflowsDashboardServices
         services.TryAddScoped<IWorkflowPortfolioService>(provider => new WorkflowPortfolioService(
             provider.GetRequiredService<IWorkflowPortfolioDataSource>(),
             provider.GetRequiredService<Elsa.Events.Core.Contracts.IInlineEventPublisher>(),
-            provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<WorkflowPortfolioOptions>>().Value));
+            provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<WorkflowPortfolioOptions>>().Value,
+            provider.GetService<TimeProvider>()));
         services.AddOptions<WorkflowPortfolioOptions>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPermissionContributor, WorkflowsDashboardPermissionContributor>());
     }
