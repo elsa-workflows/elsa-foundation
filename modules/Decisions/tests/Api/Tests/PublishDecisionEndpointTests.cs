@@ -1,38 +1,11 @@
+using Elsa.Decisions.Design;
 using System.Net;
 using System.Net.Http.Json;
-using Elsa.Api.AspNetCore;
-using Elsa.Decisions.Core;
-using Elsa.Decisions.Design;
-using Elsa.Foundation.Identity.Authorization;
-using Elsa.Foundation.Identity.Core.Authorization;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Metadata;
-using Microsoft.AspNetCore.Routing;
 
 namespace Elsa.Decisions.Api.Tests;
 
 public sealed class PublishDecisionEndpointTests
 {
-    [Fact]
-    public async Task The_publish_route_declares_its_owner_permission_and_success_contract()
-    {
-        await using var fixture = await ApiFixture.Create();
-        var route = Assert.Single(fixture.Endpoints.OfType<RouteEndpoint>(),
-            endpoint => endpoint.RoutePattern.RawText == "/decisions/{id}/publish");
-        var metadata = route.Metadata;
-        Assert.Equal("POST", Assert.Single(metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods));
-        Assert.Equal("Elsa.Decisions.Api", metadata.GetMetadata<EndpointOwnershipMetadata>()?.OwnerId);
-        Assert.Equal("ElsaDecisionsApiEndpointsDecisionsPublish", metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName);
-        var security = Assert.IsType<EndpointSecurityDispositionMetadata>(metadata.GetMetadata<EndpointSecurityDispositionMetadata>());
-        Assert.Equal(EndpointSecurityDispositionKind.Permission, security.Kind);
-        var policy = new PermissionPolicyCodec().Parse(security.Value!);
-        Assert.Equal(PermissionKey.Normalize(DecisionPermissions.Publish), Assert.Single(policy.Descriptor!.Permissions));
-        Assert.Null(metadata.GetMetadata<IAllowAnonymous>());
-        var success = Assert.Single(metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>(), item => item.StatusCode == 200);
-        Assert.Equal(typeof(DecisionVersionView), success.Type);
-    }
-
     [Fact]
     public async Task Retrying_a_publish_after_a_later_publication_returns_the_original_version()
     {

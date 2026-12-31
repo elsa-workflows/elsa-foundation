@@ -1,28 +1,21 @@
 using Elsa.Decisions.Core;
 using Elsa.Decisions.Design;
 using Elsa.Foundation.Identity.Authorization;
-using Microsoft.AspNetCore.Http;
 using MinimalEndpoints;
 
 namespace Elsa.Decisions.Api.Publishing;
 
 [Post("/decisions/{id}/publish")]
 [RequirePermission(DecisionPermissions.Publish)]
-internal sealed class PublishDecisionEndpoint : ApiEndpoint
+internal sealed class PublishDecisionEndpoint : DecisionJsonEndpoint<DecisionVersionView>
 {
-    public override void Configure(ApiEndpointOptions options)
-    {
-        options.Operation = "DecisionsPublish";
-        options.ResponseType = typeof(DecisionVersionView);
-        options.SuccessStatus = StatusCodes.Status200OK;
-        options.ContainFailures = false;
-    }
+    protected override string Operation => "DecisionsPublish";
 
-    public override Task HandleAsync(CancellationToken cancellationToken) =>
-        DecisionsApi.HandleAsync(HttpContext, async (context, service, caller) =>
-        {
-            var id = DecisionsApi.Id(context);
-            var request = await DecisionsApi.ReadBodyAsync<PublishDecisionRequest>(context);
-            return await service.PublishAsync(caller, id, request, cancellationToken);
-        });
+    protected override async Task<DecisionVersionView> ExecuteAsync(
+        IDecisionAdministration service, DecisionCaller caller, CancellationToken cancellationToken)
+    {
+        var decisionId = DecisionId;
+        var request = await ReadBodyAsync<PublishDecisionRequest>(cancellationToken);
+        return await service.PublishAsync(caller, decisionId, request, cancellationToken);
+    }
 }
