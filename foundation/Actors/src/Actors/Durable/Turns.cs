@@ -1,3 +1,4 @@
+using Elsa.Actors.Jobs;
 using System.Collections.Immutable;
 using Elsa.Actors.Addressing;
 using Elsa.Actors.Storage;
@@ -274,6 +275,8 @@ internal sealed class TurnOutcome(string instance)
     internal int? FoundationCatchUpExpected;
     internal ParkCatchUpFailure? FoundationCatchUpFailed;
     internal long? FoundationPublicationSequence;
+    /// <summary>The jobs of this turn that this host has kept a slot for.</summary>
+    internal IReadOnlyList<JobStart> JobStarts = [];
     internal CascadeCommit? FoundationCascade;
     public string Instance => instance;
     public InstanceRow? Row;

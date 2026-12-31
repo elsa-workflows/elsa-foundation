@@ -34,11 +34,11 @@ public static class StoreFixture
             bool taken = false) =>
             store.CommitQualifiedWorkerJobResultAsync(grant, result, fence, TimeSpan.FromSeconds(30), receiptRetention, token, taken);
 
-        Worker CreateOwner(ActorType workflow, ActorType schedule)
+        Worker CreateOwner(ActorType workflow, ActorType schedule, JobStarter? starter)
         {
             var scope = store.BindOwner(ContributionMapping.Bind(workflow, schedule, mappings));
             var adapter = new ActorAdapter(store.WorkerHeaders(scope), workflow, store.RootSelfIssuer, store.RootJobHandle,
-                rootHeldReplies: true, schedule, supported: mappings.Select(m => m.Rule).ToArray());
+                rootHeldReplies: true, schedule, supported: mappings.Select(m => m.Rule).ToArray()) { JobStarter = starter };
             // Nothing here renews the lease, so it must outlast a case on a slow machine.
             return new Worker("owner", 0, store, adapter, new WorkerOptions { Lease = TimeSpan.FromHours(1) });
         }

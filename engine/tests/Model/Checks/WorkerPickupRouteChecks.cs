@@ -39,6 +39,7 @@ internal static partial class WorkerPickupRouteChecks
             var staleDenialRoute = new TaskCompletionSource<RoutedJob>(TaskCreationOptions.RunContinuationsAsynchronously);
             var resumeStaleDenialRoute = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var entries = new System.Collections.Concurrent.ConcurrentDictionary<string, ActorCore.IJob>();
+            var givenBack = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
             var cancellations = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
             using var finishHeld = new ManualResetEventSlim();
             if (synchronous)
@@ -132,6 +133,9 @@ internal static partial class WorkerPickupRouteChecks
 
             async ValueTask<bool> RouteAsync(RoutedJob dispatch, CancellationToken stop)
             {
+                // The host that saves a job starts it with that save. Without a route it gives the job back, and from then on the job waits
+                // for the pickup that these cases are about.
+                if (dispatch.Key is "retired" or "queued" or "stale-denial" && givenBack.TryAdd(dispatch.Key, true)) return false;
                 if (synchronous)
                 {
                     if (dispatch.Key == "retired")

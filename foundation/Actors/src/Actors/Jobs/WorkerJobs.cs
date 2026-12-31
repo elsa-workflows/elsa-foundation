@@ -67,34 +67,51 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
 
     private Task<QueuedWorkerDispatch?> ReadDispatchAsync(WorkerJobIdentity job, Func<StoredWorkerJob, long, bool> isAvailable, string? stateForActorType,
         CancellationToken token) =>
-        store.ReadAsync<QueuedWorkerDispatch?>(async (jobs, ct) =>
+        store.ReadAsync(async (jobs, ct) =>
+            job.Creation == 1 && await jobs.ReadJobAsync(job, ct) is var (actor, stored) && isAvailable(stored, await jobs.ReadTimeAsync(ct))
+                ? (await ReadWorkAsync(jobs, job, actor, stored, stateForActorType, ct))?.Dispatch : null, token);
+
+    public Task<StartedJob?> ReadStartedWorkerJobAsync(JobStart start, string? stateForActorType, CancellationToken token) =>
+        store.ReadAsync(async (jobs, ct) =>
         {
-            if (job.Creation != 1 || await jobs.ReadJobAsync(job, ct) is not var (actor, stored) || !actor.State.StartsJobs ||
-                !isAvailable(stored, await jobs.ReadTimeAsync(ct))) return null;
-
-            // A workflow created this actor from its own checkpoint. Its birth, and its parent while attached, must still be the same at entry.
-            var generatedBirth = actor.Generated && new InstanceRef(job.Actor).ChildAddress && CreationProtocol.IsPhysicalAddress(job.Actor);
-            WorkerGeneratedChild? generated = null;
-            WorkerJobOrigin? detachedFrom = null;
-            if (stored.Origin != OwnOrigin(job))
-            {
-                if (!generatedBirth || actor.Parent is not null || stored.Origin.Actor == job.Actor ||
-                    stored.Origin.Partition != new InstanceRef(stored.Origin.Actor).Partition) return null;
-                detachedFrom = stored.Origin;
-            }
-            else if (actor.Parent is { } parent)
-            {
-                if (!generatedBirth || !IsChildOf(job, parent) || await jobs.ReadParentAsync(job, parent, ct) is not { } attached) return null;
-                generated = new(actor.Fingerprint, attached);
-            }
-            else if (generatedBirth) generated = new(actor.Fingerprint, null);
-
-            if (await ReadTicketAsync(jobs, job, stored, ct) is not { } message ||
-                RootJobTicket.Read(message, job.Actor, actor.Model) is not { } ticket) return null;
-            var state = actor.Model == stateForActorType ? await jobs.ReadActorStateAsync(job, ct) : null;
-            return new(new(job, stored.AttemptNumber), actor.Model, ticket.Arguments, message.Payload!, Binding(actor, generated), stored.Deadline, state, detachedFrom,
-                ticket.Pool ?? JobPool.Default);
+            var job = start.Job;
+            if (await jobs.ReadJobAsync(job, ct) is not var (actor, stored) || stored.Slot is not { } slot || stored.Attempt != start.Attempt) return null;
+            var now = await jobs.ReadTimeAsync(ct);
+            return new StartedJob(
+                new(job, stored.Origin, start.Worker, start.Attempt, slot, stored.AttemptNumber, stored.LeaseUntil!.Value, stored.Deadline),
+                now < stored.LeaseUntil ? await ReadWorkAsync(jobs, job, actor, stored, stateForActorType, ct) : null, now);
         }, token);
+
+    /// <summary>What a worker needs to run the job, or null when its actor starts no jobs now.</summary>
+    private static async Task<(QueuedWorkerDispatch Dispatch, WorkerEntry Entry)?> ReadWorkAsync(IWorkerAssignmentTransaction jobs, WorkerJobIdentity job,
+        StoredJobActor actor, StoredWorkerJob stored, string? stateForActorType, CancellationToken token)
+    {
+        if (!actor.State.StartsJobs) return null;
+
+        // A workflow created this actor from its own checkpoint. Its birth, and its parent while attached, must still be the same at entry.
+        var generatedBirth = actor.Generated && new InstanceRef(job.Actor).ChildAddress && CreationProtocol.IsPhysicalAddress(job.Actor);
+        WorkerGeneratedChild? generated = null;
+        WorkerJobOrigin? detachedFrom = null;
+        if (stored.Origin != OwnOrigin(job))
+        {
+            if (!generatedBirth || actor.Parent is not null || stored.Origin.Actor == job.Actor ||
+                stored.Origin.Partition != new InstanceRef(stored.Origin.Actor).Partition) return null;
+            detachedFrom = stored.Origin;
+        }
+        else if (actor.Parent is { } parent)
+        {
+            if (!generatedBirth || !IsChildOf(job, parent) || await jobs.ReadParentAsync(job, parent, token) is not { } attached) return null;
+            generated = new(actor.Fingerprint, attached);
+        }
+        else if (generatedBirth) generated = new(actor.Fingerprint, null);
+
+        if (await ReadTicketAsync(jobs, job, stored, token) is not { } message ||
+            RootJobTicket.Read(message, job.Actor, actor.Model) is not { } ticket) return null;
+        var state = actor.Model == stateForActorType ? await jobs.ReadActorStateAsync(job, token) : null;
+        var binding = Binding(actor, generated);
+        return (new(new(job, stored.AttemptNumber), actor.Model, ticket.Arguments, message.Payload!, binding, stored.Deadline, state, detachedFrom,
+            ticket.Pool ?? JobPool.Default), new(binding, message.Target, ticket, stored.FailedAttempts));
+    }
 
     public Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker, int limit, TimeSpan lease,
         CancellationToken token)
@@ -193,18 +210,22 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
     public Task<bool> TryReleaseWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) =>
         ReleaseAsync(grant.Job, (now, stored) => Matches(stored, grant) && now < stored.LeaseUntil && !stored.HasPendingResult, token);
 
+    public Task<bool> TryReturnStartedWorkerJobAsync(JobStart start, CancellationToken token) =>
+        ReleaseAsync(start.Job, (now, stored) => stored.Slot is not null && stored.Attempt == start.Attempt && now < stored.LeaseUntil && !stored.HasPendingResult, token, unused: true);
+
     public Task<bool> TryReturnOfferedWorkerJobAsync(OfferedWorkerJob offer, CancellationToken token) =>
         ReleaseAsync(offer.Job, (now, stored) => IsOffered(stored, offer, now), token);
 
     // The job keeps its deadline, and the next attempt competes for a slot again. The old attempt can't be used any more. One that never
     // ran the job's code leaves no trace in the count, because the next one would be told that it may have had an effect.
-    private Task<bool> ReleaseAsync(WorkerJobIdentity job, Func<long, StoredWorkerJob, bool> mayRelease, CancellationToken token) =>
+    private Task<bool> ReleaseAsync(WorkerJobIdentity job, Func<long, StoredWorkerJob, bool> mayRelease, CancellationToken token,
+        bool unused = false) =>
         store.WriteAsync(async (jobs, ct) =>
         {
             if (await HoldAsync(jobs, job, ct) is not var (actor, stored) || !actor.State.KeepsJobs ||
                 !mayRelease(await jobs.ReadTimeAsync(ct), stored) ||
                 actor.State.Parked && await ReadTicketAsync(jobs, job, stored, ct) is null) return false;
-            var attempts = stored.EnteredAt is null ? stored.AttemptNumber - 1 : stored.AttemptNumber;
+            var attempts = unused || stored.EnteredAt is null ? stored.AttemptNumber - 1 : stored.AttemptNumber;
             await jobs.ReleaseAsync(job, attempts, stored.FailedAttempts, availableAt: null, ct);
             return true;
         }, token);

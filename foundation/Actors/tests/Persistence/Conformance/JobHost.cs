@@ -37,6 +37,9 @@ public abstract class JobHost(JobOwner owner) : IAsyncDisposable
         return await accepted;
     }
 
+    /// <summary>What the owner gives the jobs to that its commits create. Set it before the owner runs.</summary>
+    internal JobStarter Starter { set => owner.Starter = value; }
+
     /// <summary>Gives the owner a result in memory, without running it.</summary>
     internal Task<bool> HandIn(WorkerJobGrant grant, JobFinished result) => owner.HandIn(grant, result);
 
@@ -55,18 +58,19 @@ public abstract class JobHost(JobOwner owner) : IAsyncDisposable
 /// <summary>Activates the same owner used to accept a qualified result.</summary>
 public sealed class JobOwner : IAsyncDisposable
 {
-    private readonly Func<Core.IActorType, Core.IActorType, Worker> _create;
+    private readonly Func<Core.IActorType, Core.IActorType, JobStarter?, Worker> _create;
     private readonly Func<Worker, WorkerJobGrant, JobFinished?, TimeSpan, Task<WorkerResultDisposition>> _accept;
     private readonly Func<Worker, WorkerJobGrant, JobFinished, Task<bool>> _handIn;
     private IScopeActivation? _activation;
     private Worker? _worker;
 
-    internal JobOwner(IWorkerAssignmentStore store, Func<Core.IActorType, Core.IActorType, Worker> create,
+    internal JobOwner(IWorkerAssignmentStore store, Func<Core.IActorType, Core.IActorType, JobStarter?, Worker> create,
         Func<Worker, WorkerJobGrant, JobFinished?, TimeSpan, Task<WorkerResultDisposition>> accept,
         Func<Worker, WorkerJobGrant, JobFinished, Task<bool>> handIn) =>
         (Store, _create, _accept, _handIn) = (store, create, accept, handIn);
 
     internal IWorkerAssignmentStore Store { get; }
+    internal JobStarter? Starter { private get; set; }
     internal Task<WorkerResultDisposition> Accept(WorkerJobGrant grant, JobFinished? result, TimeSpan retention) =>
         _accept(_worker!, grant, result, retention);
     internal Task<bool> HandIn(WorkerJobGrant grant, JobFinished result) => _handIn(_worker!, grant, result);
@@ -75,7 +79,7 @@ public sealed class JobOwner : IAsyncDisposable
     {
         if (_activation is null)
         {
-            _worker = _create(primary, auxiliary);
+            _worker = _create(primary, auxiliary, Starter);
             _activation = await new DurableHost([_worker]).ActivateAsync(0) ?? throw new ConformanceException("the owner could not take its partition");
         }
         await _activation.WokenAsync(null);

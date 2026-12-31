@@ -21,6 +21,7 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
     // The job workers of this host: a commit added a job to a partition, or changed the jobs of a run.
     internal Action<int>? WakeQueued;
     internal Action<string>? WakeRunning;
+    internal JobStarter? JobStarter;
     /// <summary>The worker pool for the jobs of an actor in a partition, or null.</summary>
     internal Func<int, string?>? JobPoolOf { get; init; }
     internal bool HoldsRoots => roots is not null;

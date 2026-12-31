@@ -118,7 +118,7 @@ internal static partial class WorkerPickupRouteChecks
                 Check(entered.Count == limit + 1 && entered.ContainsKey("held") &&
                     leases.Count(l => l is { Number: 1, Slot: not null, EnteredAt: not null }) == limit &&
                     leases.Count(l => l is { Number: 0, Slot: null, EnteredAt: null }) == RefillKeys.Length - limit &&
-                    await ReadLeaseAsync(path, scope.Tenant, other, 0, token) is { Number: 1, Slot: 1, EnteredAt: not null },
+                    await ReadLeaseAsync(path, scope.Tenant, other, 0, token) is { Number: 1, Slot: not null, EnteredAt: not null },
                     $"a limit of {limit} leaves one local slot for a different workflow while queued jobs have no grant");
                 release.Set();
                 await FinishedAsync(first);

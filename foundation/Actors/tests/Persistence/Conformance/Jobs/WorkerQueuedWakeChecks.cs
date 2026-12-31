@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Elsa.Actors.Jobs;
 using Elsa.Actors.Metrics;
 using Contract = Elsa.Actors.Core;
 
@@ -16,6 +17,7 @@ public static partial class WorkerStagedWakeChecks
         await VerifySweepsWithoutDatabaseAsync(128);
         await VerifySweepsWithoutDatabaseAsync(128, onlyBrokenPartition: 3);
         await VerifyHandedInResultsAsync();
+        await VerifyOwnJobsAsync();
         await VerifyQueueWatchAsync();
         await VerifyJobWithoutCodeAsync();
         await VerifyOriginRefillAsync();
@@ -282,6 +284,7 @@ public static partial class WorkerStagedWakeChecks
         internal int QueuedScans => Volatile.Read(ref _queuedScans);
         internal ConcurrentQueue<string> Grants { get; } = new();
         internal ConcurrentQueue<string> Applications { get; } = new();
+        internal ConcurrentQueue<string> Returned { get; } = new();
         internal TaskCompletionSource StartupScan { get; } = Gate();
         internal TaskCompletionSource ReleaseStartup { get; } = Gate();
         internal TaskCompletionSource EnteredA { get; } = Gate();
@@ -461,6 +464,21 @@ public static partial class WorkerStagedWakeChecks
         }
 
         public Task<int> SweepWorkerReceiptsAsync(string tenant, int limit, CancellationToken token) => Task.FromResult(0);
+        public Task<StartedJob?> ReadStartedWorkerJobAsync(JobStart start, string? stateForActorType, CancellationToken token)
+        {
+            var job = start.Job;
+            if (job.Key == "unreadable") throw new IOException("The database does not answer at the moment.");
+            if (job.Key == "given-elsewhere") return Task.FromResult<StartedJob?>(null);
+            var grant = new WorkerJobGrant(job, new(job.Tenant, job.Partition, job.Actor, job.Creation), start.Worker, start.Attempt, 1, 1, Deadline, Deadline);
+            _entered[job] = grant;
+            var entry = new WorkerEntry(Binding, InstanceRef.In(job.Partition, job.Actor), new JobTicket(Model, job.Key, null, Deadline), FailedAttempts: 0);
+            return Task.FromResult<StartedJob?>(new(grant, (new(new(job, 1, 0), Model, null, job.Key, Binding, Deadline, null), entry), Now: 10_000));
+        }
+        public Task<bool> TryReturnStartedWorkerJobAsync(JobStart start, CancellationToken token)
+        {
+            Returned.Enqueue(start.Job.Key);
+            return Task.FromResult(true);
+        }
         public ValueTask<long> ReadWorkerTimeAsync(CancellationToken token) => ValueTask.FromResult(10_000L);
         public Task<WorkerCallbackBinding?> ReadWorkerBindingAsync(WorkerJobGrant grant, CancellationToken token,
             WorkerCallbackBinding? deniedBinding = null, string? expectedPayload = null) => throw Unexpected();

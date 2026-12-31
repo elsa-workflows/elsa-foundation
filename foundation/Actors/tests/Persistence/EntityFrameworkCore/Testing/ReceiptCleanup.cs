@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Globalization;
+using Elsa.Actors.Jobs;
 using Elsa.Actors.Persistence.Conformance.Jobs;
 using Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 using Microsoft.Data.Sqlite;
@@ -295,7 +296,7 @@ public sealed class ReceiptCleanup(bool server, bool mySql)
                 var refilled = await ReadAttemptAsync(reportJob with { Key = RefillJob, Generation = reportJob.Generation + 1 }, caseToken);
                 Check(applied is { AttemptNumber: 1, Slot: null, ReceiptUntil: not null, NoPendingResult: true } &&
                     applied.Attempt == entered && applied.Deadline == original.Deadline && applied.EnteredAt == live.EnteredAt &&
-                    refilled is { AttemptNumber: 1, Slot: 1, EnteredAt: not null, ReceiptUntil: null } &&
+                    refilled is { AttemptNumber: 1, Slot: not null, EnteredAt: not null, ReceiptUntil: null } &&
                     refilled.Attempt == refill && !held.Returned.Task.IsCompleted && held.Attempts == 2 &&
                     actor.ReportApplications == 1 && errors.IsEmpty && owner.Holds(0),
                     "the exact receipt applies once and another job enters the freed slot before renewal returns");
@@ -464,6 +465,8 @@ public sealed class ReceiptCleanup(bool server, bool mySql)
             inner.ReadQueuedWorkerDispatchAsync(candidate, scheduleType, token);
         public Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker, int limit,
             TimeSpan lease, CancellationToken token) => inner.TryGrantDispatchedWorkerJobAsync(dispatch, worker, limit, lease, token);
+        public Task<StartedJob?> ReadStartedWorkerJobAsync(JobStart start, string? stateForActorType, CancellationToken token) => inner.ReadStartedWorkerJobAsync(start, stateForActorType, token);
+        public Task<bool> TryReturnStartedWorkerJobAsync(JobStart start, CancellationToken token) => inner.TryReturnStartedWorkerJobAsync(start, token);
         public ValueTask<long> ReadWorkerTimeAsync(CancellationToken token) => inner.ReadWorkerTimeAsync(token);
         public Task<WorkerCallbackBinding?> ReadWorkerBindingAsync(WorkerJobGrant grant, CancellationToken token,
             WorkerCallbackBinding? deniedBinding = null, string? expectedPayload = null) =>

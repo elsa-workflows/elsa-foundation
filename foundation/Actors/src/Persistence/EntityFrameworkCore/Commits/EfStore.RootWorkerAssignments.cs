@@ -54,16 +54,32 @@ internal sealed partial class EfStore
                 if (starter is not { } shared) return false;
                 origin = new(tenant, new InstanceRef(shared.Id).Partition, shared.Id, shared.Creation);
             }
+            // Only the owner of the workflow gives out its first slots. Later it shares them with the workers that already have jobs of it.
+            var starts = origin.Actor == actor.Id ? turn.JobStarts : [];
+            var slots = new Stack<int>();
+            if (starts is [{ Limit: var limit }, ..])
+            {
+                var taken = checkpoint is FirstRootCheckpoint ? [] : await new EfWorkerAssignmentTransaction(db, engine).ReadTakenSlotsAsync(origin, limit, token);
+                // Another worker takes the lowest free slot, so the highest one meets it last.
+                slots = new(Enumerable.Range(1, limit).Except(taken).TakeLast(limit - taken.Length));
+            }
             foreach (var message in tickets)
             {
                 var ticket = message.Read<JobTicket>();
-                assignments.Add(new()
+                var start = starts.FirstOrDefault(start => start.Job.Key == ticket.Key && start.Job.Generation == message.JobGeneration);
+                var job = new WorkerAssignmentEntity
                 {
                     Tenant = tenant, Partition = partition, Actor = actor.Id, Creation = actor.Creation,
                     Generation = message.JobGeneration, JobKey = DurableKeyJson.Write(ticket.Key), Deadline = ticket.Deadline ?? throw RootShape(),
                     OriginPartition = origin.Partition, OriginActor = origin.Actor, OriginCreation = origin.Creation,
                     Pool = ticket.Pool ?? JobPool.Default
-                });
+                };
+                if (start is not null && job.Deadline > db.FencedAt && slots.TryPop(out var slot))
+                {
+                    (job.Slot, job.Worker, job.Attempt, job.AttemptNumber, job.EnteredAt) = (slot, start.Worker, start.Attempt, 1, db.FencedAt);
+                    job.LeaseUntil = Math.Min(db.FencedAt + (long)start.Lease.TotalMilliseconds, job.Deadline);
+                }
+                assignments.Add(job);
             }
         }
         await engine.SaveChangesAsync(token);

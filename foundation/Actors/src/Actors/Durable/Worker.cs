@@ -2898,6 +2898,30 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         CancellationToken cancellationToken, bool beat = false, IReadOnlyList<Delivery>? clearedJobs = null,
         IReadOnlyList<PartitionFence>? pressure = null)
     {
+        if (_type is not ActorAdapter { HoldsRoots: true } adapter || Volatile.Read(ref adapter.JobStarter) is not { } starter ||
+            !units.Exists(unit => unit.Sent.Exists(UsesWorkerAssignment)))
+            return await CommitOnceAsync(units, marks, trial, generation, cancellationToken, beat, clearedJobs, pressure);
+
+        foreach (var unit in units) unit.JobStarts = starter.Reserve(unit);
+        var outcome = Outcome.Lost;
+        try { outcome = await CommitOnceAsync(units, marks, trial, generation, cancellationToken, beat, clearedJobs, pressure); }
+        finally
+        {
+            foreach (var start in units.SelectMany(unit => unit.JobStarts))
+                // A lost commit may have landed. The host asks the store which jobs it got.
+                if (outcome == Outcome.Refused) starter.Withdraw(start);
+                else starter.Start(start);
+        }
+        if (outcome != Outcome.Refused || units.TrueForAll(unit => unit.JobStarts.Count == 0)) return outcome;
+
+        // Work that the workflow asked for elsewhere can have taken the slot meanwhile. Without the starts the jobs wait for a worker.
+        foreach (var unit in units) unit.JobStarts = [];
+        return await CommitOnceAsync(units, marks, trial, generation, cancellationToken, beat, clearedJobs, pressure);
+    }
+
+    private async Task<Outcome> CommitOnceAsync(List<TurnOutcome> units, List<Delivery> marks, List<Delivery> trial, long generation,
+        CancellationToken cancellationToken, bool beat, IReadOnlyList<Delivery>? clearedJobs, IReadOnlyList<PartitionFence>? pressure)
+    {
         if (units.Exists(HasUnissuedPrivateKind))
         {
             _refusal = Kinds.UnissuedPrivateKind;
@@ -3472,7 +3496,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         if (release == ReplyRelease.AfterCommit && !unit.OpensPark && unit.Sent.Count != 0 &&
             _type is ActorAdapter { HoldsRoots: true } owner && Volatile.Read(ref owner.WakeQueued) is { } notify)
             foreach (var queued in unit.Sent)
-                if (UsesWorkerAssignment(queued) && !unit.Volatile.Contains(queued.InboxKey)) notify(queued.Target.Partition);
+                if (UsesWorkerAssignment(queued) && !unit.Volatile.Contains(queued.InboxKey) && !unit.JobStarts.Any(start => start.IsOf(queued)))
+                    notify(queued.Target.Partition);
         if (unit is { Slot.Row.Jobs: { } registered, Row: { } next } && next.Jobs != registered && _type is ActorAdapter { WakeRunning: { } recheck })
             recheck(next.Id);
         if (!handOver)

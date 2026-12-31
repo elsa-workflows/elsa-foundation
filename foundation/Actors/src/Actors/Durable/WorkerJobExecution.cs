@@ -30,9 +30,7 @@ internal static class WorkerJobExecution
         {
             token.ThrowIfCancellationRequested();
             if (approvedHost is not null && (binding.TypeData != approvedTypeData || binding.Model != approvedHost.Type)) return null;
-            var header = new Contract.ActorHeader(new(binding.Reference), binding.Model, job.Tenant,
-                Contract.ActorStatus.Running, binding.Fault, null, null, binding.TypeData, binding.Labels.ToDictionary(StringComparer.Ordinal));
-            if (!adapter.AcceptsQualifiedWorkerCallback(header, binding.Parent))
+            if (!adapter.AcceptsQualifiedWorkerCallback(HeaderOf(grant, binding), binding.Parent))
             {
                 if (check != 0) return null;
                 binding = await store.ReadWorkerBindingAsync(grant, token, binding, expectedPayload);
@@ -44,6 +42,21 @@ internal static class WorkerJobExecution
         }
         return null;
     }
+
+    /// <summary>Runs a job that the commit which created it has given to this host and entered.</summary>
+    /// <param name="tryBegin">Asked right before the code runs. False when the host has given the job back meanwhile.</param>
+    /// <returns>Null when the code did not run.</returns>
+    internal static async Task<JobOutcome?> ExecuteEnteredWorkerJobAsync(WorkerJobGrant grant, ActorAdapter adapter, WorkerEntry entry,
+        Func<bool> tryBegin, CancellationToken token, Contract.IActorType approvedHost)
+    {
+        if (!adapter.AcceptsQualifiedWorkerCallback(HeaderOf(grant, entry.Binding), entry.Binding.Parent)) return null;
+        token.ThrowIfCancellationRequested();
+        return tryBegin() ? await InvokeAsync(grant, adapter, entry, token, approvedHost) : null;
+    }
+
+    private static Contract.ActorHeader HeaderOf(WorkerJobGrant grant, WorkerCallbackBinding binding) =>
+        new(new(binding.Reference), binding.Model, grant.Job.Tenant, Contract.ActorStatus.Running, binding.Fault, null, null, binding.TypeData,
+            binding.Labels.ToDictionary(StringComparer.Ordinal));
 
     private static async Task<JobOutcome> InvokeAsync(WorkerJobGrant grant, ActorAdapter adapter, WorkerEntry entry, CancellationToken token,
         Contract.IActorType? approvedHost = null)
