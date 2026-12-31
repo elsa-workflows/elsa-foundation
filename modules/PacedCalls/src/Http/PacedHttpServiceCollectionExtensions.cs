@@ -22,9 +22,9 @@ public static class PacedHttpServiceCollectionExtensions
         else services.AddPacedEndpoint<CheckedPacedHttpCallHandler>(endpoint);
 
         var connectTimeout = endpoint.CallTimeout / 3 < LongestConnectTimeout ? endpoint.CallTimeout / 3 : LongestConnectTimeout;
-        var http = new PacedHttpEndpoint(endpoint.Name, settings, connectTimeout);
-        services.AddSingleton(http);
-        return services.AddHttpClient(http.ClientName)
+        var target = new PacedHttpTarget(endpoint.Name, settings, connectTimeout);
+        services.AddSingleton(target);
+        return services.AddHttpClient(target.ClientName)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
                 AllowAutoRedirect = false,

@@ -9,34 +9,34 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 namespace Elsa.PacedCalls.Http;
 
 /// <summary>Sends the calls of the HTTP endpoints.</summary>
-internal class PacedHttpCallHandler(IHttpClientFactory clients, IEnumerable<PacedHttpEndpoint> endpoints, IPersistenceAccessContextAccessor access,
+internal class PacedHttpCallHandler(IHttpClientFactory clients, IEnumerable<PacedHttpTarget> targets, IPersistenceAccessContextAccessor access,
     IWorkflowHttpConnectionApplier? connections = null, IRuntimeSecretMask? secrets = null) : IPacedCallHandler
 {
     private const int LargestAnswer = 256 * 1024;
 
     public async Task<CallResult> SendAsync(PacedCall call, CancellationToken cancellationToken)
     {
-        var endpoint = Find(call.Endpoint);
+        var target = Find(call.Endpoint);
         using var message = new HttpRequestMessage();
-        if (Fill(message, call.Request, endpoint.Settings.BaseAddress) is { } mistake) return CallResult.Invalid(mistake);
-        message.Headers.Add(endpoint.Settings.IdHeader, call.Id);
-        return await SendAsync(message, endpoint, endpoint.Settings.Interpret, cancellationToken);
+        if (Fill(message, call.Request, target.Settings.BaseAddress) is { } mistake) return CallResult.Invalid(mistake);
+        message.Headers.Add(target.Settings.IdHeader, call.Id);
+        return await SendAsync(message, target, target.Settings.Interpret, cancellationToken);
     }
 
-    protected PacedHttpEndpoint Find(string name) => endpoints.Single(endpoint => endpoint.Name == name);
+    protected PacedHttpTarget Find(string name) => targets.Single(target => target.Name == name);
 
     // An exception from here counts as unknown, so only what happens before the message leaves may say that nothing arrived.
-    protected async Task<CallResult> SendAsync(HttpRequestMessage message, PacedHttpEndpoint endpoint, Func<PacedHttpAnswer, CallResult> interpret,
+    protected async Task<CallResult> SendAsync(HttpRequestMessage message, PacedHttpTarget target, Func<PacedHttpAnswer, CallResult> interpret,
         CancellationToken cancellationToken)
     {
         // Each attempt has a mask of its own, because the mask lives as long as the service scope.
         const string attempt = "paced-call";
         try
         {
-            if (endpoint.Settings.Connection is { } connection && await AddCredentialsAsync(message, connection, attempt, endpoint.ConnectTimeout, cancellationToken) is { } problem)
+            if (target.Settings.Connection is { } connection && await AddCredentialsAsync(message, connection, attempt, target.ConnectTimeout, cancellationToken) is { } problem)
                 return CallResult.Unavailable(problem);
 
-            using var client = clients.CreateClient(endpoint.ClientName);
+            using var client = clients.CreateClient(target.ClientName);
             using var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             var body = await ReadAsync(response.Content, cancellationToken);
             return interpret(new(response.StatusCode, body is null ? null : secrets?.Mask(attempt, body) ?? body));
@@ -50,7 +50,7 @@ internal class PacedHttpCallHandler(IHttpClientFactory clients, IEnumerable<Pace
         }
         catch (OperationCanceledException error) when (error.InnerException is TimeoutException && !cancellationToken.IsCancellationRequested)
         {
-            return CallResult.Unavailable($"No connection to the endpoint within {endpoint.ConnectTimeout}.");
+            return CallResult.Unavailable($"No connection to the endpoint within {target.ConnectTimeout}.");
         }
         finally
         {
@@ -130,14 +130,14 @@ internal class PacedHttpCallHandler(IHttpClientFactory clients, IEnumerable<Pace
 }
 
 /// <summary>Also tests a closed endpoint, for settings with a health check path.</summary>
-internal sealed class CheckedPacedHttpCallHandler(IHttpClientFactory clients, IEnumerable<PacedHttpEndpoint> endpoints, IPersistenceAccessContextAccessor access,
+internal sealed class CheckedPacedHttpCallHandler(IHttpClientFactory clients, IEnumerable<PacedHttpTarget> targets, IPersistenceAccessContextAccessor access,
     IWorkflowHttpConnectionApplier? connections = null, IRuntimeSecretMask? secrets = null)
-    : PacedHttpCallHandler(clients, endpoints, access, connections, secrets), IPacedHealthCheck
+    : PacedHttpCallHandler(clients, targets, access, connections, secrets), IPacedHealthCheck
 {
     public async Task<bool> IsUpAsync(PacedEndpoint endpoint, CancellationToken cancellationToken)
     {
-        var http = Find(endpoint.Name);
-        using var message = new HttpRequestMessage(HttpMethod.Get, Combine(http.Settings.BaseAddress, http.Settings.HealthCheckPath!));
-        return (await SendAsync(message, http, answer => answer.ToResult(), cancellationToken)).Kind == CallResultKind.Accepted;
+        var target = Find(endpoint.Name);
+        using var message = new HttpRequestMessage(HttpMethod.Get, Combine(target.Settings.BaseAddress, target.Settings.HealthCheckPath!));
+        return (await SendAsync(message, target, answer => answer.ToResult(), cancellationToken)).Kind == CallResultKind.Accepted;
     }
 }
