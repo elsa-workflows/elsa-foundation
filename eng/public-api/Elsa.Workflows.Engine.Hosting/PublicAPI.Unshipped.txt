@@ -61,6 +61,8 @@ Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.WorkflowsEngineHosti
 Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.WorkloadClasses.get -> System.Collections.Generic.IDictionary<string!, Elsa.Workflows.Engine.Hosting.WorkloadClasses.WorkloadClassSettings!>?
 Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.WorkloadClasses.set -> void
 Elsa.Workflows.Engine.Hosting.WorkloadClasses.WorkloadClassSettings
+Elsa.Workflows.Engine.Hosting.WorkloadClasses.WorkloadClassSettings.JobPool.get -> string?
+Elsa.Workflows.Engine.Hosting.WorkloadClasses.WorkloadClassSettings.JobPool.set -> void
 Elsa.Workflows.Engine.Hosting.WorkloadClasses.WorkloadClassSettings.Number.get -> int
 Elsa.Workflows.Engine.Hosting.WorkloadClasses.WorkloadClassSettings.Number.set -> void
 Elsa.Workflows.Engine.Hosting.WorkloadClasses.WorkloadClassSettings.Sources.get -> string![]?

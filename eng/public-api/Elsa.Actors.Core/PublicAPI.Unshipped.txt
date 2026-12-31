@@ -346,6 +346,7 @@ Elsa.Actors.Core.IActorTurn.EndWithChildNotice(Elsa.Actors.Core.ActorStatus stat
 Elsa.Actors.Core.IActorTurn.Header.get -> Elsa.Actors.Core.ActorHeader!
 Elsa.Actors.Core.IActorTurn.Hold(Elsa.Actors.Core.Message! message) -> void
 Elsa.Actors.Core.IActorTurn.Inbox.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Core.Message!>!
+Elsa.Actors.Core.IActorTurn.JobPool.get -> string?
 Elsa.Actors.Core.IActorTurn.Memory.get -> object?
 Elsa.Actors.Core.IActorTurn.Memory.set -> void
 Elsa.Actors.Core.IActorTurn.Now.get -> long

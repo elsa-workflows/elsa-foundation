@@ -29,6 +29,7 @@ internal sealed class ContractTurn(Models.ITurn turn, bool structuralJournal = f
     public NativeState State { get => (NativeState)turn.State; set => turn.State = value; }
     public object? Memory { get => turn.Memory; set => turn.Memory = value; }
     public object? Ambient => turn.Ambient;
+    public string? JobPool => turn.JobPool;
     public IReadOnlyList<ActorCore.Message> Items => turn.Inbox;
 
     public bool TargetsCurrentLife(ActorCore.Message message) => true; // the foundation addressed this turn's exact ref

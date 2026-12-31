@@ -28,14 +28,14 @@ internal sealed class NativeTurn : Models.ITurn
     }
 
     public static Task<NativeTurn> StartAsync(Workflow workflow, NativeExecutionOptions? options = null, JsonObject? input = null,
-        bool supportsLabelPair = true) =>
+        bool supportsLabelPair = true, string? jobPool = null) =>
         StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(workflow), options ?? new FixtureNativeOptions()), workflow, input,
-            supportsLabelPair: supportsLabelPair);
+            supportsLabelPair: supportsLabelPair, jobPool: jobPool);
 
     /// <summary>A start of <paramref name="workflow"/> on <paramref name="model"/>, whose registry holds it.</summary>
     public static async Task<NativeTurn> StartAsync(NativeExecutionModel model, Workflow workflow, JsonObject? input = null,
         string mode = Modes.Balanced, string? triggerNode = null, JsonNode? trigger = null,
-        Models.WorkflowExecutionSubject? subject = null, bool supportsLabelPair = true, string? testScopeId = null)
+        Models.WorkflowExecutionSubject? subject = null, bool supportsLabelPair = true, string? testScopeId = null, string? jobPool = null)
     {
         var start = NativeExecutionModel.Start(workflow.Id, mode, input, triggerNode, trigger, workflow.Definition)
             with { ExecutableSelection = workflow.ExecutableSelection };
@@ -46,16 +46,16 @@ internal sealed class NativeTurn : Models.ITurn
             TestScopeId = testScopeId
         };
         var turn = new NativeTurn(instance, [new ActorCore.Message("start-1", ActorCore.Kinds.Start, start.Input)], model.CreateState(start))
-            { SupportsLabelPair = supportsLabelPair };
+            { SupportsLabelPair = supportsLabelPair, JobPool = jobPool };
         await model.TurnAsync(turn, CancellationToken.None);
         return turn;
     }
 
     /// <summary>The first turn of <paramref name="start"/> on a model other than the workflows' own.</summary>
-    public static async Task<NativeTurn> StartAsync(Models.IExecutionModel model, Models.WorkflowStart start)
+    public static async Task<NativeTurn> StartAsync(Models.IExecutionModel model, Models.WorkflowStart start, string? jobPool = null)
     {
         var instance = new Models.InstanceInfo(new ActorCore.ActorRef("instance-1"), "tenant", start.Model, start.Workflow, null);
-        var turn = new NativeTurn(instance, [new ActorCore.Message("start-1", ActorCore.Kinds.Start, start.Input)], model.CreateState(start));
+        var turn = new NativeTurn(instance, [new ActorCore.Message("start-1", ActorCore.Kinds.Start, start.Input)], model.CreateState(start)) { JobPool = jobPool };
         await model.TurnAsync(turn, CancellationToken.None);
         return turn;
     }
@@ -65,7 +65,7 @@ internal sealed class NativeTurn : Models.ITurn
     {
         var stored = JsonSerializer.Serialize((NativeState)State);
         var next = new NativeTurn(Instance, [.. Sent.Where(message => message.Target == Instance.Ref).Select(message => message.Message)],
-            JsonSerializer.Deserialize<NativeState>(stored)!, _sent) { PriorLabels = priorLabels, SupportsLabelPair = SupportsLabelPair, Memory = Memory };
+            JsonSerializer.Deserialize<NativeState>(stored)!, _sent) { PriorLabels = priorLabels, SupportsLabelPair = SupportsLabelPair, Memory = Memory, JobPool = JobPool };
         await model.TurnAsync(next, CancellationToken.None);
         return next;
     }
@@ -85,7 +85,7 @@ internal sealed class NativeTurn : Models.ITurn
     public async Task<NativeTurn> DeliverAtAsync(NativeExecutionModel model, long now, params ActorCore.Message[] messages)
     {
         var stored = JsonSerializer.Serialize((NativeState)State);
-        var next = new NativeTurn(Instance, messages, JsonSerializer.Deserialize<NativeState>(stored)!, _sent) { Now = now, SupportsLabelPair = SupportsLabelPair, Memory = Memory };
+        var next = new NativeTurn(Instance, messages, JsonSerializer.Deserialize<NativeState>(stored)!, _sent) { Now = now, SupportsLabelPair = SupportsLabelPair, Memory = Memory, JobPool = JobPool };
         await model.TurnAsync(next, CancellationToken.None);
         return next;
     }
@@ -95,7 +95,7 @@ internal sealed class NativeTurn : Models.ITurn
     {
         var instance = Instance with { Workflow = target.Id, ExecutableSelection = target.ExecutableSelection };
         var restored = JsonSerializer.Deserialize<NativeState>(JsonSerializer.SerializeToElement(checkpoint))!;
-        var next = new NativeTurn(instance, messages, restored, _sent) { Now = Now, SupportsLabelPair = SupportsLabelPair };
+        var next = new NativeTurn(instance, messages, restored, _sent) { Now = Now, SupportsLabelPair = SupportsLabelPair, JobPool = JobPool };
         await model.TurnAsync(next, CancellationToken.None);
         return next;
     }
@@ -119,6 +119,7 @@ internal sealed class NativeTurn : Models.ITurn
     public object State { get; set; }
     public object? Ambient => null;
     public object? Memory { get; set; }
+    public string? JobPool { get; private init; }
 
     public void Emit(string channel, object? item) => Emitted.Add((channel, item as JsonNode));
 

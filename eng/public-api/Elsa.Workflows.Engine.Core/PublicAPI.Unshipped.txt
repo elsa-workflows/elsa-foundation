@@ -204,6 +204,7 @@ Elsa.Workflows.Engine.Core.ITurn.Emit(string! channel, object? item) -> void
 Elsa.Workflows.Engine.Core.ITurn.Hold(Elsa.Actors.Core.Message! message) -> void
 Elsa.Workflows.Engine.Core.ITurn.Inbox.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Core.Message!>!
 Elsa.Workflows.Engine.Core.ITurn.Instance.get -> Elsa.Workflows.Engine.Core.InstanceInfo!
+Elsa.Workflows.Engine.Core.ITurn.JobPool.get -> string?
 Elsa.Workflows.Engine.Core.ITurn.Memory.get -> object?
 Elsa.Workflows.Engine.Core.ITurn.Memory.set -> void
 Elsa.Workflows.Engine.Core.ITurn.Now.get -> long

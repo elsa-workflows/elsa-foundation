@@ -60,6 +60,7 @@ internal sealed partial class ActorAdapter
         private readonly Elsa.Actors.Durable.FoundationSelfIssuer? _issueSelf;
         private readonly Func<string, string>? _rootJobHandle;
         private readonly string? _primaryChildType;
+        private readonly Func<int, string?>? _jobPoolOf;
         private TurnContributions.Builder? _contributions;
         private Elsa.Actors.Durable.InMemoryStore Store => _inMemory ?? throw new NotSupportedException("The ordinary-root provider does not implement this authored effect.");
         private readonly Elsa.Actors.Durable.TurnInput _input;
@@ -84,6 +85,7 @@ internal sealed partial class ActorAdapter
             _roots = owner.roots;
             _issueSelf = owner.issueSelf;
             _rootJobHandle = owner.rootJobHandle;
+            _jobPoolOf = owner.JobPoolOf;
             _primaryChildType = owner.auxiliaryActor is null ? null : owner.actor.Type;
             _input = input;
             Now = input.Services.Now;
@@ -114,6 +116,7 @@ internal sealed partial class ActorAdapter
         public string? State { get; set; }
         public object? Memory { get; set; }
         public object? Ambient { get; }
+        public string? JobPool => _jobPoolOf?.Invoke(_turn.Actor.Partition);
 
         void ActorCore.IRetainedRootResponseTurn.RetainFirstResponse(string key, string? payload)
         {

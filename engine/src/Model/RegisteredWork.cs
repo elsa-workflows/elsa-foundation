@@ -46,7 +46,7 @@ internal sealed partial class Burst
             EffectKeyOf(frame, IterationPath(frame)) + "/work/" + wait,
             work.Timeout ?? RegisteredWork.DefaultTimeout, publicWait == wait ? null : publicWait, work.OpeningWaitPrefix);
         var key = RegisteredWork.Key(wait);
-        var pool = options.JobPool?.Invoke(work.Name);
+        var pool = JobPool(work.Name);
         turn.StartRegisteredWork(key, arguments, NoDeadline, pool);
         _s.Waits[wait] = new(frame.Id, RegisteredWork.Kind, key)
         {

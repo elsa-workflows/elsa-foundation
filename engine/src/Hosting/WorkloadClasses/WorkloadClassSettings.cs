@@ -20,4 +20,10 @@ public sealed class WorkloadClassSettings
     /// count, not standalone ones. A workflow that a class names under <see cref="Workflows"/> is in that class whatever starts it.
     /// </summary>
     public string[]? Sources { get; set; }
+
+    /// <summary>
+    /// The worker pool for the background jobs of this class. A job that has a <see cref="JobSettings.Pool"/> of its own keeps that one.
+    /// Unset is the default pool. Every host needs the same value.
+    /// </summary>
+    public string? JobPool { get; set; }
 }

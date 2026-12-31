@@ -56,7 +56,11 @@ public static class ActorOwners
         var adapter = new ActorAdapter(store.WorkerHeaders(scope), actor, store.RootSelfIssuer, rootJobHandle: store.RootJobHandle,
             rootHeldReplies: true, auxiliaryActor: settings.AuxiliaryActor,
             local: settings.Held is not null ? (settings.Held.Pending, node) : null,
-            supported: settings.Mappings.Select(m => m.Rule).ToArray());
+            supported: settings.Mappings.Select(m => m.Rule).ToArray())
+        {
+            JobPoolOf = jobWorkers?.PoolsByGroup is not { Count: > 0 } pools ? null
+                : partition => pools.GetValueOrDefault(PartitionGroups.Of(partition, partitions))
+        };
         // A store error a drain retried is reported as a loop error of the node made below: counted, and reported once per
         // distinct error per window, so a drain the deadline kills shows why it made no progress.
         RuntimeNode? reporter = null;
