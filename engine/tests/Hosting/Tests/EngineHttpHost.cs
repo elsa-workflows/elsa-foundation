@@ -42,7 +42,7 @@ internal sealed class EngineHttpHost : IAsyncDisposable
     private readonly WebApplication _app;
     private readonly HttpClient _client = new();
 
-    private EngineHttpHost(EngineTestStores stores, string? policy)
+    private EngineHttpHost(EngineTestStores stores, string? policy, int startsPerSecond)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -62,7 +62,8 @@ internal sealed class EngineHttpHost : IAsyncDisposable
         new WorkflowsRuntimeHostingFeature
         {
             Provider = stores.Provider, SqlitePath = stores.FoundationPath, ConnectionString = stores.Foundation, PreparedStandaloneStarts = true,
-            PreparedStandaloneRequestFanOut = true, PreparedStandaloneRequestResponses = true
+            PreparedStandaloneRequestFanOut = true, PreparedStandaloneRequestResponses = true,
+            TenantRequestsPerSecond = startsPerSecond
         }.ConfigureServices(services);
         var engine = new WorkflowsEngineFeature();
         engine.ConfigureServices(services);
@@ -86,9 +87,9 @@ internal sealed class EngineHttpHost : IAsyncDisposable
 
     private EngineShellRuntime Shell => _app.Services.GetRequiredService<EngineShellRuntime>();
 
-    internal static async Task<EngineHttpHost> StartAsync(EngineTestStores stores, string? policy = null)
+    internal static async Task<EngineHttpHost> StartAsync(EngineTestStores stores, string? policy = null, int startsPerSecond = 1_000)
     {
-        var host = new EngineHttpHost(stores, policy);
+        var host = new EngineHttpHost(stores, policy, startsPerSecond);
         await using (var scope = await host.OpenScopeAsync())
             await scope.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(host._deadline.Token);
         await host.Shell.PreparePublicationsAsync(host._deadline.Token);
@@ -171,6 +172,13 @@ internal sealed class EngineHttpHost : IAsyncDisposable
         return (response.StatusCode, await response.Content.ReadAsStringAsync(_deadline.Token));
     }
 
+    /// <summary>The status of the answer, and whether it says when to try again.</summary>
+    internal async Task<(HttpStatusCode Status, bool SaysWhenToRetry)> AskForRoomAsync(string path)
+    {
+        using var response = await SendAsync(path, role: null);
+        return (response.StatusCode, response.Headers.RetryAfter is not null);
+    }
+
     internal string AddressOf(string path) => _client.BaseAddress + BasePath[1..] + path;
 
     /// <summary>Starts a run with a request, and returns when the run has come to its wait.</summary>
@@ -184,7 +192,7 @@ internal sealed class EngineHttpHost : IAsyncDisposable
     }
 
     /// <summary>Starts a run as the HTTP module does, with the id of the message in the hands of the caller.</summary>
-    internal async Task<EventReply> DeliverAsync(string path, string messageId)
+    internal async Task<EventReply> DeliverAsync(string path, string messageId, bool beforeCommit = false)
     {
         var slot = _app.Services.GetRequiredService<EngineServing>().Slots.Single(slot => slot.DefinitionId == path);
         var routes = _app.Services.GetRequiredKeyedService<ITriggerIndex>(TriggerReach.Request);
@@ -192,7 +200,7 @@ internal sealed class EngineHttpHost : IAsyncDisposable
         await using var scope = await OpenScopeAsync();
         return await scope.ServiceProvider.GetRequiredService<IWorkflowEvents>().RequestAsync(trigger.Start!.Key,
             JsonSerializer.SerializeToElement(new { method = "POST", path }),
-            new(messageId, DateTimeOffset.UtcNow.AddSeconds(10), ServedStart: trigger.ServedStart) { StartWithoutReply = true }, _deadline.Token);
+            new(messageId, DateTimeOffset.UtcNow.AddSeconds(10), beforeCommit, trigger.ServedStart) { StartWithoutReply = true }, _deadline.Token);
     }
 
     private async Task<HttpResponseMessage> SendAsync(string path, string? role)

@@ -6,7 +6,7 @@ using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 /// <summary>Which published workflows may run their first turn before anything of the run is stored.</summary>
-public sealed class EngineFirstBurstGateTests
+public sealed class EngineFirstTurnGateTests
 {
     private static readonly ExecutableNode Wait = Node("wait", Types.Event, [Literal("EventName", "ready", "String")]);
 

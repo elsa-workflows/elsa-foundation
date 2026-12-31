@@ -57,7 +57,7 @@ using Declared = Elsa.Activities;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
-/// <summary>Atomic first turn (PostgreSQL): an eligible published Balanced start runs its first burst and commits it in one transaction, covered by its activation's protection row.</summary>
+/// <summary>Atomic first turn (PostgreSQL): an eligible published Balanced start runs its first turn and commits it in one transaction, covered by its activation's protection row.</summary>
 public sealed partial class EnginePublishedExecuteTests
 {
     [Theory]
@@ -196,7 +196,7 @@ public sealed partial class EnginePublishedExecuteTests
         var shared = database.ConnectionString;
         var edge = new SlotLockEdge();
         await using var app = await BuildAtomicHostAsync(shared, shared, edge, token, firstTurn: true, owners);
-        // Eligible: a Sequence of literal WriteLines ends Finished in its first burst with nothing sent.
+        // Eligible: a Sequence of literal WriteLines ends Finished in its first turn with nothing sent.
         var eligible = ExecutableOf("first-turn-eligible", "first-turn-eligible", Sequence("sequence",
             WriteLine("first", Literal("text", "first line")), WriteLine("second", Literal("text", "second line"))));
         var retracted = ExecutableOf("first-turn-retracted", "first-turn-retracted", Sequence("sequence",
@@ -233,7 +233,7 @@ public sealed partial class EnginePublishedExecuteTests
             var bound = EmbeddedActorTenant.Bind(Scope.Value);
             var reads = await shell.ReadAsync(token);
 
-            // The receipt already carries the committed end of the first burst. A new owner can briefly hold no partition;
+            // The receipt already carries the committed end of the first turn. A new owner can briefly hold no partition;
             // such a start takes durable admission, so retry until an owner takes one inline.
             WorkflowExecutionStartDispatchView first;
             List<ActorCore.ActorRef> admittedDurably = [];
@@ -370,8 +370,8 @@ public sealed partial class EnginePublishedExecuteTests
                 return secondOfRepeated.Value;
             });
         var terminal = ExecutableOf("recorded-terminal", "recorded-terminal", Sequence("sequence",
-            WriteLine("only", Literal("text", "terminal first burst"))));
-        // A first burst that stops at a Delay commits on the owner with the timer it sends.
+            WriteLine("only", Literal("text", "terminal first turn"))));
+        // A first turn that stops at a Delay commits on the owner with the timer it sends.
         var waiting = ExecutableOf("recorded-waiting", "recorded-waiting", Sequence("sequence",
             Node("delay", Types.Delay, [Literal("Duration", "00:00:01", "TimeSpan")])));
         await app.Services.GetRequiredService<EngineShellRuntime>().PrepareStoreAsync(token);
@@ -755,7 +755,7 @@ public sealed partial class EnginePublishedExecuteTests
             Assert.Equal(1, (await ReadStoredRunAsync(engine, forked.WorkflowExecutionId!, token)).Revision);
             await AssertWrittenInOneTransactionAsync(runtime, [forked.WorkflowExecutionId!], token);
 
-            // A first burst that stops at one Delay commits on the owner. Execute answers long before the 5 seconds are
+            // A first turn that stops at one Delay commits on the owner. Execute answers long before the 5 seconds are
             // over. The timer row the test then reads was written by the transaction that wrote the birth, the waiting
             // checkpoint and the history row (no pin: the protection row covers it), and Execute answers after that transaction, so the row was there
             // before the answer.

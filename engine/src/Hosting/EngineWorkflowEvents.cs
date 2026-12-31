@@ -89,8 +89,8 @@ internal sealed class EngineWorkflowEvents(EngineShellRuntime runtime, ActorCore
     }
 
     /// <summary>
-    /// Runs the first turn of a run that is to be stored on an owner in this host, and stores both in one commit. Null when nothing was stored, so that
-    /// the start takes the ordinary way.
+    /// Runs the first turn of a run that is to be stored on an owner in this host, and stores both in one commit. Null when nothing was stored: the start
+    /// then takes the ordinary way, which can place it with another host or say when to try again.
     /// </summary>
     private async ValueTask<EventReply?> RequestFirstTurnAsync(EngineServedSlot slot, ActorCore.StartSpec start, RequestOptions options,
         CancellationToken cancellationToken)
@@ -103,7 +103,7 @@ internal sealed class EngineWorkflowEvents(EngineShellRuntime runtime, ActorCore
         return outcome.Disposition switch
         {
             InlineStartDisposition.Committed when options.StartWithoutReply => new(EventReplyStatus.Accepted, RunId: outcome.Actor?.Id),
-            InlineStartDisposition.Refused or InlineStartDisposition.Unavailable when outcome.RefusalReason is null => null,
+            InlineStartDisposition.Refused or InlineStartDisposition.Unavailable => null,
             _ => DescribeUnanswered(outcome)
         };
     }

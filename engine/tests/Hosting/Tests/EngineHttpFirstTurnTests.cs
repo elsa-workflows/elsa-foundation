@@ -66,20 +66,64 @@ public sealed class EngineHttpFirstTurnTests
     }
 
     [SkippableFact]
-    public async Task A_message_that_arrives_twice_starts_one_run()
+    public async Task Values_that_the_first_turn_records_are_stored_with_the_start()
+    {
+        await using var fixture = await Fixture.StartAsync();
+        await fixture.Host.PublishAsync(Endpoint("greeting", Respond("hello")));
+        await fixture.UntilAnOwnerTakesStartsAsync("greeting");
+        await fixture.Host.PublishAsync(WithValueRecording(Endpoint("recorded", Respond("noted"))));
+
+        Assert.Equal((HttpStatusCode.OK, "noted"), await fixture.Host.AskAsync("recorded"));
+
+        await fixture.AssertFirstTurnSharedItsCommitAsync();
+        Assert.NotEqual(0, await fixture.CountRecordedValuesAsync());
+    }
+
+    [SkippableFact]
+    public async Task A_workflow_that_allows_one_run_at_a_time_is_admitted_before_its_first_turn()
+    {
+        await using var fixture = await Fixture.StartAsync();
+        await fixture.Host.PublishAsync(Endpoint("greeting", Respond("hello")));
+        await fixture.UntilAnOwnerTakesStartsAsync("greeting");
+        await fixture.Host.PublishAsync(WithActivationStrategy(Order(), "Singleton"));
+
+        await fixture.Host.StartAsync("order", role: null);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await fixture.Host.AskAsync("order")).Status);
+        await fixture.AssertFirstTurnSharedItsCommitAsync(runs: 1, shared: 0);
+    }
+
+    [SkippableFact]
+    public async Task A_request_over_the_limit_is_told_when_to_try_again()
+    {
+        await using var fixture = await Fixture.StartAsync(startsPerSecond: 2);
+        await fixture.Host.PublishAsync(Endpoint("greeting", Respond("hello")));
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => fixture.Host.AskForRoomAsync("greeting")));
+
+        Assert.Contains((HttpStatusCode.OK, false), answers);
+        Assert.Contains((HttpStatusCode.TooManyRequests, true), answers);
+        Assert.All(answers, answer => Assert.True(answer is (HttpStatusCode.OK, false) or (HttpStatusCode.TooManyRequests, true), $"{answer}"));
+    }
+
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_message_that_arrives_twice_starts_one_run(bool admittedFirst)
     {
         await using var fixture = await Fixture.StartAsync();
         await fixture.Host.PublishAsync(Endpoint("greeting", Respond("hello")));
         await fixture.UntilAnOwnerTakesStartsAsync("greeting");
         await fixture.Host.PublishAsync(Order());
 
-        var first = await fixture.Host.DeliverAsync("order", "message-1");
+        // A caller that takes its answer before the commit always gets the ordinary way.
+        var first = await fixture.Host.DeliverAsync("order", "message-1", beforeCommit: admittedFirst);
         var second = await fixture.Host.DeliverAsync("order", "message-1");
 
         Assert.Equal(EventReplyStatus.Accepted, first.Status);
         Assert.NotNull(first.RunId);
         Assert.Equal(first, second);
-        await fixture.AssertFirstTurnSharedItsCommitAsync();
+        await fixture.AssertFirstTurnSharedItsCommitAsync(runs: 1, shared: admittedFirst ? 0 : 1);
     }
 
     private static WorkflowExecutable Order() => ExecutableOf("order", "order", Sequence("sequence", Start("order", "Async"),
@@ -102,11 +146,11 @@ public sealed class EngineHttpFirstTurnTests
 
         internal EngineHttpHost Host { get; }
 
-        internal static async Task<Fixture> StartAsync()
+        internal static async Task<Fixture> StartAsync(int startsPerSecond = 1_000)
         {
             ServerTestDatabase.RequirePostgreSql();
             var stores = await EngineTestStores.CreateSharedAsync(CancellationToken.None);
-            return new(stores, await EngineHttpHost.StartAsync(stores));
+            return new(stores, await EngineHttpHost.StartAsync(stores, startsPerSecond: startsPerSecond));
         }
 
         /// <summary>An owner that holds no partition yet leaves the start to the ordinary way, so the tests begin after the first one that it took.</summary>
@@ -123,8 +167,16 @@ public sealed class EngineHttpFirstTurnTests
         }
 
         /// <summary>Asserts that exactly <paramref name="runs"/> runs were added since, each in one transaction with what its first turn left.</summary>
-        internal async Task AssertFirstTurnSharedItsCommitAsync(int runs = 1) =>
-            Assert.Equal((_before.Runs + runs, _before.Shared + runs), await CountAsync());
+        internal Task AssertFirstTurnSharedItsCommitAsync(int runs = 1) => AssertFirstTurnSharedItsCommitAsync(runs, runs);
+
+        internal async Task AssertFirstTurnSharedItsCommitAsync(int runs, int shared) =>
+            Assert.Equal((_before.Runs + runs, _before.Shared + shared), await CountAsync());
+
+        internal async Task<int> CountRecordedValuesAsync()
+        {
+            await using var engine = ServerTestDatabase.OpenEngine(_stores.Runtime);
+            return await engine.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM "elsa_engine_recorded_value" """).SingleAsync();
+        }
 
         internal async Task<int> CountFaultedAsync()
         {

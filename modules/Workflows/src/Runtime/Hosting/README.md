@@ -55,11 +55,11 @@ When storage fails around COMMIT and the outcome cannot be read back within the 
 
 ## Atomic first turn
 
-`AtomicFirstTurn` follows `AtomicAdmission` by default and needs it. When it is on, Execute and an HTTP request that starts a workflow run the first turn of an eligible published Balanced workflow on an owner in the receiving host and commit the result in one transaction: executable protection, start receipt, actor birth, first checkpoint, history, output, and what the turn leaves behind when it waits: its timers, event waits and background jobs. The caller is answered after that COMMIT. The receipt of Execute carries the committed status of the run; an HTTP request gets the response of the workflow.
+`AtomicFirstTurn` follows `AtomicAdmission` by default and needs it. When it is on, Execute and an HTTP request that starts a workflow run the first turn of an eligible published Balanced workflow on an owner in the receiving host and commit the result in one transaction: executable protection, start receipt, actor birth, first checkpoint, history, output, and what the turn leaves behind when it waits: its timers, event waits and background jobs. The caller is answered after that COMMIT, also an HTTP request that doesn't wait for a response. The receipt of Execute carries the committed status of the run; an HTTP request gets the response of the workflow.
 
 A workflow is eligible when its first turn can be thrown away and run again without anyone outside noticing. The rule covers every activity in the workflow, because the first turn may reach any of them:
 
-- the activity declares `[ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]`, or it runs in the background, so that it only starts after the commit;
+- the activity declares `[ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]`, only arranges other activities, or runs in the background, so that it only starts after the commit;
 - it doesn't use the workflow state directly, has no secret reference and names no workflow that it may start;
 - no variable, input, output or result is kept by a storage driver of the host.
 
@@ -71,9 +71,9 @@ Outcomes of an eligible start:
 
 - Committed: the run is recorded. It is finished or faulted, or it is Running and waits.
 - Not committed on the owner, with nothing recorded: the host admits the same operation through durable admission, and that answer is returned. Causes: the publication was replaced or retracted before the commit locked it (durable admission then answers 409); the operation was admitted before (durable admission answers with the first run; Execute mints a new operation id per request today, so this needs a client idempotency key); the start was older than 10 seconds at the commit.
-- Unknown (504): the owner lost its lease or its fence, a storage failure hid the outcome, or the 10 second wait ended. The run may be recorded.
+- Unknown (504 from Execute, 503 for an HTTP request): the owner lost its lease or its fence, a storage failure hid the outcome, or the 10 second wait ended. The run may be recorded.
 
-Both routes keep one receipt per operation id, so a repeated operation is answered with the first run whichever route each attempt takes. The first turn keeps its receipt for the same window as durable admission. A start that the owner answers `Refused` with an admission limit is not admitted durably: that refusal is the answer. `Unavailable` goes to durable admission, also when the cause is the tenant's rate: both routes share that limit, but durable admission can still answer a repeated operation with its first run. A start that ran its first burst on the owner and is then admitted durably counts twice, because it runs twice.
+Both routes keep one receipt per operation id, so a repeated operation is answered with the first run whichever route each attempt takes. The first turn keeps its receipt for the same window as durable admission. An admission limit is no reason to refuse a start at once: durable admission can place it with an owner that has room, answer a repeated operation with its first run, or refuse it with the time to wait. Both routes share the tenant's rate. A start that ran its first turn on the owner and is then admitted durably counts twice, because it runs twice.
 
 The owner commits a batch in steps under the same fences. Everything that is not such a start commits first, in the ordinary commit. Then the starts commit, one transaction per publication and at most 16 starts per transaction, each with its pins, receipts, births, checkpoints and history. A step of starts that is refused refuses only its own starts, which then go to durable admission; the steps after it are tried on their own. Every step is checked against the lease budget of the whole batch, so a step that comes too late is refused. When a step fails after an earlier step of the same batch committed, the owner treats the outcome as unknown and recovers from the store; starts of that batch that have no answer yet get 504, also when their own step committed.
 

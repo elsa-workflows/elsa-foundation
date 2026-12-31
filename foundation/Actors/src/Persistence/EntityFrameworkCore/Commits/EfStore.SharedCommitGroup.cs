@@ -104,7 +104,7 @@ internal sealed partial class EfStore
         return shares;
     }
 
-    // Owners hold disjoint partitions, and a member's sends (the timer of a start that waits) stay inside its own fenced
+    // Owners hold disjoint partitions, and a member's sends (such as the timer of a start that waits) stay inside its own fenced
     // partitions: the merged writer takes a hand-over epoch from the fences of the whole group. Two attempts of one
     // operation (an idempotency key sent twice) cannot share the statement that writes their receipt. A group that is
     // not so is committed member by member, and the receipt then answers the later attempt.
