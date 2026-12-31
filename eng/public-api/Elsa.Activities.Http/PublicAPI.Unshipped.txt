@@ -133,6 +133,8 @@ Elsa.Activities.Http.Sending.SendHttpRequest.ContentType.get -> string?
 Elsa.Activities.Http.Sending.SendHttpRequest.ContentType.set -> void
 Elsa.Activities.Http.Sending.SendHttpRequest.ExpectedStatusCodes.get -> System.Collections.Generic.ICollection<int>?
 Elsa.Activities.Http.Sending.SendHttpRequest.ExpectedStatusCodes.set -> void
+Elsa.Activities.Http.Sending.SendHttpRequest.FailWhenRequestFails.get -> bool
+Elsa.Activities.Http.Sending.SendHttpRequest.FailWhenRequestFails.set -> void
 Elsa.Activities.Http.Sending.SendHttpRequest.Method.get -> string?
 Elsa.Activities.Http.Sending.SendHttpRequest.Method.set -> void
 Elsa.Activities.Http.Sending.SendHttpRequest.RequestHeaders.get -> System.Collections.Generic.IDictionary<string!, string![]!>?

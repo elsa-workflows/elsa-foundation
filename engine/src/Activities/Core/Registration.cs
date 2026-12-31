@@ -90,6 +90,10 @@ public sealed record BackgroundPlacement(string? TimeoutInput, long DefaultTimeo
 {
     internal const int DefaultFirstRetryDelayMilliseconds = 5_000;
 
+    /// <summary>The key of the input that <see cref="BackgroundAttribute.TimeoutFaultInput"/> names.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TimeoutFaultInput { get; init; }
+
     /// <inheritdoc cref="BackgroundAttribute.MaxAttempts"/>
     public int MaxAttempts { get; init; } = 1;
 

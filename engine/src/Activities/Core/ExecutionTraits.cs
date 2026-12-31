@@ -23,6 +23,12 @@ public sealed class BackgroundAttribute : Attribute
     public string? TimeoutOutcome { get; init; }
 
     /// <summary>
+    /// A boolean input, named as <see cref="TimeoutInput"/> is, with which a workflow lets the activity fault when the time limit
+    /// passes, instead of selecting <see cref="TimeoutOutcome"/>.
+    /// </summary>
+    public string? TimeoutFaultInput { get; init; }
+
+    /// <summary>
     /// How often the activity runs at most when it reports a fault with <see cref="ActivityFault.IsRetryable"/>. One, the default, never
     /// runs it again. A host can change the number, but it cannot turn retries on for an activity that leaves them off.
     /// </summary>

@@ -493,7 +493,28 @@ public sealed class InstalledCredentialAndBackgroundTests
 
         Assert.Equal(Contract.ActorStatus.Faulted, done.Status);
         Assert.Equal("job", done.Output?["Code"]?.GetValue<string>());
-        Assert.Equal("timeout", done.Output?["Message"]?.GetValue<string>());
+        Assert.Equal("The activity did not finish within its time limit.", done.Output?["Message"]?.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_workflow_can_let_a_time_limit_fault_instead_of_selecting_the_outcome(bool faults)
+    {
+        var node = new Native.Node("partner", typeof(Native.RegisteredLeaf))
+        {
+            Hosted = new Native.HostedActivityRef(Alias) { Background = new(null, 50, "TimedOut", "failWhenLate") }
+        };
+        node.Inputs["failWhenLate"] = Native.Binding.Literal(JsonValue.Create(faults));
+        var workflow = Native.Wf.Workflow("background", node);
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
+            new FixtureNativeOptions { RunRegisteredLeaf = Hang(ignoresCancellation: false) });
+        var first = await NativeTurn.StartAsync(model, workflow);
+        var (key, arguments) = Assert.Single(first.Jobs);
+
+        var result = Assert.IsType<Native.BackgroundResult>(await model.ExecuteJobAsync(new TenantJob(first.Instance.Ref, key, arguments, Tenant), CancellationToken.None));
+
+        Assert.Equal(faults ? ("Faulted", "The activity did not finish within its time limit.") : ("TimedOut", null), (result.Outcome, result.Fault?.Message));
     }
 
     // The host gives a cancelled job back, or its workflow is gone. Neither is a timeout.
