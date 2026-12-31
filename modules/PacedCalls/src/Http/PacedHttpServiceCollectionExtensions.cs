@@ -25,13 +25,13 @@ public static class PacedHttpServiceCollectionExtensions
         var http = new PacedHttpEndpoint(endpoint.Name, settings, connectTimeout);
         services.AddSingleton(http);
         return services.AddHttpClient(http.ClientName)
-            .UseSocketsHttpHandler((handler, _) =>
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
-                handler.AllowAutoRedirect = false;
-                handler.UseCookies = false;
-                handler.ConnectTimeout = connectTimeout;
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                ConnectTimeout = connectTimeout,
                 // A call that leaves just when the server closes an idle connection ends as unknown, so close it first.
-                handler.PooledConnectionIdleTimeout = IdleTimeout;
+                PooledConnectionIdleTimeout = IdleTimeout
             })
             // Hosts often give every client a handler that retries, and that could make the endpoint act twice.
             .ConfigureAdditionalHttpMessageHandlers((handlers, _) => handlers.Clear())

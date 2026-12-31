@@ -44,8 +44,9 @@ internal class PacedHttpCallHandler(IHttpClientFactory clients, IEnumerable<Pace
         catch (HttpRequestException error) when (error.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError
             or HttpRequestError.SecureConnectionError or HttpRequestError.ProxyTunnelError)
         {
-            // The message can hold the address of a proxy, with its password.
-            return CallResult.Unavailable($"No connection to the endpoint ({error.HttpRequestError}).");
+            // Of a proxy, the message can hold the address with its password.
+            var cause = error.HttpRequestError == HttpRequestError.ProxyTunnelError ? "The proxy refused it." : error.Message;
+            return CallResult.Unavailable($"No connection to the endpoint. {cause}");
         }
         catch (OperationCanceledException error) when (error.InnerException is TimeoutException && !cancellationToken.IsCancellationRequested)
         {
