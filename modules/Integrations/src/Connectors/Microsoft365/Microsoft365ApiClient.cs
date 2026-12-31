@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -20,7 +19,7 @@ internal sealed class Microsoft365ApiClient(
     HttpClient http,
     ApplyMicrosoft365Connection applyBoundConnection,
     Uri graphBaseUri,
-    Microsoft365RetryOptions? retry = null,
+    ConnectorRetryPolicy retry,
     Microsoft365UploadOptions? upload = null)
 {
     private static readonly string[] MicrosoftUploadHosts =
@@ -32,7 +31,6 @@ internal sealed class Microsoft365ApiClient(
         "onedrive.com"
     ];
 
-    private readonly Microsoft365RetryOptions _retry = retry ?? Microsoft365RetryOptions.Default;
     private readonly Microsoft365UploadOptions _upload = upload ?? Microsoft365UploadOptions.Default;
     private readonly Uri _graphBaseUri = NormalizeBase(graphBaseUri);
 
@@ -259,10 +257,9 @@ internal sealed class Microsoft365ApiClient(
         string requiredScope,
         bool allowNotFound)
     {
-        var attempts = Math.Max(1, _retry.MaxAttempts);
         var waited = TimeSpan.Zero;
 
-        for (var attempt = 1; attempt <= attempts; attempt++)
+        for (var attempt = 1; attempt <= retry.MaxAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var dispatched = await SendOnceWithAuthRefreshAsync(
@@ -274,7 +271,7 @@ internal sealed class Microsoft365ApiClient(
             var code = (int)dispatched.Status;
             if (ShouldRetryStatus(code, dispatched.Method))
             {
-                if (attempt >= attempts)
+                if (attempt >= retry.MaxAttempts)
                 {
                     throw new Microsoft365ApiException(
                         Microsoft365ErrorCodes.RateLimited,
@@ -282,8 +279,8 @@ internal sealed class Microsoft365ApiClient(
                         isRetryable: true);
                 }
 
-                var delay = CapDelay(dispatched.RetryAfter ?? _retry.DefaultRetryAfter);
-                if (waited + delay > _retry.MaxTotalWait)
+                var delay = dispatched.RetryAfter;
+                if (delay > retry.MaxTotalWait - waited)
                 {
                     throw new Microsoft365ApiException(
                         Microsoft365ErrorCodes.RateLimited,
@@ -292,7 +289,7 @@ internal sealed class Microsoft365ApiClient(
                 }
 
                 waited += delay;
-                await DelayAsync(delay, cancellationToken).ConfigureAwait(false);
+                await retry.DelayAsync(delay, cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
@@ -352,7 +349,7 @@ internal sealed class Microsoft365ApiClient(
             content,
             response.Content.Headers.ContentType?.ToString(),
             ReadFileName(response),
-            ReadRetryAfter(response),
+            retry.GetDelay(response.Headers),
             canRefresh,
             request.Method);
     }
@@ -454,48 +451,6 @@ internal sealed class Microsoft365ApiClient(
         return (Microsoft365ErrorCodes.HttpError, $"Microsoft Graph HTTP {status}.");
     }
 
-    private async Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken)
-    {
-        if (_retry.DelayAsync is not null)
-        {
-            await _retry.DelayAsync(delay, cancellationToken).ConfigureAwait(false);
-            return;
-        }
-
-        if (delay <= TimeSpan.Zero)
-            return;
-
-        await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
-    }
-
-    private TimeSpan CapDelay(TimeSpan delay)
-    {
-        if (delay < TimeSpan.Zero)
-            delay = TimeSpan.Zero;
-        return delay > _retry.MaxRetryAfter ? _retry.MaxRetryAfter : delay;
-    }
-
-    private static TimeSpan? ReadRetryAfter(HttpResponseMessage response)
-    {
-        if (response.Headers.RetryAfter?.Delta is { } delta)
-            return delta < TimeSpan.Zero ? TimeSpan.Zero : delta;
-
-        if (response.Headers.RetryAfter?.Date is { } date)
-        {
-            var until = date - DateTimeOffset.UtcNow;
-            return until < TimeSpan.Zero ? TimeSpan.Zero : until;
-        }
-
-        if (response.Headers.TryGetValues("Retry-After", out var values))
-        {
-            var raw = values.FirstOrDefault();
-            if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds) && seconds >= 0)
-                return TimeSpan.FromSeconds(seconds);
-        }
-
-        return null;
-    }
-
     private Uri GraphUri(string relativePath, string? query = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
@@ -566,7 +521,7 @@ internal sealed class Microsoft365ApiClient(
         byte[] Content,
         string? ContentType,
         string? FileName,
-        TimeSpan? RetryAfter,
+        TimeSpan RetryAfter,
         bool CanRefresh,
         HttpMethod Method);
 }

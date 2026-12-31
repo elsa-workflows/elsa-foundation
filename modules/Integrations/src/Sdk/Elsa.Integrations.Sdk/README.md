@@ -4,6 +4,14 @@ Elsa Integrations SDK v1. Elsa 4 only. Preview pin: base types are not contract-
 
 One NuGet package per connector contains activity classes and one extension method that registers them with `AddActivity<T>()`. The registration reads the class's attributes; there is no second catalog and no manifest file.
 
+## Retry timing
+
+Slack and Microsoft 365 decide which requests are safe to repeat. Both use the scoped
+`ConnectorRetryPolicy` registered by `AddElsaIntegrationsRuntime`. It reads absolute
+`Retry-After` dates and waits using the host's `TimeProvider`, falling back to the system
+clock. The default allows three attempts, with at most 30 seconds per wait and 60 seconds
+in total. Register a policy before adding the connector to supply different limits.
+
 ## Contract
 
 1. **One registration.** The host calls the connector's extension method, which calls `AddActivity<T>()` for each class. An unregistered class is not in the catalog and does not run.

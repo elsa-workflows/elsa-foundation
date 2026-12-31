@@ -15,8 +15,9 @@ namespace Elsa.Integrations.Connectors.Slack.Activities;
 public sealed class ReplyInThread(
     IHttpClientFactory httpClientFactory,
     IHttpConnectionApplicator connectionApplicator,
-    ILoggerFactory loggerFactory)
-    : SlackActivity<SlackMessageResult>(httpClientFactory, connectionApplicator, loggerFactory)
+    ILoggerFactory loggerFactory,
+    ConnectorRetryPolicy? retryPolicy = null)
+    : SlackActivity<SlackMessageResult>(httpClientFactory, connectionApplicator, loggerFactory, retryPolicy)
 {
     [ActivityInput(Tier = InputTier.Essential)]
     [Required]

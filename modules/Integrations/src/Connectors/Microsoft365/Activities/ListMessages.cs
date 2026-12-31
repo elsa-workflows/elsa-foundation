@@ -1,5 +1,6 @@
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
+using Elsa.Integrations.Sdk.Delivery;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
@@ -7,8 +8,9 @@ namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 [Version("1.0.1")]
 public sealed class ListMessages(
     IHttpClientFactory httpClientFactory,
-    IHttpConnectionApplicator connectionApplicator)
-    : Microsoft365Activity<IReadOnlyList<GraphMessage>>(httpClientFactory, connectionApplicator)
+    IHttpConnectionApplicator connectionApplicator,
+    ConnectorRetryPolicy? retryPolicy = null)
+    : Microsoft365Activity<IReadOnlyList<GraphMessage>>(httpClientFactory, connectionApplicator, retryPolicy)
 {
     [ActivityInput(Key = nameof(Folder), DisplayName = "Folder", Tier = InputTier.Optional, Description = "Mail folder id or well-known name. Default inbox. Requires Mail.Read.")]
     public string? Folder { get; set; }

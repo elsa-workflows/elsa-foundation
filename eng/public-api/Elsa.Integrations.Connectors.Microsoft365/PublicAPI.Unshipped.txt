@@ -4,7 +4,7 @@ Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.Attendees.get -
 Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.Attendees.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.Body.get -> string?
 Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.Body.set -> void
-Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.CreateEvent(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.CreateEvent(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy? retryPolicy = null) -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.End.get -> System.DateTimeOffset
 Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.End.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.Location.get -> string?
@@ -18,7 +18,7 @@ Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.TimeZone.set ->
 Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.UserId.get -> string?
 Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.UserId.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile
-Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile.DownloadFile(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile.DownloadFile(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy? retryPolicy = null) -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile.DriveId.get -> string?
 Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile.DriveId.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile.ItemId.get -> string?
@@ -28,13 +28,13 @@ Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile.ItemPath.set -
 Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile.UserId.get -> string?
 Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile.UserId.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.GetUser
-Elsa.Integrations.Connectors.Microsoft365.Activities.GetUser.GetUser(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.GetUser.GetUser(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy? retryPolicy = null) -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.GetUser.UserId.get -> string!
 Elsa.Integrations.Connectors.Microsoft365.Activities.GetUser.UserId.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents
 Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents.EndDateTime.get -> System.DateTimeOffset
 Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents.EndDateTime.set -> void
-Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents.ListEvents(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents.ListEvents(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy? retryPolicy = null) -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents.MaxItems.get -> int?
 Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents.MaxItems.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents.StartDateTime.get -> System.DateTimeOffset
@@ -48,7 +48,7 @@ Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.Filter.get -> 
 Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.Filter.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.Folder.get -> string?
 Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.Folder.set -> void
-Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.ListMessages(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.ListMessages(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy? retryPolicy = null) -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.MaxItems.get -> int?
 Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.MaxItems.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.Top.get -> int?
@@ -66,7 +66,7 @@ Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.Con
 Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.ContentType.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.IfUncertain.get -> Elsa.Integrations.Sdk.Delivery.UncertainDelivery
 Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.IfUncertain.set -> void
-Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.PostTeamsChannelMessage(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.PostTeamsChannelMessage(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy? retryPolicy = null) -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.TeamId.get -> string!
 Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.TeamId.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail
@@ -82,7 +82,7 @@ Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.IfUncertain.get ->
 Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.IfUncertain.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.SaveToSentItems.get -> bool
 Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.SaveToSentItems.set -> void
-Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.SendMail(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.SendMail(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy? retryPolicy = null) -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.Subject.get -> string!
 Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.Subject.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.To.get -> string!
@@ -100,7 +100,7 @@ Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.FileName.get -> 
 Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.FileName.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.ItemPath.get -> string?
 Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.ItemPath.set -> void
-Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.UploadFile(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.UploadFile(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy? retryPolicy = null) -> void
 Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.UserId.get -> string?
 Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.UserId.set -> void
 Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage
@@ -200,7 +200,7 @@ Elsa.Integrations.Connectors.Microsoft365.Microsoft365Activity<TResult>.Connecti
 Elsa.Integrations.Connectors.Microsoft365.Microsoft365Activity<TResult>.Connection.set -> void
 Elsa.Integrations.Connectors.Microsoft365.Microsoft365Activity<TResult>.GraphBaseUrl.get -> string?
 Elsa.Integrations.Connectors.Microsoft365.Microsoft365Activity<TResult>.GraphBaseUrl.set -> void
-Elsa.Integrations.Connectors.Microsoft365.Microsoft365Activity<TResult>.Microsoft365Activity(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Connectors.Microsoft365.Microsoft365Activity<TResult>.Microsoft365Activity(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy? retryPolicy = null) -> void
 Elsa.Integrations.Connectors.Microsoft365.Microsoft365ConnectorExtensions
 override Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage.Equals(object? obj) -> bool
 override Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage.GetHashCode() -> int

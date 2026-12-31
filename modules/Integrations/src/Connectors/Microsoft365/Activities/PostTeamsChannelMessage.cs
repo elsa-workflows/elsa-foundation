@@ -14,8 +14,9 @@ namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 [RefusesSecretBinding(nameof(Attachments), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class PostTeamsChannelMessage(
     IHttpClientFactory httpClientFactory,
-    IHttpConnectionApplicator connectionApplicator)
-    : Microsoft365Activity<GraphChatMessage>(httpClientFactory, connectionApplicator)
+    IHttpConnectionApplicator connectionApplicator,
+    ConnectorRetryPolicy? retryPolicy = null)
+    : Microsoft365Activity<GraphChatMessage>(httpClientFactory, connectionApplicator, retryPolicy)
 {
     [ActivityInput(Key = nameof(TeamId), DisplayName = "Team id", Tier = InputTier.Essential, Description = "Requires ChannelMessage.Send.")]
     [Required]

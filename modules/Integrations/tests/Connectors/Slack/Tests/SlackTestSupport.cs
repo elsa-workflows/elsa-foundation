@@ -2,7 +2,6 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities;
-using Elsa.Integrations.Connectors.Slack;
 using Elsa.Integrations.Sdk.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -13,9 +12,13 @@ internal static class SlackTestSupport
     public const string ConnectionName = "slack";
     public const string Token = "xoxb-super-secret-token-value";
 
-    public static ConnectorHarness CreateHarness()
+    public static ConnectorHarness CreateHarness(Action<IServiceCollection>? configure = null)
     {
-        var harness = ConnectorHarness.Create(configure: services => services.AddSlackConnector());
+        var harness = ConnectorHarness.Create(configure: services =>
+        {
+            configure?.Invoke(services);
+            services.AddSlackConnector();
+        });
         harness.Connections.Add(ConnectionName, "Bearer", Token);
         return harness;
     }

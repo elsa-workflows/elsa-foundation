@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
+using Elsa.Integrations.Sdk.Delivery;
 using Microsoft.Graph.Models;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
@@ -12,8 +13,9 @@ namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 [RefusesSecretBinding(nameof(Body), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class CreateEvent(
     IHttpClientFactory httpClientFactory,
-    IHttpConnectionApplicator connectionApplicator)
-    : Microsoft365Activity<GraphEvent>(httpClientFactory, connectionApplicator)
+    IHttpConnectionApplicator connectionApplicator,
+    ConnectorRetryPolicy? retryPolicy = null)
+    : Microsoft365Activity<GraphEvent>(httpClientFactory, connectionApplicator, retryPolicy)
 {
     [ActivityInput(Key = nameof(Subject), DisplayName = "Subject", Tier = InputTier.Essential, Description = "Requires Calendars.ReadWrite.")]
     [Required]
