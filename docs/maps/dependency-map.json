@@ -5805,6 +5805,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Locking.Core",
+          "path": "foundation/Locking/src/Core/Elsa.Locking.Core.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Modularity.Core",
           "path": "foundation/Modularity/src/Core/Elsa.Modularity.Core.csproj"
         },
