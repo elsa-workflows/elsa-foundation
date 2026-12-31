@@ -4,24 +4,34 @@ using Microsoft.AspNetCore.Http;
 
 namespace Elsa.Decisions.Workflows;
 
-/// <summary>Host replacement contract for decision source access at workflow publication.</summary>
+/// <summary>Checks the current publisher's access before loading a decision source for a workflow.</summary>
 [ReplacementContract]
 public interface IDecisionPublicationAuthorizer
 {
-    ValueTask EnsureAsync(string tenantId, string assetId, CancellationToken cancellationToken = default);
+    /// <summary>Require read and source access to the asset in this tenant. Throw when access is denied.</summary>
+    Task EnsureAsync(string tenantId, string assetId, CancellationToken cancellationToken = default);
 }
 
-internal sealed class DecisionPublicationAuthorizer(IHttpContextAccessor context, IPermissionAuthorizationService authorization)
+internal sealed class MissingPublicationAuthorizer : IDecisionPublicationAuthorizer
+{
+    public Task EnsureAsync(string tenantId, string assetId, CancellationToken cancellationToken = default) =>
+        Task.FromException(new DecisionInvocationException("forbidden", "This host has no decision publication authorizer."));
+}
+
+internal sealed class HttpDecisionPublicationAuthorizer(IHttpContextAccessor context, IPermissionAuthorizationService authorization)
     : IDecisionPublicationAuthorizer
 {
-    public async ValueTask EnsureAsync(string tenantId, string assetId, CancellationToken cancellationToken = default)
+    public async Task EnsureAsync(string tenantId, string assetId, CancellationToken cancellationToken = default)
     {
         var principal = context.HttpContext?.User;
-        if (principal?.Identity?.IsAuthenticated != true) throw Refused();
+        if (principal?.Identity?.IsAuthenticated != true)
+            throw Refused();
+
         foreach (var permission in new[] { DecisionPermissions.Read, DecisionPermissions.Source })
         {
             var result = await authorization.AuthorizeAsync(new(principal, permission, tenantId, assetId), cancellationToken);
-            if (!result.Succeeded) throw Refused();
+            if (!result.Succeeded)
+                throw Refused();
         }
     }
 

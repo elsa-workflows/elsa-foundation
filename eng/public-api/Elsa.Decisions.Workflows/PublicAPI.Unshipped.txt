@@ -4,6 +4,7 @@ Elsa.Decisions.Workflows.DecisionRunner.DecisionRunner(Elsa.Workflows.Runtime.Co
 Elsa.Decisions.Workflows.DecisionsWorkflowsFeature
 Elsa.Decisions.Workflows.DecisionsWorkflowsFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 Elsa.Decisions.Workflows.DecisionsWorkflowsFeature.DecisionsWorkflowsFeature() -> void
+Elsa.Decisions.Workflows.DecisionsWorkflowsRegistration
 Elsa.Decisions.Workflows.EvaluateDecision
 Elsa.Decisions.Workflows.EvaluateDecision.Decision.get -> string!
 Elsa.Decisions.Workflows.EvaluateDecision.Decision.set -> void
@@ -13,5 +14,7 @@ Elsa.Decisions.Workflows.EvaluateDecision.Inputs.set -> void
 Elsa.Decisions.Workflows.EvaluateDecision.OperationBudget.get -> int
 Elsa.Decisions.Workflows.EvaluateDecision.OperationBudget.set -> void
 Elsa.Decisions.Workflows.IDecisionPublicationAuthorizer
-Elsa.Decisions.Workflows.IDecisionPublicationAuthorizer.EnsureAsync(string! tenantId, string! assetId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Decisions.Workflows.IDecisionPublicationAuthorizer.EnsureAsync(string! tenantId, string! assetId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 const Elsa.Decisions.Workflows.EvaluateDecision.ActivityType = "Elsa.EvaluateDecision" -> string!
+static Elsa.Decisions.Workflows.DecisionsWorkflowsRegistration.AddDecisionsWorkflows(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Decisions.Workflows.DecisionsWorkflowsRegistration.UseDecisionPublicationAuthorizer<TAuthorizer>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
