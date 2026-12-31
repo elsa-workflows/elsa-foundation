@@ -8,6 +8,7 @@ using Elsa.Workflows.Runtime.Core.UserTasks;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
@@ -25,7 +26,7 @@ public sealed class ModuleUserTaskWaitTests
         var work = Assert.IsType<Wait.Job>(Assert.Single(opening.Waits!));
         Assert.Equal("user-task.open", work.Name);
         Assert.True(work.OpensTrackedWait);
-        Assert.Equal(TimeSpan.FromMinutes(1), work.Timeout);
+        Assert.True(work.Timeout > TimeSpan.FromDays(30), "The time counts while no host runs, so it must outlast an outage.");
         var taskId = opening.State!.Value.GetProperty("taskId").GetString()!;
         Assert.Equal(taskId, work.Arguments!.Value.GetProperty("operationKey").GetString());
 
@@ -42,6 +43,7 @@ public sealed class ModuleUserTaskWaitTests
         var settlement = Assert.IsType<Wait.Job>(Assert.Single(settling.Waits!));
         Assert.Equal("user-task.settle", settlement.Name);
         Assert.False(settlement.OpensTrackedWait);
+        Assert.Equal(work.Timeout, settlement.Timeout);
         Assert.Equal(taskId, settlement.Arguments!.Value.GetProperty("taskId").GetString());
         Assert.Equal("ok", settlement.Arguments.Value.GetProperty("completionId").GetString());
         var delayed = await run.ResumeAsync(Context, Payload(new { retry = true }));
@@ -108,6 +110,51 @@ public sealed class ModuleUserTaskWaitTests
         Assert.Equal(taskId, close.Arguments!.Value.GetProperty("taskId").GetString());
         Assert.Null(run.State);
     });
+
+    [Theory]
+    [InlineData(Silence.UntilCancelled)]
+    [InlineData(Silence.Forever)]
+    public async Task An_opening_that_gets_no_answer_gives_up_after_a_minute_and_asks_to_be_repeated(Silence silence)
+    {
+        var clock = new FakeTimeProvider();
+        var waits = new Waits { Silence = silence };
+        await using var provider = ComposeSilent(waits, clock);
+        await using var scope = provider.CreateAsyncScope();
+        var opening = OpenAsync(scope.ServiceProvider, CancellationToken.None);
+        var asked = await waits.Asked.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+        clock.Advance(TimeSpan.FromSeconds(59));
+        Assert.False(opening.IsCompleted);
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        var result = await opening.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.True(result()!.Value.GetProperty("retry").GetBoolean());
+        Assert.True(asked.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task An_opening_that_its_host_cancels_has_no_result()
+    {
+        await using var provider = ComposeSilent(new Waits { Silence = Silence.UntilCancelled }, new FakeTimeProvider());
+        await using var scope = provider.CreateAsyncScope();
+        using var stop = new CancellationTokenSource();
+        var opening = OpenAsync(scope.ServiceProvider, stop.Token);
+
+        await stop.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => opening.WaitAsync(TimeSpan.FromSeconds(30)));
+    }
+
+    private static ServiceProvider ComposeSilent(Waits waits, TimeProvider clock) =>
+        Compose("unused.db", new("module-test"), waits, new Events(), new PermitAssignment())
+            .AddSingleton(clock).BuildServiceProvider();
+
+    private static Task<Func<JsonElement?>> OpenAsync(IServiceProvider services, CancellationToken token)
+    {
+        var creation = new UserTaskCreation("run", "task", "review", "task", "Review", null, "assignee", null, ["Approve"], [], null, Payload(new { }));
+        return services.GetServices<JobRegistration>().Single(job => job.Name == "user-task.open")
+            .RunAsync(services, Payload(creation), new("run", "review", "w1", "effect", 1), token).AsTask();
+    }
 
     private static async Task CheckTask(Func<ActivityScenarioRun<CreateUserTask>, Task> scenario)
     {
@@ -324,13 +371,21 @@ public sealed class ModuleUserTaskWaitTests
         return services;
     }
 
+    public enum Silence { None, UntilCancelled, Forever }
+
     private sealed class Waits : IWorkflowWaits
     {
         internal Dictionary<(string Run, string Handle), WaitStatus> Statuses { get; } = [];
         internal List<(string Run, string Handle, string Event)> Acknowledged { get; } = [];
+        internal Silence Silence { get; init; }
+        internal TaskCompletionSource<CancellationToken> Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public ValueTask<WaitStatus> FindAsync(string runId, string waitId, CancellationToken cancellationToken = default) =>
-            new(Statuses.GetValueOrDefault((runId, waitId), new(WaitState.Gone)));
+        public async ValueTask<WaitStatus> FindAsync(string runId, string waitId, CancellationToken cancellationToken = default)
+        {
+            Asked.TrySetResult(cancellationToken);
+            if (Silence != Silence.None) await Task.Delay(Timeout.Infinite, Silence == Silence.UntilCancelled ? cancellationToken : CancellationToken.None);
+            return Statuses.GetValueOrDefault((runId, waitId), new(WaitState.Gone));
+        }
 
         public ValueTask AcknowledgeAsync(string runId, string waitId, string eventId, CancellationToken cancellationToken = default)
         {
