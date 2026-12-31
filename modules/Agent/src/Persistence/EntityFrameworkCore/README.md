@@ -31,4 +31,4 @@ retains history and capture pins.
 The reader and writer ports are paired replacement contracts. A competing context selection fails immediately; startup also
 refuses late duplicate or substituted registrations. The database is never selected by registration order.
 
-The tables are [frozen for 4.0](../../../../../tools/ef/README.md#the-schema-is-frozen-for-40).
+Table changes follow the [4.0 schema policy](../../../../../tools/ef/README.md#schema-changes-for-40).

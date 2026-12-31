@@ -150,9 +150,9 @@ deployment's marker and history in the selected schema before any write, includi
 foreign table is sufficient to refuse, even if the expected tables are absent or both identities are present. Both hosts retain migrate-or-refuse startup,
 version checks and worker-index validation. Switching deployments in place is unsupported.
 
-The [4.0 schema freeze](../../tools/ef/README.md#the-schema-is-frozen-for-40) applies to new actor migrations too.
-Defer them until it lifts unless the release owner explicitly authorizes an exception through that process.
-Leave the engine migrations and the freeze guard intact.
+The [4.0 schema policy](../../tools/ef/README.md#schema-changes-for-40) also covers actor migrations.
+Standalone actor migrations remain [deferred until after 4.0](https://github.com/elsa-workflows/elsa-foundation/issues/7689).
+Keep the engine migrations separate and the schema guard enabled.
 
 ## Consequences and acceptance
 

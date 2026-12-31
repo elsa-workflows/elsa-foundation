@@ -5,9 +5,8 @@
 #   bash tools/ef/generate-module-migrations.sh [context-regex]
 #   bash tools/ef/generate-module-migrations.sh --add MigrationName context-regex
 #
-# The schema is frozen for 4.0 (tools/ef/README.md): CI refuses both. A regenerated Initial gets a new
-# migration id, which breaks every database that applied the old one, so once 4.0 has shipped a model
-# change only adds a migration, with --add.
+# Before the 4.0 cutoff, regenerate only affected providers and document the reset in the PR
+# as described in tools/ef/README.md. After the stable release, use --add for model changes.
 #
 # Migrations compile into the module assembly, which stays provider-free: the post-processing
 # step below rewrites the few provider-package calls EF emits.

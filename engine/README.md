@@ -33,8 +33,8 @@ can register its actor type and start a node against the installed engine store.
 In production, `EmbeddedActorTenant` in `Elsa.Actors.Hosting` issues the scope. The workflow engine
 binds through it too, so both hosts share one configured tenant.
 
-A host applies the migrations in its Prepare phase. The tables are
-[frozen for 4.0](../tools/ef/README.md#the-schema-is-frozen-for-40).
+A host applies the migrations in its Prepare phase. Table changes follow the
+[4.0 schema policy](../tools/ef/README.md#schema-changes-for-40).
 
 Read more:
 
