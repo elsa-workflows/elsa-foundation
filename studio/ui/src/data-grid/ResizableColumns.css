@@ -1,0 +1,24 @@
+.studio-resizable-column {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.studio-resizable-column-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The handle stands in the gap after the column. */
+.studio-resizable-column > .studio-resize-handle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: -10px;
+  inline-size: 10px;
+  background: transparent;
+}
+.studio-resizable-column > .studio-resize-handle::after { block-size: 16px; }

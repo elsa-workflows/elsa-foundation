@@ -1,0 +1,171 @@
+.wf-folder-panel { display: grid; gap: 8px; min-width: 0; }
+
+.wf-folder-delete-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.wf-folder-delete-choice input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+}
+
+.wf-move-dialog-content,
+.wf-folder-mutation-content {
+  display: grid;
+  min-height: 0;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.wf-move-destination {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius);
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px;
+}
+
+.wf-move-destination legend {
+  color: var(--studio-text);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 0 4px;
+}
+
+.wf-move-folder-list {
+  display: grid;
+  gap: 3px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.wf-move-folder-node { min-width: 0; }
+.wf-move-folder-row {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  gap: 6px;
+  color: var(--studio-text);
+}
+
+label.wf-move-folder-row {
+  padding: 4px 7px;
+  border-radius: var(--studio-radius-sm);
+  cursor: pointer;
+}
+
+label.wf-move-folder-row:hover,
+label.wf-move-folder-row:has(input:focus-visible) {
+  background: var(--studio-row-hover);
+  outline: 2px solid transparent;
+}
+
+label.wf-move-folder-row:has(input:focus-visible) {
+  outline-color: var(--studio-focus);
+  outline-offset: 1px;
+}
+
+.wf-move-folder-expand {
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: var(--studio-radius-sm);
+  background: transparent;
+  color: var(--studio-text-muted);
+}
+
+.wf-move-folder-expand:hover,
+.wf-move-folder-expand:focus-visible {
+  background: var(--studio-surface-muted);
+  color: var(--studio-text);
+}
+
+.wf-move-folder-expand:focus-visible {
+  outline: 2px solid var(--studio-focus);
+  outline-offset: 1px;
+}
+
+.wf-move-folder-children {
+  display: grid;
+  gap: 3px;
+  margin-left: 18px;
+  padding-left: 10px;
+  border-left: 1px solid var(--studio-border);
+}
+
+.wf-folder-tree { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 2px; }
+.wf-folder-tree-item { min-width: 0; }
+.wf-folder-tree-folder { display: flex; align-items: center; min-width: 0; }
+.wf-folder-tree-row { gap: 7px; }
+.wf-folder-tree-folder,
+.wf-folder-tree-row { cursor: pointer; user-select: none; }
+.wf-folder-tree-folder .wf-folder-tree-row { flex: 1; min-width: 0; }
+.wf-folder-tree-folder > .studio-button,
+.wf-folder-tree-row > svg { flex-shrink: 0; }
+.wf-folder-tree-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wf-folder-tree-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: var(--studio-radius-sm);
+  background: transparent;
+  color: var(--studio-text);
+  font: inherit;
+  text-align: left;
+}
+
+.wf-folder-tree-row:hover { background: var(--studio-row-hover); }
+.wf-folder-tree-row[aria-selected="true"] { background: var(--studio-row-selected); }
+.wf-folder-tree-row:focus-visible {
+  background: var(--studio-row-hover);
+  outline: 2px solid var(--studio-focus);
+  outline-offset: 1px;
+}
+
+.wf-folder-tree-item:focus-visible {
+  outline: 2px solid var(--studio-focus);
+  outline-offset: 1px;
+}
+
+.wf-folder-tree-item[aria-selected="true"] > .wf-folder-tree-folder {
+  background: var(--studio-row-selected);
+  border-radius: var(--studio-radius-sm);
+}
+
+.wf-folder-load-more {
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--studio-radius-sm);
+  background: transparent;
+  color: var(--studio-accent);
+  text-align: left;
+}
+
+.wf-folder-load-more:focus-visible {
+  outline: 2px solid var(--studio-focus);
+  outline-offset: 1px;
+}
+
+.wf-folder-load-more[aria-disabled="true"] { color: var(--studio-text-muted); }
+.wf-folder-loading,
+.wf-folder-load-error { display: grid; gap: 5px; padding: 6px 8px; color: var(--studio-text-muted); }

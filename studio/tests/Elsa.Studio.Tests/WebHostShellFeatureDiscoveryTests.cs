@@ -10,7 +10,6 @@ using Elsa.Studio.Hosting.Nuplane;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyModel;
 using Nuplane.Loading;
-using Elsa.Studio.Hosting.Themes;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Studio.Tests;
@@ -29,7 +28,7 @@ public sealed class WebHostShellFeatureDiscoveryTests : IAsyncLifetime
     {
         _enabled = await ReadEnabledFeaturesAsync();
         _shipped = await DiscoverFeatureIdsAsync(shells => shells.WithAssemblies(LoadWebHostProjectAssemblies()));
-        _discovered = await DiscoverFeatureIdsAsync(shells => shells.WithStudioFeatureAssemblies(), composeThemes: true);
+        _discovered = await DiscoverFeatureIdsAsync(shells => shells.WithStudioFeatureAssemblies());
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
@@ -45,7 +44,7 @@ public sealed class WebHostShellFeatureDiscoveryTests : IAsyncLifetime
         Assert.Empty(undiscoverable);
     }
 
-    // Covers opt-in features too (e.g. ExtensionBuilderStudio), which the host ships but leaves out of shells.json.
+    // Covers opt-in features the host ships but leaves out of shells.json.
     [Fact]
     public void EveryFeatureTheWebHostShips_IsDiscoverable()
     {
@@ -58,6 +57,14 @@ public sealed class WebHostShellFeatureDiscoveryTests : IAsyncLifetime
     {
         Assert.Contains("Elsa3ImportStudio", _discovered);
         Assert.Contains("Elsa3ImportStudio", _enabled);
+    }
+
+    [Fact]
+    public void RetiredExtensionBuilderFeature_IsAbsentFromTheWorkbench()
+    {
+        Assert.DoesNotContain("ExtensionBuilderStudio", _enabled);
+        Assert.DoesNotContain("ExtensionBuilderStudio", _shipped);
+        Assert.DoesNotContain("ExtensionBuilderStudio", _discovered);
     }
 
     [Fact]
@@ -103,13 +110,12 @@ public sealed class WebHostShellFeatureDiscoveryTests : IAsyncLifetime
     }
 
     // Runs CShells discovery with no Nuplane packages installed, so the result matches a fresh start.
-    private static async Task<HashSet<string>> DiscoverFeatureIdsAsync(Action<CShellsBuilder> configure, bool composeThemes = false)
+    private static async Task<HashSet<string>> DiscoverFeatureIdsAsync(Action<CShellsBuilder> configure)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton<IPackageAssemblyCatalog, EmptyPackageAssemblyCatalog>();
         var studio = builder.AddElsaStudio(options => options.ShellsFile = null);
-        if (composeThemes) studio.AddElsaStudioThemes();
         studio.ConfigureShells(configure);
         await using var app = builder.Build();
 

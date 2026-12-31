@@ -1,20 +1,23 @@
 import { expect, test } from "@playwright/test";
+import { addDeclaration, openDeclaration } from "../workflowData";
+import { editorViews } from "../workflowEditor";
 
 for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
   test(`authors, reopens and clears a workflow input default (${theme}, ${width}px)`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/?mode=activity-duplicate-editor&theme=${theme}`);
-    const views = page.getByRole("tablist", { name: "Editor view tabs" });
+    const views = editorViews(page);
     await views.getByRole("tab", { name: "Inputs", exact: true }).click();
-    await page.getByRole("button", { name: "Add input", exact: true }).click();
-    await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Greeting");
+    await addDeclaration(page, "input", "Greeting");
+    const panel = await openDeclaration(page, "Greeting");
 
-    const enabled = page.getByRole("checkbox", { name: "Default for Greeting", exact: true });
+    const enabled = panel.getByRole("checkbox", { name: "Has a default", exact: true });
+    await expect(enabled).toBeEnabled();
     await expect(enabled).not.toBeChecked();
     await enabled.focus();
     await page.keyboard.press("Space");
     await expect(enabled).toBeChecked();
-    const value = page.getByLabel("Input default value", { exact: true });
+    const value = panel.getByRole("textbox", { name: "Default", exact: true });
     await expect(value).toHaveValue("");
     await value.fill("Hello");
 

@@ -84,7 +84,7 @@ try {
       await expect(page.getByLabel("Display name", { exact: true })).toBeDisabled();
       if (profile === "provider-reader") {
         await expect(page.getByRole("heading", { name: "Current configuration needs attention", exact: true })).toBeVisible();
-        await expect(page.getByText("The referenced secret could not be resolved. Check its name, scope, type and status.", { exact: true })).toBeVisible();
+        await expect(page.getByText("Elsa has no usable client credential. Check the name, scope, type and status of the secret. For a signed token from the host, ask the host administrator to check its setup and log.", { exact: true })).toBeVisible();
         await expect(page.getByRole("button", { name: "Test configuration", exact: true })).toHaveCount(0);
       }
     }
@@ -120,8 +120,7 @@ try {
   }
   const light = await accessibility(); expect(light).toEqual([]);
   await page.screenshot({ path: join(root, "mode-light.png"), fullPage: false });
-  const modes = page.getByRole("radiogroup", { name: "Colour mode", exact: true });
-  await modes.getByRole("radio", { name: "Light", exact: true }).focus(); await page.keyboard.press("ArrowRight");
+  await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", "dark");
   await page.evaluate(() => Promise.all(globalThis.document.getAnimations().filter(animation => Number.isFinite(animation.effect?.getComputedTiming().iterations)).map(animation => animation.finished.catch(() => {}))));
   const dark = await accessibility(); expect(dark).toEqual([]);

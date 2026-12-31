@@ -1,5 +1,8 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { executeWorkflow } from "./executeWorkflow.mjs";
+import { runStatus } from "./runStatus";
+import { openInspector } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Definition = { definition: { id: string }; version: { id: string }; draftId: string };
@@ -51,9 +54,7 @@ export async function stepWorkflowStateJourney(page: Page, info: TestInfo, captu
     const node = page.locator(`.wf-sequence-step[data-id="${nodeId}"], .react-flow__node[data-id="${nodeId}"]`).first();
     await expect(node).toBeAttached();
     await node.press("Enter");
-    const inspector = page.getByRole("complementary", { name: "Inspector panel", exact: true });
-    const expand = inspector.getByRole("button", { name: "Expand inspector panel", exact: true });
-    if (await expand.isVisible()) await expand.press("Enter");
+    await openInspector(page);
   }
   const inspector = () => page.getByRole("complementary", { name: "Run details panel", exact: true });
   async function fullyVisibleText(locator: Locator) {
@@ -77,16 +78,19 @@ export async function stepWorkflowStateJourney(page: Page, info: TestInfo, captu
   }
   async function run(versionId: string, expected: string, nodeId = "body") {
     const published = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${versionId}/publish`, "POST", {});
-    const result = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
+    const result = await executeWorkflow<{ workflowExecutionId: string }>(
+      (path, data) => page.request.fetch(`${base}${path}`, { method: "POST", data, timeout: 30_000 }),
+      `/runtime/workflows/executables/${published.artifactId}/execute`,
+      { sourceReferenceId: published.sourceReferenceId });
     const path = `/runtime/workflows/instances/${result.workflowExecutionId}`;
-    await expect.poll(async () => (await api<{ instance: { status: string } }>(path)).instance.status, { timeout: 30_000 }).toBe(expected);
+    await expect.poll(() => runStatus(statusPath => page.request.fetch(`${base}${statusPath}`, { timeout: 30_000 }), result.workflowExecutionId), { timeout: 30_000 }).toBe(expected);
     const activities = await api<{ items: { execution: Step }[] }>(`${path}/activity-executions`);
     const step = activities.items.find(item => item.execution.authoredActivityId === nodeId)!.execution;
     await page.goto(`/workflows/instances/${result.workflowExecutionId}?selected=${step.activityExecutionId}`);
     await inspector().getByRole("tab", { name: "Activity", exact: true }).click();
     await expect(inspector()).toContainText(expected);
-    await inspector().getByRole("tablist", { name: "Activity execution views", exact: true }).getByRole("tab", { name: "Data", exact: true }).press("Enter");
-    await expect(inspector().locator(".wf-activity-outcomes")).toHaveAttribute("data-state", /^(recorded|empty)$/);
+    await expect(inspector().locator("dl[aria-busy]")).toHaveAttribute("aria-busy", "false");
+    await expect(inspector()).not.toContainText("Couldn't load this activity's details.");
     return { path, step, details: await api<{ instance: { correlationId: string | null; instanceName: string | null }; outputs: Record<string, unknown> }>(path) };
   }
   const nativeDefinition = await seed("Native state", native, [literal("Mode", "complete")]);
@@ -132,8 +136,10 @@ export async function stepWorkflowStateJourney(page: Page, info: TestInfo, captu
   await capture(page, info, "current-state");
   await inspector().getByRole("region", { name: "Workflow outputs", exact: true }).scrollIntoViewIfNeeded();
   await capture(page, info, "current-outputs");
-  await page.getByRole("navigation", { name: "Run workspace views", exact: true }).getByRole("button", { name: "Timeline", exact: true }).press("Enter");
-  const timeline = page.getByRole("region", { name: "Run timeline", exact: true });
+  // Smaller layouts switch between Timeline and Diagram; a wide one docks the timeline beside the canvas.
+  const timelineTab = page.getByRole("tablist", { name: "Run workspace views", exact: true }).getByRole("tab", { name: "Timeline", exact: true });
+  if (await timelineTab.count()) await timelineTab.press("Enter");
+  const timeline = page.getByRole("region", { name: "Accepted workflow changes", exact: true });
   await expect(timeline).toContainText("Completion accepted");
   await fullyVisibleText(timeline.getByText(/^Committed changes:/).first());
   await fullyVisibleText(timeline.getByText(/^Completion accepted/).first());
@@ -147,7 +153,7 @@ export async function stepWorkflowStateJourney(page: Page, info: TestInfo, captu
   await inspector().getByText("Correlation", { exact: true }).scrollIntoViewIfNeeded();
   await capture(page, info, "cleared-state");
 
-  const source = JSON.parse(readFileSync(new URL("../../../extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests/Fixtures/script-workflow-state.json", import.meta.url), "utf8"));
+  const source = JSON.parse(readFileSync(new URL("../../../modules/Elsa3/tests/Activities/Design/Import/Integration/Tests/Fixtures/script-workflow-state.json", import.meta.url), "utf8"));
   source.id = `state-version-${stamp}`; source.definitionId = `state-${stamp}`; source.name = `Imported state ${stamp}`;
   // Nested same-body getters exercise the repaired overlapping edit ordering through actual import and execution.
   source.root.activities[0].script.expression.value = source.root.activities[0].script.expression.value.replace("return [", "setCorrelationId(getCorrelationId()); setWorkflowInstanceName(getWorkflowInstanceName()); return [");
@@ -176,6 +182,10 @@ export async function stepWorkflowStateJourney(page: Page, info: TestInfo, captu
   const importedCommitted = inspector().getByRole("region", { name: "Committed workflow changes", exact: true });
   await expect(importedCommitted).toContainText("Completion accepted");
   await fullyVisibleText(importedCommitted.getByText(/^Completion accepted/).first());
+  // Phones open the run in its Timeline. Elsewhere the diagram is readable, although its step was selected before it was measured (#7182).
+  const diagram = page.getByRole("region", { name: "Workflow run canvas", exact: true }).locator(".react-flow__viewport");
+  if (info.project.name.startsWith("desktop"))
+    await expect.poll(() => diagram.evaluate(viewport => new DOMMatrix(getComputedStyle(viewport).transform).a)).toBeGreaterThanOrEqual(1);
   await capture(page, info, "imported-completed");
 
   for (const [mode, status, name] of [["fault", "Faulted", "faulted"], ["cancel", "Cancelled", "cancelled"]]) {
@@ -202,8 +212,9 @@ export async function stepWorkflowStateJourney(page: Page, info: TestInfo, captu
   await expect(inspector().getByRole("region", { name: "Committed workflow changes", exact: true })).toHaveCount(0);
   await fullyVisibleText(inspector().getByRole("heading", { level: 4 }).first());
   await capture(page, info, "protected-state");
+  // The host refuses workflow state for the whole invocation as soon as one of its inputs is protected.
   const protectedIncident = inspector().getByRole("region", { name: "Activity incidents", exact: true })
-    .getByText("VF-STATE-003: Protected sources cannot flow into public identity fields or output names.", { exact: true });
+    .getByText("This invocation cannot use workflow state with protected inputs.", { exact: true });
   await fullyVisibleText(protectedIncident);
   await capture(page, info, "protected");
   await info.attach("state-contract.json", { body: JSON.stringify({ native: completed, imported: importedRun, protected: protectedRun }, null, 2), contentType: "application/json" });

@@ -105,12 +105,12 @@ def main() -> None:
     dotnet = shutil.which("dotnet")
     node = shutil.which("node")
     check(dotnet is not None and node is not None, "Producer/browser automation needs dotnet and node on PATH.")
-    subprocess.run(["git", "diff", "--exit-code", "HEAD", "--", "studio", "extensions"], cwd=REPO, check=True)
-    check(not subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=all", "--", "studio", "extensions"], cwd=REPO, text=True).strip(), "Commit frontend input changes before archive qualification")
+    subprocess.run(["git", "diff", "--exit-code", "HEAD", "--", "studio", "modules"], cwd=REPO, check=True)
+    check(not subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=all", "--", "studio", "modules"], cwd=REPO, text=True).strip(), "Commit frontend input changes before archive qualification")
     source_revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
     inputs = {
         "Hosting": (REPO / "studio/src/essentials/Elsa.Studio.Hosting/wwwroot", "/"),
-        "Dashboard": (REPO / "extensions/Dashboard/studio/Elsa.Studio.Dashboard/wwwroot", "_content/Elsa.Studio.Dashboard"),
+        "Dashboard": (REPO / "modules/Dashboard/studio/Elsa.Studio.Dashboard/wwwroot", "_content/Elsa.Studio.Dashboard"),
     }
     check((inputs["Hosting"][0] / "studio/vendor/react.js").is_file(), "Build the actual Hosting browser shell first.")
     check((inputs["Dashboard"][0] / "studio/modules/dashboard/module.js").is_file(), "Build Dashboard first.")

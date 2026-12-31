@@ -4,9 +4,9 @@ Moved from `AGENTS.md` (#2578). `AGENTS.md` keeps a task-to-entry-point table.
 
 ## Feature development
 
-1. Read the relevant spec under `specs/`, if one exists.
-2. Read [docs/skills/catalog.md](../skills/catalog.md#speckit-flow-guide) for the Speckit flow.
-3. Follow specification -> plan -> tasks -> implementation, reviewing each artifact before the next step. When using an AI integration, use `speckit-specify` -> `speckit-plan` -> `speckit-tasks` -> `speckit-implement`. Otherwise, create and review the same artifacts manually using [the contributor guide](../../CONTRIBUTING.md#plan-feature-work). The specification, constitution, testing, and review gates apply to both paths.
+1. Start with the issue and any linked specification or design decisions.
+2. Follow [Plan feature work](../../CONTRIBUTING.md#plan-feature-work). Check both constitutions before research and after design.
+3. Record the results against the acceptance criteria. Use the [CI tiers](merging.md#ci-tiers) to select the required checks and report what ran.
 4. Keep work on a feature/work-unit branch unless the user explicitly asks otherwise.
 5. Use the constitution as a gate during planning; use glossary/docs for learning context.
 6. For Studio UI/interaction work, define and verify [Studio UX acceptance](studio-ux-acceptance.md), including independent inspection of current-commit composed evidence.
@@ -15,14 +15,14 @@ Moved from `AGENTS.md` (#2578). `AGENTS.md` keeps a task-to-entry-point table.
 
 1. Start from the user intent and the relevant constitution section.
 2. Use [Critical Constitution Review](../skills/catalog.md#critical-constitution-review) or [Work Unit Planner](../skills/catalog.md#work-unit-planner).
-3. Record uncertain or unratified decisions in [docs/reports/unfinished-work.md](../reports/unfinished-work.md) or a linked work unit.
+3. Record uncertain or unratified decisions in a GitHub issue or a linked work unit.
 4. Keep development flows amendable; do not freeze a process before the architecture work proves it.
 
 ## Codebase verification
 
 1. Use [Verify Codebase Against Constitution](../skills/catalog.md#verify-codebase-against-constitution).
 2. Check project references, extension-point catalogs, tests, stubs, and external packages.
-3. Produce a report before proposing code changes.
+3. Report the findings before proposing code changes.
 
 ## Backend e2e tests
 

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Pipelines\src\Core\Elsa.Pipelines.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Events" />
+    <InternalsVisibleTo Include="Elsa.Events.Strategies" />
+    <InternalsVisibleTo Include="Elsa.Events.Tests" />
+  </ItemGroup>
+
+</Project>

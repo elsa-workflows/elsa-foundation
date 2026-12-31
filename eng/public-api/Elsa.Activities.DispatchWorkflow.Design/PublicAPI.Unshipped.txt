@@ -1,0 +1,9 @@
+#nullable enable
+Elsa.Activities.DispatchWorkflow.Design.DispatchWorkflowDesignFeature
+Elsa.Activities.DispatchWorkflow.Design.DispatchWorkflowDesignFeature.DispatchWorkflowDesignFeature() -> void
+Elsa.Activities.DispatchWorkflow.Design.Models.BulkDispatchWorkflowsAuthoredStructure
+Elsa.Activities.DispatchWorkflow.Design.Models.BulkDispatchWorkflowsAuthoredStructure.BulkDispatchWorkflowsAuthoredStructure(Elsa.Workflows.Design.Core.Models.ActivityNode? dispatch = null, Elsa.Workflows.Design.Core.Models.ActivityNode? childCompleted = null, Elsa.Workflows.Design.Core.Models.ActivityNode? childFaulted = null) -> void
+Elsa.Activities.DispatchWorkflow.Design.Models.BulkDispatchWorkflowsAuthoredStructure.ChildCompleted.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
+Elsa.Activities.DispatchWorkflow.Design.Models.BulkDispatchWorkflowsAuthoredStructure.ChildFaulted.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
+Elsa.Activities.DispatchWorkflow.Design.Models.BulkDispatchWorkflowsAuthoredStructure.Dispatch.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
+virtual Elsa.Activities.DispatchWorkflow.Design.DispatchWorkflowDesignFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

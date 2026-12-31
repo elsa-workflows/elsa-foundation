@@ -1,0 +1,166 @@
+.studio-editor-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  /* A short window scrolls the page instead of squeezing the view. */
+  overflow-y: auto;
+}
+.studio-editor-page > * { flex: 0 0 auto; }
+.studio-editor-page > .studio-editor-body {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+.studio-editor-body > * { flex: 0 0 auto; }
+/* They take the focus only so that the keyboard continues inside them. */
+:is(.studio-editor-page, .studio-editor-body):focus { outline: none; }
+.studio-editor-body > .studio-alert { margin: var(--studio-space-2) var(--studio-space-4); }
+
+/* The save status changes after every edit, so no length of it may move the buttons or the page: the title gives way first. */
+.studio-editor-header {
+  display: flex;
+  align-items: center;
+  gap: var(--studio-space-2) var(--studio-space-3);
+  padding: var(--studio-space-2) var(--studio-space-4);
+  background: var(--studio-surface);
+}
+/* The title is the last step of the trail. */
+.studio-editor-header > .studio-breadcrumbs { flex: none; margin: 0; }
+.studio-editor-header > .studio-breadcrumbs > ol { flex-wrap: nowrap; white-space: nowrap; }
+.studio-editor-header > .studio-breadcrumbs > ol::after { content: "›" / ""; }
+.studio-editor-header > h2 {
+  overflow: hidden;
+  flex: 0 100000 auto;
+  min-width: 6rem;
+  margin: 0;
+  font-size: var(--studio-section-title-size);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-editor-header > .studio-page-actions { flex: none; margin-inline-start: auto; }
+.studio-editor-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--studio-space-2);
+  margin-inline-start: auto;
+}
+.studio-editor-save {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-inline-start: auto;
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+  white-space: nowrap;
+}
+.studio-editor-save[data-state="unsaved"] { color: var(--studio-warning-fg); }
+.studio-editor-save:is([data-state="failed"], [data-state="conflict"]) { color: var(--studio-danger-fg); }
+/* Saved is what people expect, so it is an icon with the time in its tooltip. */
+.studio-editor-save[data-state="saved"] > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+:is(.studio-editor-save, .studio-editor-tools) ~ :is(.studio-editor-tools, .studio-page-actions) { margin-inline-start: 0; }
+.studio-editor-header .studio-icon-button { width: var(--studio-control-height); height: var(--studio-control-height); }
+.studio-editor-header .studio-icon-button[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.studio-editor-header .studio-split-button > button { min-height: var(--studio-control-height); }
+.studio-editor-state {
+  display: flex;
+  align-items: center;
+  gap: var(--studio-space-2);
+  min-width: 0;
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+  white-space: nowrap;
+}
+.studio-editor-state > * { flex: none; }
+.studio-editor-state > .studio-editor-live { overflow: hidden; flex: 0 1 auto; text-overflow: ellipsis; }
+/* The state and the save status get their own row where they don't fit beside the buttons. */
+@media (width <= 1000px) {
+  .studio-editor-header:has(> .studio-editor-tools) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    > .studio-editor-state { grid-column: 1 / 3; order: 1; }
+    > .studio-editor-save { grid-column: 3 / 5; order: 1; justify-self: end; }
+  }
+}
+@media (width <= 740px) {
+  .studio-editor-header, .studio-editor-header:has(> .studio-editor-tools) {
+    display: grid;
+    /* The state takes the room that the save status leaves below the buttons. */
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    > .studio-page-actions { grid-column: 2 / 4; justify-self: end; }
+    > .studio-editor-state { grid-column: 1 / 3; order: 1; }
+    > .studio-editor-save { grid-column: 3; order: 1; }
+    > .studio-editor-tools { grid-column: 1 / -1; order: 2; justify-self: end; }
+  }
+  .studio-editor-header > .studio-breadcrumbs { grid-column: 1 / -1; }
+  .studio-editor-header > .studio-breadcrumbs > ol::after { content: none; }
+}
+
+.studio-editor-body > .studio-tabs {
+  padding-inline: var(--studio-space-4);
+  border-block-end: 1px solid var(--studio-border);
+  background: var(--studio-surface);
+}
+.studio-editor-view:not([hidden]) {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 16rem;
+  overflow: auto;
+}
+
+.studio-editor-status-bar {
+  border-block-start: 1px solid var(--studio-border);
+  background: var(--studio-surface);
+  font-size: var(--studio-label-size);
+}
+.studio-editor-status-bar > :is(button, span) {
+  display: flex;
+  align-items: center;
+  gap: var(--studio-space-1);
+  width: 100%;
+  min-height: var(--studio-control-height);
+  padding: 0 var(--studio-space-4);
+}
+.studio-editor-status-bar button:where(:not(.studio-button)) {
+  border: 0;
+  background: transparent;
+  color: var(--studio-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.studio-editor-status-bar button:where(:not(.studio-button)):hover { background: var(--studio-row-hover); }
+.studio-editor-status-bar button:focus-visible { outline: 2px solid var(--studio-focus); outline-offset: -2px; }
+.studio-editor-status-bar > [data-tone="success"] { color: var(--studio-success-fg); }
+.studio-editor-status-bar > [data-tone="danger"] { color: var(--studio-danger-fg); }
+.studio-editor-status-bar > [data-tone="warning"] { color: var(--studio-warning-fg); }
+.studio-editor-status-bar li[data-tone="warning"] > :first-child > span::before { content: "Warning: "; color: var(--studio-warning-fg); }
+.studio-editor-status-bar > ul {
+  max-height: 12rem;
+  margin: 0;
+  padding: 0;
+  border-block-end: 1px solid var(--studio-border);
+  overflow-y: auto;
+  list-style: none;
+}
+.studio-editor-status-bar > ul:focus-visible { outline: 2px solid var(--studio-focus); outline-offset: -2px; }
+.studio-editor-status-bar li { display: flex; align-items: center; padding-inline-end: var(--studio-space-4); }
+.studio-editor-status-bar li > :first-child {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: center;
+  min-width: 0;
+  min-height: var(--studio-control-height);
+  padding: var(--studio-space-1) var(--studio-space-4);
+}
+.studio-editor-status-bar li > .studio-button { flex: 0 0 auto; }
+.studio-editor-status-bar small { color: var(--studio-text-muted); font-size: inherit; }

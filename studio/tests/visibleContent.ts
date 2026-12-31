@@ -8,7 +8,8 @@ export function isFieldUnobscured(control: Element, includeFrame: boolean | void
   const descriptions = includeFrame ? (control.getAttribute("aria-describedby") ?? "").split(/\s+/)
     .map(id => document.getElementById(id)).filter((element): element is HTMLElement => Boolean(element && frame.contains(element) && element.getClientRects().length)) : [];
   let top = 0, bottom = view.innerHeight, left = 0, right = view.innerWidth;
-  for (let parent = frame.parentElement; parent; parent = parent.parentElement) {
+  // Overflow on the body applies to the viewport, so the body's own box never clips.
+  for (let parent = frame.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
     const style = view.getComputedStyle(parent), bounds = parent.getBoundingClientRect();
     if (/(auto|scroll|hidden|clip)/.test(style.overflowY) && parent.clientHeight > 0) {
       top = Math.max(top, bounds.top + parent.clientTop);
@@ -25,8 +26,17 @@ export function isFieldUnobscured(control: Element, includeFrame: boolean | void
       || bounds.left < left - 1 || bounds.right > right + 1) return false;
     // Include supporting messages as well as the label and control; ARIA presence alone cannot detect an overlay.
     if (element === frame && element !== control && element !== label) continue;
-    for (const x of [bounds.left + Math.min(2, bounds.width / 2), bounds.right - Math.min(2, bounds.width / 2)]) {
-      for (const y of [bounds.top + Math.min(2, bounds.height / 2), bounds.bottom - Math.min(2, bounds.height / 2)]) {
+    const style = view.getComputedStyle(element);
+    const maxRadius = Math.max(
+      parseFloat(style.borderTopLeftRadius) || 0,
+      parseFloat(style.borderTopRightRadius) || 0,
+      parseFloat(style.borderBottomLeftRadius) || 0,
+      parseFloat(style.borderBottomRightRadius) || 0
+    );
+    const effectiveRadius = Math.min(maxRadius, bounds.width / 2, bounds.height / 2);
+    const cornerInset = Math.max(2, Math.ceil(effectiveRadius * (1 - Math.SQRT1_2)) + 1);
+    for (const x of [bounds.left + Math.min(cornerInset, bounds.width / 2), bounds.right - Math.min(cornerInset, bounds.width / 2)]) {
+      for (const y of [bounds.top + Math.min(cornerInset, bounds.height / 2), bounds.bottom - Math.min(cornerInset, bounds.height / 2)]) {
         const hit = document.elementFromPoint(x, y);
         if (!hit || !frame.contains(hit)) return false;
       }

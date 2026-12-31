@@ -11,14 +11,14 @@ const workflows: StudioNavigationContribution = {
   label: "Workflows",
   path: "/workflows/definitions",
   activePathPrefix: "/workflows",
-  placement: "main"
+  placement: "home"
 };
 const runs: StudioNavigationContribution = {
   id: "workflows-runs",
   label: "Runs",
   path: "/workflows/instances",
   activePathPrefix: "/workflows/instances",
-  placement: "main"
+  placement: "home"
 };
 const modules: StudioNavigationContribution = {
   id: "modules",

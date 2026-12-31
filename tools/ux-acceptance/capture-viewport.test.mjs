@@ -54,7 +54,7 @@ const vertical = [{ left: 0, right: 180, top: 0, bottom: 44, width: 180, height:
 const separated = [{ left: 0, right: 100, width: 100, height: 44 }, { left: 100, right: 200, width: 100, height: 44 }];
 const overlap = [{ left: 0, right: 120, width: 120, height: 44 }, { left: 100, right: 200, width: 100, height: 44 }];
 
-test("intentional desktop captures inside a narrow project keep the vertical sidebar valid", async () => {
+test("intentional desktop captures inside a narrow project keep the vertical area rail valid", async () => {
   await exercise(360, 1440, vertical);
 });
 

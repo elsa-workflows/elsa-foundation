@@ -35,10 +35,14 @@ It does **not** supersede ADR 0034's GitOps v1 topology. The v1 Git reconciliati
 
 Foundation must expose the optional request field, non-mutating preflight, stable capability relations, exact-version domain validation, typed invalid/conflict outcomes, and replay-safe operation material as one coherent change. Studio can retain automatic publication by default and capability-gate its advanced exact-version control, using preflight for responsive feedback but treating a promotion conflict as a normal concurrent outcome. Existing clients continue to omit the field and receive automatic next-major assignment.
 
+*Amended 2026-12-26.* Automatic assignment makes a new version only when the draft differs from the latest one, in its
+workflow, its layout or its activity names and descriptions. Otherwise promotion answers with the latest version and writes
+nothing, and the preflight names that version in `existingVersionId`. An exact request still makes a new version.
+
 The decision makes forward author-requested labels admissible; it does not assign semantic meaning to the label, relax version immutability, change publication-slot authority, or solve multi-writer Git reconciliation.
 
 ## Linked work
 
-- [Workflow Version Override specification](../../specs/142-workflow-version-override/spec.md)
-- [Implementation plan](../../specs/142-workflow-version-override/plan.md)
+- [Workflow Version Override specification](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/142-workflow-version-override/spec.md)
+- [Implementation plan](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/142-workflow-version-override/plan.md)
 - [Workflow definitions reconcile from and export to Git](0034-workflow-definitions-reconcile-from-and-export-to-git.md)

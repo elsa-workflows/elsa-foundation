@@ -1,7 +1,6 @@
 """Executed HTTP, browser, authorization, reload and persisted-state journeys."""
 
 import base64
-import copy
 import hashlib
 import json
 import os
@@ -16,12 +15,10 @@ from artifacts import CUSTOM_ID, FIXTURES, PROFILES, REPO, check, digest
 from runtime import MANAGEMENT_KEY, SessionBackend, get_json, profile_environment, request, server
 
 
-def browser(p, name, base, label, theme=False):
+def browser(p, name, base, label):
     output = p.root / (label + "-browser.json")
     env = dict(os.environ, STUDIO_COMPOSITION_BASE=base, STUDIO_COMPOSITION_HOST_ID="composition-" + name,
                STUDIO_COMPOSITION_MARKER="module-v1", STUDIO_COMPOSITION_OUTPUT=str(output))
-    if theme:
-        env.update(STUDIO_COMPOSITION_THEME_NAME="Composition owned", STUDIO_COMPOSITION_THEME_ID="composition-owned")
     p.run(label + "-browser", ["node", str(Path(__file__).with_name("browser.mjs"))], REPO, env)
     return json.loads(output.read_text())
 
@@ -46,9 +43,6 @@ def baseline(p):
             witness = get_json(base, "/__qualification/generation")
             check(witness["value"] == "module-v1", "Real module service is absent")
             check(get_json(base, "/__qualification/read")["coldAtReady"], "Profile did not start cold")
-            if "THEMES" not in constants:
-                for path, method in [("/_elsa/theme-store", "GET"), ("/_elsa/theme-store/themes/absent", "PUT")]:
-                    check(request(base, path, method=method)[0] == 404, "Absent Themes route was installed")
             if "ADMINISTRATION" not in constants:
                 for path, method in [("/_elsa/module-management/registry", "GET"), ("/_elsa/module-management/feeds", "POST")]:
                     check(request(base, path, method=method)[0] == 404, "Absent administration route was installed")
@@ -61,7 +55,7 @@ def actual_reference_web(p):
     check((published / "Elsa.Studio.Workbench.Host.dll").exists(), "An actual published reference Web distribution is required")
     env = profile_environment(p.root, "reference")
     env.update(Studio__Auth__Enabled="false", Studio__HostId="composition-reference-web", Studio__BackendBaseUrl="",
-               Studio__BackendServerBaseUrl="", Themes__StoreFile="state/themes.json", Themes__AssetsDirectory="state/materials")
+               Studio__BackendServerBaseUrl="")
     with server(p.dotnet, published, env, p.root / "actual-reference-web-server.log", assembly="Elsa.Studio.Workbench.Host.dll", ready=False) as base:
         modules = get_json(base, "/_elsa/studio/modules")
         check(len(modules["modules"]) >= 14, "Reference distribution module set is incomplete")
@@ -133,46 +127,6 @@ def policies(p):
             check(module["status"] == "disabled", "Suppressed module diagnostic is missing")
             check(get_json(base, "/__qualification/generation")["value"] == "module-v1", "UI suppression changed the server feature")
             results[name] = {"clientManifestSuppressed": True, "registryStatus": "disabled", "serverFeatureStillActive": True}
-    return results
-
-
-def theme_definition():
-    keys = ["primary", "primaryForeground", "secondary", "secondaryForeground", "accent", "accentForeground", "success", "successForeground",
-            "warning", "warningForeground", "danger", "dangerForeground", "background", "foreground", "card", "cardForeground", "muted", "mutedForeground",
-            "border", "input", "sidebar", "sidebarForeground", "sidebarActive", "sidebarActiveForeground", "ring"]
-    palette = {key: "#f9fafb" if key.endswith("Foreground") or key == "foreground" else "#1f2937" for key in keys}
-    palette.update(primary="#2563eb", accent="#2563eb", success="#15803d", warning="#a16207", danger="#b91c1c", ring="#60a5fa",
-                   chartColors=["#2563eb", "#15803d", "#a16207", "#b91c1c", "#7c3aed"])
-    return {"id": "composition-owned", "name": "Composition owned", "source": "custom", "version": 1, "enabled": True, "published": True,
-            "modes": {"light": copy.deepcopy(palette), "dark": copy.deepcopy(palette)}}
-
-
-def theme_restart(p):
-    results = {}
-    image = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==")
-    for name in ["themes", "reference"]:
-        published, env = p.profiles[name]["published"], p.profiles[name]["env"]
-        source = published / "sources/themes.json"
-        original = digest(source.read_bytes())
-        with server(p.dotnet, published, env, p.root / (name + "-theme-before.log")) as base:
-            status, body, _ = request(base, "/_elsa/theme-store/themes/composition-owned", theme_definition(), "PUT")
-            check(status == 200, "Managed theme save failed: " + str(status) + " " + body.decode())
-            check(request(base, "/_elsa/theme-store/default", {"themeId": "composition-owned"}, "PUT")[0] == 200, "Default save failed")
-            boundary = "composition-owned-boundary"
-            data = ("--" + boundary + '\r\nContent-Disposition: form-data; name="file"; filename="pixel.png"\r\nContent-Type: image/png\r\n\r\n').encode() + image + ("\r\n--" + boundary + "--\r\n").encode()
-            status, body, _ = request(base, "/_elsa/theme-store/assets", data, "POST", content_type="multipart/form-data; boundary=" + boundary)
-            check(status == 200, "Material upload failed")
-            asset = json.loads(body)
-            path = "/_elsa/theme-store/assets/" + asset["id"] + "/content"
-            check(request(base, path)[1] == image, "Material upload bytes differ")
-        with server(p.dotnet, published, env, p.root / (name + "-theme-after.log")) as base:
-            store = get_json(base, "/_elsa/theme-store")
-            check(store["defaultThemeId"] == "composition-owned" and any(row["id"] == "composition-owned" for row in store["themes"]), "Managed theme/default lost after restart")
-            status, body, headers = request(base, path)
-            check(status == 200 and body == image and headers["content-type"] == "image/png", "Material lost after restart")
-            check(digest(source.read_bytes()) == original, "Read-only theme source changed")
-            results[name] = {"default": store["defaultThemeId"], "materialSha256": digest(image), "sourceSha256": original,
-                             "browser": browser(p, name, base, name + "-theme-restarted", theme=True)}
     return results
 
 

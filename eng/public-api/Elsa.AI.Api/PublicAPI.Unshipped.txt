@@ -1,0 +1,13 @@
+#nullable enable
+Elsa.AI.Api.AssistantApiFeature
+Elsa.AI.Api.AssistantApiFeature.AssistantApiFeature() -> void
+Elsa.AI.Api.AssistantApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.AI.Api.AssistantApiServiceCollectionExtensions
+Elsa.AI.Api.Authorization.AssistantPermissionKeys
+const Elsa.AI.Api.Authorization.AssistantPermissionKeys.Audit = "assistant/audit:read" -> string!
+const Elsa.AI.Api.Authorization.AssistantPermissionKeys.Proposals = "assistant/proposals:manage" -> string!
+const Elsa.AI.Api.Authorization.AssistantPermissionKeys.Use = "assistant:use" -> string!
+MinimalEndpoints.Generated.ElsaAIApiEndpoints
+override Elsa.AI.Api.AssistantApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+static Elsa.AI.Api.AssistantApiServiceCollectionExtensions.AddAssistantApi(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static MinimalEndpoints.Generated.ElsaAIApiEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!

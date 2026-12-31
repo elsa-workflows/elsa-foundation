@@ -1,0 +1,64 @@
+import React, { useMemo, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import "@xyflow/react/dist/style.css";
+import type { ElsaStudioModuleApi, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
+import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
+import { UserMenu } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/UserMenu";
+import { AuthContext } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/auth/AuthContext";
+import { SettingsRoute } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/SettingsRoute";
+import { WorkflowInstancesPage } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/pages";
+import { StructuredLogsPage, StructuredLogsPanel, register as registerLogs } from "../../../modules/Diagnostics.StructuredLogs/studio/Elsa.Studio.Diagnostics.StructuredLogs/Client/src/module";
+import { ActivityDuplicateEditorFixture } from "./activityDuplicateEditorFixture";
+import { WorkflowTemplatesFixture } from "./workflowTemplatesFixture";
+import { WorkflowLibraryFixture } from "./workflowLibraryFixture";
+import { minimalWorkflowNames } from "./minimalStudioData";
+import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
+
+startAppearance();
+
+const navigation = getStudioNavigation([
+  { id: "home", label: "Home", path: "/dashboard", placement: "home", order: 10 },
+  { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "build", order: 20 },
+  { id: "runs", label: "Runs", path: "/workflows/instances", placement: "operate", order: 30 },
+  { id: "templates", label: "Templates", path: "/workflows/templates", placement: "library" },
+  { id: "diagnostics", label: "Diagnostics", path: "/diagnostics", placement: "operate" }
+]);
+
+registerLogs({
+  navigation: { add() {} }, routes: { add() {} }, panels: { add() {} },
+  backend: { baseUrl: window.location.origin, http: { requestResponse: (path: string, init?: RequestInit) => fetch(path, init), getJson: async (path: string) => {
+    const response = await fetch(path);
+    if (!response.ok) throw new Error(`Structured log request failed (${response.status}).`);
+    return response.json();
+  } } }
+} as unknown as ElsaStudioModuleApi);
+
+function Runs() {
+  const context = useMemo(() => ({ baseUrl: window.location.origin, http: { getJson: async (path: string) => {
+    if (path === "/capabilities") return { capabilities: [
+      { id: "elsa.api.runtime", contractVersion: "1", links: [{ rel: "workflow-instances-page", href: "minimal/runs" }] },
+      { id: "elsa.api.workflow-design", contractVersion: "1", links: [{ rel: "workflow-definitions", href: "minimal/definitions" }] }
+    ] };
+    if (path.startsWith("/minimal/definitions")) return { items: minimalWorkflowNames.map((name, index) => ({ id: `definition-${index}`, name })) };
+    if (path.startsWith("/minimal/runs")) return { items: ["Completed", "Running", "Suspended", "Completed", "Faulted", "Completed", "Completed", "Cancelled"].map((status, index) => ({
+      workflowExecutionId: `run_${index + 1}f27d9`, definitionId: `definition-${index % 6}`, artifactId: `artifact-${index % 6}`, definitionVersionId: "v6",
+      status, subStatus: null, runKind: index === 3 || index === 7 ? "TestRun" : "PublishedRun",
+      createdAt: "2026-10-31T10:42:18Z", startedAt: "2026-10-31T10:42:18Z", completedAt: status === "Running" || status === "Suspended" ? null : "2026-10-31T10:42:20Z",
+      elapsedMilliseconds: 1800, activityCount: 8, needsAttention: index === 1 || index === 4
+    })), nextCursor: null };
+    throw new Error(`Unexpected minimal run read: ${path}`);
+  } } } as unknown as StudioEndpointContext), []);
+  return <WorkflowInstancesPage context={context} navigate={path => { document.documentElement.dataset.rowDestination = path; }} />;
+}
+
+function Fixture() {
+  const [view, setView] = useState(new URLSearchParams(location.search).get("screen") ?? new URLSearchParams(location.search).get("view") ?? "appearance");
+  const path = view === "appearance" ? "/settings/appearance" : view === "runs" || view === "inspection" ? "/workflows/instances" : view === "templates" ? "/workflows/templates" : view === "logs" ? "/diagnostics/structured-logs" : "/workflows/definitions";
+  return <ShellFrame navigation={navigation} panels={[]} path={path} title={view === "appearance" ? "Appearance" : view === "runs" || view === "inspection" ? "Runs" : "Workflows"} accountAction={<AuthContext.Provider value={{ session: { status: "authenticated", displayName: "Administrator", roles: [], permissions: [] }, capabilities: null, login: async () => undefined, logout: async () => undefined, refresh: async () => ({ status: "authenticated", roles: [], permissions: [] }) }}><UserMenu /></AuthContext.Provider>} onNavigate={next => setView(next.startsWith("/settings") ? "appearance" : next.includes("instances") ? "runs" : next.includes("templates") ? "templates" : next.includes("diagnostics") ? "logs" : "list")}>
+    {view === "appearance" ? <SettingsRoute path={path} navigation={navigation} renderSection={() => null} /> : view === "list" ? <WorkflowLibraryFixture /> : view === "runs" ? <Runs /> : view === "templates" ? <WorkflowTemplatesFixture /> : view === "logs" ? <StructuredLogsPage /> : view === "logs-panel" ? <StructuredLogsPanel /> : <ActivityDuplicateEditorFixture />}
+  </ShellFrame>;
+}
+
+createRoot(document.getElementById("root")!).render(<QueryClientProvider client={new QueryClient()}><Fixture /></QueryClientProvider>);

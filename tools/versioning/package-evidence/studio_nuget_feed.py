@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Read Studio NuGets back from the selected feed and record the publicly served digests."""
+"""Read Studio NuGets back from Feedz and record the publicly served digests."""
 import argparse
 import json
 import re
 import shutil
-import subprocess
 import time
 from pathlib import Path
 from urllib.error import HTTPError
@@ -35,13 +34,6 @@ def fetch(url, output, allow_missing=False):
 def collect(source, output, feed, preflight=False):
     resources = {r["@type"]: r["@id"] for r in read_json(feed)["resources"]}
     base = resources["PackageBaseAddress/3.0.0"].rstrip("/")
-    public = feed == "https://api.nuget.org/v3/index.json"
-    fingerprints = []
-    if public:
-        signatures = read_json(resources["RepositorySignatures/5.0.0"])
-        check(signatures["allRepositorySigned"], "Expected nuget.org repository signing")
-        fingerprints = [s["fingerprints"]["2.16.840.1.101.3.4.2.1"] for s in signatures["signingCertificates"]]
-        check(fingerprints and all(re.fullmatch(r"[0-9a-fA-F]{64}", f) for f in fingerprints), "Invalid repository fingerprints")
     rows = []
     output.mkdir(parents=True)
     for candidate in json.loads((source / "nuget-subjects.json").read_bytes()):
@@ -58,12 +50,7 @@ def collect(source, output, feed, preflight=False):
             continue
         current, _ = inspect(path)
         current["payload_sha256"] = sha256(nuget_payload(path))
-        if public:
-            args = [arg for f in fingerprints for arg in ["--certificate-fingerprint", f]]
-            subprocess.run(["dotnet", "nuget", "verify", str(path), "--all", *args], check=True)
-            check(current["payload_sha256"] == candidate["payload_sha256"], "Published NuGet payload differs: " + filename)
-        else:
-            check(current == candidate, "Feedz returned different candidate bytes: " + filename)
+        check(current == candidate, "Feedz returned different candidate bytes: " + filename)
         rows.append(dict(candidate, feed=feed, feed_sha256=current["sha256"]))
     if preflight:
         print(f"Verified {len(rows)} existing NuGet packages before the first push.")
@@ -75,8 +62,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("feed", choices=["https://api.nuget.org/v3/index.json",
-                                        "https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json"])
+    parser.add_argument("feed", choices=["https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json"])
     parser.add_argument("--preflight", action="store_true", help="Check all existing versions before publishing any candidate")
     args = parser.parse_args()
     collect(args.source, args.output, args.feed, args.preflight)

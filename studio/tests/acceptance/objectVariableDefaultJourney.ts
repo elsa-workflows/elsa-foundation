@@ -2,17 +2,22 @@ import { writeFileSync } from "node:fs";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import { executeWorkflow } from "./executeWorkflow.mjs";
+import { runRow } from "./runRow";
+import { closeSidePanels, editorViews, expectSaved, openInspector, reviewPublication } from "../workflowEditor";
+import { declarationPanel, declarationRow, openDeclaration, typeField } from "../workflowData";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Binding = { expressionType: string; value: unknown };
 type Draft = { state: {
+  rootActivity: { structure: { payload: { activities: { nodeId: string; inputs: { referenceKey: string; value: Binding }[] }[] } } };
   variables: { referenceKey: string; default?: Binding | null }[];
   inputs: { referenceKey: string; defaultValue?: unknown; defaultSyntax?: string | null }[];
 } };
 
 // #3190: an Object variable's default is JSON. Setup seeds the workflow over REST; the default is authored in Studio's
 // Variables editor, survives reopening, is published through Studio, and the run hands the variable to a workflow output.
-// An Object workflow input default uses the same JSON editor and reaches the run as an object as well.
+// An Object workflow input default uses the same JSON editor and reaches the run as an object as well. The JSON input of an
+// activity saves its text as JSON too.
 export async function objectVariableDefaultJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const base = process.env.ELSA_WORKBENCH_URL;
   expect(base, "Owned Workbench URL").toBeTruthy();
@@ -23,11 +28,13 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
     return text ? JSON.parse(text) as T : undefined as T;
   }
   await api("/_elsa/identity/login", "POST", { username: "admin", password: "Password123!" });
-  const sequenceKey = "Elsa.Sequence";
-  const sequences = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(
-    `/design/activities/definitions?search=${encodeURIComponent(sequenceKey)}`);
-  const sequenceVersion = sequences.items.find(item => item.definition.activityTypeKey === sequenceKey)?.definition.headVersionId;
-  expect(sequenceVersion, sequenceKey).toBeTruthy();
+  async function headVersion(typeKey: string) {
+    const catalog = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(
+      `/design/activities/definitions?search=${encodeURIComponent(typeKey)}`);
+    const version = catalog.items.find(item => item.definition.activityTypeKey === typeKey)?.definition.headVersionId;
+    expect(version, typeKey).toBeTruthy();
+    return version!;
+  }
 
   const objectType = { alias: "Object", collectionKind: "Single" };
   // Object is an older name the server reads as Any, the JSON type (spec 1228 FR-017, FR-018).
@@ -46,9 +53,11 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   const observed = setOutput("observed", "Payload", { expressionType: "Variable", value: { referenceKey: "payload", declaringScopeId: "workflow" } });
   // A workflow's inputs are its request members, keyed by name; with no request value the input's default applies.
   const observedOrder = setOutput("observed-order", "Order", { expressionType: "WorkflowRequest", value: { memberKey: "Order", path: null } });
+  const announced = { nodeId: "announced", activityVersionId: await headVersion("Elsa.PublishEvent"), outputs: [],
+    inputs: [{ referenceKey: "EventName", value: { expressionType: "Literal", value: "order-placed" } }] };
   const state = {
-    rootActivity: { nodeId: "root", activityVersionId: sequenceVersion, inputs: [], outputs: [],
-      structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities: [observed, observedOrder], variables: [] } } },
+    rootActivity: { nodeId: "root", activityVersionId: await headVersion("Elsa.Sequence"), inputs: [], outputs: [],
+      structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities: [observed, observedOrder, announced], variables: [] } } },
     inputs: [{ referenceKey: "order", name: "Order", displayName: "Order", type: objectType, isRequired: false, isNullable: true }],
     variables,
     outputs: [
@@ -74,31 +83,34 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
     return { defaultValue: input?.defaultValue, defaultSyntax: input?.defaultSyntax };
   };
 
-  const views = page.getByRole("tablist", { name: "Editor view tabs", exact: true });
-  const payloadRow = page.locator('tr[data-variable-index="0"]');
-  const referenceRow = page.locator('tr[data-variable-index="1"]');
-  const field = payloadRow.getByRole("textbox", { name: "Variable default value", exact: true });
-  const referenceField = referenceRow.getByRole("textbox", { name: "Variable default value", exact: true });
+  const savedPayload = async () => (await savedDraft()).rootActivity.structure.payload.activities
+    .find(item => item.nodeId === "announced")?.inputs.find(item => item.referenceKey === "Payload")?.value;
+
+  const views = editorViews(page);
+  const payloadPanel = declarationPanel(page, "Payload");
+  const field = payloadPanel.getByRole("textbox", { name: "Default", exact: true });
+  const referenceField = declarationPanel(page, "Reference").getByRole("textbox", { name: "Default", exact: true });
   async function openVariables() {
     await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${created.definition.id}`));
     await expect(page.locator('.wf-sequence-step[data-id="observed"]').first()).toBeAttached();
     await views.getByRole("tab", { name: "Variables", exact: true }).click();
-    await expect(payloadRow.getByRole("combobox", { name: "Variable type", exact: true })).toHaveValue(jsonType.alias);
-    await expect(referenceRow.getByRole("combobox", { name: "Variable type", exact: true })).toHaveValue(jsonType.alias);
-    await expect(field).toBeVisible();
+    await expect(declarationRow(page, "Payload")).toContainText("JSON");
+    await expect(declarationRow(page, "Reference")).toContainText("JSON");
   }
 
   await openVariables();
   // The JSON editor is a multi-line text area, the same one the JSON row has; Object used to get a single-line input.
-  expect(await field.evaluate(element => element.tagName)).toBe("TEXTAREA");
+  await openDeclaration(page, "Reference");
   expect(await referenceField.evaluate(element => element.tagName)).toBe("TEXTAREA");
   await expect(referenceField).toHaveValue(referenceJson);
-  // Keyboard order runs from the row's collection kind straight into its default.
-  await payloadRow.getByRole("combobox", { name: "Variable collection kind", exact: true }).focus();
+  await openDeclaration(page, "Payload");
+  expect(await field.evaluate(element => element.tagName)).toBe("TEXTAREA");
+  // Keyboard order runs from the type straight into the default.
+  await typeField(payloadPanel).focus();
   await page.keyboard.press("Tab");
   await expect(field).toBeFocused();
   await field.fill('{"customer":{"id":42');
-  const invalid = payloadRow.getByRole("alert").filter({ hasText: "Enter a valid JSON value." });
+  const invalid = payloadPanel.getByRole("alert").filter({ hasText: "Enter a valid JSON value." });
   await expect(invalid).toBeVisible();
   await expect(field).toHaveAttribute("aria-invalid", "true");
   await expect(field).toHaveAccessibleDescription(/Enter a valid JSON value\./);
@@ -113,17 +125,19 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   // Studio saves the JSON text under the Object syntax, which publication compiles to structured data.
   await expect.poll(savedDefault, { timeout: 30_000 }).toEqual({ expressionType: "Object", value: json });
   proof.savedDefault = await savedDefault();
-  await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+  await expectSaved(page);
   await capture(page, info, "object-default-json");
 
   await openVariables();
+  await openDeclaration(page, "Payload");
   await expect(field).toHaveValue(json);
   await expect(invalid).toHaveCount(0);
   await capture(page, info, "object-default-reopened");
 
   await views.getByRole("tab", { name: "Inputs", exact: true }).click();
-  await page.getByRole("checkbox", { name: "Default for Order", exact: true }).check();
-  const inputField = page.getByRole("textbox", { name: "Input default value", exact: true });
+  const order = await openDeclaration(page, "Order");
+  await order.getByRole("checkbox", { name: "Has a default", exact: true }).check();
+  const inputField = order.getByRole("textbox", { name: "Default", exact: true });
   expect(await inputField.evaluate(element => element.tagName)).toBe("TEXTAREA");
   await expect(inputField).toHaveValue("{}");
   const orderJson = '{ "id": "A-17", "lines": [{ "sku": "X", "qty": 2 }] }';
@@ -133,11 +147,30 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   // A workflow input default is stored as the parsed value.
   await expect.poll(savedInputDefault, { timeout: 30_000 }).toEqual({ defaultValue: expectedOrder, defaultSyntax: "Literal" });
   proof.savedInputDefault = await savedInputDefault();
-  await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+  await expectSaved(page);
   await capture(page, info, "object-input-default");
 
   await views.getByRole("tab", { name: "Designer", exact: true }).click();
-  await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+  await page.locator('.wf-sequence-step[data-id="announced"]').first().click();
+  await openInspector(page);
+  const eventPayload = page.getByRole("textbox", { name: "Payload JSON value", exact: true });
+  await expect(eventPayload).toHaveValue("");
+  // An empty expression that is switched back to Literal leaves the input without a value.
+  const payloadSyntax = page.getByRole("button", { name: /^Payload expression syntax:/ });
+  await payloadSyntax.click();
+  await page.getByRole("option", { name: "JavaScript", exact: true }).click();
+  await expect.poll(async () => (await savedPayload())?.expressionType, { timeout: 30_000 }).toBe("JavaScript");
+  await payloadSyntax.click();
+  await page.getByRole("option", { name: "Literal", exact: true }).click();
+  await expect.poll(savedPayload, { timeout: 30_000 }).toBeUndefined();
+  await eventPayload.fill('{"id":');
+  await expect(page.getByText(/^Enter a valid JSON value\./)).toBeVisible();
+  await eventPayload.fill(json);
+  // An activity input that takes JSON stores what the author types as JSON, not as a text that looks like it.
+  await expect.poll(savedPayload, { timeout: 30_000 }).toEqual({ expressionType: "Object", value: json });
+  await capture(page, info, "object-activity-input");
+  await closeSidePanels(page);
+  await reviewPublication(page);
   const dialog = page.getByRole("dialog", { name: "Publish workflow", exact: true });
   await expect(dialog.getByRole("button", { name: "Publish", exact: true })).toBeEnabled({ timeout: 60_000 });
   await dialog.getByRole("button", { name: "Publish", exact: true }).click();
@@ -177,10 +210,9 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
 
   const id = run.workflowExecutionId;
   await page.goto(studioBackendLink(page, `/workflows/instances?workflowExecutionId=${encodeURIComponent(id)}`));
-  const runName = new RegExp(`^Inspect workflow run ${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} · `);
-  const row = page.getByRole("row", { name: runName });
+  const row = runRow(page, id);
   await expect(row).toHaveCount(1);
-  await row.getByRole("button", { name: runName }).click();
+  await row.getByRole("link").click();
   await expect.poll(() => new URL(page.url()).pathname).toBe(`/workflows/instances/${encodeURIComponent(id)}`);
   if (page.viewportSize()!.width < 600) {
     const diagram = page.getByRole("tablist", { name: "Run workspace views", exact: true }).getByRole("tab", { name: "Diagram", exact: true });

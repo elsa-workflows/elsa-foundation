@@ -2,8 +2,7 @@
 
 The Full profile ran the classic workflow engine with a broader module selection. Its last
 published release, `full-4.0.0-preview.3034.1`, stays available under its original tag.
-Current profile releases publish the Native and Flowchart Actor Foundation paths through
-[Essentials and Elsa 3 import](README.md). The original [Full package roots and default shell](https://github.com/elsa-workflows/elsa-foundation/tree/e758c2cc86ccdb4294be0aa63bdfe933060db75e/docker/profiles/full)
+Current releases publish the Native and Flowchart workflow engine paths through [Essentials](README.md). The original [Full package roots and default shell](https://github.com/elsa-workflows/elsa-foundation/tree/e758c2cc86ccdb4294be0aa63bdfe933060db75e/docker/profiles/full)
 show exactly which classic modules the published image contains.
 
 ```sh
@@ -25,8 +24,8 @@ and Nuplane lock. The same release publishes matching Foundation and builder tag
 Use the image digest already deployed if it differs from the pin above. Keep its mounted shell files,
 package versions, volumes, database, executable artifacts, keys and operational configuration together.
 Stop new ingress and recurring producers before draining pending work on the earlier host. Keep that
-environment available for earlier run history and rollback. Start an Actor deployment with a dedicated
-Actor database and follow the [Essentials transition guidance](essentials/README.md#workflow-execution).
+environment available for earlier run history and rollback. Start an engine deployment with a dedicated
+engine database and follow the [Essentials transition guidance](essentials/README.md#workflow-execution).
 An image change alone does not transfer existing runs between engines.
 
 The default Full shell also uses the following settings with the
@@ -60,13 +59,12 @@ The same checkout retains the classic in-memory run-health aggregation tests.
 ```sh
 (
   cd "$archive/source"
-  dotnet test essentials/tests/Workflows/Dashboard/Tests/Elsa.Workflows.Dashboard.Tests.csproj -c Release -p:RestoreLockedMode=true \
+  dotnet test modules/Workflows.Dashboard/tests/Tests/Elsa.Workflows.Dashboard.Tests.csproj -c Release -p:RestoreLockedMode=true \
     --filter FullyQualifiedName~WorkflowRunHealthServiceTests
 )
 ```
 
-The [classic Workbench preservation guidance](../../docs/docker.md#workbench-mixed-preview-compatibility)
-covers the separate earlier Workbench deployment. The archived
+The archived
 [BPMN apphost qualification](https://github.com/elsa-workflows/elsa-foundation/blob/e758c2cc86ccdb4294be0aa63bdfe933060db75e/extensions/Bpmn/tests/Hosting/Tests/README.md)
 uses its own Workbench fixtures. Existing Full deployments that added packages must keep their own
 package closure, feature settings and providers.

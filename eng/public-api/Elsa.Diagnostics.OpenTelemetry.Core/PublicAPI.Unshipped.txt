@@ -1,0 +1,704 @@
+#nullable enable
+Elsa.Diagnostics.OpenTelemetry.Core.ICollectorConfigurationProvider
+Elsa.Diagnostics.OpenTelemetry.Core.ICollectorConfigurationProvider.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration!>
+Elsa.Diagnostics.OpenTelemetry.Core.IOpenTelemetrySourceRegistry
+Elsa.Diagnostics.OpenTelemetry.Core.IOpenTelemetrySourceRegistry.DroppedCount.get -> long
+Elsa.Diagnostics.OpenTelemetry.Core.IOpenTelemetrySourceRegistry.List() -> System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource!>!
+Elsa.Diagnostics.OpenTelemetry.Core.IOpenTelemetrySourceRegistry.MarkSeen(Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource! resource) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.IOpenTelemetryIngestionContributor
+Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.IOpenTelemetryIngestionContributor.ContributeAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch! redactedBatch, Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.OpenTelemetryIngestionContext! ingestionContext, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.IOpenTelemetryIngestor
+Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.IOpenTelemetryIngestor.IngestAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch! batch, Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.OpenTelemetryIngestionContext! ingestionContext, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.IOpenTelemetryIngestor.IngestAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch! batch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.IOpenTelemetryRedactor
+Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.IOpenTelemetryRedactor.Redact(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch! batch) -> Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch!
+Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.OpenTelemetryIngestionContext
+Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.OpenTelemetryIngestionContext.Claims.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.OpenTelemetryIngestionContext.IsAuthenticated.get -> bool
+Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.OpenTelemetryIngestionContext.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.OpenTelemetryIngestionContext.SourceIdentity.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Live.IOpenTelemetryLiveFeed
+Elsa.Diagnostics.OpenTelemetry.Core.Live.IOpenTelemetryLiveFeed.PublishAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch! batch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Diagnostics.OpenTelemetry.Core.Live.IOpenTelemetryLiveFeed.SubscribeAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem!>!
+Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument
+Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.Attributes.get -> System.Collections.Generic.IDictionary<string!, string?>!
+Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.Attributes.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.Deconstruct(out string! Id, out string! ResourceId, out string! Name, out string? Unit, out string? Description, out Elsa.Diagnostics.OpenTelemetry.Core.MetricKind Kind, out System.Collections.Generic.IDictionary<string!, string?>! Attributes) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.Description.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.Description.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.Id.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.Id.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.Kind.get -> Elsa.Diagnostics.OpenTelemetry.Core.MetricKind
+Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.Kind.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.MetricInstrument(Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.MetricInstrument(string! Id, string! ResourceId, string! Name, string? Unit, string? Description, Elsa.Diagnostics.OpenTelemetry.Core.MetricKind Kind, System.Collections.Generic.IDictionary<string!, string?>! Attributes) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.Name.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.Name.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.ResourceId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.ResourceId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.Unit.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.Unit.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricKind
+Elsa.Diagnostics.OpenTelemetry.Core.MetricKind.Gauge = 0 -> Elsa.Diagnostics.OpenTelemetry.Core.MetricKind
+Elsa.Diagnostics.OpenTelemetry.Core.MetricKind.Histogram = 2 -> Elsa.Diagnostics.OpenTelemetry.Core.MetricKind
+Elsa.Diagnostics.OpenTelemetry.Core.MetricKind.Sum = 1 -> Elsa.Diagnostics.OpenTelemetry.Core.MetricKind
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.Attributes.get -> System.Collections.Generic.IDictionary<string!, string?>!
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.Attributes.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.Count.get -> long?
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.Count.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.Deconstruct(out string! Id, out string! InstrumentId, out string! InstrumentName, out string! ResourceId, out System.DateTimeOffset Timestamp, out double? Value, out double? Sum, out long? Count, out System.Collections.Generic.IDictionary<string!, string?>! Attributes, out string? TraceId, out string? SpanId) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.Id.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.Id.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.InstrumentId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.InstrumentId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.InstrumentName.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.InstrumentName.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.MetricPoint(Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.MetricPoint(string! Id, string! InstrumentId, string! InstrumentName, string! ResourceId, System.DateTimeOffset Timestamp, double? Value, double? Sum, long? Count, System.Collections.Generic.IDictionary<string!, string?>! Attributes, string? TraceId, string? SpanId) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.ResourceId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.ResourceId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.SpanId.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.SpanId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.Sum.get -> double?
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.Sum.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.Timestamp.get -> System.DateTimeOffset
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.Timestamp.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.TraceId.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.TraceId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.Value.get -> double?
+Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.Value.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.AllowUnauthenticatedLoopback.get -> bool
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.AllowUnauthenticatedLoopback.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.ApiKey.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.ApiKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.ApiKeyHeaderName.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.ApiKeyHeaderName.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.CaptureRecordsPerCommit.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.CaptureRecordsPerCommit.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.EnableGrpc.get -> bool
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.EnableGrpc.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.GrpcDisabledReason.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.GrpcDisabledReason.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.GrpcEndpointPath.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.GrpcEndpointPath.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.HttpEndpointPath.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.HttpEndpointPath.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.LogRecordCapacity.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.LogRecordCapacity.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.MaxHttpRequestBodySize.get -> long
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.MaxHttpRequestBodySize.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.MaxQuerySize.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.MaxQuerySize.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.MetricInstrumentCapacity.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.MetricInstrumentCapacity.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.MetricPointCapacity.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.MetricPointCapacity.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.OpenTelemetryDiagnosticsOptions() -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.PersistenceFlushDelay.get -> System.TimeSpan
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.PersistenceFlushDelay.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.ResourceCapacity.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.ResourceCapacity.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.SensitiveNames.get -> System.Collections.Generic.ICollection<string!>!
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.SensitiveNames.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.SensitiveTextPatternTimeout.get -> System.TimeSpan
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.SensitiveTextPatternTimeout.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.SensitiveTextPatterns.get -> System.Collections.Generic.ICollection<string!>!
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.SensitiveTextPatterns.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.ShutdownDrainTimeout.get -> System.TimeSpan
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.ShutdownDrainTimeout.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.SpanCapacity.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.SpanCapacity.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.StreamPath.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.StreamPath.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.SubscriberChannelCapacity.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.SubscriberChannelCapacity.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.TraceCapacity.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions.TraceCapacity.set -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary.Count.get -> long
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary.Count.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary.Deconstruct(out Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetrySignalType SignalType, out long Count, out string! Reason) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary.OpenTelemetryDroppedItemSummary(Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary.OpenTelemetryDroppedItemSummary(Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetrySignalType SignalType, long Count, string! Reason) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary.Reason.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary.Reason.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary.SignalType.get -> Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetrySignalType
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary.SignalType.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetrySignalType
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetrySignalType.Log = 2 -> Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetrySignalType
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetrySignalType.Metric = 1 -> Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetrySignalType
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetrySignalType.Trace = 0 -> Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetrySignalType
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.Deconstruct(out int TraceCapacity, out int SpanCapacity, out int MetricPointCapacity, out int LogRecordCapacity, out int ResourceCount, out int TraceCount, out int SpanCount, out int MetricInstrumentCount, out int MetricPointCount, out int LogRecordCount, out long DroppedTraceCount, out long DroppedSpanCount, out long DroppedMetricPointCount, out long DroppedLogRecordCount) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.DroppedLogRecordCount.get -> long
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.DroppedLogRecordCount.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.DroppedMetricPointCount.get -> long
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.DroppedMetricPointCount.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.DroppedSpanCount.get -> long
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.DroppedSpanCount.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.DroppedTraceCount.get -> long
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.DroppedTraceCount.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.LogRecordCapacity.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.LogRecordCapacity.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.LogRecordCount.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.LogRecordCount.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.MetricInstrumentCount.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.MetricInstrumentCount.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.MetricPointCapacity.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.MetricPointCapacity.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.MetricPointCount.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.MetricPointCount.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.OpenTelemetryStorageDiagnostics(Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.OpenTelemetryStorageDiagnostics(int TraceCapacity, int SpanCapacity, int MetricPointCapacity, int LogRecordCapacity, int ResourceCount, int TraceCount, int SpanCount, int MetricInstrumentCount, int MetricPointCount, int LogRecordCount, long DroppedTraceCount, long DroppedSpanCount, long DroppedMetricPointCount, long DroppedLogRecordCount) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.ResourceCount.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.ResourceCount.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.SpanCapacity.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.SpanCapacity.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.SpanCount.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.SpanCount.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.TraceCapacity.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.TraceCapacity.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.TraceCount.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.TraceCount.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.Attributes.get -> System.Collections.Generic.IDictionary<string!, string?>!
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.Attributes.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.Body.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.Body.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.Deconstruct(out string! Id, out string! ResourceId, out System.DateTimeOffset Timestamp, out string! SeverityText, out int? SeverityNumber, out string! Body, out string? TraceId, out string? SpanId, out System.Collections.Generic.IDictionary<string!, string?>! Attributes) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.Id.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.Id.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.OtlpLogRecord(Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.OtlpLogRecord(string! Id, string! ResourceId, System.DateTimeOffset Timestamp, string! SeverityText, int? SeverityNumber, string! Body, string? TraceId, string? SpanId, System.Collections.Generic.IDictionary<string!, string?>! Attributes) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.ResourceId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.ResourceId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.SeverityNumber.get -> int?
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.SeverityNumber.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.SeverityText.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.SeverityText.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.SpanId.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.SpanId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.Timestamp.get -> System.DateTimeOffset
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.Timestamp.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.TraceId.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.TraceId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.CollectorConfiguration(Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.CollectorConfiguration(Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo! Http, Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo! Grpc, string! ServiceNameEnvironmentVariable, string! EndpointEnvironmentVariable, string! ProtocolEnvironmentVariable, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! RequiredHeaders) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.Deconstruct(out Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo! Http, out Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo! Grpc, out string! ServiceNameEnvironmentVariable, out string! EndpointEnvironmentVariable, out string! ProtocolEnvironmentVariable, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! RequiredHeaders) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.EndpointEnvironmentVariable.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.EndpointEnvironmentVariable.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.Grpc.get -> Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.Grpc.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.Http.get -> Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.Http.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.ProtocolEnvironmentVariable.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.ProtocolEnvironmentVariable.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.RequiredHeaders.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.RequiredHeaders.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.ServiceNameEnvironmentVariable.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.ServiceNameEnvironmentVariable.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.CollectorEndpointInfo(Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.CollectorEndpointInfo(string! Protocol, string? Endpoint, bool Enabled, string? DisabledReason) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.Deconstruct(out string! Protocol, out string? Endpoint, out bool Enabled, out string? DisabledReason) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.DisabledReason.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.DisabledReason.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.Enabled.get -> bool
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.Enabled.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.Endpoint.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.Endpoint.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.Protocol.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.Protocol.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.IOpenTelemetryProvider
+Elsa.Diagnostics.OpenTelemetry.Core.Query.IOpenTelemetryProvider.GetCollectorConfigurationAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration!>
+Elsa.Diagnostics.OpenTelemetry.Core.Query.IOpenTelemetryProvider.GetLogsAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult!>
+Elsa.Diagnostics.OpenTelemetry.Core.Query.IOpenTelemetryProvider.GetMetricsAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult!>
+Elsa.Diagnostics.OpenTelemetry.Core.Query.IOpenTelemetryProvider.GetResourcesAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult!>
+Elsa.Diagnostics.OpenTelemetry.Core.Query.IOpenTelemetryProvider.GetStorageDiagnosticsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics!>
+Elsa.Diagnostics.OpenTelemetry.Core.Query.IOpenTelemetryProvider.GetTraceAsync(string! traceId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail?>
+Elsa.Diagnostics.OpenTelemetry.Core.Query.IOpenTelemetryProvider.GetTracesAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult!>
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.Deconstruct(out System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource!>! Resources, out System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace!>! Traces, out System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan!>! Spans, out System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument!>! Instruments, out System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint!>! MetricPoints, out System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord!>! Logs) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.Instruments.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument!>!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.Instruments.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.Logs.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord!>!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.Logs.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.MetricPoints.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint!>!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.MetricPoints.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.OpenTelemetryBatch(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.OpenTelemetryBatch(System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource!>! Resources, System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace!>! Traces, System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan!>! Spans, System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument!>! Instruments, System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint!>! MetricPoints, System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord!>! Logs) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.Resources.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource!>!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.Resources.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.Spans.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan!>!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.Spans.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.Traces.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace!>!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.Traces.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.From.get -> System.DateTimeOffset?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.From.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.OpenTelemetryLogFilter() -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.OpenTelemetryLogFilter(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.ResourceId.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.ResourceId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.Search.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.Search.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.ServiceName.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.ServiceName.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.Severity.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.Severity.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.SpanId.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.SpanId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.Take.get -> int?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.Take.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.To.get -> System.DateTimeOffset?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.To.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.TraceId.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.TraceId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult.Deconstruct(out System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord!>! Items, out long DroppedCount) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult.DroppedCount.get -> long
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult.DroppedCount.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult.Items.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord!>!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult.Items.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult.OpenTelemetryLogResult(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult.OpenTelemetryLogResult(System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord!>! Items, long DroppedCount) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.From.get -> System.DateTimeOffset?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.From.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.InstrumentName.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.InstrumentName.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.OpenTelemetryMetricFilter() -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.OpenTelemetryMetricFilter(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.ResourceId.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.ResourceId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.ServiceName.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.ServiceName.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.Take.get -> int?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.Take.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.To.get -> System.DateTimeOffset?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.To.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult.Deconstruct(out System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument!>! Instruments, out System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint!>! Points, out long DroppedCount) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult.DroppedCount.get -> long
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult.DroppedCount.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult.Instruments.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument!>!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult.Instruments.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult.OpenTelemetryMetricResult(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult.OpenTelemetryMetricResult(System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument!>! Instruments, System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint!>! Points, long DroppedCount) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult.Points.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint!>!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult.Points.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.OpenTelemetryResourceFilter() -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.OpenTelemetryResourceFilter(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.Search.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.Search.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.ServiceName.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.ServiceName.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.Status.get -> Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResourceStatus?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.Status.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.Take.get -> int?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.Take.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult.Deconstruct(out System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource!>! Items, out long DroppedCount) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult.DroppedCount.get -> long
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult.DroppedCount.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult.Items.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource!>!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult.Items.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult.OpenTelemetryResourceResult(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult.OpenTelemetryResourceResult(System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource!>! Items, long DroppedCount) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.DroppedItems.get -> Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.DroppedItems.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.Log.get -> Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.Log.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.MetricPoint.get -> Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.MetricPoint.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.OpenTelemetryStreamItem() -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.OpenTelemetryStreamItem(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.Resource.get -> Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.Resource.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.Trace.get -> Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.Trace.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.Deconstruct(out Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace! Trace, out System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan!>! Spans, out System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource!>! Resources, out System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord!>! Logs) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.Logs.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord!>!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.Logs.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.OpenTelemetryTraceDetail(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.OpenTelemetryTraceDetail(Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace! Trace, System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan!>! Spans, System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource!>! Resources, System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord!>! Logs) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.Resources.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource!>!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.Resources.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.Spans.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan!>!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.Spans.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.Trace.get -> Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.Trace.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.From.get -> System.DateTimeOffset?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.From.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.OpenTelemetryTraceFilter() -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.OpenTelemetryTraceFilter(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.ResourceId.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.ResourceId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.Search.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.Search.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.ServiceName.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.ServiceName.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.Status.get -> Elsa.Diagnostics.OpenTelemetry.Core.SpanStatus?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.Status.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.Take.get -> int?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.Take.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.To.get -> System.DateTimeOffset?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.To.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.TraceId.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.TraceId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.WorkflowInstanceId.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.WorkflowInstanceId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult.Deconstruct(out System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace!>! Items, out long DroppedCount) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult.DroppedCount.get -> long
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult.DroppedCount.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult.Items.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace!>!
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult.Items.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult.OpenTelemetryTraceResult(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult.OpenTelemetryTraceResult(System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace!>! Items, long DroppedCount) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.SpanStatus
+Elsa.Diagnostics.OpenTelemetry.Core.SpanStatus.Error = 2 -> Elsa.Diagnostics.OpenTelemetry.Core.SpanStatus
+Elsa.Diagnostics.OpenTelemetry.Core.SpanStatus.Ok = 1 -> Elsa.Diagnostics.OpenTelemetry.Core.SpanStatus
+Elsa.Diagnostics.OpenTelemetry.Core.SpanStatus.Unset = 0 -> Elsa.Diagnostics.OpenTelemetry.Core.SpanStatus
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.IOpenTelemetryStore
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.IOpenTelemetryStore.GetDiagnosticsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics!>
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.IOpenTelemetryStore.GetTraceAsync(string! traceId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail?>
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.IOpenTelemetryStore.QueryLogsAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult!>
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.IOpenTelemetryStore.QueryMetricsAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult!>
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.IOpenTelemetryStore.QueryResourcesAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult!>
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.IOpenTelemetryStore.QueryTracesAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult!>
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.IOpenTelemetryStore.WriteAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch! batch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceConflictException
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceConflictException.OpenTelemetryPersistenceConflictException(string! operation, string! message, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! context, System.Exception! innerException) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceDataException
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceDataException.OpenTelemetryPersistenceDataException(string! operation, string! message, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! context, System.Exception? innerException = null) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceException
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceException.Context.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceException.OpenTelemetryPersistenceException(Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceFailureReason reason, string! operation, string! message, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? context = null, System.Exception? innerException = null) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceException.Operation.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceException.Reason.get -> Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceFailureReason
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceExpiredException
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceExpiredException.OpenTelemetryPersistenceExpiredException(string! operation, string! message, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! context, System.Exception! innerException) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceFailureReason
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceFailureReason.ConflictingOperation = 0 -> Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceFailureReason
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceFailureReason.CorruptData = 2 -> Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceFailureReason
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceFailureReason.ExpiredOperation = 1 -> Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceFailureReason
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceFailureReason.ProviderFailure = 3 -> Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceFailureReason
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceUnavailableException
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.OpenTelemetryPersistenceUnavailableException.OpenTelemetryPersistenceUnavailableException(string! operation, string! message, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! context, System.Exception! innerException) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.Storage.TelemetryTraceMerger
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.Attributes.get -> System.Collections.Generic.IDictionary<string!, string?>!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.Attributes.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.Deconstruct(out string! Id, out string! ServiceName, out string? ServiceInstanceId, out string? TelemetrySdkLanguage, out System.Collections.Generic.IDictionary<string!, string?>! Attributes, out System.DateTimeOffset LastSeen, out Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResourceStatus Status) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.Id.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.Id.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.LastSeen.get -> System.DateTimeOffset
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.LastSeen.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.ServiceInstanceId.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.ServiceInstanceId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.ServiceName.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.ServiceName.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.Status.get -> Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResourceStatus
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.Status.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.TelemetryResource(Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.TelemetryResource(string! Id, string! ServiceName, string? ServiceInstanceId, string? TelemetrySdkLanguage, System.Collections.Generic.IDictionary<string!, string?>! Attributes, System.DateTimeOffset LastSeen, Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResourceStatus Status) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.TelemetrySdkLanguage.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.TelemetrySdkLanguage.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResourceStatus
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResourceStatus.Active = 1 -> Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResourceStatus
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResourceStatus.Stale = 2 -> Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResourceStatus
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResourceStatus.Unknown = 0 -> Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResourceStatus
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.Attributes.get -> System.Collections.Generic.IDictionary<string!, string?>!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.Attributes.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.Deconstruct(out string! Id, out string! TraceId, out string! SpanId, out string? ParentSpanId, out string! ResourceId, out string! Name, out string! Kind, out System.DateTimeOffset StartTime, out System.DateTimeOffset EndTime, out Elsa.Diagnostics.OpenTelemetry.Core.SpanStatus Status, out string? StatusDescription, out System.Collections.Generic.IDictionary<string!, string?>! Attributes, out System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent!>! Events, out System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink!>! Links) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.EndTime.get -> System.DateTimeOffset
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.EndTime.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.Events.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent!>!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.Events.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.Id.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.Id.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.Kind.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.Kind.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.Links.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink!>!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.Links.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.Name.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.Name.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.ParentSpanId.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.ParentSpanId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.ResourceId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.ResourceId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.SpanId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.SpanId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.StartTime.get -> System.DateTimeOffset
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.StartTime.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.Status.get -> Elsa.Diagnostics.OpenTelemetry.Core.SpanStatus
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.Status.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.StatusDescription.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.StatusDescription.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.TelemetrySpan(Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.TelemetrySpan(string! Id, string! TraceId, string! SpanId, string? ParentSpanId, string! ResourceId, string! Name, string! Kind, System.DateTimeOffset StartTime, System.DateTimeOffset EndTime, Elsa.Diagnostics.OpenTelemetry.Core.SpanStatus Status, string? StatusDescription, System.Collections.Generic.IDictionary<string!, string?>! Attributes, System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent!>! Events, System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink!>! Links) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.TraceId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.TraceId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent.Attributes.get -> System.Collections.Generic.IDictionary<string!, string?>!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent.Attributes.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent.Deconstruct(out string! Name, out System.DateTimeOffset Timestamp, out System.Collections.Generic.IDictionary<string!, string?>! Attributes) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent.Name.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent.Name.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent.TelemetrySpanEvent(Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent.TelemetrySpanEvent(string! Name, System.DateTimeOffset Timestamp, System.Collections.Generic.IDictionary<string!, string?>! Attributes) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent.Timestamp.get -> System.DateTimeOffset
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent.Timestamp.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink.Attributes.get -> System.Collections.Generic.IDictionary<string!, string?>!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink.Attributes.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink.Deconstruct(out string! TraceId, out string! SpanId, out System.Collections.Generic.IDictionary<string!, string?>! Attributes) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink.SpanId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink.SpanId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink.TelemetrySpanLink(Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink.TelemetrySpanLink(string! TraceId, string! SpanId, System.Collections.Generic.IDictionary<string!, string?>! Attributes) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink.TraceId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink.TraceId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.Deconstruct(out string! TraceId, out string? RootSpanId, out string? Name, out System.DateTimeOffset StartTime, out System.DateTimeOffset EndTime, out System.TimeSpan Duration, out Elsa.Diagnostics.OpenTelemetry.Core.SpanStatus Status, out System.Collections.Generic.IReadOnlyCollection<string!>! ResourceIds, out System.Collections.Generic.IReadOnlyCollection<string!>! WorkflowInstanceIds, out int SpanCount) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.Duration.get -> System.TimeSpan
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.Duration.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.EndTime.get -> System.DateTimeOffset
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.EndTime.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.Name.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.Name.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.ResourceIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.ResourceIds.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.RootSpanId.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.RootSpanId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.SpanCount.get -> int
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.SpanCount.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.StartTime.get -> System.DateTimeOffset
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.StartTime.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.Status.get -> Elsa.Diagnostics.OpenTelemetry.Core.SpanStatus
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.Status.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.TelemetryTrace(Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace! original) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.TelemetryTrace(string! TraceId, string? RootSpanId, string? Name, System.DateTimeOffset StartTime, System.DateTimeOffset EndTime, System.TimeSpan Duration, Elsa.Diagnostics.OpenTelemetry.Core.SpanStatus Status, System.Collections.Generic.IReadOnlyCollection<string!>! ResourceIds, System.Collections.Generic.IReadOnlyCollection<string!>! WorkflowInstanceIds, int SpanCount) -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.TraceId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.TraceId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.WorkflowInstanceIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.WorkflowInstanceIds.init -> void
+override Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.ToString() -> string!
+static Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.OpenTelemetryIngestionContext.Authenticated(string! sourceIdentity, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>? claims = null, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>? metadata = null) -> Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.OpenTelemetryIngestionContext!
+static Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.OpenTelemetryIngestionContext.Untrusted.get -> Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.OpenTelemetryIngestionContext!
+static Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument? left, Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument? left, Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint? left, Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint? left, Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary? left, Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary? left, Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics? left, Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics? left, Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord? left, Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord? left, Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult? left, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.Storage.TelemetryTraceMerger.Merge(System.Collections.Generic.IReadOnlyList<Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace!>! records) -> Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace!
+static Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource? left, Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource? left, Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan? left, Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan? left, Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent? left, Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent? left, Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink? left, Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink? left, Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.operator !=(Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace? left, Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.operator ==(Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace? left, Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace? right) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.Equals(Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.MetricInstrument.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.Equals(Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary.Equals(Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.Equals(Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.Equals(Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.Equals(Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.Equals(Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorEndpointInfo.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.Equals(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.Equals(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult.Equals(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.Equals(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult.Equals(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.Equals(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult.Equals(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.Equals(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.Equals(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.Equals(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult.Equals(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.Equals(Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.Equals(Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpan.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent.Equals(Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanEvent.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink.Equals(Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetrySpanLink.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.EqualityContract.get -> System.Type!
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.Equals(Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace? other) -> bool
+virtual Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace.PrintMembers(System.Text.StringBuilder! builder) -> bool

@@ -25,6 +25,11 @@ public static class JobSummary
                 "**Bootstrap.** Every package is packed at its first computed version. The publish job refuses if " +
                 $"`{GitPublishState.DefaultBranch}` exists or the feed holds any version of these packages that does not sort below it; " +
                 $"otherwise it pushes them all and creates `{GitPublishState.DefaultBranch}` recording them.",
+            PublishMode.Candidate =>
+                "**Release candidate.** The packages the server images ship, and everything of ours they reference, packed at final " +
+                "versions for qualification. Nothing is pushed or recorded (spec 150 GA-002).",
+            PublishMode.PreviewFix =>
+                $"**Fix of an earlier preview.** With `publish: true` each package below is pushed, but not recorded on `{GitPublishState.DefaultBranch}`, which only names publishes from `main`.",
             _ => throw new ArgumentOutOfRangeException(nameof(plan), plan.Mode, null)
         }).Append("\n\n");
 
@@ -60,9 +65,11 @@ public static class JobSummary
             text.Append("Nothing was affected, so nothing was pushed.\n\n");
         }
 
-        if (report.RecordCommit is { } commit)
+        if (report.Plan.Mode == PublishMode.PreviewFix)
+            text.Append("A preview fix is not recorded.\n\n");
+        else if (report.RecordCommit is { } commit)
             text.Append($"Recorded on `{GitPublishState.DefaultBranch}` as `{commit}`.\n\n");
-        else if (report.Packages.Any(package => package.Recorded))
+        else if (report.Packages.Any(package => package.OnFeed))
             text.Append($"Write-back unconfirmed. Check remote `{GitPublishState.DefaultBranch}` before recovery.\n\n");
         else
             text.Append("Nothing was recorded.\n\n");

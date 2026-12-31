@@ -35,8 +35,8 @@ The runtime must resolve a capture relative to the activity invocation that prod
 global search for the latest matching container execution would violate ADR 0045's causal-lineage
 rule and would become nondeterministic under loops, retries, and parallel completion.
 
-The earlier [spec 060](../../specs/060-runtime-activity-output-capture/spec.md) and
-[spec 061](../../specs/061-runtime-activity-input-resolution/spec.md) remain superseded where they
+The earlier [spec 060](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/060-runtime-activity-output-capture/spec.md) and
+[spec 061](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/061-runtime-activity-input-resolution/spec.md) remain superseded where they
 model independently writable output slots or execution-local memory references. This decision
 preserves only their durable-availability and deterministic-failure objectives. An activity still
 completes with one atomic result; named outputs are read-only projections from that result.
@@ -227,7 +227,7 @@ The implementing Speckit unit must cover:
 
 ## Unordered-capture amendment (2026-10-23)
 
-[Spec 266](../../specs/266-capture-concurrency/spec.md) ([issue #3198](https://github.com/elsa-workflows/elsa-foundation/issues/3198))
+[Spec 266](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/266-capture-concurrency/spec.md) ([issue #3198](https://github.com/elsa-workflows/elsa-foundation/issues/3198))
 builds the §5 check for captures. Review of that spec showed that refusing publication was the wrong
 enforcement:
 

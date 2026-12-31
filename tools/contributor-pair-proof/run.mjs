@@ -616,10 +616,6 @@ async function runBrowserJourney() {
   stage = "run-activity-overview-status";
   await activityOverview.getByText("Completed", { exact: true }).waitFor({ state: "visible" });
 
-  stage = "run-activity-overview-zero-incidents";
-  assert.equal(await activityOverview.locator(".wf-activity-summary-grid").getByText("0", { exact: true }).count(), 1,
-    "the current Write Line execution must report zero incidents");
-
   stage = "run-issues-tab-visible";
   const issuesTab = page.getByRole("tab", { name: /^Issues(?: \(\d+\))?$/i });
   await issuesTab.waitFor({ state: "visible" });

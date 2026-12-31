@@ -1,0 +1,113 @@
+[
+  {
+    "name": "simple",
+    "family": "id",
+    "fields": [
+      "YwBoAGUAYwBrAHAAbwBpAG4AdAA=",
+      "bgBhAG0AZQA=",
+      "cwB1AGIAagBlAGMAdAA="
+    ],
+    "canonical": "{\"logicalCheckpointId\":\"YwBoAGUAYwBrAHAAbwBpAG4AdAA=\",\"name\":\"bgBhAG0AZQA=\",\"subject\":\"cwB1AGIAagBlAGMAdAA=\"}",
+    "sha256": "b870c20bd947ed0de98d04557a078a7615db0274cf6aa70873d00a0e8ae82ea1"
+  },
+  {
+    "name": "framing-a",
+    "family": "id",
+    "fields": [
+      "YQAAAGIA",
+      "YwA=",
+      "ZAA="
+    ],
+    "canonical": "{\"logicalCheckpointId\":\"YQAAAGIA\",\"name\":\"YwA=\",\"subject\":\"ZAA=\"}",
+    "sha256": "06ffad74621f1dd1939442a23d579498c95816ca2e697c7fadbd7d9f7ba34af9"
+  },
+  {
+    "name": "framing-b",
+    "family": "id",
+    "fields": [
+      "YQA=",
+      "YgAAAGMA",
+      "ZAA="
+    ],
+    "canonical": "{\"logicalCheckpointId\":\"YQA=\",\"name\":\"YgAAAGMA\",\"subject\":\"ZAA=\"}",
+    "sha256": "6cab1e0835587cee809c01be464ffa8b7d815534c6af79b6015ac53e3d8e9060"
+  },
+  {
+    "name": "surrogate-a",
+    "family": "id",
+    "fields": [
+      "YQA=",
+      "YgA=",
+      "ANg="
+    ],
+    "canonical": "{\"logicalCheckpointId\":\"YQA=\",\"name\":\"YgA=\",\"subject\":\"ANg=\"}",
+    "sha256": "88605484cf6716ba45db65710b2cedb09ae471366d7d64fbb28be39e3dcef195"
+  },
+  {
+    "name": "surrogate-b",
+    "family": "id",
+    "fields": [
+      "YQA=",
+      "YgA=",
+      "Adg="
+    ],
+    "canonical": "{\"logicalCheckpointId\":\"YQA=\",\"name\":\"YgA=\",\"subject\":\"Adg=\"}",
+    "sha256": "90fe72aeac3ba2b8ce418e726f55e2b71eae916908f3b0716c5f63381cf64843"
+  },
+  {
+    "name": "null",
+    "family": "binding",
+    "fields": [
+      null
+    ],
+    "canonical": "[null]",
+    "sha256": "1d8fc6ceb1f94c6326d6d5483d258fcb2e179e9869325b245d105c2219bf69fd"
+  },
+  {
+    "name": "empty",
+    "family": "binding",
+    "fields": [
+      ""
+    ],
+    "canonical": "[\"\"]",
+    "sha256": "055539df4a0b804c58caf46c0cd2941af10d64c1395ddd8e50b5f55d945841e6"
+  },
+  {
+    "name": "order-a",
+    "family": "binding",
+    "fields": [
+      "YQA=",
+      "YgA="
+    ],
+    "canonical": "[\"YQA=\",\"YgA=\"]",
+    "sha256": "816715e00c197f147a151d39562d98c32e296b8cdbe03fc8865ebf1c6dc060cc"
+  },
+  {
+    "name": "order-b",
+    "family": "binding",
+    "fields": [
+      "YgA=",
+      "YQA="
+    ],
+    "canonical": "[\"YgA=\",\"YQA=\"]",
+    "sha256": "dea7c8d16fdab10d0c9b22f91f91fb6c6b3cba6112d08de796b323f43ec8bdf4"
+  },
+  {
+    "name": "surrogate-a",
+    "family": "binding",
+    "fields": [
+      "ANg="
+    ],
+    "canonical": "[\"ANg=\"]",
+    "sha256": "55cf9baf792556f781125e3b4c4445994f9ad18ac456e3bdbe3917abf8afe7d4"
+  },
+  {
+    "name": "surrogate-b",
+    "family": "binding",
+    "fields": [
+      "Adg="
+    ],
+    "canonical": "[\"Adg=\"]",
+    "sha256": "381bfb668bed48f1ca77132c121d405c0949d1fbfa34a553df5bebe83e5a8496"
+  }
+]

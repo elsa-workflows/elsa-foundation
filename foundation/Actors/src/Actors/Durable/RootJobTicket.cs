@@ -1,0 +1,57 @@
+using Elsa.Actors.Storage;
+
+namespace Elsa.Actors.Durable;
+
+/// <summary>Checks the private job envelopes against the exact generated root and job generation.</summary>
+internal static class RootJobTicket
+{
+    internal static JobTicket? Read(Message message, string actor, string model)
+    {
+        if (message is not { Kind: Kinds.Job, JobGeneration: >= 0 and < long.MaxValue, Payload: { } payload } ||
+            Json.Read<JobTicket>(payload) is not { Key.Length: > 0 } ticket || ticket.Model != model ||
+            ticket.Deadline is not > 0 || ticket.Timer != JobDeadline.TimerId(actor, 1, message.JobGeneration)) return null;
+
+        var key = InboxKey.Ticket(actor, ticket.Key, 1, message.JobGeneration);
+        var expected = (new Message(key.Id, new(actor), Kinds.Job, payload, actor, TargetCreation: 1, SenderCreation: 1)
+            { JobGeneration = message.JobGeneration }).WithInboxScope(key.Scope);
+        return message.WithoutTicketAuthority() == expected ? ticket : null;
+    }
+
+    internal static Message Deadline(string actor, JobTicket ticket) =>
+        new Message(ticket.Timer!, new(actor), Kinds.JobDeadline, Json.Write(new JobDeadline(ticket.Key)), actor,
+            Due: ticket.Deadline, TargetCreation: 1, SenderCreation: 1).AsIssued();
+
+    internal static Message Deadline(string actor, string key, long generation, long due) =>
+        new Message(JobDeadline.TimerId(actor, 1, generation), new(actor), Kinds.JobDeadline,
+            Json.Write(new JobDeadline(key)), actor, Due: due, TargetCreation: 1, SenderCreation: 1).AsIssued();
+
+    internal static Message RecordedResult(string actor, string key, long generation, string payload)
+    {
+        var address = InboxKey.JobResult(actor, key, 1, generation);
+        return (new Message(address.Id, new(actor), Kinds.JobFinished, payload, actor, TargetCreation: 1, SenderCreation: 1)
+            { FoundationJobResult = true, JobGeneration = generation }).WithInboxScope(address.Scope);
+    }
+
+    /// <summary>The recorded result of a job whose deadline has passed.</summary>
+    internal static Message TimedOut(string actor, JobRegistration job) =>
+        RecordedResult(actor, job.Key, job.Generation, Json.Write(new JobFinished(job.Key, null, JobResultEncoding.DeadlineError)));
+
+    internal static bool IsRecordedResult(Message message, InstanceRow row) =>
+        message is { FoundationJobResult: true, Kind: Kinds.JobFinished, Payload: not null } &&
+        message.Read<JobFinished>() is { Key.Length: > 0 } result && JobRegistry.Generation(row, result.Key) == message.JobGeneration &&
+        message == RecordedResult(row.Id, result.Key, message.JobGeneration, message.Payload);
+
+    internal static bool StartsTimedJobs(IReadOnlyList<Message> sends, string actor, string model)
+    {
+        if (sends.Count == 0 || sends.Count % 2 != 0) return false;
+        for (var index = 0; index < sends.Count; index += 2)
+            if (!IsTimedPair(sends[index], sends[index + 1], actor, model)) return false;
+        return true;
+    }
+
+    private static bool IsTimedPair(Message deadline, Message ticket, string actor, string model) =>
+        deadline.HasIssuedTicket && ticket.HasIssuedTicket && Read(ticket, actor, model) is { } job &&
+        deadline.WithoutTicketAuthority() == Deadline(actor, job);
+
+    internal static bool IsTimedSend(Message message) => message.Kind is Kinds.Job or Kinds.JobDeadline or Kinds.JobFinished;
+}

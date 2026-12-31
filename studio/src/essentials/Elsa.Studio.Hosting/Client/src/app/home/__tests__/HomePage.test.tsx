@@ -6,7 +6,6 @@ import { AnonymousAuthProvider } from "@elsa-workflows/studio-sdk";
 import { registerBuiltInSettingEditors } from "@elsa-workflows/studio-ui";
 import { HomePage } from "../HomePage";
 import { homeLayoutLocalStoragePrefix } from "../homeLayout";
-import { HomeTaskGroup } from "../../../../../../../../../extensions/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/HomeTaskGroup";
 import { flush, seedHomeLayout, stubApi, waitUntil, widget } from "./testSupport";
 
 describe("HomePage", () => {
@@ -15,36 +14,71 @@ describe("HomePage", () => {
     localStorage.clear();
   });
 
-  it("renders module sections before the configurable grid without writing Home preferences", async () => {
+  it("offers the contributed actions in the header, in order, once no checklist is open", async () => {
     const api = stubApi();
-    api.homeSections.add({ id: "later", moduleId: "Acme.Later", order: 20, component: () => <p className="home-section-probe">Later section</p> });
-    api.homeSections.add({ id: "first", moduleId: "Acme.First", order: 10, component: () => <p className="home-section-probe">First section</p> });
-    api.dashboardWidgets.add(widget({ id: "preserved-widget", title: "Preserved widget", component: () => <span>Preserved content</span> }));
-    seedHomeLayout(api, ["preserved-widget"]);
-    const putJson = vi.spyOn(api.backend.http, "putJson");
-    const view = render(api);
+    let done = false;
+    api.homeActions.add({ id: "later", moduleId: "Acme", label: "New report", path: "/reports?new", order: 20 });
+    api.homeActions.add({ id: "first", moduleId: "Acme", label: "New order", path: "/orders?new", order: 10 });
+    api.homeActions.add({ id: "gated", moduleId: "Acme", label: "New thing", path: "/things?new", requiresFeature: "things" });
+    api.dashboardWidgets.add(widget({ id: "checklist", title: "Checklist", load: async () => ({ done }), isComplete: snapshot => (snapshot as { done: boolean }).done }));
+    seedHomeLayout(api, ["checklist"]);
+    const navigate = vi.fn();
+    const { container, root } = render(api, navigate);
+    const actions = () => [...container.querySelectorAll<HTMLAnchorElement>(".studio-page-header a")];
+    const refresh = () => container.querySelector<HTMLButtonElement>('button[aria-label="Refresh Home"]');
+    await waitUntil(() => refresh()?.getAttribute("aria-busy") === "false");
+    expect(actions()).toEqual([]);
 
-    await waitUntil(() => view.container.querySelector(".dashboard-grid") !== null);
-    const sections = [...view.container.querySelectorAll(".home-section-probe")];
-    expect(sections.map(section => section.textContent)).toEqual(["First section", "Later section"]);
-    const grid = view.container.querySelector(".dashboard-grid")!;
-    expect(sections[1].compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(view.container.textContent).toContain("Preserved content");
-    expect(putJson).not.toHaveBeenCalled();
-    flushSync(() => view.root.unmount());
+    done = true;
+    flushSync(() => refresh()!.click());
+    await waitUntil(() => actions().length > 0);
+    expect(actions().map(action => action.textContent?.trim())).toEqual(["New order", "New report"]);
+    flushSync(() => actions()[0].click());
+    expect(navigate).toHaveBeenCalledWith("/orders?new");
+    flushSync(() => root.unmount());
   });
 
-  it("hides a Home section whose required feature is disabled", async () => {
+  it("names a frameless widget and offers the actions when a load fails", async () => {
     const api = stubApi();
-    api.runtime.enabledFeatures = [];
-    api.homeSections.add({ id: "workflows.tasks", moduleId: "Elsa.Studio.Workflows.Dashboard", requiresFeature: "workflows", component: () => <p>Workflow tasks</p> });
-    api.dashboardWidgets.add(widget({ id: "core", title: "Core widget", core: true, component: () => <span>Core content</span> }));
-    seedHomeLayout(api, ["core"]);
-    const view = render(api);
+    const load = async () => { throw new Error("Unavailable"); };
+    api.homeActions.add({ id: "order", moduleId: "Orders", label: "New order", path: "/orders/new" });
+    api.dashboardWidgets.add(widget({ id: "status", title: "Status", frameless: true, load }));
+    api.dashboardWidgets.add(widget({ id: "checklist", title: "Checklist", load, isComplete: () => false }));
+    seedHomeLayout(api, ["status", "checklist"]);
+    const { container, root } = render(api);
+    await waitUntil(() => container.querySelectorAll('[role="alert"]').length === 2 && container.querySelector(".studio-page-header a") !== null);
+    expect(container.querySelector('[data-widget-id="status"] h3')?.textContent).toBe("Status");
+    expect(container.querySelector(".studio-page-header a")?.textContent?.trim()).toBe("New order");
+    flushSync(() => root.unmount());
+  });
 
-    await waitUntil(() => view.container.textContent?.includes("Core content") === true);
-    expect(view.container.textContent).not.toContain("Workflow tasks");
-    flushSync(() => view.root.unmount());
+  it("leaves a frameless widget to its body until the user edits Home", async () => {
+    const api = stubApi();
+    api.dashboardWidgets.add(widget({ id: "status", title: "Status", frameless: true, component: () => <p>All quiet</p> }));
+    seedHomeLayout(api, ["status"]);
+    const { container, root } = render(api);
+    await waitUntil(() => container.textContent?.includes("All quiet") === true);
+    expect(container.querySelector("article h3")).toBeNull();
+    expect(container.querySelector("article")?.getAttribute("aria-label")).toBe("Status");
+
+    clickText(container, "Edit home");
+    expect(container.querySelector("article h3")?.textContent).toContain("Status");
+    expect(container.querySelector('button[aria-label="Hide Status"]')).not.toBeNull();
+    flushSync(() => root.unmount());
+  });
+
+  it("links a widget to its page through the shell's navigation", async () => {
+    const api = stubApi();
+    api.dashboardWidgets.add(widget({ id: "orders", title: "Orders", link: { label: "All orders", path: "/orders" } }));
+    seedHomeLayout(api, ["orders"]);
+    const navigate = vi.fn();
+    const { container, root } = render(api, navigate);
+    await waitUntil(() => container.querySelector("article a") !== null);
+    const link = container.querySelector<HTMLAnchorElement>("article a")!;
+    expect(link.textContent).toBe("All orders");
+    flushSync(() => link.click());
+    expect(navigate).toHaveBeenCalledWith("/orders");
+    flushSync(() => root.unmount());
   });
 
   it("auto-hides a completed checklist widget once and offers it again from Add widget", async () => {
@@ -80,7 +114,7 @@ describe("HomePage", () => {
     expect(container.querySelector("[aria-live='polite']")?.textContent).toBe("Second moved to position 1 of 2");
     expect(container.querySelector('button[aria-label="Move Second earlier"]')).toBe(document.activeElement);
 
-    const size = container.querySelector('select[aria-label="Size of Second"]') as HTMLSelectElement;
+    const size = container.querySelector('[data-widget-id="second"] select') as HTMLSelectElement;
     flushSync(() => { size.value = "medium"; size.dispatchEvent(new Event("change", { bubbles: true })); });
     expect(container.querySelector("article")?.getAttribute("data-size")).toBe("medium");
 
@@ -119,6 +153,26 @@ describe("HomePage", () => {
 
     expect([...container.querySelectorAll("article h3")].map(value => value.textContent?.replace("⠿", ""))).toEqual(["Third", "First"]);
     expect(container.querySelector("[aria-live='polite']")?.textContent).toBe("First moved to position 2 of 2");
+    flushSync(() => root.unmount());
+  });
+
+  it("shows that a refresh runs until the last widget has loaded", async () => {
+    const api = stubApi();
+    let release: (() => void) | undefined;
+    const load = vi.fn(async () => ({}));
+    api.dashboardWidgets.add(widget({ id: "quick", title: "Quick", load: async () => ({}) }));
+    api.dashboardWidgets.add(widget({ id: "slow", title: "Slow", load }));
+    seedHomeLayout(api, ["quick", "slow"]);
+    const { container, root } = render(api);
+    const refresh = () => container.querySelector<HTMLButtonElement>('button[aria-label="Refresh Home"]');
+    await waitUntil(() => load.mock.calls.length === 1 && refresh()?.getAttribute("aria-busy") === "false");
+
+    load.mockImplementation(() => new Promise(resolve => { release = () => resolve({}); }));
+    flushSync(() => refresh()!.click());
+    await waitUntil(() => container.querySelector('[data-widget-id="quick"]')!.getAttribute("aria-busy") === "false" && release !== undefined);
+    expect(refresh()!.getAttribute("aria-busy")).toBe("true");
+    release!();
+    await waitUntil(() => refresh()!.getAttribute("aria-busy") === "false");
     flushSync(() => root.unmount());
   });
 
@@ -194,7 +248,7 @@ describe("HomePage", () => {
     await waitUntil(() => signal != null);
 
     const second = stubApi();
-    flushSync(() => view.root.render(<AnonymousAuthProvider><HomePage api={second} /></AnonymousAuthProvider>));
+    flushSync(() => view.root.render(<AnonymousAuthProvider><HomePage api={second} navigate={vi.fn()} /></AnonymousAuthProvider>));
 
     await waitUntil(() => signal?.aborted === true);
     expect(view.container.textContent).not.toContain("Workflow runs");
@@ -223,31 +277,6 @@ describe("HomePage", () => {
     expect(container.textContent).toContain("The installed Home widgets need a backend capability, a module feature or a permission that this session lacks.");
     expect(container.textContent).not.toContain("No installed module adds content to Home yet.");
     flushSync(() => root.unmount());
-  });
-
-  it("restores the workflow task group's open dialog across the Home layout load", async () => {
-    const api = stubApi();
-    api.homeSections.add({ id: "workflows.tasks", moduleId: "Elsa.Studio.Workflows.Dashboard", requiresFeature: "workflows", component: () => <HomeTaskGroup api={api} /> });
-    api.dashboardWidgets.add(widget({ id: "preserved-widget", title: "Preserved widget", component: () => <span>Preserved content</span> }));
-    seedHomeLayout(api, ["preserved-widget"]);
-    const putJson = vi.spyOn(api.backend.http, "putJson");
-    const view = render(api);
-
-    const taskGroup = view.container.querySelector(".home-task-group");
-    expect(taskGroup).not.toBeNull();
-    expect(view.container.querySelector(".dashboard-grid")).toBeNull();
-    const continueButton = [...view.container.querySelectorAll("button")].find(button => button.textContent?.includes("Continue editing"))!;
-    flushSync(() => continueButton.click());
-    const openChooser = view.container.querySelector('.home-continue-dialog[role="dialog"]');
-    expect(openChooser).not.toBeNull();
-
-    await waitUntil(() => view.container.querySelector(".dashboard-grid") !== null);
-    expect(view.container.querySelector('.home-continue-dialog[role="dialog"]')).toBe(openChooser);
-    expect(view.container.querySelector(".home-task-group")).toBe(taskGroup);
-    expect(taskGroup!.compareDocumentPosition(view.container.querySelector(".dashboard-grid")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(view.container.textContent).toContain("Preserved content");
-    expect(putJson).not.toHaveBeenCalled();
-    flushSync(() => view.root.unmount());
   });
 
   it("offers Add widget when every contributed widget is hidden", async () => {
@@ -455,18 +484,18 @@ describe("HomePage", () => {
     const api = stubApi();
     api.runtime.enabledFeatures = ["Elsa.Studio.Workflows"];
     api.dashboardWidgets.add(widget({
-      id: "home.quick-actions",
-      title: "Quick actions",
+      id: "acme.workflows",
+      title: "Workflows",
       requiresFeature: "workflows",
       component: () => <a href="/workflows/definitions">Create a workflow</a>
     }));
     api.dashboardWidgets.add(widget({
-      id: "home.tasks",
+      id: "acme.tasks",
       title: "Tasks",
       requiresFeature: "user-tasks",
       component: () => <span>Task inbox</span>
     }));
-    seedHomeLayout(api, ["home.quick-actions", "home.tasks"]);
+    seedHomeLayout(api, ["acme.workflows", "acme.tasks"]);
     const hidden = render(api);
     await waitUntil(() => hidden.container.textContent?.includes("Create a workflow") === true);
     expect(hidden.container.textContent).not.toContain("Task inbox");
@@ -478,13 +507,48 @@ describe("HomePage", () => {
     expect(shown.container.textContent).toContain("Create a workflow");
     flushSync(() => shown.root.unmount());
   });
+
+  it("drives widget auto-refresh polling through StudioRefreshControl", async () => {
+    const api = stubApi();
+    let calls = 0;
+    const load = vi.fn(async () => ({ count: ++calls }));
+    api.dashboardWidgets.add(widget({
+      id: "polling-widget",
+      title: "Polling widget",
+      load,
+      component: ({ snapshot }) => <span>Load {(snapshot as { count?: number } | undefined)?.count ?? 0}</span>
+    }));
+    seedHomeLayout(api, ["polling-widget"]);
+    const { container, root } = render(api);
+    await waitUntil(() => container.textContent?.includes("Load 1") === true);
+
+    const intervalTrigger = container.querySelector<HTMLButtonElement>(".studio-refresh-trigger")!;
+    expect(intervalTrigger).not.toBeNull();
+    expect(container.querySelector(".studio-refresh-interval")?.textContent).toBe("5 minutes");
+    flushSync(() => intervalTrigger.click());
+    const oneMinute = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')]
+      .find(item => item.textContent?.includes("1 minute"))!;
+    expect(oneMinute).toBeDefined();
+    const setInterval = vi.spyOn(window, "setInterval");
+    flushSync(() => oneMinute.click());
+    expect(container.querySelector(".studio-refresh-interval")?.textContent).toBe("1 minute");
+    const poll = setInterval.mock.calls.find(([, delay]) => delay === 60_000)?.[0] as () => void;
+    poll();
+    await waitUntil(() => container.textContent?.includes("Load 2") === true);
+
+    const mainRefresh = container.querySelector<HTMLButtonElement>(".studio-refresh-main")!;
+    flushSync(() => mainRefresh.click());
+    await waitUntil(() => container.textContent?.includes("Load 3") === true);
+    expect(load).toHaveBeenCalledTimes(3);
+    flushSync(() => root.unmount());
+  });
 });
 
-function render(api: ReturnType<typeof stubApi>) {
+function render(api: ReturnType<typeof stubApi>, navigate = vi.fn()) {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  flushSync(() => root.render(<AnonymousAuthProvider><HomePage api={api} /></AnonymousAuthProvider>));
+  flushSync(() => root.render(<AnonymousAuthProvider><HomePage api={api} navigate={navigate} /></AnonymousAuthProvider>));
   const originalUnmount = root.unmount.bind(root);
   root.unmount = () => {
     originalUnmount();

@@ -1,0 +1,184 @@
+.ad-contract-editor .wf-properties-table .ad-contract-detail-row > td {
+  padding: 0;
+  text-align: start;
+}
+
+@container workflow-arguments (min-width: 601px) {
+  .ad-contract-editor .wf-properties-table [data-contract-row-kind] > td:last-child {
+    width: 72px;
+    white-space: nowrap;
+  }
+}
+
+@container workflow-arguments (max-width: 600px) {
+  .ad-contract-editor .wf-properties-table .ad-contract-detail-row {
+    padding: 0;
+    border: 0;
+  }
+
+  .ad-contract-editor .wf-properties-table .ad-contract-detail-row > td {
+    display: block;
+  }
+}
+
+.ad-contract-detail-row[hidden],
+.ad-contract-member-details[hidden] {
+  display: none;
+}
+
+.ad-contract-details-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--studio-radius);
+  color: var(--studio-text-muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.ad-contract-details-toggle:hover {
+  color: var(--studio-text);
+  background: var(--studio-surface-muted);
+}
+
+.ad-contract-details-toggle:focus-visible {
+  outline: 2px solid var(--studio-focus);
+  outline-offset: 2px;
+}
+
+.ad-contract-default-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ad-contract-default-status {
+  display: block;
+  color: var(--studio-warning-fg);
+  font-size: var(--studio-label-size);
+}
+
+.ad-contract-create-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  padding-block: 8px;
+  text-align: start;
+}
+
+.ad-contract-create-form > .studio-field {
+  flex: 0 1 320px;
+}
+
+.ad-contract-member-details {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin-block: 4px 12px;
+  padding: 16px;
+  border-radius: var(--studio-radius);
+  background: var(--studio-surface-muted);
+}
+
+.ad-contract-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  align-items: start;
+  gap: 12px;
+}
+
+/* Room for the labels, which stand on the top border of their fields. */
+.studio-advanced-section .ad-contract-fields {
+  padding-block-start: 8px;
+}
+
+.ad-contract-description {
+  grid-column: 1 / -1;
+}
+
+.ad-contract-baseline-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border-left: 4px solid var(--studio-warning);
+  border-radius: var(--studio-radius-sm);
+  color: var(--studio-warning-fg);
+  background: color-mix(in srgb, var(--studio-warning) 10%, var(--studio-surface));
+}
+
+.ad-output-value-source {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ad-output-value-source > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ad-output-value-source :is(h4, p) {
+  margin: 0;
+}
+
+.ad-output-value-source h4 {
+  font-size: var(--studio-label-size);
+}
+
+.ad-output-setters {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ad-output-setters li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ad-output-source-guidance {
+  display: grid;
+  gap: 12px;
+  color: var(--studio-text-muted);
+}
+
+.ad-draft-editor .ad-output-value-source .ad-graph-output-mapping.is-embedded {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.ad-draft-editor .ad-output-value-source .ad-graph-output-mapping.is-embedded > button,
+.ad-draft-editor .ad-output-value-source .ad-graph-output-mapping.is-embedded [data-output-source] > button {
+  justify-self: start;
+}
+
+.ad-draft-editor .ad-output-value-source [data-output-source] {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ad-draft-editor .ad-output-value-source [data-output-source] > p.wf-muted {
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+}

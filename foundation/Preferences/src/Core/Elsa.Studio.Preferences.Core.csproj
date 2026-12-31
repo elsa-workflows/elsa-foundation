@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../../Serialization/src/Core/Elsa.Serialization.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Studio.Preferences.Api" />
+    <InternalsVisibleTo Include="Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Elsa.Studio.Preferences.Tests" />
+  </ItemGroup>
+
+</Project>

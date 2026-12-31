@@ -9,16 +9,16 @@ import {
 import { createStudioRegistry } from "../app/registry";
 import { reloadConnectionOnPageRestore as reloadBackendOnPageRestore } from "../app/connection";
 
-const user:AuthSession = {status:"authenticated",subject:"alice",tenantId:"tenant-a",roles:[],permissions:[]};
+const user:AuthSession = {status:"authenticated",subject:"alice",tenantId:"tenant-a",roles:[],permissions:["studio/preferences:read","studio/preferences:write"]};
 const a:StudioBackendProfile = {id:"a",name:"Backend A",baseUrl:"https://backend.example/shell-a/",environment:"Development",source:"configuration"};
 const b:StudioBackendProfile = {id:"b",name:"Backend B",baseUrl:"https://other.example/shell-b/",environment:"Test",source:"configuration"};
 const document = {capabilities:[{id:"elsa.api.runtime",contractVersion:"1",links:[{rel:"workflow-instances",href:"runtime/workflows/instances"}]}]};
 const response = (value:unknown,status=200) => new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json"}});
 function manager(token="token-a"):AuthProviderManager {
-  return {getSession:()=>user,getAccessToken:async()=>token,refresh:async()=>user,initialize:async()=>user,getCapabilities:async()=>({ownershipMode:"foundation-owned",providers:[]}),login:async()=>undefined,logout:async()=>undefined,handleCallback:async()=>user};
+  return {getSession:()=>user,subscribe:()=>()=>undefined,getAccessToken:async()=>token,refresh:async()=>user,initialize:async()=>user,getCapabilities:async()=>({ownershipMode:"foundation-owned",providers:[]}),login:async()=>undefined,logout:async()=>undefined,handleCallback:async()=>user};
 }
 function controller(commit=vi.fn(),identity=user,confirm=vi.fn(async () => false)) {
-  const host = {...createEndpointContext("https://studio.example/"),http:{...createEndpointContext("https://studio.example/").http,getJson:vi.fn().mockRejectedValue(new StudioHttpError(404,"Not found"))}};
+  const host = {...createEndpointContext("https://studio.example/"),http:{...createEndpointContext("https://studio.example/").http,getJson:vi.fn().mockResolvedValue(null)}};
   return {commit,connections:new BackendConnections({profileApiPath:"/_elsa/studio/backends/profiles",backendBaseUrl:a.baseUrl,hostId:"studio-one",backends:{profiles:[a,b]}},host,manager(),identity,{confirm},commit)};
 }
 afterEach(() => {vi.unstubAllGlobals();localStorage.clear();sessionStorage.clear();window.history.replaceState({},"","/");});
@@ -175,6 +175,59 @@ describe("backend profile selection",()=>{
   });
 });
 
+describe("personal backends of a signed-in user",()=>{
+  const mine = (id:string):StudioBackendProfile => ({id,name:id,baseUrl:`https://${id}.example/`,environment:"Test",source:"personal"});
+  const stored = ({source:_source,...profile}:StudioBackendProfile) => profile;
+  it("changes what is stored now rather than what was loaded earlier",async()=>{
+    const {connections} = controller();
+    const http = connections.hostContext.http;
+    await connections.reloadProfiles();
+    http.getJson = vi.fn().mockResolvedValue({revision:"2",value:{profiles:[stored(mine("other-tab"))]}});
+    http.putJson = vi.fn().mockResolvedValue({revision:"3"});
+    await connections.create(mine("this-tab"));
+    expect(http.putJson).toHaveBeenCalledWith("/_elsa/studio/backends/profiles",
+      {schemaVersion:1,value:{profiles:[stored(mine("other-tab")),stored(mine("this-tab"))]}},expect.objectContaining({headers:{"If-Match":'"2"'}}));
+    expect(connections.getSnapshot().profiles.map(profile=>profile.id)).toEqual(["a","b","other-tab","this-tab"]);
+  });
+  it("offers changes only to a user who may write, and asks for none without permission",async()=>{
+    for (const [permissions,names,mayChange] of [[["studio/*:*"],["a","b","mine"],true],[["studio/preferences:read"],["a","b","mine"],false],[["workflows/*:*"],["a","b"],false]] as const) {
+      const {connections} = controller(undefined,{...user,permissions:[...permissions]});
+      connections.hostContext.http.getJson = vi.fn().mockResolvedValue({revision:"1",value:{profiles:[stored(mine("mine"))]}});
+      await connections.reloadProfiles();
+      expect(connections.getSnapshot()).toMatchObject({profiles:names.map(id=>({id})),profileError:null});
+      expect(connections.canChangePersonal).toBe(mayChange);
+    }
+  });
+  it("drops an earlier connection error once a backend is saved",async()=>{
+    const {connections} = controller();
+    connections.hostContext.http.putJson = vi.fn().mockResolvedValue({revision:"1"});
+    await connections.connect("missing");
+    expect(connections.getSnapshot().error).not.toBeNull();
+    await connections.create(mine("new"));
+    expect(connections.getSnapshot().error).toBeNull();
+  });
+  it("keeps what another tab changed on the same backend, and doesn't bring a deleted one back",async()=>{
+    const {connections} = controller();
+    const http = connections.hostContext.http;
+    http.getJson = vi.fn().mockResolvedValueOnce({revision:"1",value:{profiles:[stored(mine("shared"))]}})
+      .mockResolvedValueOnce({revision:"2",value:{profiles:[{...stored(mine("shared")),environment:"Production"}]}})
+      .mockResolvedValue({revision:"4",value:{profiles:[]}});
+    http.putJson = vi.fn().mockResolvedValue({revision:"3"});
+    await connections.reloadProfiles();
+    await connections.change("shared",{name:"Renamed"});
+    expect(connections.getSnapshot().profiles.at(-1)).toMatchObject({name:"Renamed",environment:"Production"});
+    await expect(connections.change("shared",{name:"Again"})).rejects.toThrow("It was deleted somewhere else.");
+    expect(connections.getSnapshot().profiles.map(profile=>profile.id)).toEqual(["a","b"]);
+    expect(http.putJson).toHaveBeenCalledTimes(1);
+  });
+  it.each([[403,"You don't have permission"],[409,"at the same moment"],[500,"The Studio server answered with an error."]])("says why a change failed with %i, without the server's words",async(status,reason)=>{
+    const {connections} = controller();
+    connections.hostContext.http.putJson = vi.fn().mockRejectedValue(new StudioHttpError(status,"System.NullReferenceException"));
+    await expect(connections.create(mine("new"))).rejects.toThrow(reason);
+    expect(connections.getSnapshot().profiles).toHaveLength(2);
+  });
+});
+
 describe("backend isolation regressions",() => {
   it("preserves resource links and explicit targets, accepting query paths",() => {
     const current="https://studio.example/workflows/definitions?backend=b";
@@ -294,7 +347,7 @@ it("reports an unsaved backend profile to a workspace probe without prompting, a
   const container=globalThis.document.createElement("div");globalThis.document.body.appendChild(container);
   const root=createRoot(container);
   flushSync(()=>root.render(<BackendsPage connections={connections} navigate={()=>undefined} path="/settings/backends/new"/>));
-  const input=container.querySelector<HTMLInputElement>("input")!;
+  const input=globalThis.document.querySelector<HTMLInputElement>("[role=dialog] input")!;
   const setValue=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!;
   flushSync(()=>{setValue.call(input,"Staging");input.dispatchEvent(new Event("input",{bubbles:true}));});
   await new Promise(resolve=>setTimeout(resolve,0));

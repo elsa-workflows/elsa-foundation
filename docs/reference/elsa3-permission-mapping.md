@@ -12,7 +12,7 @@ Elsa 4 uses Elsa 3.9's shape. A permission is `{resource}:{verb}`:
 
 - `:` separates the resource from the verb. A permission has exactly one.
 - `/` separates a parent resource from a child resource, as in `workflows/runtime` and `workflows/runtime/javascript`.
-- `-` joins words inside one resource segment or one verb, as in `execution-evidence` and `inspect-values`.
+- `-` joins words inside one resource segment or one verb, as in `activity-executions` and `inspect-values`.
 - Resource segments and verbs are lowercase. Elsa 4 compares permissions case-insensitively, after Unicode NFC
   normalization, so `IDENTITY/USERS:READ` and `identity/users:read` are the same permission.
 
@@ -65,19 +65,15 @@ authorizes requests whether the grant reaches any registered permission.
 | Workflow runtime | `workflows/runtime:read`, `workflows/runtime:execute`, `workflows/runtime:manage`, `workflows/activity-executions:inspect`, `workflows/activity-executions:inspect-values`, `workflows/activity-executions:resolve-value-payloads` | `Elsa.Workflows.Runtime.Api` |
 | Runtime JavaScript | `workflows/runtime/javascript:execute` | `Elsa.Workflows.Runtime.JavaScript` |
 | Workflow dashboard | `workflows/dashboard:read` | `Elsa.Workflows.Dashboard` |
-| Execution evidence | `workflows/execution-evidence:read`, `workflows/execution-evidence:delete`, `workflows/execution-evidence:manage` | `Elsa.Workflows.ExecutionEvidence` |
 | Activity design | `activities/design:read`, `activities/design:manage`, `activities/design:author`, `activities/design/provider-payload:read` | `Elsa.Activities.Design.Api` |
 | BPMN interchange | `bpmn-interchange:read`, `bpmn-interchange:manage` | `Elsa.Activities.Bpmn.Interchange` |
 | Expressions | `expressions:read`, `expressions/javascript:render` | `Elsa.Expressions.Api`, `Elsa.Expressions.JavaScript.Rendering` |
 | Diagnostics | `diagnostics/opentelemetry:read`, `diagnostics/structured-logs:read` | `Elsa.Diagnostics.OpenTelemetry`, `Elsa.Diagnostics.StructuredLogs` |
 | Secrets | `secrets:read`, `secrets:write`, `secrets:update-value`, `secrets:delete`, `secrets:test`, `secrets:use`, `secrets:import`, `secrets:export` | `Elsa.Secrets.Api` |
-| Connections | `connections:manage`, `connections:bind-secret`, `connections:test` | `Elsa.Connections.Api` |
+| Connections | `connections:manage`, `connections:bind-secret`, `connections:test` | `Elsa.Connections` |
 | Studio preferences | `studio/preferences:read`, `studio/preferences:write`, `studio/preferences/defaults:manage` | `Elsa.Studio.Preferences.Api` |
 | Platform | `attention:read`, `api-capabilities:read`, `module-management:read`, `module-management:manage` | `Elsa.Attention.Api`, `Elsa.Api.Capabilities`, `Elsa.Modularity.Api` |
-| Extensions | `elsa3-import:read`, `elsa3-import:manage`, `extension-builder:read`, `extension-builder:manage`, `weaver:use`, `weaver/proposals:manage`, `weaver/audit:read` | `Elsa3.Activities.Design.Import`, `Elsa.ExtensionBuilder.Api`, `Elsa.Weaver.Api` |
-
-The execution evidence delete endpoint accepts `workflows/execution-evidence:delete` or
-`workflows/execution-evidence:manage`.
+| Extensions | `elsa3-import:read`, `elsa3-import:manage`, `assistant:use`, `assistant/proposals:manage`, `assistant/audit:read` | `Elsa3.Activities.Design.Import`, `Elsa.AI.Api` |
 
 Connections has no read or use permission of its own. Listing connections, their types and their metadata, never a
 secret value, requires `workflows/design:read` or `connections:manage`. Binding a connection in a workflow draft requires
@@ -114,15 +110,15 @@ Source: `src/modules/Elsa.Workflows.Api/Permissions/WorkflowPermissions.cs`, plu
 | `workflows/instances:view` | `workflows/runtime:read` | |
 | `workflows/instances:write` | None | Elsa 4 has no instance import endpoint. |
 | `workflows/instances:delete` | None | Elsa 4 has no instance delete endpoint. |
-| `workflows/instances:cancel` | `workflows/runtime:manage` | Elsa 4 cancels through alteration plans. |
+| `workflows/instances:cancel` | `workflows/runtime:manage` | `POST runtime/workflows/instances/{workflowExecutionId}/cancel`. |
 | `workflows/activity-executions:view` | `workflows/runtime:read`, `workflows/activity-executions:inspect` | Captured values also need `workflows/activity-executions:inspect-values`, which this row deliberately does not grant. |
 | `workflows/runtime:view` | `workflows/runtime:read` | |
 | `workflows/runtime:control` | None | Elsa 4 has no runtime pause, resume or drain endpoint. |
-| `workflows/bookmark-queue/dead-letters:view` | `workflows/runtime:read` | Dispatch list and detail. |
-| `workflows/bookmark-queue/dead-letters:replay` | `workflows/runtime:manage` | Dispatch redrive. |
+| `workflows/bookmark-queue/dead-letters:view` | None | Elsa 4 has no dispatch inspection or redrive endpoint. |
+| `workflows/bookmark-queue/dead-letters:replay` | None | Elsa 4 has no dispatch inspection or redrive endpoint. |
 | `workflows/bookmark-queue/dead-letters:delete` | None | |
-| `workflows/events:trigger` | `workflows/runtime:execute` | Stimulus dispatch. |
-| `workflows/tasks:complete` | `workflows/runtime:execute` | Closest: stimulus dispatch. |
+| `workflows/events:trigger` | `workflows/runtime:execute` | Closest: running workflows. |
+| `workflows/tasks:complete` | `workflows/runtime:execute` | Closest: running workflows. |
 | `workflows/tests:execute` | `workflows/publishing:manage` | Test runs. |
 | `workflows/descriptors/activities:view` | `activities/design:read` | The activity catalog. |
 | `workflows/descriptors/expressions:view` | `expressions:read` | |
@@ -132,7 +128,7 @@ Source: `src/modules/Elsa.Workflows.Api/Permissions/WorkflowPermissions.cs`, plu
 | `workflows/descriptors/storage-drivers:view` | None | |
 | `workflows/descriptors/commit-strategies:view` | None | |
 | `workflows/descriptors/log-persistence-strategies:view` | None | |
-| `workflows/descriptors/activation-strategies:view` | None | |
+| `workflows/descriptors/activation-strategies:view` | `workflows/runtime:read` | |
 | `system/features:view` | `module-management:read` | |
 
 In 3.9 any authenticated caller may read most descriptor catalogs without a permission. In Elsa 4 the activity
@@ -206,11 +202,11 @@ Sources: `src/modules/Elsa.UserTasks/Permissions/UserTasksResourcePermissions.cs
 | `diagnostics/structured-logs:view` | `diagnostics/structured-logs:read` | |
 | `diagnostics/opentelemetry:view` | `diagnostics/opentelemetry:read` | |
 | `resilience/retries:view`, `resilience/strategies:view`, `resilience/simulation:execute` | None | |
-| `alterations:view` | `workflows/runtime:read` | Alteration plans and jobs. |
-| `alterations:execute` | `workflows/runtime:manage` | |
+| `alterations:view` | None | Elsa 4 has no alteration plans. |
+| `alterations:execute` | None | |
 | `tenants:view`, `:write`, `:delete`, `:refresh` | None | |
 | `system/shells:reload` | `module-management:manage` | Closest: applying a feature change. |
-| `ai/chat:execute`, `ai/tools:view`, `ai/capabilities:view` | `weaver:use` | The Weaver extension (the Studio assistant). |
+| `ai/chat:execute`, `ai/tools:view`, `ai/capabilities:view` | `assistant:use` | The assistant in Studio. |
 | `*` | `*` | Superuser in both. |
 
 ### Wildcard grants
@@ -239,7 +235,6 @@ specs. Each old name is reported by the startup warning if a stored role still h
 | `workflows.runtime.javascript.execute` | `workflows/runtime/javascript:execute` |
 | `workflows.activity-executions.inspect`, `.inspect-values`, `.resolve-value-payloads` | `workflows/activity-executions:inspect`, `:inspect-values`, `:resolve-value-payloads` |
 | `workflows.dashboard.read` | `workflows/dashboard:read` |
-| `execution-evidence.read`, `.delete`, `.manage` | `workflows/execution-evidence:read`, `:delete`, `:manage` |
 | `activity-design.read`, `activity-design.manage` | `activities/design:read`, `activities/design:manage` |
 | `activities.design.author` | `activities/design:author` |
 | `activities.design.provider-payload.read` | `activities/design/provider-payload:read` |
@@ -255,15 +250,14 @@ specs. Each old name is reported by the startup warning if a stored role still h
 | `attention.read` | `attention:read` |
 | `api-capabilities.read` | `api-capabilities:read` |
 | `module-management.read`, `module-management.manage` | `module-management:read`, `module-management:manage` |
-| `extension-builder.read`, `extension-builder.manage` | `extension-builder:read`, `extension-builder:manage` |
-| `agent.use` | `agent:use`, renamed again to `weaver:use` by #4027 |
-| `agent.proposals` | `agent/proposals:manage`, renamed again to `weaver/proposals:manage` by #4027 |
-| `agent.audit` | `agent/audit:read`, renamed again to `weaver/audit:read` by #4027 |
+| `agent.use` | `assistant:use` |
+| `agent.proposals` | `assistant/proposals:manage` |
+| `agent.audit` | `assistant/audit:read` |
 
 The `secrets:*` names already had this shape and are unchanged. The catalog's other implications are gone:
 `secrets:write` no longer satisfies `secrets:read`, `studio/preferences:write` no longer satisfies
 `studio/preferences:read`, `identity/roles:manage` no longer satisfies `identity/permissions:read`, and
-`weaver/proposals:manage` no longer satisfies `weaver:use`. Grant each permission a role needs.
+`assistant/proposals:manage` no longer satisfies `assistant:use`. Grant each permission a role needs.
 
 ## Sources
 

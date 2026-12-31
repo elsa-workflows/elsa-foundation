@@ -8,7 +8,7 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     const header = page.locator(".studio-page-header");
     const refresh = header.getByRole("button", { name: "Refresh executables", exact: true });
     const options = header.locator('button[aria-haspopup="menu"]');
-    const table = page.getByRole("table", { name: "Workflow executables", exact: true });
+    const table = page.getByRole("table", { name: "Executables", exact: true });
     await expect(table).toBeVisible();
     await expect(refresh).toBeEnabled();
     await expect(header.locator('[data-studio-slot="studio.page-header.refresh"]')).toHaveCount(1);
@@ -52,11 +52,8 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
   });
 }
 
-test("only opted-in views show refresh, including empty Runs", async ({ page }) => {
+test("empty Runs can still be refreshed", async ({ page }) => {
   await page.goto("/collection-ux.html?view=runs");
-  await expect(page.getByRole("heading", { name: "No workflow runs yet", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Refresh workflow runs", exact: true })).toBeEnabled();
-  await page.goto("/collection-ux.html?view=settings");
-  await expect(page.getByRole("heading", { name: "Host policy", exact: true })).toBeVisible();
-  await expect(page.locator('[data-studio-slot="studio.page-header.refresh"]')).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No runs yet", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Refresh runs", exact: true })).toBeEnabled();
 });

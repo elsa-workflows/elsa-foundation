@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Elsa.Workflows.Engine.Persistence.Conformance</RootNamespace>
+    <AssemblyName>Elsa.Workflows.Engine.Persistence.Conformance</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.InMemory.Checks" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Testing/Elsa.Workflows.Engine.Testing.csproj" />
+    <Using Include="Elsa.Workflows.Engine.Testing" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../foundation/Actors/tests/Persistence/Conformance/Elsa.Actors.Persistence.Conformance.csproj" />
+    <Using Include="Elsa.Actors.Persistence.Conformance" />
+    <Using Include="Elsa.Actors.Addressing" />
+    <Using Include="Elsa.Actors.Admissions" />
+    <Using Include="Elsa.Actors.Ownership" />
+    <Using Include="Elsa.Actors.Storage" />
+    <Using Include="Elsa.Actors.Partitions" />
+    <Using Include="Elsa.Workflows.Engine.Durable" />
+    <Using Include="Elsa.Actors.Testing" />
+    <Using Include="Elsa.Actors.Durable" />
+    <Using Include="Elsa.Actors.Simulation" />
+  </ItemGroup>
+</Project>

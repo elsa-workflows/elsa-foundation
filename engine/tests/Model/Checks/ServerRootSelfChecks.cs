@@ -1,0 +1,218 @@
+using System.Text.RegularExpressions;
+using System.Data.Common;
+using System.Text;
+using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+
+namespace Elsa.Workflows.Engine.Model.Checks;
+
+internal static class ServerRootSelfChecks
+{
+    internal static async Task<int> RunAsync()
+    {
+        var connection = ServerDatabase.Connection;
+        var clock = new DeadlineClock();
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(clock).Options;
+        EngineDb Open() => ProductStore.OpenServer(options);
+        ComposedStore Client() => new(Open);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var stop = timeout.Token;
+        var bare = Client();
+        var scoped = Client();
+        var ingress = new RootAdmission(Open, TimeSpan.FromHours(1));
+        const string tenant = "issued-content";
+        await ProductStore.PrepareAsync(Open, stop);
+        var reference = (await ingress.AdmitAsync(tenant, "birth", new("native", "wait"), cancellationToken: stop)).Reference;
+        var creator = (await ingress.ReadPendingCreatorAsync(tenant, reference, stop))!;
+        var actor = creator.Target.Id;
+        var window = TimeSpan.FromMinutes(1);
+        var lease = (await bare.TakeAsync(0, "check", window, stop))!;
+        await bare.NodeHeartbeatAsync("check", window, window, stop);
+        await using (var db = Open())
+            Check((await db.Nodes.SingleAsync(n => n.Id == "check", stop)).ReadableMessageProtocol == StoreMarker.CurrentProtocol.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "the owner advertises its protocol");
+        await scoped.PrepareOwnerAsync(stop);
+        scoped.BindWorkerNode();
+        Check((await scoped.CommitAsync(new(0, lease.Epoch, lease.Position, window, false,
+            [StoreProbe.Birth(tenant, reference, creator, "null", """["start"]""")], [], []), stop)).Landed, "creator");
+        var row = (await scoped.LoadAsync([actor], stop)).Single();
+        await ingress.AdmitDirectAsync(tenant, reference, "next", "step", cancellationToken: stop);
+        var direct = (await ingress.ReadPendingDirectAsync(tenant, reference, stop)).Single();
+        const string suffix = "\0\ud800\u007f\udfff\U0001f642\n";
+        var payload = new string('"', FoundationMetadataLimits.MessageContentBytes - Encoding.UTF8.GetByteCount(suffix)) + suffix;
+        var sent = scoped.SelfSend(actor, 2, 0, "ordinary\0step", payload);
+        Message Timer(string owner, int ordinal, long due) => scoped.SelfSend(owner, 2, ordinal, "wake", null, due);
+        var zero = Timer(actor, 1, 0);
+        var future = Timer(actor, 2, long.MaxValue);
+        const long deadline = 4_102_444_800_000; // 2100-01-01 UTC
+        var boundary = Timer(actor, 3, deadline);
+        var siblingTimer = Timer(actor, 4, long.MaxValue - 1);
+        CommitBatch Batch(params TurnCommit[] turns) => new(0, lease.Epoch, 1, window, false, turns, [], []);
+        var emit = TestTurns.Continue(new TurnCommit(actor, row with { Revision = 2 }, 1, [], [direct.InboxKey], [sent, zero, future, boundary, siblingTimer], [], [], null), direct);
+        Check((await scoped.CommitAsync(Batch(emit), stop)).Landed, "silent checkpoint and full-size emitted input");
+        var key = sent.InboxKey;
+        var stored = key with { Scope = StoreProbe.RootSelfScope };
+        var empty = new TurnCommit(actor, null, null, [], [], [], [], [], null);
+        foreach (var change in new[]
+        {
+            Batch() with { Seen = [stored] }, Batch() with { Trial = [stored] }, Batch(empty with { Held = [stored] }),
+            Batch(empty with { Done = [stored] }), Batch(empty with { Consumed = [stored] })
+        })
+        {
+            bool landed;
+            try { landed = (await bare.CommitAsync(change, stop)).Landed; }
+            catch (StoreException error) when (error.Failure == Failure.Definite) { landed = false; }
+            Check(!landed, "unqualified disposition refused");
+        }
+
+        var ordinary = new Message(key.Id, creator.Target, "!foundation-self/1", "application body").AsIssued();
+        Check((await bare.CommitAsync(Batch(empty with { Sent = [ordinary] }), stop)).Landed,
+            "ordinary issued input with the same ID and stored kind can coexist");
+
+        await ingress.AdmitDirectAsync(tenant, reference, "sibling", "next", cancellationToken: stop);
+        var sibling = (await ingress.ReadPendingDirectAsync(tenant, reference, stop)).Single();
+        var cold = Client();
+        await cold.PrepareOwnerAsync(stop);
+        cold.BindWorkerNode();
+        var pending = (await cold.PollAsync(0, lease.Epoch, TimeSpan.Zero, 1, stop)).Messages.Single();
+        Check(pending is { Seen: 0, Trial: 0, Attempts: 0 } && pending.Message == sent,
+            "cold poll returns the original full-size input and unchanged delivery state");
+        Check((await bare.CommitAsync(Batch(empty with { Consumed = [ordinary.InboxKey] }), stop)).Landed,
+            "ordinary issued input retains its generic store contract");
+        await using (var db = Open())
+        {
+            var sentPayload = await db.Messages.Where(row => row.Id == key.Id && row.InboxScope == StoreProbe.RootSelfScope)
+                .Select(row => row.Payload).SingleAsync(stop);
+            Check(sentPayload!.Split('\n')[1].Length == (FoundationMetadataLimits.MessageContentBytes + 2) / 3 * 4 && await db.Journal.CountAsync(stop) == 1,
+                "content that text cannot hold is stored once as base64, with one journal position");
+        }
+        row = (await cold.LoadAsync([actor], stop)).Single();
+        Check(row.Revision == 2 && (await cold.CommitAsync(Batch() with { Seen = [key] }, stop)).Landed,
+            "qualified owner can mark the unchanged input");
+        var consume = TestTurns.Continue(new TurnCommit(actor, row with { Revision = 3 }, 2, [key], [], [], [], [], null), sent);
+        Check((await cold.CommitAsync(Batch(consume), stop)).Landed,
+            "qualified owner consumes the exact input with the next silent checkpoint");
+
+        var ready = (await cold.PollAsync(0, lease.Epoch, TimeSpan.Zero, 2, stop)).Messages.Select(m => m.Message).ToArray();
+        Check(ready.SequenceEqual([zero, sibling]) && ready[0].Due == 0 && zero.Id != scoped.IssueSelf(
+            CreationAddress.Origin(actor, 1), 2, 1, null),
+            "cold poll distinguishes the explicit zero deadline from an immediate send");
+        row = (await cold.LoadAsync([actor], stop)).Single();
+        TurnCommit Advance(Message input) => TestTurns.Continue(new(actor, row with { Revision = row.Revision + 1 }, row.Revision, [input.InboxKey], [], [], [], [], null), input);
+        Check((await cold.CommitAsync(Batch(Advance(zero)), stop)).Landed, "the zero-deadline timer can settle");
+        row = (await cold.LoadAsync([actor], stop)).Single();
+        var settleSibling = TestTurns.Continue(new TurnCommit(actor, row with { Revision = 5 }, 4, [], [sibling.InboxKey], [], [], [], null), sibling);
+        Check((await cold.CommitAsync(Batch(settleSibling), stop)).Landed, "the direct sibling settles before the future timer");
+        row = (await cold.LoadAsync([actor], stop)).Single();
+        Check(!(await cold.CommitAsync(Batch(Advance(future)), stop)).Landed, "the fenced settlement refuses the future timer");
+        await using (var db = Open())
+            Check((await cold.LoadAsync([actor], stop)).Single().Revision == 5 &&
+                await db.Messages.CountAsync(m => m.Target == actor && !m.Done && m.InboxScope == StoreProbe.RootSelfScope &&
+                    m.Id == future.InboxKey.Id && m.Due == long.MaxValue, stop) == 1,
+                "the pending future timer and checkpoint survive the early settlement attempt");
+        // Pin just the database clock used by the real poll and the commit's fence.
+        clock.At = "2099-12-31 23:59:59.999" + (ServerDatabase.KeepsMicroseconds ? "750" : "");
+        var before = await cold.PollAsync(0, lease.Epoch, TimeSpan.Zero, 2, stop);
+        Check(before.Now == deadline - 1 && before.Messages.Count == 0 && !(await cold.CommitAsync(Batch(Advance(boundary)), stop)).Landed,
+            "just before the deadline, neither poll nor settlement exposes the timer");
+        clock.At = "2100-01-01 00:00:00";
+        var at = await cold.PollAsync(0, lease.Epoch, TimeSpan.Zero, 2, stop);
+        Check(at.Now == deadline && at.Messages.Single().Message == boundary && (await cold.CommitAsync(Batch(Advance(boundary)), stop)).Landed,
+            "at the exact deadline, poll and settlement accept the original timer");
+        clock.At = null;
+        row = (await cold.LoadAsync([actor], stop)).Single();
+        var recallRevision = row.Revision;
+        // An ordinary issued key with the same spelling stays in its separate physical scope.
+        var other = new Message(future.InboxKey.Id, creator.Target, "ordinary", "retain").AsIssued();
+        Check((await bare.CommitAsync(Batch(empty with { Sent = [other] }), stop)).Landed, "ordinary scoped neighbour stored");
+        await ingress.AdmitDirectAsync(tenant, reference, "recall", "change", cancellationToken: stop);
+        var stimulus = (await ingress.ReadPendingDirectAsync(tenant, reference, stop)).Single();
+        var withdraw = TestTurns.Continue(new TurnCommit(actor, row with { Revision = recallRevision + 1 }, recallRevision, [], [stimulus.InboxKey], [], [], [], null), stimulus).WithRecalls(future.InboxKey);
+        var refused = false;
+        try { await bare.CommitAsync(Batch(empty.WithRecallsOf(withdraw)), stop); }
+        catch (StoreException error) when (error.Failure == Failure.Definite) { refused = true; }
+        Check(refused, "the ordinary provider path refuses a scoped recall");
+        Check(!(await cold.CommitAsync(Batch(withdraw) with { Epoch = lease.Epoch + 1 }, stop)).Landed,
+            "a mismatched epoch cannot recall the timer");
+        Check(!(await cold.CommitAsync(Batch(withdraw with { Row = row with { Revision = recallRevision + 2 }, Expected = recallRevision + 1 }), stop)).Landed,
+            "a checkpoint at another revision is refused together with its recall");
+        await using (var db = Open())
+            Check((await cold.LoadAsync([actor], stop)).Single().Revision == recallRevision &&
+                (await ingress.ReadPendingDirectAsync(tenant, reference, stop)).Single() == stimulus &&
+                await db.Messages.CountAsync(m => m.Id == future.InboxKey.Id && !m.Done, stop) == 2,
+                "rollback keeps the private timer, ordinary neighbour, original stimulus and checkpoint");
+        Check((await cold.CommitAsync(Batch(withdraw), stop)).Landed, "running checkpoint recalls the exact timer");
+        await using (var db = Open())
+            Check((await db.Messages.SingleAsync(m => m.Id == future.InboxKey.Id, stop)).InboxScope == -1 &&
+                (await cold.LoadAsync([actor], stop)).Single().Revision == recallRevision + 1,
+                "the ordinary neighbour survives the committed recall");
+        Check(await PendingTimer(siblingTimer), "the other private timer on the same root survives recall");
+        await ingress.AdmitDirectAsync(tenant, reference, "recall-again", "change", cancellationToken: stop);
+        var again = (await ingress.ReadPendingDirectAsync(tenant, reference, stop)).Single();
+        row = (await cold.LoadAsync([actor], stop)).Single();
+        Check((await cold.CommitAsync(Batch(TestTurns.Continue(withdraw with { Row = row with { Revision = recallRevision + 2 }, Expected = recallRevision + 1, Done = [again.InboxKey] }, again)), stop)).Landed,
+            "recalling the absent private timer again is idempotent");
+        Check(await PendingTimer(siblingTimer), "the same private sibling survives an absent recall replay");
+
+        var peerRef = (await ingress.AdmitAsync(tenant, "peer", new("native", "wait"), cancellationToken: stop)).Reference;
+        var peerCreator = (await ingress.ReadPendingCreatorAsync(tenant, peerRef, stop))!;
+        var peer = peerCreator.Target.Id;
+        var peerClient = Client();
+        await peerClient.PrepareOwnerAsync(stop);
+        peerClient.BindWorkerNode();
+        Check((await peerClient.CommitAsync(new(0, lease.Epoch, await PositionAsync(), window, false,
+            [StoreProbe.Birth(tenant, peerRef, peerCreator, "null", """["start"]""")], [], []), stop)).Landed, "second root created on the same partition");
+        await ingress.AdmitDirectAsync(tenant, peerRef, "issue", "step", cancellationToken: stop);
+        var peerInput = (await ingress.ReadPendingDirectAsync(tenant, peerRef, stop)).Single();
+        var peerRow = (await peerClient.LoadAsync([peer], stop)).Single();
+        var peerTimer = Timer(peer, 0, long.MaxValue);
+        var issue = TestTurns.Continue(new TurnCommit(peer, peerRow with { Revision = 2 }, 1, [], [peerInput.InboxKey], [peerTimer], [], [], null), peerInput);
+        Check((await peerClient.CommitAsync(Batch(issue) with { Position = 2 }, stop)).Landed && await PendingTimer(peerTimer),
+            "second root issues its own pending private timer");
+
+        await ingress.AdmitDirectAsync(tenant, reference, "another-change", "step", cancellationToken: stop);
+        var input = (await ingress.ReadPendingDirectAsync(tenant, reference, stop)).Single();
+        row = (await cold.LoadAsync([actor], stop)).Single();
+        var recalls = TestTurns.Continue(withdraw with { Row = row with { Revision = recallRevision + 3 }, Expected = recallRevision + 2, Done = [input.InboxKey] }, input)
+            .WithRecalls(siblingTimer.InboxKey, peerTimer.InboxKey);
+        Check((await cold.CommitAsync(Batch(recalls) with { Position = 2 }, stop)).Landed && !await PendingTimer(siblingTimer) && await PendingTimer(peerTimer) &&
+            (await peerClient.LoadAsync([peer], stop)).Single().Revision == 2,
+            "a root recalls its own timer only, also when it names one of another root");
+        return 0;
+
+        async Task<long> PositionAsync()
+        {
+            await using var db = Open();
+            return await db.Partitions.Select(partition => partition.Position).SingleAsync(stop);
+        }
+
+        async Task<bool> PendingTimer(Message timer)
+        {
+            await using var db = Open();
+            return await db.Messages.AnyAsync(m => m.Id == timer.InboxKey.Id && m.Target == timer.Target.Id &&
+                m.InboxScope == StoreProbe.RootSelfScope && m.Due == timer.Due && !m.Done, stop);
+        }
+    }
+
+    private sealed class DeadlineClock : DbCommandInterceptor
+    {
+        internal string? At { get; set; }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            // The start of the poll's snapshot and the commit's fence read the time.
+            if (At is not null && (command.CommandText.Contains("StoreSchema", StringComparison.Ordinal) ||
+                Regex.IsMatch(command.CommandText, @"UPDATE \Welsa_engine_partition\W SET \WPosition")))
+                command.CommandText = ServerDatabase.StopClock(command.CommandText, At);
+            return new(result);
+        }
+    }
+
+    private static void Check(bool condition, string name)
+    {
+        if (!condition) throw new InvalidOperationException(name);
+        Console.WriteLine("ok " + name);
+    }
+}

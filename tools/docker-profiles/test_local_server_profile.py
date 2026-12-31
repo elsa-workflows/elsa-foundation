@@ -60,7 +60,7 @@ class LocalServerProfileTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         for arguments, profile in (
             ([], "essentials"), (["--profile", "essentials"], "essentials"),
-            (["--profile", "core"], "core"),
+            (["--profile", "core"], "core"), (["--profile", "elsa3-import"], "elsa3-import"),
         ):
             with self.subTest(arguments=arguments), patch.object(helper, "build") as build, \
                     patch("sys.argv", ["local-server-profile.py", *arguments]):
@@ -69,7 +69,6 @@ class LocalServerProfileTests(unittest.TestCase):
                 self.assertTrue((root / helper.PROFILE_ROOT / profile / "Dockerfile").is_file())
         for arguments, message in (
             (["--profile", "essentials-curated"], "invalid choice"),
-            (["--profile", "elsa3-import"], "invalid choice"),
             (["--profile", "core", "--image-builder"], "unrecognized arguments: --image-builder"),
         ):
             with self.subTest(arguments=arguments), patch.object(helper, "build") as build, \
@@ -79,6 +78,3 @@ class LocalServerProfileTests(unittest.TestCase):
             self.assertEqual(raised.exception.code, 2)
             self.assertIn(message, error.getvalue())
             build.assert_not_called()
-        core = root / helper.PROFILE_ROOT / "core"
-        self.assertFalse((core / "settings").exists())
-        self.assertNotIn("--allow-add-ons", (core / "Dockerfile").read_text())

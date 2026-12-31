@@ -2,7 +2,7 @@
 
 Status: accepted
 
-A loop activity (`ForEach`, `For`, `While`, `Do`; #264–#267) runs its body once per pass inside a dedicated **iteration scope** — a variable scope that declares the loop's current-item variable (and, where the loop offers one, a zero-based iteration index) and that is isolated per pass so two passes never observe each other's item. This decision settles that shared primitive (#259) ahead of the loop activities themselves; the activities depend on it rather than each re-inventing iteration-variable handling.
+A loop activity (`ForEach`, `For`, `While`, `Do`; #264–#267, and later `ParallelForEach`, #5832) runs its body once per pass inside a dedicated **iteration scope** — a variable scope that declares the loop's current-item variable (and, where the loop offers one, a zero-based iteration index) and that is isolated per pass so two passes never observe each other's item. This decision settles that shared primitive (#259) ahead of the loop activities themselves; the activities depend on it rather than each re-inventing iteration-variable handling.
 
 The iteration scope reuses the container-scoped variable machinery of [ADR 0027](0027-scoped-variable-references-include-declaring-scope.md) rather than introducing a parallel one. A loop's iteration variable is a scoped variable whose **declaring scope identity is the loop activity's node identity** and whose **runtime values live in a per-pass value store**, mirroring how ADR 0027 keeps each container activity execution's variable values separate. The loop owner is the only new piece; the resolution, name-based access, shadowing, read/assign visibility, and chain layering rules are unchanged from ADR 0027.
 

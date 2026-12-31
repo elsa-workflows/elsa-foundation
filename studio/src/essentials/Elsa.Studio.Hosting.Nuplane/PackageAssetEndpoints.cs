@@ -1,5 +1,7 @@
 using Elsa.Api.AspNetCore;
+using System.IO.Compression;
 using System.Security.Cryptography;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
@@ -22,6 +24,7 @@ internal static class PackageAssetEndpoints
         context.Response.Headers.CacheControl = "no-cache";
         var path = assetPath is null ? null : PackageContentReader.NormalizeRelativePath(assetPath);
         if (path is null || string.IsNullOrWhiteSpace(packageId) || packageId is "." or ".."
+            || StudioPackageAssemblyCatalog.IsRetired(packageId)
             || packageId.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not '.' and not '-' and not '_'))
             return Results.NotFound();
         var deployed = environment.WebRootFileProvider.GetFileInfo($"_content/{packageId}/{path}");
@@ -40,9 +43,7 @@ internal static class PackageAssetEndpoints
                 return Results.NotFound();
             }
             var bytes = PackageContentReader.Read(entry, PackageContentReader.MaximumAssetBytes, context.RequestAborted);
-            var tag = new EntityTagHeaderValue('"' + Convert.ToHexStringLower(SHA256.HashData(bytes)) + '"');
-            // Reproducible packages can give changed entries the same ZIP timestamp. Use the byte ETag for revalidation.
-            var result = Results.File(bytes, ContentType(path), entityTag: tag, enableRangeProcessing: true);
+            var result = PackagedFile(bytes, ContentType(path), context);
             // A host filter can replace the result without executing it. The response still owns cleanup;
             // the result's finally retains early release, and the shared lease disposes idempotently.
             context.Response.RegisterForDisposeAsync(lease);
@@ -130,6 +131,30 @@ internal static class PackageAssetEndpoints
         // A not-yet-created install root retains its resolved existing ancestors and missing suffix.
         return Path.TrimEndingDirectorySeparator(current);
     }
+
+    private static IResult PackagedFile(byte[] bytes, string contentType, HttpContext context)
+    {
+        // Reproducible packages can give changed entries the same ZIP timestamp. Use the byte ETag for revalidation.
+        var hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        var compressible = ResponseCompressionDefaults.MimeTypes.Contains(contentType);
+        if (compressible)
+            context.Response.Headers.Vary = HeaderNames.AcceptEncoding;
+        if (!compressible || !AcceptsGzip(context.Request))
+            return Results.File(bytes, contentType, entityTag: new EntityTagHeaderValue($"\"{hash}\""), enableRangeProcessing: true);
+
+        // The host's own files are compressed when the app is published; a package archive only holds the originals.
+        // Compressing takes a few milliseconds per file and happens only when the browser's copy is missing or out of date.
+        return Results.Stream(async body =>
+        {
+            // Not before the result runs: a host filter can still replace it with another body.
+            context.Response.Headers.ContentEncoding = "gzip";
+            await using var gzip = new GZipStream(body, CompressionLevel.Optimal);
+            await gzip.WriteAsync(bytes, context.RequestAborted);
+        }, contentType, entityTag: new EntityTagHeaderValue($"\"{hash}-gzip\""));
+    }
+
+    private static bool AcceptsGzip(HttpRequest request) =>
+        request.GetTypedHeaders().AcceptEncoding.Any(encoding => encoding.Value == "gzip" && encoding.Quality != 0);
 
     private static IResult DeployedFile(IFileInfo file) => file.PhysicalPath is { Length: > 0 } physical
         ? Results.File(physical, ContentType(file.Name), lastModified: file.LastModified, enableRangeProcessing: true)

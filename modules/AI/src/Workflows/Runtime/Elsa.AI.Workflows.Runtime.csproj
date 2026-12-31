@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<ItemGroup>
+		<PackageReference Include="CShells.Abstractions" />
+		<PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
+		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+	</ItemGroup>
+
+	<!-- Runtime-side assistant workflow contributions (spec 1193 D2): the assistant, Assistant Core and Workflows Runtime Core only, never Design. -->
+	<ItemGroup>
+	  <ProjectReference Include="..\..\Elsa.AI\Elsa.AI.csproj" />
+	  <ProjectReference Include="..\..\Core\Elsa.AI.Core.csproj" />
+	  <ProjectReference Include="..\..\..\..\..\engine\src\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
+	</ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.AI.Workflows.Runtime.Tests" />
+  </ItemGroup>
+
+</Project>

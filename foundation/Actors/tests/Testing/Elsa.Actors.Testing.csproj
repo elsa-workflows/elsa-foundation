@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- These fixtures exercise the experimental actor provider contracts directly. -->
+    <NoWarn>$(NoWarn);ELSAEXP001</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Core/Elsa.Actors.Core.csproj" />
+    <ProjectReference Include="../../src/Actors/Elsa.Actors.csproj" />
+  </ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Elsa.Actors.Conformance" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Elsa.Actors.Simulation" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Elsa.Actors.Persistence.Conformance" /></ItemGroup>
+</Project>

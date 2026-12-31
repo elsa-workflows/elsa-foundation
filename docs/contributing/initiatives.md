@@ -31,9 +31,8 @@ The two systems keep distinct responsibilities over **shared** specs, issues and
 objective needs, a program goal governs the delivery work it takes on. Moving work from human to agent execution does
 not by itself need a new planning system or a new goal.
 
-Both systems hand work to the same way of working: a spec goes through the
-[Speckit flow](../skills/catalog.md#speckit-flow-guide), and issues are claimed and delivered through Issue Bus Lite
-and [triage](../agents/triage-labels.md).
+For implementation, follow the [feature delivery guide](../skills/catalog.md#feature-delivery),
+[claim rules](../../AGENTS.md#concurrent-work-claims) and [triage](../agents/triage-labels.md).
 
 **Boundary rule.** Work belongs to an initiative when its issue is a sub-issue of an issue of type Initiative (at
 any depth), or when the issue or PR says `Part of #N` and #N is that issue or one of its sub-issues. A PR belongs to it
@@ -266,7 +265,7 @@ drafter reconciles it.
 **Agreement (ADRs and specs).** Both kinds of PR stay drafts until the following steps are complete:
 1. Once review has settled the text, the **author** commits the final record: `Status: accepted (<date>)` for an ADR,
    or `**Status**: Approved` for an initial spec approval. Later spec changes retain the appropriate
-   [lifecycle status](../reference/spec-lifecycle.md), including `Implemented` when delivery finishes. An approving
+   [lifecycle status](../reference/spec-lifecycle.md). An approving
    coordinator asks the author to make this edit instead of committing to the PR. A status line alone is not agreement.
 2. Every human approver in the approval plan agrees with the **direction the final text records**. Agreement may be
    recorded in any form: a meeting read-back processed by the coordinator, a comment, a reconciliation row, or a
@@ -466,8 +465,8 @@ follow their own subsection below where it differs.
 
 - **Proposal PRs target the branch.** An ADR, amendment or spec PR in the initiative's scope uses the initiative branch
   as its base from its first draft, so it is written and reviewed against what the initiative has already agreed.
-  Authors cut their branch from `origin/initiative/<n>-<slug>`. A spec author gives `speckit-specify` the reserved
-  folder (`SPECIFY_FEATURE_DIRECTORY=specs/<reserved>-<short-name>`) instead of letting it pick a number.
+  Authors cut their branch from `origin/initiative/<n>-<slug>`. A spec author uses the reserved
+  folder `specs/<reserved>-<short-name>/`.
 - **Stacked proposals** (a change on top of another proposal, such as a reviewer's clarifications) target their
   parent's branch. They are part of the parent: the **parent's author** merges an agreed child into their own branch
   before the parent's gate, and the change counts toward the parent's agreement under the materiality rule. A child
@@ -578,7 +577,7 @@ A spec whose dependencies are resolved does not wait for the rest of the initiat
 merged into the initiative branch, and every ADR and decision it applies is agreed and merged there, the coordinator
 moves its board row to implementation, recording the branch commit it starts from:
 
-- The implementer cuts a branch from `origin/initiative/<n>-<slug>` and implements the spec there (Speckit implement),
+- The implementer cuts a branch from `origin/initiative/<n>-<slug>` and implements the spec there,
   so the code is written against the decisions it applies. The implementation PR targets the initiative branch and
   says `Part of #N`. It may be split into several PRs, each naming the spec and its tasks.
 - **It carries local test evidence.** Unlike ADR and spec proposals, an implementation PR changes code. A PR into an
@@ -594,12 +593,12 @@ moves its board row to implementation, recording the branch commit it starts fro
   above.
 - An implementation that finds an agreed ADR or spec does not work in code follows *Provisional specs*: the finding
   goes back to the document's PR as an amendment, and the implementation waits for it.
-- When the spec's tasks are done, its `**Status**` becomes `Implemented` in the last implementation PR, and the board
-  row records the merge commit.
+- When the spec's tasks are done, the last implementation PR deletes the spec folder, per the
+  [transition rule](../reference/spec-lifecycle.md#transition-rule), and the board row records the merge commit.
 
 The initiative branch therefore carries code once implementation starts. The coordinator's syncs keep merging `main`
 in, so the code keeps building against current `main`. After each sync the coordinator starts CI on the branch by
-hand (`gh workflow run ci.yml --ref initiative/<n>-<slug> -f tier=full`) and records the run on the board; a red run
+hand (`gh workflow run ci.yml --ref initiative/<n>-<slug> -f tier=all`) and records the run on the board; a red run
 is fixed on the branch before more implementation PRs merge.
 
 ### Landing
@@ -613,9 +612,10 @@ board row is agreed and merged and every spec on it is implemented:
 - One approver records in a PR comment that it is the agreed set. That **attestation** stands in for the per-PR
   agreement rule, because every decision in it was already agreed on its own PR. It is not a fresh review of each
   decision and not a review approval, so having authored a proposal in it does not bar an approver from giving it.
-- The coordinator tags the branch tip `archive/initiative/<n>-<slug>` and records the exact-head review request. Registered independent Code Review approves;
-  the existing merge actor merges it through the normal [merge path](merging.md), with a merge commit so that `main` keeps the decision
-  log. Every required check runs.
+- The coordinator tags the branch tip `archive/initiative/<n>-<slug>` to preserve the decision log and records the
+  exact-head review request. Registered independent Code Review approves. The existing merge actor follows the
+  normal [merge path](merging.md#landing-through-the-queue). The queue squashes the initiative into one commit on
+  `main`. Every required check runs.
 - The coordinator closes the board, and a repository admin deletes the branch, since the ruleset blocks everyone
   else.
 

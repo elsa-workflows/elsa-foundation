@@ -1,0 +1,75 @@
+#nullable enable
+Elsa.Foundation.Hosting.FoundationHealthEndpoints
+Elsa.Foundation.Hosting.FoundationShellHostingExtensions
+Elsa.Foundation.Hosting.HostPreparationExtensions
+Elsa.Foundation.Hosting.ModuleManagementEndpoints
+Elsa.Foundation.Hosting.ModuleManagementOptions
+Elsa.Foundation.Hosting.ModuleManagementOptions.<Clone>$() -> Elsa.Foundation.Hosting.ModuleManagementOptions!
+Elsa.Foundation.Hosting.ModuleManagementOptions.ApiKey.get -> string?
+Elsa.Foundation.Hosting.ModuleManagementOptions.ApiKey.init -> void
+Elsa.Foundation.Hosting.ModuleManagementOptions.Enabled.get -> bool
+Elsa.Foundation.Hosting.ModuleManagementOptions.Enabled.init -> void
+Elsa.Foundation.Hosting.ModuleManagementOptions.Equals(Elsa.Foundation.Hosting.ModuleManagementOptions? other) -> bool
+Elsa.Foundation.Hosting.ModuleManagementOptions.ModuleManagementOptions() -> void
+Elsa.Foundation.Hosting.ShellActivationFailure
+Elsa.Foundation.Hosting.ShellActivationFailure.<Clone>$() -> Elsa.Foundation.Hosting.ShellActivationFailure!
+Elsa.Foundation.Hosting.ShellActivationFailure.Attempts.get -> int
+Elsa.Foundation.Hosting.ShellActivationFailure.Attempts.init -> void
+Elsa.Foundation.Hosting.ShellActivationFailure.Deconstruct(out string! Shell, out int Attempts, out string! FailureType, out Elsa.Foundation.Hosting.ShellActivationRefusal? Refusal, out System.DateTimeOffset FirstFailedAt, out System.DateTimeOffset LastFailedAt, out System.TimeSpan RetryDelay) -> void
+Elsa.Foundation.Hosting.ShellActivationFailure.Equals(Elsa.Foundation.Hosting.ShellActivationFailure? other) -> bool
+Elsa.Foundation.Hosting.ShellActivationFailure.FailureType.get -> string!
+Elsa.Foundation.Hosting.ShellActivationFailure.FailureType.init -> void
+Elsa.Foundation.Hosting.ShellActivationFailure.FirstFailedAt.get -> System.DateTimeOffset
+Elsa.Foundation.Hosting.ShellActivationFailure.FirstFailedAt.init -> void
+Elsa.Foundation.Hosting.ShellActivationFailure.LastFailedAt.get -> System.DateTimeOffset
+Elsa.Foundation.Hosting.ShellActivationFailure.LastFailedAt.init -> void
+Elsa.Foundation.Hosting.ShellActivationFailure.NextAttemptAt.get -> System.DateTimeOffset
+Elsa.Foundation.Hosting.ShellActivationFailure.Refusal.get -> Elsa.Foundation.Hosting.ShellActivationRefusal?
+Elsa.Foundation.Hosting.ShellActivationFailure.Refusal.init -> void
+Elsa.Foundation.Hosting.ShellActivationFailure.RetryDelay.get -> System.TimeSpan
+Elsa.Foundation.Hosting.ShellActivationFailure.RetryDelay.init -> void
+Elsa.Foundation.Hosting.ShellActivationFailure.Shell.get -> string!
+Elsa.Foundation.Hosting.ShellActivationFailure.Shell.init -> void
+Elsa.Foundation.Hosting.ShellActivationFailure.ShellActivationFailure(string! Shell, int Attempts, string! FailureType, Elsa.Foundation.Hosting.ShellActivationRefusal? Refusal, System.DateTimeOffset FirstFailedAt, System.DateTimeOffset LastFailedAt, System.TimeSpan RetryDelay) -> void
+Elsa.Foundation.Hosting.ShellActivationRefusal
+Elsa.Foundation.Hosting.ShellActivationRefusal.<Clone>$() -> Elsa.Foundation.Hosting.ShellActivationRefusal!
+Elsa.Foundation.Hosting.ShellActivationRefusal.Code.get -> string!
+Elsa.Foundation.Hosting.ShellActivationRefusal.Code.init -> void
+Elsa.Foundation.Hosting.ShellActivationRefusal.Command.get -> string?
+Elsa.Foundation.Hosting.ShellActivationRefusal.Command.init -> void
+Elsa.Foundation.Hosting.ShellActivationRefusal.Deconstruct(out string! Module, out string! Code, out System.Collections.Generic.IReadOnlyList<string!>! PendingMigrations, out string? Command) -> void
+Elsa.Foundation.Hosting.ShellActivationRefusal.Equals(Elsa.Foundation.Hosting.ShellActivationRefusal? other) -> bool
+Elsa.Foundation.Hosting.ShellActivationRefusal.Module.get -> string!
+Elsa.Foundation.Hosting.ShellActivationRefusal.Module.init -> void
+Elsa.Foundation.Hosting.ShellActivationRefusal.PendingMigrations.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Foundation.Hosting.ShellActivationRefusal.PendingMigrations.init -> void
+Elsa.Foundation.Hosting.ShellActivationRefusal.ShellActivationRefusal(string! Module, string! Code, System.Collections.Generic.IReadOnlyList<string!>! PendingMigrations, string? Command) -> void
+Elsa.Foundation.Hosting.ShellActivationTracker
+Elsa.Foundation.Hosting.ShellActivationTracker.Failing() -> System.Collections.Generic.IReadOnlyList<Elsa.Foundation.Hosting.ShellActivationFailure!>!
+Elsa.Foundation.Hosting.ShellActivationTracker.FailureOf(string! shell) -> Elsa.Foundation.Hosting.ShellActivationFailure?
+Elsa.Foundation.Hosting.ShellActivationTracker.ShellActivationTracker(System.TimeProvider? timeProvider = null) -> void
+Elsa.Foundation.Hosting.ShellActivationTracker.TimeProvider.get -> System.TimeProvider!
+const Elsa.Foundation.Hosting.ModuleManagementOptions.ApiKeyHeader = "X-Elsa-Module-Management-Key" -> string!
+const Elsa.Foundation.Hosting.ModuleManagementOptions.SectionName = "Elsa:ModuleManagement" -> string!
+override Elsa.Foundation.Hosting.ModuleManagementOptions.Equals(object? obj) -> bool
+override Elsa.Foundation.Hosting.ModuleManagementOptions.GetHashCode() -> int
+override Elsa.Foundation.Hosting.ModuleManagementOptions.ToString() -> string!
+override Elsa.Foundation.Hosting.ShellActivationFailure.Equals(object? obj) -> bool
+override Elsa.Foundation.Hosting.ShellActivationFailure.GetHashCode() -> int
+override Elsa.Foundation.Hosting.ShellActivationFailure.ToString() -> string!
+override Elsa.Foundation.Hosting.ShellActivationRefusal.Equals(object? obj) -> bool
+override Elsa.Foundation.Hosting.ShellActivationRefusal.GetHashCode() -> int
+override Elsa.Foundation.Hosting.ShellActivationRefusal.ToString() -> string!
+static Elsa.Foundation.Hosting.FoundationHealthEndpoints.MapFoundationHealth(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! hostOwner) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
+static Elsa.Foundation.Hosting.FoundationShellHostingExtensions.AddFoundationNuplane(this Microsoft.Extensions.Hosting.IHostApplicationBuilder! builder, Microsoft.Extensions.Configuration.IConfiguration? configuration = null) -> void
+static Elsa.Foundation.Hosting.FoundationShellHostingExtensions.AddFoundationShellHosting(this Microsoft.Extensions.Hosting.IHostApplicationBuilder! builder, System.Action<CShells.DependencyInjection.CShellsBuilder!>? configure = null) -> Elsa.Foundation.Hosting.ShellActivationTracker!
+static Elsa.Foundation.Hosting.FoundationShellHostingExtensions.AddNuplaneHostIntegration(this Microsoft.Extensions.Hosting.IHostApplicationBuilder! builder, Microsoft.Extensions.Configuration.IConfiguration? configuration = null) -> void
+static Elsa.Foundation.Hosting.HostPreparationExtensions.AddHostPreparation(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>! add) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Hosting.ModuleManagementEndpoints.MapModuleManagementApi(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Elsa.Foundation.Hosting.ModuleManagementOptions! options, string! hostOwner) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
+static Elsa.Foundation.Hosting.ModuleManagementOptions.Read(Microsoft.Extensions.Configuration.IConfiguration! configuration) -> Elsa.Foundation.Hosting.ModuleManagementOptions!
+static Elsa.Foundation.Hosting.ModuleManagementOptions.operator !=(Elsa.Foundation.Hosting.ModuleManagementOptions? left, Elsa.Foundation.Hosting.ModuleManagementOptions? right) -> bool
+static Elsa.Foundation.Hosting.ModuleManagementOptions.operator ==(Elsa.Foundation.Hosting.ModuleManagementOptions? left, Elsa.Foundation.Hosting.ModuleManagementOptions? right) -> bool
+static Elsa.Foundation.Hosting.ShellActivationFailure.operator !=(Elsa.Foundation.Hosting.ShellActivationFailure? left, Elsa.Foundation.Hosting.ShellActivationFailure? right) -> bool
+static Elsa.Foundation.Hosting.ShellActivationFailure.operator ==(Elsa.Foundation.Hosting.ShellActivationFailure? left, Elsa.Foundation.Hosting.ShellActivationFailure? right) -> bool
+static Elsa.Foundation.Hosting.ShellActivationRefusal.operator !=(Elsa.Foundation.Hosting.ShellActivationRefusal? left, Elsa.Foundation.Hosting.ShellActivationRefusal? right) -> bool
+static Elsa.Foundation.Hosting.ShellActivationRefusal.operator ==(Elsa.Foundation.Hosting.ShellActivationRefusal? left, Elsa.Foundation.Hosting.ShellActivationRefusal? right) -> bool

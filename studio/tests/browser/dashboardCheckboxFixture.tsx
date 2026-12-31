@@ -1,15 +1,17 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { StudioButton, StudioPage, StudioPageHeader } from "@elsa-workflows/studio-ui";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { QueryControls } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/QueryControls";
-import { QuestionWorkspace } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/QuestionWorkspace";
-import { NativeDialog, QuestionPickerDialog, ShareDialog, TileOptionsDialog } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/ResourceDialogs";
-import { ResultView } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/ResultView";
-import type { DashboardApi } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/api";
-import { initialDefinition, type DashboardResource, type DashboardTile, type DatasetDeclaration, type QueryResult } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
+import { QueryControls } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/QueryControls";
+import { QuestionWorkspace } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/QuestionWorkspace";
+import { NativeDialog, QuestionPickerDialog, ShareDialog, TileOptionsDialog } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/ResourceDialogs";
+import { ResultView } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/ResultView";
+import type { DashboardApi } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/api";
+import { initialDefinition, type DashboardResource, type DashboardTile, type DatasetDeclaration, type QueryResult } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/native.css";
+import "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/native.css";
+import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
+
+startAppearance();
 
 const dataset: DatasetDeclaration = {
   id: "checkbox-runs", ownerModuleId: "Checkbox fixture", schemaRevision: "1", title: "Retained workflow runs", description: "Rendered native grouping and parameter controls.",
@@ -48,9 +50,10 @@ function LongNameFixture() {
   const [showShare, setShowShare] = useState(false);
   const params = new URLSearchParams(window.location.search);
   const name = params.has("shortName") ? "Operations" : `Metric${"A".repeat(164)}`;
-  const dashboard: DashboardResource = { id: "dashboard", kind: "dashboard", revision: "1", name, description: "A legal dashboard name", ownerId: "viewer", tiles: [],
+  const dashboard: DashboardResource = { id: "dashboard", kind: "dashboard", revision: "1", name, description: "A legal dashboard name", ownerId: "viewer",
+    tiles: params.has("includedQuestion") ? [{ id: "tile", questionId: pickerQuestion.id, size: "medium", referenceState: "available" }] : [],
     capabilities: { canRead: true, canEdit: true, canCopy: true, canDelete: true, canShare: true }, createdAt: "", updatedAt: "" };
-  const api = { get: async () => dashboard, audience: async () => ({ items: [] }), candidates: async () => ({ items: [] }), share: async () => dashboard } as unknown as DashboardApi;
+  const api = { get: async (kind: string) => kind === "question" ? { ...pickerQuestion, name: "Started run quality" } : dashboard, audience: async () => ({ items: [] }), candidates: async () => ({ items: [] }), share: async () => dashboard } as unknown as DashboardApi;
   return <main style={{ padding: 24 }}><StudioPage className="named-workspace"><div className="named-editor-content">
     <StudioPageHeader headingLevel={2} title={name} description="Revision 1" actions={<>
       <StudioButton variant="primary">Save layout</StudioButton><StudioButton>Copy saved version</StudioButton>
@@ -103,4 +106,4 @@ function QuestionPickerFixture() {
   </main>;
 }
 const params = new URLSearchParams(window.location.search);
-createRoot(document.getElementById("root")!).render(<ThemeProvider>{params.has("questionPicker") ? <QuestionPickerFixture /> : params.has("sourceRecords") ? <SourceRecordsFixture /> : params.has("longName") ? <LongNameFixture /> : <Fixture />}</ThemeProvider>);
+createRoot(document.getElementById("root")!).render(<>{params.has("questionPicker") ? <QuestionPickerFixture /> : params.has("sourceRecords") ? <SourceRecordsFixture /> : params.has("longName") ? <LongNameFixture /> : <Fixture />}</>);

@@ -1,7 +1,7 @@
 # Proposed contract: outcomes, module codes and durable representation
 
 **Status**: Proposed Preview for leaf0, not frozen.
-**Authority**: spec1203 FR014/016/018/023 and story1. Prior recovery meanings: [1189](../../1189-weaver-recovery/contracts/recovery.md).
+**Authority**: spec1203 FR014/016/018/023 and story1. Prior recovery meanings: [1189](https://github.com/elsa-workflows/elsa-foundation/blob/3fc2d87d4/specs/1189-weaver-recovery/contracts/recovery.md).
 
 ## Additive members
 

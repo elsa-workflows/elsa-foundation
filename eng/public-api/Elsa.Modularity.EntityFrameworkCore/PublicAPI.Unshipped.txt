@@ -1,0 +1,7 @@
+#nullable enable
+Elsa.Modularity.EntityFrameworkCore.EfPersistenceShellSettingsPreparer
+Elsa.Modularity.EntityFrameworkCore.EfPersistenceShellSettingsPreparer.EfPersistenceShellSettingsPreparer(Microsoft.Extensions.Configuration.IConfiguration! rootConfiguration, Elsa.Persistence.Schema.ISupersededAssemblySource? superseded = null) -> void
+Elsa.Modularity.EntityFrameworkCore.EfPersistenceShellSettingsPreparer.PrepareAsync(CShells.Lifecycle.ShellSettingsPreparationContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<CShells.Lifecycle.ShellSettingsPreparationResult!>!
+Elsa.Modularity.EntityFrameworkCore.Extensions.ModularityEntityFrameworkServiceCollectionExtensions
+static Elsa.Modularity.EntityFrameworkCore.Extensions.ModularityEntityFrameworkServiceCollectionExtensions.AddEfPendingMigrationActivationGuard(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Modularity.EntityFrameworkCore.Extensions.ModularityEntityFrameworkServiceCollectionExtensions.AddEfPersistenceResources(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration! configuration, System.Reflection.Assembly! hostAssembly) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

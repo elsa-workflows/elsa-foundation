@@ -1,0 +1,4 @@
+#nullable enable
+Elsa.Studio.ExpressionEditors.JavaScript.JavaScriptExpressionEditorStudioFeature
+Elsa.Studio.ExpressionEditors.JavaScript.JavaScriptExpressionEditorStudioFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Studio.ExpressionEditors.JavaScript.JavaScriptExpressionEditorStudioFeature.JavaScriptExpressionEditorStudioFeature() -> void

@@ -7,7 +7,7 @@ Status: accepted (2026-07-08; no constitution amendment; realises the direction 
 **Context:** [ADR 0035](0035-serialization-unifies-on-the-alias-registry-and-retires-open-object-polymorphism.md) D2
 (serialization direction), [#553](https://github.com/elsa-workflows/elsa-foundation/issues/553) (this work unit),
 [#552](https://github.com/elsa-workflows/elsa-foundation/issues/552) (investigation),
-[ADR 0030](0030-runtime-expression-evaluation-uses-a-parameter-threaded-live-carrier.md) (expression carrier),
+[ADR 0030](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0030-runtime-expression-evaluation-uses-a-parameter-threaded-live-carrier.md) (expression carrier),
 `specs/081` (typed argument model).
 
 ---

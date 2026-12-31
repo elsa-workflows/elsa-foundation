@@ -51,7 +51,7 @@ about than BPMN, that is the wrong shape of answer.
 4. **Scopes absorb.** Dead arrivals are absorbed at loop-iteration and scope boundaries, so a dead path from
    iteration *n* can never satisfy a join in iteration *n+1*.
 5. **Reachability moves off the hot path.** The forward projection of the graph (edges minus those
-   `FlowchartReachabilityAnalyzer.IsBackwardEdge` classifies as backward) remains available for authoring-time
+   `FlowchartGraph.IsBackwardEdge` classifies as backward) remains available for authoring-time
    validation and diagnostics. The join decision no longer consults it.
 6. **Iteration identity has one home.** The iteration key is derived from the nearest enclosing `LoopIteration`
    ancestor in the scope tree rather than copied onto every `ExecutionPath`, so the scope tree and the key cannot
@@ -77,7 +77,7 @@ and it carries an execution-scope model tied to Elsa's per-iteration variable sc
 ([ADR 0027](0027-scoped-variable-references-include-declaring-scope.md),
 [ADR 0028](0028-loop-body-runs-in-a-per-iteration-variable-scope.md)). Expressing that over a BPMN element model
 would require synthesising hidden gateway elements and would break the one-to-one correspondence between authored
-node ids and runtime element ids that inspection, alterations ([ADR 0049](0049-runtime-alterations-use-snapshotted-atomic-jobs.md))
+node ids and runtime element ids that inspection, alterations ([ADR 0049](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0049-runtime-alterations-use-snapshotted-atomic-jobs.md))
 and provenance depend on.
 
 **Shared conformance corpus, not shared code.** An earlier recommendation was to extract the activation-aware join
@@ -144,5 +144,5 @@ Sequenced so the risky part lands behind a proven equivalence rather than in fro
 **Cross-references:** [ADR 0063](0063-bpmn-moves-to-a-host-agnostic-library.md) (why sharing code with BPMN is
 withdrawn); [ADR 0027](0027-scoped-variable-references-include-declaring-scope.md) and
 [ADR 0028](0028-loop-body-runs-in-a-per-iteration-variable-scope.md) (the scope model iteration keys hang off);
-[execution model comparison](../reports/execution-model-comparison-2026-08.md) §5.4 (the Flowchart-versus-BPMN
+[execution model comparison](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/execution-model-comparison-2026-08.md) §5.4 (the Flowchart-versus-BPMN
 analysis this decision comes out of, including the withdrawn extraction recommendation).

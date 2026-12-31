@@ -1,7 +1,7 @@
 # Proposed contract: privilege policy, principal and feature admission
 
 **Status**: Proposed Preview contract for leaf0; freeze only after qualification.
-**Authority**: spec1203 FR005/015/017/018 and story1. Historical contract: [1186 session policy](../../1186-weaver-effects/contracts/session-policy.md).
+**Authority**: spec1203 FR005/015/017/018 and story1. Historical contract: [1186 session policy](https://github.com/elsa-workflows/elsa-foundation/blob/3fc2d87d4/specs/1186-weaver-effects/contracts/session-policy.md).
 
 ## Exact public additions
 

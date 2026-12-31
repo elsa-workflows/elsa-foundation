@@ -1,16 +1,15 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
-import { WorkflowExecutableCanvas } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowExecutableInspector";
-import { buildExecutableActivityGraph } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/executableGraph";
-import { bpmnActivity, sequenceActivity, writeLine } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
-import type { ScopeFrame } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowAdapter";
-import type { WorkflowExecutableDetails, WorkflowExecutableNode } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import { WorkflowExecutableCanvas } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/WorkflowExecutableInspector";
+import { buildExecutableActivityGraph } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/executableGraph";
+import { bpmnActivity, sequenceActivity, writeLine } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
+import type { ScopeFrame } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowAdapter";
+import type { WorkflowExecutableDetails, WorkflowExecutableNode } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../src/essentials/Elsa.Studio.Workflows/Client/src/styles.css";
+import "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
-writeAppearancePreferences({ themeId: "classic", mode: new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light", workspaceStyle: "linen", navigation: "left" });
+setAppearanceMode(new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light");
 const catalog = [bpmnActivity, sequenceActivity, writeLine];
 const root: WorkflowExecutableNode = { executableNodeId: "root", authoredActivityId: "root", activityType: sequenceActivity.activityTypeKey,
   activityTypeVersion: "1.0.0", structureKind: "elsa.sequence.structure", inputBindings: [], childSlots: [{ name: "Sequence.Activities", activities: [
@@ -26,8 +25,8 @@ const detail = { artifactId: "artifact-pinned", references: [] } as unknown as W
 function Fixture() {
   const [frames, setFrames] = useState<ScopeFrame[]>([]);
   const [selected, select] = useState<string | null>(null);
-  return <ThemeProvider><output aria-label="Selected activity">{selected ?? "None"}</output><main style={{ height: "90vh", display: "flex" }}><WorkflowExecutableCanvas
+  return <><output aria-label="Selected activity">{selected ?? "None"}</output><main style={{ height: "90vh", display: "grid", gridTemplateColumns: "0 0 minmax(0, 1fr)" }}><WorkflowExecutableCanvas
     detail={detail} activityCatalog={catalog} graph={graph} chosenReference={null} displayName="Pinned workflow" frames={frames} onNavigateToScope={setFrames}
-    selectedNodeId={selected} onSelectNode={select} /></main></ThemeProvider>;
+    selectedNodeId={selected} onSelectNode={select} /></main></>;
 }
 createRoot(document.getElementById("root")!).render(<Fixture />);

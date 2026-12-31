@@ -1,4 +1,4 @@
-import {StudioBackendConnection,studioConnectionError,type AuthProviderManager,type AuthSession,type StudioConnectionController,type StudioConnectionSnapshot,type StudioEndpointContext} from "../sdk";
+import {StudioBackendConnection,studioConnectionError,type AuthProviderManager,type AuthSession,type StudioConnectionController,type StudioConnectionSnapshot,type StudioEndpointContext} from "@elsa-workflows/studio-sdk";
 
 /** The no-extension default: one configured endpoint, no profiles, persistence or selection storage. */
 export class ConfiguredBackendConnection implements StudioConnectionController {

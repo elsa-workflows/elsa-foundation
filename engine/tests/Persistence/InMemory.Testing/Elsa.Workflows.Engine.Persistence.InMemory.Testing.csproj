@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Elsa.Workflows.Engine.Persistence.InMemory.Testing</AssemblyName>
+    <RootNamespace>Elsa.Workflows.Engine.Persistence.InMemory.Testing</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
+    <ProjectReference Include="../../../../foundation/Actors/tests/Testing/Elsa.Actors.Testing.csproj" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.SqliteFixture" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Simulation" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Tests" />
+  </ItemGroup>
+</Project>

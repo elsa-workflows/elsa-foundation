@@ -1,0 +1,173 @@
+using System.Text.Json;
+using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Persistence.Server;
+using Elsa.Workflows.Engine.Persistence.Sqlite;
+using Elsa.Workflows.Engine.Model.WorkflowActors;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
+using WorkflowActorType = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
+
+namespace Elsa.Workflows.Engine.Model.Checks;
+
+internal static class ShippedScheduleOwnerModeChecks
+{
+    internal static async Task<int> RunAsync(bool server, bool managed)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+        var token = timeout.Token;
+        var directory = server ? null : Directory.CreateTempSubdirectory("shipped-schedule-owner-mode-");
+        try
+        {
+            await VerifyAsync(server, managed, directory?.FullName, token);
+            return 0;
+        }
+        finally { directory?.Delete(recursive: true); }
+    }
+
+    private static async Task VerifyAsync(bool server, bool managed, string? directory, CancellationToken token)
+    {
+        const string node = "schedule-mode-first";
+        const string definition = "mode-proof";
+        const string key = "schedule:mode-proof:trigger";
+        var bound = EmbeddedActorTenant.Bind("mode-fixture");
+        var path = directory is null ? null : Path.Combine(directory, "foundation.db");
+        var options = new DbContextOptionsBuilder<EngineDb>();
+        if (server)
+        {
+            options.UseServer(ServerDatabase.Connection);
+            await using (var db = Open())
+                Check(await ServerDatabase.IsEmptyAsync(db, token), "the fixture is empty");
+            await ProductStore.PrepareAsync(() => ServerHosting.CreateContext(options.Options, WorkflowActorType.ActorType), token, Defaults.ServerPartitions);
+        }
+        else
+        {
+            options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, Pooling = false }.ToString());
+        }
+
+        var workflow = Wf.Workflow("ordinary-root", TestWf.WriteLine("step", "ordinary root finished"));
+        var primary = new WorkflowActorType([new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new NativeOptions())]);
+        var schedule = new ScheduleActor(null, new AcceptsOffers());
+        var start = WorkflowActorType.Start(NativeExecutionModel.Start(workflow));
+        var sqlite = path is null ? null : new SqliteEmbeddedFoundation(path, node, primary.Type);
+        if (sqlite is not null) await sqlite.InstallAsync(token);
+        var requests = server ? ServerHosting.CreateRequests(Open, node, primary.Type) : null;
+        var foundation = server ? await ServerHosting.OpenFoundationAsync(Open, primary.Type, requests, cancellationToken: token) : null;
+        ActorCore.IIngress ingress = foundation is null ? await sqlite!.OpenIngressAsync(token) : foundation;
+        ActorCore.IActorReads reads = foundation is null ? sqlite!.CreateReads() : foundation;
+        var controls = sqlite?.BindScheduleControls(schedule.Type) ?? ServerHosting.BindScheduleControls(Open, schedule.Type);
+        var occurrences = sqlite?.BindScheduleOccurrences(bound, schedule.Type) ??
+            await ServerHosting.OpenScheduleOccurrencesAsync(Open, bound, primary.Type, schedule.Type, requests, token);
+        var header = JsonSerializer.Serialize(new ScheduleHeader(new(RecurringSchedule.Interval, "PT1H"), "unused", 1) { Authority = "mode-proof" });
+        var candidate = new Contract.AcceptedScheduleOccurrence(definition, key, new(new string('A', 64)), 1,
+            "~" + new string('B', 64), 1_702_000_000_000);
+
+        await MustRefuseAsync(() => SetAsync().AsTask(), "before admitting schedule work");
+        await MustRefuseAsync(() => occurrences.AdmitAsync(candidate, start, token).AsTask(), "before admitting schedule work");
+        Check(await CountControlsAsync() == 0, "unbound schedule control and occurrence writes leave the store empty");
+
+        await using (var first = await StartOwnerAsync(node, managed))
+        {
+            if (server)
+                await MustRefuseAsync(() => StartOwnerAsync("schedule-mode-contender", !managed), "different schedule owner mode");
+            var ordinary = await ingress.SendAsync(bound, new ActorCore.Target.Start(start), "ordinary", ActorCore.Kinds.Start, cancellationToken: token);
+            Check(ordinary is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "either mode admits an ordinary workflow");
+            await WaitAsync(ordinary.Actor!.Value, ActorCore.ActorStatus.Finished);
+            if (managed)
+            {
+                var admitted = await SetAsync();
+                Check(admitted is { Outcome: Contract.ScheduleControlOutcome.Applied, Actor: not null }, "the bound managed owner can create the schedule");
+                await WaitAsync(admitted.Actor!.Value, ActorCore.ActorStatus.Running);
+                Check(await SetAsync() == admitted with { Outcome = Contract.ScheduleControlOutcome.Duplicate }, "the managed control replays its exact receipt");
+                var occurrence = await occurrences.AdmitAsync(candidate with { Schedule = admitted.Actor.Value }, start, token);
+                Check(occurrence is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the bound managed owner admits the scheduled occurrence");
+                await WaitAsync(occurrence.Actor!.Value, ActorCore.ActorStatus.Finished);
+            }
+            else
+            {
+                await MustRefuseAsync(() => SetAsync().AsTask(), "different schedule owner mode");
+                await MustRefuseAsync(() => occurrences.AdmitAsync(candidate, start, token).AsTask(), "different schedule owner mode");
+                Check(await CountControlsAsync() == 0, "a live standalone owner cannot be given managed schedule work");
+            }
+        }
+
+        await MustRefuseAsync(() => StartOwnerAsync("schedule-mode-other", !managed), "different schedule owner mode");
+        await using (var restarted = await StartOwnerAsync("schedule-mode-restarted", managed)) { }
+        Check(true, "the mode survives stopping all owners and permits only a matching restart");
+
+        var scheduled = await CountControlsAsync();
+        await using (var db = Open())
+        {
+            await db.Database.ExecuteSqlRawAsync("""DELETE FROM "elsa_engine_schedule_owner_mode" WHERE "Singleton" = 1""", token);
+            if (server) await ProductStore.PrepareAsync(() => ServerHosting.CreateContext(options.Options, WorkflowActorType.ActorType), token, Defaults.ServerPartitions);
+            else await sqlite!.InstallAsync(token);
+
+            await MustRefuseAsync(() => StartOwnerAsync("schedule-mode-incomplete", wantsManaged: false), "missing from the installed root store");
+            await MustRefuseAsync(() => StartOwnerAsync("schedule-mode-incomplete", wantsManaged: true), "missing from the installed root store");
+            var modes = await db.Database.SqlQueryRaw<long>("""SELECT count(*) AS "Value" FROM "elsa_engine_schedule_owner_mode" """).SingleAsync(token);
+            Check(modes == 0 && await CountControlsAsync() == scheduled, "a missing owner mode refuses either owner even after reinstall");
+        }
+
+        EngineDb Open() => new EngineDb(options.Options);
+
+        async Task<IAsyncDisposable> StartOwnerAsync(string ownerNode, bool wantsManaged)
+        {
+            if (sqlite is not null)
+            {
+                var service = sqlite.CreateHostedService(primary, Escalate, auxiliaryActor: wantsManaged ? schedule : null);
+                try
+                {
+                    await service.StartAsync(token);
+                    return service;
+                }
+                catch
+                {
+                    await service.DisposeAsync();
+                    throw;
+                }
+            }
+            var transport = ownerNode == node ? requests! : ServerHosting.CreateRequests(Open, ownerNode, primary.Type);
+            return await ServerHosting.StartAsync(Open, ownerNode, primary, Escalate, null, token, null, transport, auxiliaryActor: wantsManaged ? schedule : null);
+        }
+
+        ValueTask<Contract.ScheduleControlResult> SetAsync() => controls.ApplyScheduleControlAsync(bound, definition, key,
+            1, Contract.ScheduleControlKind.Set, header, token);
+
+        async Task<long> CountControlsAsync()
+        {
+            await using var db = Open();
+            return await db.Database.SqlQueryRaw<long>("""
+                SELECT (SELECT count(*) FROM "elsa_engine_schedule_control") + (SELECT count(*) FROM "elsa_engine_schedule")
+                    AS "Value"
+                """).SingleAsync(token);
+        }
+
+        async Task WaitAsync(ActorCore.ActorRef actor, ActorCore.ActorStatus status)
+        {
+            while ((await reads.GetAsync(bound, actor, token))?.Header.Status != status)
+                await Task.Delay(25, token);
+        }
+    }
+
+    private static async Task MustRefuseAsync(Func<Task> operation, string diagnosis)
+    {
+        try { await operation(); }
+        catch (Exception error) when (error is NotSupportedException or StoreFormatException &&
+            error.Message.Contains(diagnosis, StringComparison.Ordinal)) { return; }
+        throw new InvalidOperationException($"Expected a schedule owner mode refusal containing '{diagnosis}'.");
+    }
+
+    private static void Escalate(string reason) => throw new InvalidOperationException(reason);
+
+    private sealed class AcceptsOffers : IScheduleOccurrenceAcceptor
+    {
+        public ValueTask<bool> TryAcceptAsync(ScheduleOccurrence occurrence, CancellationToken cancellationToken) => ValueTask.FromResult(true);
+    }
+
+    private static void Check(bool result, string description)
+    {
+        if (!result) throw new InvalidOperationException(description);
+        Console.WriteLine("ok " + description);
+    }
+}

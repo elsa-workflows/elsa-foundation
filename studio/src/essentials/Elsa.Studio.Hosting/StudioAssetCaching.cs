@@ -1,3 +1,6 @@
+using Microsoft.AspNetCore.StaticAssets;
+using Microsoft.Extensions.FileProviders;
+
 namespace Elsa.Studio.Hosting;
 
 /// <summary>
@@ -17,6 +20,43 @@ internal static class StudioAssetCaching
     public static void ApplyRevalidation(HttpResponse response) => response.Headers.CacheControl = "no-cache";
 
     public static IApplicationBuilder UseStudioStaticFiles(this IApplicationBuilder app) => app.UseStaticFiles(RevalidatingStaticFiles);
+
+    /// <summary>
+    /// Serves the files a published app ships from the compressed copies that publishing made of them, also with
+    /// <c>no-cache</c>. <see cref="UseStudioStaticFiles"/> serves every other file, such as a theme mounted into
+    /// <c>wwwroot</c>, and all files of an app that was only built: its frontend can be rebuilt while it runs.
+    /// </summary>
+    public static void MapPublishedStudioFiles(this IEndpointRouteBuilder endpoints)
+    {
+        var environment = endpoints.ServiceProvider.GetRequiredService<IWebHostEnvironment>();
+        var manifest = Path.Join(AppContext.BaseDirectory, $"{environment.ApplicationName}.staticwebassets");
+        // A build writes both manifests, a publish only the endpoints, and an app that isn't a web project neither.
+        if (File.Exists($"{manifest}.endpoints.json") && !File.Exists($"{manifest}.runtime.json"))
+            endpoints.MapStaticAssets().Add(endpoint => ServeLikeStudioStaticFiles(endpoint, environment.WebRootFileProvider));
+    }
+
+    // On its own, the endpoint lets a browser reuse images and fonts for an hour, and answers 200 without content when the
+    // file is gone from wwwroot.
+    private static void ServeLikeStudioStaticFiles(EndpointBuilder endpoint, IFileProvider files)
+    {
+        var send = endpoint.RequestDelegate!;
+        var asset = endpoint.Metadata.OfType<StaticAssetDescriptor>().Single().AssetPath;
+        endpoint.RequestDelegate = context =>
+        {
+            if (!files.GetFileInfo(asset).Exists)
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return Task.CompletedTask;
+            }
+
+            context.Response.OnStarting(() =>
+            {
+                ApplyRevalidation(context.Response);
+                return Task.CompletedTask;
+            });
+            return send(context);
+        };
+    }
 
     public static IEndpointRouteBuilder MapStudioFallback(this IEndpointRouteBuilder endpoints, string indexFile)
     {

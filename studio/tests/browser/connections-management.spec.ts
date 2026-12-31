@@ -1,4 +1,5 @@
 import { holdToastForPlacement } from "../acceptance/toastPlacementControl";
+import { expectDialogInsets } from "./dialogInsets";
 import { expect, test } from "@playwright/test";
 import axe from "axe-core";
 
@@ -29,7 +30,11 @@ for (const width of [320, 768, 1024, 1440]) {
     await opener.press("Enter");
     const details = page.getByRole("dialog", { name: "Customer API", exact: true });
     await expect(details).toBeVisible();
-    await expect(details.locator("details")).not.toHaveAttribute("open");
+    const technical = details.getByRole("button", { name: "Technical details", exact: true });
+    await expect(technical).toHaveAttribute("aria-expanded", "false");
+    const technicalBodyId = await technical.getAttribute("aria-controls");
+    expect(technicalBodyId).toBeTruthy();
+    await expect(details.locator(`[id="${technicalBodyId}"]`)).toBeHidden();
     await details.getByRole("button", { name: "Close connection details", exact: true }).press("Shift+Tab");
     await expect(details.getByRole("button", { name: "Test", exact: true })).toBeFocused();
     await page.keyboard.press("Escape");
@@ -46,6 +51,25 @@ for (const width of [320, 768, 1024, 1440]) {
     await page.keyboard.press("Escape");
     await expect(create).toHaveCount(0);
     await expect(createOpener).toBeFocused();
+  });
+}
+
+for (const width of [320, 390, 660, 700, 768, 820, 920, 1024]) {
+  test(`Connection names stay readable beside long details at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.route("**/connections?*", route => route.fulfill({ json: { items: [{
+      ...connection, displayName: "Customer relationship service for the northern region", name: "customer-relationship-service-north",
+      status: "NeedsAuthorization", lastTestedAt: "2026-10-18T12:00:00Z"
+    }] } }));
+    await page.route("**/connections/descriptors", route => route.fulfill({ json: {
+      ...descriptors, types: [{ ...descriptors.types[0], displayName: "HTTP service with a long descriptive name" }]
+    } }));
+    await page.goto("/?mode=connections");
+    const table = page.getByRole("table", { name: "Connections", exact: true });
+    const name = table.getByRole("cell", { name: /Customer relationship/ });
+    await expect(name).toBeVisible();
+    expect((await name.boundingBox())!.width).toBeGreaterThanOrEqual(width < 660 ? 130 : 190);
+    expect(await table.evaluate(element => element.parentElement!.scrollWidth <= element.parentElement!.clientWidth)).toBe(true);
   });
 }
 
@@ -153,18 +177,13 @@ for (const width of [320, 1440]) for (const theme of ["light", "dark"]) {
     });
     await page.goto(`/?mode=connections&theme=${theme}`);
     const opener = page.getByRole("button", { name: "New connection", exact: true }).first();
+    await expect(opener).toBeEnabled();
     await opener.press("Enter");
     const dialog = page.getByRole("dialog", { name: "New connection", exact: true });
     const more = dialog.getByRole("button", { name: /^More options/ });
     const create = dialog.getByRole("button", { name: "Create", exact: true });
     await expect(dialog.getByLabel("Name", { exact: true })).toBeFocused();
-    for (const selector of [".connections-create-header", ".connections-create-content", ".connections-create-actions"]) {
-      const insets = await dialog.locator(selector).evaluate(element => {
-        const style = getComputedStyle(element);
-        return [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)];
-      });
-      expect(insets.every(inset => inset >= 16)).toBe(true);
-    }
+    await expectDialogInsets(dialog, [".studio-dialog-title", ".connections-create-fields", ".studio-dialog-footer"]);
     await expect(more).toHaveAttribute("aria-expanded", "false");
     const bodyId = await more.getAttribute("aria-controls");
     expect(bodyId).toBeTruthy();
@@ -377,3 +396,22 @@ for (const controlled of [false, true]) {
     } finally { await hold?.release(); }
   });
 }
+
+test("Keep editing returns to the filled connection dialog, and a click beside the dialog closes it", async ({ page }) => {
+  await page.route("**/connections?*", route => route.fulfill({ json: { items: [connection] } }));
+  await page.route("**/connections/descriptors", route => route.fulfill({ json: descriptors }));
+  await page.goto("/?mode=connections");
+  await page.getByRole("button", { name: "New connection", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New connection", exact: true });
+  const name = dialog.getByLabel("Name", { exact: true });
+  await name.fill("billing-api");
+  await page.evaluate(() => void window.dispatchEvent(new CustomEvent("elsa:studio-navigation-requested", {
+    cancelable: true, detail: { fromPath: "/", toPath: "/runs", intent: "navigate", confirmWith: (review: () => Promise<boolean>) => void review() }
+  })));
+  await page.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Keep editing", exact: true })).toHaveCount(0);
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("billing-api");
+  await page.mouse.click(5, 5);
+  await expect(dialog).toHaveCount(0);
+});

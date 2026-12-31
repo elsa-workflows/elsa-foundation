@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../Core/Elsa.PacedCalls.Core.csproj" />
+    <ProjectReference Include="../../../../engine/src/Activities/Core/Elsa.Activities.Core.csproj" />
+    <ProjectReference Include="../../../../foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj" />
+    <ProjectReference Include="../../../../foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj" />
+    <PackageReference Include="CShells.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.PacedCalls.Tests" />
+  </ItemGroup>
+
+</Project>

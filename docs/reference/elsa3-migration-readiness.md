@@ -3,10 +3,10 @@
 What to check and change in Elsa 3 workflows **before** exporting them for the Elsa 4 collection import, so that the
 import applies and every imported reusable activity publishes and runs. It covers workflows marked **Usable as
 activity** (reusable workflows) and the workflows that call them. General conversion rules for every Elsa 3 activity are
-in the [Elsa 3 mapping README](../../Extensions/Elsa3/src/Mapping/README.md#behaviour-worth-knowing).
+in the [Elsa 3 mapping README](../../modules/Elsa3/src/Mapping/README.md#behaviour-worth-knowing).
 
 This page describes the import as of specs 246, 247 and 248 (2026-10-20). JavaScript and Liquid rules for every workflow
-are in the README's [Migrating Elsa 3 JavaScript](../../Extensions/Elsa3/src/Mapping/README.md#migrating-elsa-3-javascript);
+are in the README's [Migrating Elsa 3 JavaScript](../../modules/Elsa3/src/Mapping/README.md#migrating-elsa-3-javascript);
 this page adds what differs inside a reusable workflow. Each check names the diagnostic code the import reports if it is
 not met. Every code comes with a message and guidance
 in the API response; this page is the checklist, the response is the authority for one case.
@@ -34,33 +34,36 @@ services.AddSingleton(new IncidentStrategyCatalogOptions
 ```
 
 Or set the strategy on each workflow in Elsa 3 before exporting, so the converter fixes it on the workflow. The other
-workflow options are listed in the mapping README's [behaviour notes](../../extensions/Elsa3/src/Mapping/README.md#behaviour-worth-knowing).
+workflow options are listed in the mapping README's [behaviour notes](../../modules/Elsa3/src/Mapping/README.md#behaviour-worth-knowing).
 
 ## Nulls and missing starting values (S-2)
 
 The [portable null policies](workflow-definition-values.md) are recorded by the converter's explicit
 `ApplyElsa3NullPolicies` option, on by default. Export/import keeps the recorded behavior. Turning the option off
-uses native rules; the conversion report always identifies the choice. SetVariable/SetOutput literal null is retained
-for a nullable target, or a supported Boolean/numeric/enum target when default-on-null is recorded. Other non-nullable
-targets are refused with `ELS3-ACTIVITY-NULL-UNCONVERTIBLE`.
+uses native rules; the conversion report always identifies the choice. A SetVariable/SetOutput literal null is
+retained whatever the target's type, because a variable and an output accept null.
 
-Variables of date/time, TimeSpan or Guid types without a starting value report
-`ELS3-ACTIVITY-VARIABLE-VALUE-UNCONVERTIBLE`. Declare a starting default or type the variable String / Any before
-converting.
+A variable without a starting value converts as it is and starts at null, whatever its type.
 
 Elsa 3 3.6.3 has no required/default metadata on workflow inputs, so its inputs convert as optional. An input that was
-not supplied held null there. Elsa 4 needs a declared default for an optional input of a date/time, TimeSpan or Guid
-type, and an Elsa 3 input cannot declare one, so such an input reports `ELS3-INPUT-DEFAULT-REQUIRED` (#6466). To keep
-null, type the input Object in Elsa 3 before converting: it converts as Any, which accepts null. A script that reads
-the input then gets the value as its caller passed it, not converted to the date type, so review those scripts.
+not supplied held null there, and it reads null in Elsa 4 too, whatever its type: an optional `DateTime` input keeps
+its type and a script can still test it for null.
 
 A variable of a custom type Elsa 4 does not register converts as Any and reports the info
-`ELS3-VARIABLE-TYPE-UNREGISTERED`; to keep the type, register it in an Elsa 4 feature and convert again. Every Elsa 3
-storage driver on a variable, input or output converts to Elsa 4's default storage (`elsa.json`, with the workflow
-instance). The Memory driver reports the warning `ELS3-BEHAVIOUR-MEMORY-STORAGE-PERSISTED` (the value is now
-persisted) and a custom driver `ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED` (the value is now in the instance).
-Neither blocks the import, but decide what each driver was for before the workflow runs in production:
-[Elsa 3 storage drivers](../migration/elsa3-storage-drivers.md).
+`ELS3-VARIABLE-TYPE-UNREGISTERED`; to keep the type, register it in an Elsa 4 feature and convert again. Elsa 4
+keeps each variable, input and output where Elsa 3 did: with the workflow instance, in memory only, or with a custom
+driver. The exception is a member that names no driver: Elsa 3 did not save it, and Elsa 4 stores it with the workflow
+instance. A custom driver must be ported and registered on the Elsa 4 host, which the info `ELS3-STORAGE-DRIVER-REQUIRED`
+reports: [Elsa 3 storage drivers](../migration/elsa3-storage-drivers.md).
+
+A run's saved state is limited to 16 MiB, whatever the database. The state counts as it is before the host compresses
+it, so the database column shows less. Elsa 3 had no limit of its own. The state holds the
+run's inputs, variables, outputs and the step results it still needs, and a value that is copied from one variable to
+another counts twice. The engine's own bookkeeping counts as well, so the data itself has to stay below the 16 MiB. A
+run that grows past the limit faults with *The state is too large to store*, which Studio shows under Park details.
+The converter cannot see this, because the size depends on the data, so look for workflows that pass whole documents
+or large API responses from step to step. Keep such a value outside the run and store a reference to it, or use a
+[storage driver](../migration/elsa3-storage-drivers.md#3-goal-b-bulky-or-short-lived-data).
 
 Built-in null audit: WriteLine Text and SendHttpRequest Method now declare the null their implementations already
 handle (blank line and GET). URL/path, event name and workflow-definition identifiers still need real values; the
@@ -162,6 +165,11 @@ Correlate and Set Name (spec 1244), and does not for Finish.
    revision: when the converter itself changes, the same export imports again as `{n}.{R+1}.0` beside the earlier
    version, without a store rebuild (#3921).
 
+## When other workflows also start a reusable workflow by its id
+
+Ask the import to create a workflow for it too:
+[A reusable workflow that is also started by its id](../../modules/Elsa3/src/Mapping/README.md#a-reusable-workflow-that-is-also-started-by-its-id).
+
 ## When a reusable workflow cannot meet the checklist yet
 
 Clear **Usable as activity** on it in Elsa 3 and re-export. It then imports as a regular workflow, where triggers,
@@ -239,7 +247,7 @@ the receipt.
 ## Import from a folder at engine start
 
 Instead of uploading, a host can import a folder of Elsa 3 exports every time it starts, with
-[`Elsa3JsonReconciliation`](../../Extensions/Elsa3/src/Activities/Design/Import/Reconciliation/README.md) (spec 235). It
+[`Elsa3JsonReconciliation`](../../modules/Elsa3/src/Activities/Design/Import/Reconciliation/README.md) (spec 235). It
 runs the same import, so every check on this page applies, and it also publishes the imported workflows. What differs:
 
 - A workflow the import refuses is skipped with its code, together with every workflow that uses it, and the rest is
@@ -253,7 +261,7 @@ runs the same import, so every check on this page applies, and it also publishes
 ## Step workflow-state body conversion
 
 Spec 1234 adds the three direct workflow-state body setters and pending correlation/name getters documented in the
-[converter's supported body contract](../../Extensions/Elsa3/src/Mapping/README.md#workflow-state-in-supported-script-bodies-spec-1234).
+[converter's supported body contract](../../modules/Elsa3/src/Mapping/README.md#workflow-state-in-supported-script-bodies-spec-1234).
 This narrows the historical setter-refusal inventory for supported inline bodies only. Input-expression writes,
 `setInput`/`setResult`, structural/background sessions, and running-workflow state set from a script in a reusable body
 remain excluded; a reusable body changes that state with its Set Output, Correlate and Set Name activities (spec 1244). A

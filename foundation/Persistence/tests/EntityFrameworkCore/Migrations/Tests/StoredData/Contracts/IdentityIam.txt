@@ -1,0 +1,68 @@
+identity_applications.AllowedGrantTypesJson
+  $[]: string
+identity_applications.Ownership
+  0 Foundation
+  1 External
+identity_applications.ScopesJson
+  $[]: string
+identity_applications.Type
+  0 Public
+  1 Confidential
+identity_claim_mappings.GrantPermissionsJson
+  $[]: string
+identity_claim_mappings.GrantRolesJson
+  $[]: string
+identity_credentials.Kind
+  0 ApiKey
+  1 ClientSecret
+identity_credentials.Status
+  0 Active
+  1 Rotating
+  2 Revoked
+identity_credentials.SubjectType
+  0 User
+  1 Application
+identity_external_logins.LinkPolicy
+  0 Auto
+  1 Admin
+  2 Invite
+identity_mutation_receipts.Status
+  0 Inserted
+  1 Updated
+  2 Deleted
+  3 NotFound
+  4 Conflict
+identity_roles.ClaimIdsJson
+  $[]: string
+identity_roles.PermissionsJson
+  $[]: string
+identity_roles.UserLinkIdsJson
+  $[]: string
+identity_tenant_memberships.DirectPermissionsJson
+  $[]: string
+identity_tenant_memberships.RoleIdsJson
+  $[]: string
+identity_tenant_memberships.Status
+  0 Active
+  1 Suspended
+identity_users.ClaimIdsJson
+  $[]: string
+identity_users.DirectPermissionsJson
+  $[]: string
+identity_users.LoginIdsJson
+  $[]: string
+identity_users.Ownership
+  0 Foundation
+  1 External
+identity_users.RoleIdsJson
+  $[]: string
+identity_users.RoleLinkIdsJson
+  $[]: string
+identity_users.Status
+  0 Active
+  1 Disabled
+  2 Locked
+identity_users.TenantMembershipIdsJson
+  $[]: string
+identity_users.TokenIdsJson
+  $[]: string

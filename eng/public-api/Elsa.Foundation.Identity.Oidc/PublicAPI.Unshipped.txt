@@ -1,0 +1,62 @@
+#nullable enable
+Elsa.Foundation.Identity.Oidc.ConfigureOidcJwtBearerOptions
+Elsa.Foundation.Identity.Oidc.ConfigureOidcJwtBearerOptions.Configure(Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerOptions! options) -> void
+Elsa.Foundation.Identity.Oidc.ConfigureOidcJwtBearerOptions.Configure(string? name, Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerOptions! target) -> void
+Elsa.Foundation.Identity.Oidc.ConfigureOidcJwtBearerOptions.ConfigureOidcJwtBearerOptions(Microsoft.Extensions.Options.IOptions<Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions!>! options) -> void
+Elsa.Foundation.Identity.Oidc.ConfigureOidcOptions
+Elsa.Foundation.Identity.Oidc.ConfigureOidcOptions.Configure(Microsoft.AspNetCore.Authentication.OpenIdConnect.OpenIdConnectOptions! options) -> void
+Elsa.Foundation.Identity.Oidc.ConfigureOidcOptions.Configure(string? name, Microsoft.AspNetCore.Authentication.OpenIdConnect.OpenIdConnectOptions! target) -> void
+Elsa.Foundation.Identity.Oidc.ConfigureOidcOptions.ConfigureOidcOptions(Microsoft.Extensions.Options.IOptions<Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions!>! options) -> void
+Elsa.Foundation.Identity.Oidc.Extensions.OidcAuthenticationServiceCollectionExtensions
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.Audience.get -> string?
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.Audience.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.Authority.get -> string?
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.Authority.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.ClientId.get -> string?
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.ClientId.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.ClientSecret.get -> string?
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.ClientSecret.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.IsDefault.get -> bool
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.IsDefault.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.NormalizeBearerClaims.get -> bool
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.NormalizeBearerClaims.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.OidcAuthenticationFeature() -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.ProviderId.get -> string!
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.ProviderId.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.RequireHttpsMetadata.get -> bool
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.RequireHttpsMetadata.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.TenantId.get -> string?
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.TenantId.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.Audience.get -> string?
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.Audience.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.AuthenticationScheme.get -> string!
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.AuthenticationScheme.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.Authority.get -> string?
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.Authority.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.ChallengePath.get -> string!
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.ChallengePath.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.ClientId.get -> string?
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.ClientId.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.ClientSecret.get -> string?
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.ClientSecret.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.DisplayName.get -> string!
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.DisplayName.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.Enabled.get -> bool
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.Enabled.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.IsDefault.get -> bool
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.IsDefault.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.JwtBearerScheme.get -> string!
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.JwtBearerScheme.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.NormalizeBearerClaims.get -> bool
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.NormalizeBearerClaims.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.OidcAuthenticationOptions() -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.ProviderId.get -> string!
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.ProviderId.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.RequireHttpsMetadata.get -> bool
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.RequireHttpsMetadata.set -> void
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.TenantId.get -> string?
+Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions.TenantId.set -> void
+static Elsa.Foundation.Identity.Oidc.Extensions.OidcAuthenticationServiceCollectionExtensions.AddFoundationIdentityOidc(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Foundation.Identity.Oidc.OidcAuthenticationOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+virtual Elsa.Foundation.Identity.Oidc.OidcAuthenticationFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

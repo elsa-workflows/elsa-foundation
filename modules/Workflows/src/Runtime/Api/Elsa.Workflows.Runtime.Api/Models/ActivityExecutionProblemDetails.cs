@@ -1,0 +1,104 @@
+using Elsa.Api.AspNetCore;
+using Elsa.Primitives.Diagnostics;
+using Elsa.Primitives.Exceptions;
+using Elsa.Workflows.Runtime.Api;
+using Elsa.Workflows.Runtime.Core.Models;
+using Microsoft.AspNetCore.Http;
+using System.Text.Json;
+
+namespace Elsa.Workflows.Runtime.Api.Models;
+
+internal static class ActivityExecutionProblemDetails
+{
+    public static Task NotFoundAsync(HttpContext context, CancellationToken cancellationToken) =>
+        WriteAsync(
+            context,
+            StatusCodes.Status404NotFound,
+            "activity.execution.not-found",
+            "Activity execution not found",
+            "The requested activity execution was not found.",
+            cancellationToken);
+
+    public static Task InvalidRequestAsync(HttpContext context, string detail, CancellationToken cancellationToken) =>
+        WriteAsync(
+            context,
+            StatusCodes.Status400BadRequest,
+            ActivityErrorCodes.RequestInvalid,
+            "Invalid activity execution request",
+            detail,
+            cancellationToken);
+
+    public static Task ForbiddenAsync(HttpContext context, CancellationToken cancellationToken) =>
+        WriteAsync(
+            context,
+            StatusCodes.Status403Forbidden,
+            "activity.value-payload.forbidden",
+            "Activity execution value payload resolution denied",
+            "A separate value-payload resolution permission is required.",
+            cancellationToken);
+
+    public static Task ValueUnavailableAsync(HttpContext context, CancellationToken cancellationToken) =>
+        WriteAsync(
+            context,
+            StatusCodes.Status409Conflict,
+            "activity.value-payload.unavailable",
+            "Activity execution value payload unavailable",
+            "The run did not record this value, or it is no longer kept.",
+            cancellationToken);
+
+    /// <summary>A schema write refusal: a 409 with its code, and a detail naming the family and both versions.</summary>
+    public static Task SchemaWriteRefusedAsync(HttpContext context, SchemaWriteRefusedException refusal, CancellationToken cancellationToken) =>
+        WriteAsync(
+            context,
+            SchemaWriteRefusalProblem.StatusCode,
+            refusal.Code,
+            "Schema write refused",
+            refusal.Message,
+            cancellationToken);
+
+    public static Task UnavailableAsync(HttpContext context, string detail, CancellationToken cancellationToken) =>
+        WriteAsync(
+            context,
+            StatusCodes.Status503ServiceUnavailable,
+            "activity.storage.unavailable",
+            "Activity execution inspection unavailable",
+            detail,
+            cancellationToken);
+
+    public static Task UnexpectedAsync(HttpContext context, CancellationToken cancellationToken) =>
+        WriteAsync(
+            context,
+            StatusCodes.Status500InternalServerError,
+            ActivityErrorCodes.OperationFailed,
+            "Activity execution inspection failed",
+            "The activity execution inspection operation failed.",
+            cancellationToken);
+
+    internal static Task HistoryAsync(HttpContext context, int status, string code, string title, string detail) =>
+        WriteAsync(context, status, code, title, detail, context.RequestAborted);
+
+    private static async Task WriteAsync(
+        HttpContext context,
+        int status,
+        string errorCode,
+        string title,
+        string detail,
+        CancellationToken cancellationToken)
+    {
+        var response = new ActivityExecutionProblemDetailsView(
+            Type(errorCode),
+            title,
+            status,
+            detail,
+            context.Request.Path,
+            errorCode,
+            context.TraceIdentifier,
+            []);
+        context.Response.StatusCode = status;
+        context.Response.ContentType = "application/problem+json";
+        await JsonSerializer.SerializeAsync(context.Response.Body, response, RuntimeHttpJsonContext.WireContext.ActivityExecutionProblemDetailsView, cancellationToken);
+    }
+
+    private static string Type(string errorCode) =>
+        $"https://elsa.dev/problems/{errorCode.Replace('.', '-')}";
+}

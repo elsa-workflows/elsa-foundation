@@ -1,12 +1,11 @@
 import React, { useState } from "react";
 import { ReactFlow } from "@xyflow/react";
-import { buildExecutableActivityGraph } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/executableGraph";
-import { buildExecutableInspectorCanvas } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowExecutableInspector";
-import { buildInstanceCanvas } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowInstances";
-import { nodeTypes, edgeTypes } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/graph";
-import { WorkflowExecutionTimeline } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/WorkflowInstanceTimeline";
-import { bpmnActivity, sequenceActivity, setVariableActivity, setOutputActivity, writeLine } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
-import type { WorkflowExecutableNode, WorkflowInstanceDetails, WorkflowDefinitionVersionDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import { buildExecutableActivityGraph } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/executableGraph";
+import { buildExecutableInspectorCanvas } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/WorkflowExecutableInspector";
+import { buildInstanceCanvas } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
+import { nodeTypes, edgeTypes } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/graph";
+import { bpmnActivity, sequenceActivity, setVariableActivity, setOutputActivity, writeLine } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
+import type { WorkflowExecutableNode, WorkflowInstanceDetails, WorkflowDefinitionVersionDetails } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 function leaf(id: string, type: string): WorkflowExecutableNode {
   return { executableNodeId: id, authoredActivityId: id, activityType: type, activityTypeVersion: "1.0.0", childSlots: [] };
@@ -26,7 +25,7 @@ const details: WorkflowInstanceDetails = {
     activityExecutionId: `activity-${index}`, workflowExecutionId: "run", executableNodeId: node.executableNodeId,
     authoredActivityId: node.authoredActivityId, activityType: node.activityType, activityTypeVersion: node.activityTypeVersion,
     status: "Completed", subStatus: null, scheduledAt: "2026-10-25T10:00:00Z", startedAt: "2026-10-25T10:00:00Z",
-    completedAt: "2026-10-25T10:00:01Z", bookmarkIds: [], incidentIds: [], faultCount: 0, aggregateFaultCount: 0, metadata: {}
+    completedAt: "2026-10-25T10:00:01Z", incidentIds: [], faultCount: 0, aggregateFaultCount: 0, metadata: {}
   }))
 };
 
@@ -77,6 +76,5 @@ export function IntrinsicLabelsFixture() {
           fitView nodesDraggable={false} nodesConnectable={false} />
       </div>
     </section>
-    <WorkflowExecutionTimeline activities={details.activities} activityCatalog={catalog} executableGraph={graph} />
   </main>;
 }

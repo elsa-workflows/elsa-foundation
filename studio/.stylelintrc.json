@@ -1,7 +1,29 @@
 {
-  "plugins": ["./stylelint/no-raw-color-literal.mjs"],
-  "rules": {
-    "elsa/no-raw-color-literal": [true, { "ignoreSelectors": ["/console-stream-ansi/"] }]
-  },
-  "ignoreFiles": ["**/node_modules/**", "**/dist/**", "**/wwwroot/**", "**/Elsa.Studio.Hosting/Client/**"]
+  "extends": "./ui/src/lint/stylelint.mjs",
+  "ignoreFiles": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/wwwroot/**",
+    "**/Elsa.Studio.Hosting/Client/**"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "../modules/Connections/studio/**/*.css",
+        "../modules/Dashboard/studio/**/*.css",
+        "../modules/Decisions/studio/**/*.css",
+        "../modules/Elsa3/studio/**/*.css",
+        "../modules/ExpressionEditors.JavaScript/studio/**/*.css",
+        "../modules/ExpressionEditors.Liquid/studio/**/*.css",
+        "../modules/FeatureManagement/studio/**/*.css",
+        "../modules/UserTasks/studio/**/*.css",
+        "../modules/Workflows/studio/**/*.css",
+        "../modules/Workflows.Dashboard/studio/**/*.css",
+        "src/essentials/{Elsa.Studio.Backends,Elsa.Studio.CodeEditor}/**/*.css"
+      ],
+      "rules": {
+        "elsa/studio-classes": null
+      }
+    }
+  ]
 }

@@ -3,8 +3,8 @@
 Activity Definition authoring and reusable Activity Graph execution are separate host concerns.
 Compose only the features needed by the host. The canonical provider identities, schemas, constraints,
 and registered contributor implementations are documented in the
-[Activity Graph Design extension catalog](../../essentials/src/Activities/Graph/Design/EXTENSION_POINTS.md)
-and [specification 220](../../specs/221-reusable-activity-definitions/spec.md).
+[Activity Graph Design extension catalog](../../modules/Activities/src/Graph/Design/EXTENSION_POINTS.md)
+and [specification 221](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/221-reusable-activity-definitions/spec.md).
 
 | Host role | Feature assembly in the catalog | Enabled shell feature |
 |---|---|---|
@@ -26,8 +26,7 @@ default shell supports authoring and execution. A custom authoring host opts in 
 A runtime-only host can catalog and enable `ActivitiesGraphRuntimeHosting` without referencing or enabling
 the Design project. Conversely, an authoring host that intentionally does not support Activity Graph
 authoring omits `ActivitiesGraphDesign`; the authoring-capabilities response then does not advertise
-that provider. Existing classic deployments can replay the former graph selector from the
-[pinned classic Workbench source](../contributing/workbench-compatibility-tests.md).
+that provider.
 
 ## Ending a reusable activity from any depth
 
@@ -37,7 +36,7 @@ and needs no extra feature. Its `outcome` is one literal boundary outcome refere
 nearest enclosing reusable activity then completes with that outcome, whatever composites sit in between, and
 durably cancels the rest of its body. `ActivitiesGraphDesign` validates these nodes when a graph is published and
 rejects them in plain workflow definitions. Emitters such as importers and Studio write the node shape, rules and
-diagnostic codes in the [Complete activity contract](../../specs/237-graph-boundary-completion/contracts/complete-activity.md)
+diagnostic codes in the [Complete activity contract](complete-activity.md)
 (spec 237).
 
 Instead of literals, `computedOutcome` takes the outcome from an expression (spec 1248), for example the decision an
@@ -64,7 +63,7 @@ of the workflow that calls it:
 | Another body node's result | an `ActivityResult` reference to the body node id | that node's result in the same invocation |
 | A declared public output | a Set Output node targeting the declaration by name | writes the value for this invocation and returns it when the activity completes |
 | An output captured into a variable | a node output bound to a `workflow`-scope `Variable` | writes the activity's own variable |
-| A variable changed by a step | a script assignment, a `VariableReference<T>` input bound to a `workflow`-scope `Variable`, or a type marked `[AccessesUndeclaredVariables]` | writes the activity's own variable with the step ([spec 1241](../../specs/1241-closed-scope-step-writes/spec.md)) |
+| A variable changed by a step | a script assignment | writes the activity's own variable with the step ([spec 1241](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1241-closed-scope-step-writes/spec.md)) |
 
 Inside a body, the `workflow` scope means the activity, because the body is authored like a workflow whose root is
 the activity. When a workflow that uses the activity is published, placement rewrites these template-local references

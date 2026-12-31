@@ -1,0 +1,33 @@
+#nullable enable
+Elsa.Modularity.Api.Extensions.ModularityApiServiceCollectionExtensions
+Elsa.Modularity.Api.ModularityApiFeature
+Elsa.Modularity.Api.ModularityApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Modularity.Api.ModularityApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Modularity.Api.ModularityApiFeature.ModularityApiFeature() -> void
+Elsa.Modularity.Api.ModularityApiFeature.RevisionKey.get -> string?
+Elsa.Modularity.Api.ModularityApiFeature.RevisionKey.set -> void
+Elsa.Modularity.Api.ModularityApiFeature.ShellsJsonPath.get -> string!
+Elsa.Modularity.Api.ModularityApiFeature.ShellsJsonPath.set -> void
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiEndpoints
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions.ConfigurationFileName.get -> string!
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions.ConfigurationFileName.set -> void
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions.HostDisplayName.get -> string!
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions.HostDisplayName.set -> void
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions.HostId.get -> string!
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions.HostId.set -> void
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions.HostOwner.get -> string?
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions.HostOwner.set -> void
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions.ModuleManagementApiOptions() -> void
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiServiceCollectionExtensions
+Elsa.Modularity.Api.Options.FeatureManagementOptions
+Elsa.Modularity.Api.Options.FeatureManagementOptions.FeatureManagementOptions() -> void
+Elsa.Modularity.Api.Options.FeatureManagementOptions.RevisionKey.get -> string?
+Elsa.Modularity.Api.Options.FeatureManagementOptions.RevisionKey.set -> void
+Elsa.Modularity.Api.Options.FeatureManagementOptions.ShellsJsonPath.get -> string!
+Elsa.Modularity.Api.Options.FeatureManagementOptions.ShellsJsonPath.set -> void
+MinimalEndpoints.Generated.ElsaModularityApiEndpoints
+static Elsa.Modularity.Api.Extensions.ModularityApiServiceCollectionExtensions.AddModularityApi(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Modularity.Api.Options.FeatureManagementOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiEndpoints.MapElsaModuleManagement(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
+static Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiServiceCollectionExtensions.AddElsaModuleManagement(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static MinimalEndpoints.Generated.ElsaModularityApiEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!

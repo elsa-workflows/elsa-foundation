@@ -1,0 +1,125 @@
+{
+  "compatibilityMetadata": [],
+  "createdAt": "2026-06-24T12:00:00\u002B00:00",
+  "dependencies": [],
+  "identity": {
+    "artifactHash": "sha256:999fe6373a6433b77a35d3745a353d848de359487fc6287c37eea9ae04a71839",
+    "artifactId": "artifact-999fe6373a64",
+    "artifactVersion": "1.0.0",
+    "definitionId": "definition-1",
+    "definitionVersionId": "version-1"
+  },
+  "inputContract": {
+    "inputs": [
+      {
+        "defaultValue": {
+          "a": 1,
+          "b": 2
+        },
+        "isRequired": false,
+        "name": "alpha",
+        "type": {
+          "alias": "Any",
+          "collectionKind": "Single"
+        }
+      },
+      {
+        "defaultValue": null,
+        "isRequired": false,
+        "name": "zeta",
+        "type": {
+          "alias": "String",
+          "collectionKind": "Single"
+        }
+      }
+    ],
+    "version": 1
+  },
+  "rootActivity": {
+    "activityType": "Test.WriteLine",
+    "activityTypeVersion": "1.0.0",
+    "authoredActivityId": "write-inputs",
+    "childSlots": [],
+    "descriptor": {
+      "consumerKey": "elsa.activity-registry",
+      "payload": {
+        "background": null,
+        "inputs": [
+          {
+            "category": null,
+            "collectionKind": "Single",
+            "connectionType": null,
+            "defaultSyntax": null,
+            "defaultValue": null,
+            "description": null,
+            "displayName": null,
+            "isCredential": false,
+            "isNullable": true,
+            "isSensitive": false,
+            "key": "Text",
+            "options": [],
+            "optionsProvider": null,
+            "optionsProviderDependencies": [],
+            "order": 0,
+            "required": false,
+            "secretBindingRefusal": null,
+            "tier": null,
+            "type": "String",
+            "uiHint": null,
+            "workflowReference": false
+          }
+        ],
+        "isTrigger": false,
+        "kind": "Leaf",
+        "outcomes": [],
+        "outputs": [],
+        "presentation": {
+          "category": null,
+          "description": null,
+          "icon": null,
+          "isDiscoverable": true,
+          "name": "Test.WriteLine",
+          "palette": null
+        },
+        "result": {
+          "collectionKind": "Single",
+          "type": "Elsa.Activities.ActivityUnit"
+        },
+        "sideEffects": "External",
+        "slots": [],
+        "structure": null,
+        "type": "Test.WriteLine",
+        "valueOutcomes": null,
+        "version": "1.0.0"
+      },
+      "schemaVersion": "1"
+    },
+    "executableNodeId": "write-inputs",
+    "inputBindings": [
+      {
+        "expression": null,
+        "inputName": "Text",
+        "key": "Text",
+        "literalValue": "Hello World!",
+        "metadata": [
+          {
+            "Key": "referenceKey",
+            "Value": "Text"
+          }
+        ],
+        "source": "Literal"
+      }
+    ],
+    "metadata": [
+      {
+        "Key": "authoredNodeId",
+        "Value": "write-inputs"
+      },
+      {
+        "Key": "executionType",
+        "Value": "Action"
+      }
+    ],
+    "structure": null
+  }
+}

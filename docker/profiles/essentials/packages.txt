@@ -4,6 +4,7 @@ Elsa.Activities.Design.Api
 Elsa.Activities.Design.Persistence.EntityFrameworkCore
 Elsa.Activities.Design.Reconciliation
 Elsa.Activities.Design.Reconciliation.Clr
+Elsa.Activities.Design.Reconciliation.Json
 Elsa.Activities.DispatchWorkflow.Design
 Elsa.Activities.DispatchWorkflow.Runtime
 Elsa.Activities.Flowchart
@@ -17,7 +18,6 @@ Elsa.Activities.Scripting
 Elsa.Activities.Sequence
 Elsa.Api.Capabilities
 Elsa.Attention.Api
-Elsa.Caching.Memory
 Elsa.Events
 Elsa.Expressions
 Elsa.Expressions.Api
@@ -32,12 +32,11 @@ Elsa.Foundation.Identity.Oidc
 Elsa.Foundation.Identity.OpenIddict
 Elsa.Foundation.Identity.Persistence.EntityFrameworkCore
 Elsa.Http
-Elsa.Http.JavaScript
+Elsa.Locking.Database
 Elsa.Locking.FileSystem
 Elsa.Mediator
 Elsa.Primitives.Hosting
 Elsa.Secrets
-Elsa.Secrets.Api
 Elsa.Secrets.Persistence.EntityFrameworkCore
 Elsa.Secrets.Workflows
 Elsa.Serialization.SystemText
@@ -45,26 +44,25 @@ Elsa.Studio.Preferences.Api
 Elsa.Studio.Preferences.Persistence.EntityFrameworkCore
 Elsa.Tasks
 Elsa.UserTasks
-Elsa.Workflows.Dashboard.Retained
 Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore
+Elsa.Workflows.Dashboard.Retained
 Elsa.Workflows.Design.Api
 Elsa.Workflows.Design.JavaScript
 Elsa.Workflows.Design.Persistence.EntityFrameworkCore
+Elsa.Workflows.Design.Reconciliation.Json
 Elsa.Workflows.Design.Validations
+Elsa.Workflows.Engine.Serving
 Elsa.Workflows.Publishing
 Elsa.Workflows.Publishing.Api
 Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore
-Elsa.Workflows.Runtime.Api.Http
+Elsa.Workflows.Runtime.Api
+Elsa.Workflows.Runtime.Api.JavaScript
 Elsa.Workflows.Runtime.Api.StandaloneTriggers
-Elsa.Workflows.Runtime.Attention
+Elsa.Workflows.Runtime.Hosting
 Elsa.Workflows.Runtime.Http
-Elsa.Workflows.Runtime.JavaScript
-Elsa.Workflows.Runtime.KernelApi
-Elsa.Workflows.Runtime.KernelHost
-Elsa.Workflows.Runtime.KernelHosting
 Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore
 Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore
-Elsa.Workflows.Runtime.PreparedSchedules
+Elsa.Workflows.Runtime.StandaloneTriggers
 
 # EF provider archives satisfy the curated modules’ runtime capability requests.
 @sqlite

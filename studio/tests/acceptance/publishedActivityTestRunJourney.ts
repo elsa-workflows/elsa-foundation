@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, type Page, type Response, type TestInfo } from "@playwright/test";
+import { activityEditorViews, expectSaved, reviewPublication } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type PublishedVersion = { definitionVersionId: string; version: string };
@@ -34,18 +35,17 @@ export async function publishedActivityTestRunJourney(page: Page, info: TestInfo
   if (await provider.count()) {
     await provider.selectOption((await provider.locator('option[value^="elsa.activity-graph|"]').first().getAttribute("value"))!);
   }
-  await page.locator("label.wf-root-card").filter({ has: page.getByRole("radio", { name: "Sequence", exact: true }) }).click();
+  await page.getByRole("radio", { name: "Sequence", exact: true }).click();
   await page.getByRole("button", { name: "Create", exact: true }).click();
-  const views = page.getByRole("tablist", { name: "Activity Definition authoring views" });
+  const views = activityEditorViews(page);
   await views.getByRole("tab", { name: /^Inputs/ }).click();
   await page.getByRole("button", { name: "Add input", exact: true }).click();
   const inputName = page.getByRole("textbox", { name: "Input name", exact: true });
   await inputName.fill("Note");
   await inputName.press("Enter");
-  const input = page.locator("section[data-contract-kind='input'][data-contract-reference-key='note']");
+  const input = page.locator("tr[data-contract-row-kind='input'][data-contract-reference-key='note']");
   await input.getByRole("combobox", { name: "Type", exact: true }).selectOption("String");
   await input.getByRole("checkbox", { name: "Note required", exact: true }).check();
-  await input.getByRole("button", { name: "Done editing", exact: true }).click();
 
   await addEchoOutput("Echo");
   const first = await publish("1.0.0");
@@ -68,7 +68,7 @@ export async function publishedActivityTestRunJourney(page: Page, info: TestInfo
     .toBe(first.definitionVersionId);
   expect(new URL(page.url()).searchParams.has("draft")).toBe(false);
 
-  const testRun = page.getByRole("button", { name: "Test Run", exact: true });
+  const testRun = page.getByRole("button", { name: "Test run", exact: true });
   await testRun.press("Enter");
   const dialog = page.getByRole("dialog", { name: `Test run: ${name}` });
   await expect(dialog).toContainText("Runs published version 1.0.0.");
@@ -106,17 +106,18 @@ export async function publishedActivityTestRunJourney(page: Page, info: TestInfo
   }) }]);
   await capture(page, info, "published-run-result");
 
-  // A deliberate rerun is a new operation. Deliver its real request once, but lose the
-  // acknowledgement at the browser boundary so Studio must look up that same key.
+  // A deliberate rerun is a new operation. Lose its request once on the way out, so that Studio must send the same
+  // start again. Then deliver it but lose the acknowledgement, so that Studio must look up that same key.
   let admittedRerun: Receipt | undefined;
   const exactStart = new RegExp(`/publishing/activity-versions/${encodeURIComponent(first.definitionVersionId)}/test-runs$`);
   await page.route(exactStart, async route => {
     if (route.request().method() !== "POST") return route.fallback();
+    if (starts.length === 2) return route.abort("failed");
     const response = await route.fetch({ maxRedirects: 0 });
     expect(response.ok()).toBe(true);
     admittedRerun = await response.json() as Receipt;
     await route.abort("failed");
-  }, { times: 1 });
+  }, { times: 2 });
   const replay = page.waitForResponse(response => response.request().method() === "GET" && lookupRoute.test(pathOf(response.url())) && response.ok());
   await dialog.getByRole("button", { name: "Run again", exact: true }).press("Enter");
   const replayResponse = await replay;
@@ -125,7 +126,8 @@ export async function publishedActivityTestRunJourney(page: Page, info: TestInfo
   expect(replayed.testRunId).toBe(admittedRerun?.testRunId);
   expect(replayed.testRunId).not.toBe(firstCommitted.testRunId);
   expect(replayed.sourceVersionId).toBe(first.definitionVersionId);
-  expect(starts).toHaveLength(2);
+  expect(starts).toHaveLength(3);
+  expect(starts[2]).toEqual(starts[1]);
   expect(starts[1].version).toBe(first.definitionVersionId);
   expect(starts[1].data.inputs).toEqual(starts[0].data.inputs);
   expect(starts[1].data.idempotencyKey).not.toBe(starts[0].data.idempotencyKey);
@@ -167,12 +169,12 @@ export async function publishedActivityTestRunJourney(page: Page, info: TestInfo
     await source.getByRole("button", { name: "Choose value", exact: true }).click();
     await source.getByRole("button", { name: "Change value source", exact: true }).click();
     await source.getByRole("combobox", { name: "Expression type", exact: true }).selectOption("Input");
-    await source.getByRole("combobox", { name: "Input reference", exact: true }).selectOption("note");
-    await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+    await source.getByRole("combobox", { name: outputName, exact: true }).selectOption("note");
+    await expectSaved(page);
   }
 
   async function publish(version: string): Promise<PublishedVersion> {
-    await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+    await reviewPublication(page);
     const review = page.getByRole("dialog", { name: "Review & publish", exact: true });
     const published = page.waitForResponse(response => response.request().method() === "POST" && /\/design\/activities\/drafts\/[^/]+\/publish$/.test(pathOf(response.url())));
     await review.getByRole("button", { name: `Publish ${version}`, exact: true }).click();

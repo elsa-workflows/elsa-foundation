@@ -14,7 +14,7 @@ Most feed problems fail loudly and name what is wrong. A few do not. Start with 
 | `FileNotFoundException` / `FeatureNotFoundException` at shell load, cycle healthy | A declared dependency was skipped | [Why a declared dependency can go missing](pinning-and-closures.md#why-a-declared-dependency-can-go-missing) |
 | `/health/ready` 503 with `activation-failed` or `activation-refused` | A shell failed to activate at boot | [A shell that fails to activate at boot](#a-shell-that-fails-to-activate-at-boot) |
 | Shell fails with an `OptionsValidationException` during activation | A startup check refused the shell | [A shell whose startup checks refuse it](#a-shell-whose-startup-checks-refuse-it) |
-| `POST /_module-management/reload` answers 409 or 500 | A shell's reload was refused or failed | [Hot reload](updating-packages.md#hot-reload-after-a-package-change) |
+| `POST /_module-management/reload` answers 409 or 500 | A shell's reload was refused or failed | [What needs a restart](updating-packages.md#what-needs-a-restart), [Hot reload](updating-packages.md#hot-reload-after-a-package-change) |
 
 ## What fails loudly
 
@@ -93,6 +93,10 @@ With eager activation on (the default, `Elsa:Boot:EagerShellActivation:Enabled`)
 configured shell as it starts. A shell that fails is **retried in the background**, not left for its first request, because
 a readiness-gated load balancer never sends one: the node would stay live, not ready and idle until restarted.
 
+- **What the host itself keeps in the database counts too.** Cluster membership, the key ring and the store of sign-in tokens are
+  prepared as the first work of an activation. When their database is away or their migrations are pending, the shell fails to
+  activate and the host stays up. Half a configuration of these three, such as
+  membership without a host id, still ends the host as it starts, and so does a host id that another live host uses.
 - **Backoff.** The delay starts at `Elsa:Boot:EagerShellActivation:Retry:InitialDelay` (default `00:00:01`), doubles after each
   failed attempt and stops at `Retry:MaxDelay` (default `00:01:00`), where it stays for as long as the shell is down: there is
   no attempt count after which the host gives up, because the cap is the bound. Each wait is shortened by up to 20% at
@@ -107,7 +111,7 @@ a readiness-gated load balancer never sends one: the node would stay live, not r
   next, with the exception. `/health/ready` keeps answering 503 and gives every shell that is not active a `reason`, which is
   a stable code and, for a failed activation, the `attempts` so far and `nextAttemptAt`: `activation-failed` (a fault, and the
   host retries), `activation-refused` (an EF module refused; an operator resolves it), `shell-not-serving` (between states)
-  or `not-activated` (no attempt has failed yet). The codes are `ShellNotActiveReasonCodes`. That is all the probe says,
+  or `not-activated` (no attempt has failed yet). That is all the probe says,
   because it is public and unauthenticated: it never names the exception, the EF module or its migrations.
 - **Attention carries the detail.** While a shell is not active, the `shell-activation` Attention contributor lists it: a
   warning for a fault (with the exception *type*), critical for a refusal (with the EF module, its code and the pending
@@ -118,7 +122,8 @@ a readiness-gated load balancer never sends one: the node would stay live, not r
   a host with more than one shell; a host whose only shell is the one that failed has `/health/ready` and the host log, and
   that is where its operators look.
 
-The probe itself still activates nothing. Workbench uses the same `EagerShellActivationHostedService` from `Elsa.Foundation.Hosting`, off by default on that host; its post-listen warmup prepares the default shell instead.
+The probe itself still activates nothing. Workbench uses the same `EagerShellActivationHostedService` from `Elsa.Foundation.Hosting`, off by default on that host; its post-listen warmup prepares the default shell instead, and tries again after a failure with
+a wait that grows from ten seconds to a minute.
 
 ### A shell whose startup checks refuse it
 

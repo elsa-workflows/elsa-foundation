@@ -53,7 +53,7 @@ steps and file allowlist are below.
 From the Foundation repository root, build the focused backend project:
 
 ```bash
-dotnet build server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj -p:RestoreLockedMode=true
+dotnet build hosts/src/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj -p:RestoreLockedMode=true
 ```
 
 The build still performs its normal restore when needed, but locked mode keeps that restore aligned with the
@@ -63,7 +63,7 @@ the [NuGet lock-file instructions](../reference/nuget-lock-files.md#updating-loc
 Start the HTTP launch profile in one terminal and leave it running:
 
 ```bash
-dotnet run --no-build --project server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj --launch-profile http
+dotnet run --no-build --project hosts/src/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj --launch-profile http
 ```
 
 This Development/SQLite profile listens at `http://localhost:5095`. If that port is occupied, leave the
@@ -112,19 +112,19 @@ nested paths and journal files.
 **macOS/Linux (Bash):**
 
 ```bash
-find server/apps/Elsa.Workbench.Host -type f \( -name '*.db' -o -name '*.db-*' -o -name '*.sqlite*' -o -name '*-journal' \) -print
+find hosts/src/Elsa.Workbench.Host -type f \( -name '*.db' -o -name '*.db-*' -o -name '*.sqlite*' -o -name '*-journal' \) -print
 ```
 
 **Windows PowerShell:**
 
 ```powershell
-Get-ChildItem -LiteralPath ./server/apps/Elsa.Workbench.Host -Recurse -File -Force |
+Get-ChildItem -LiteralPath ./hosts/src/Elsa.Workbench.Host -Recurse -File -Force |
     Where-Object { $_.Name -like '*.db' -or $_.Name -like '*.db-*' -or $_.Name -like '*.sqlite*' -or $_.Name -like '*-journal' } |
     Select-Object -ExpandProperty FullName
 ```
 
 Review every result before deleting anything. The only allowed paths are these six files directly under
-`server/apps/Elsa.Workbench.Host/`: `elsa.db`, `elsa.db-wal`, `elsa.db-shm`, `elsa-diagnostics.db`,
+`hosts/src/Elsa.Workbench.Host/`: `elsa.db`, `elsa.db-wal`, `elsa.db-shm`, `elsa-diagnostics.db`,
 `elsa-diagnostics.db-wal`, and `elsa-diagnostics.db-shm`. If configuration points to a database elsewhere,
 or the listing shows another database, a nested path, or any journal file, stop and identify its owner; do not
 widen this list or delete it. When the inventory contains only the allowed files, remove those exact names
@@ -134,12 +134,12 @@ using the command for your shell.
 
 ```bash
 rm -f -- \
-  server/apps/Elsa.Workbench.Host/elsa.db \
-  server/apps/Elsa.Workbench.Host/elsa.db-wal \
-  server/apps/Elsa.Workbench.Host/elsa.db-shm \
-  server/apps/Elsa.Workbench.Host/elsa-diagnostics.db \
-  server/apps/Elsa.Workbench.Host/elsa-diagnostics.db-wal \
-  server/apps/Elsa.Workbench.Host/elsa-diagnostics.db-shm
+  hosts/src/Elsa.Workbench.Host/elsa.db \
+  hosts/src/Elsa.Workbench.Host/elsa.db-wal \
+  hosts/src/Elsa.Workbench.Host/elsa.db-shm \
+  hosts/src/Elsa.Workbench.Host/elsa-diagnostics.db \
+  hosts/src/Elsa.Workbench.Host/elsa-diagnostics.db-wal \
+  hosts/src/Elsa.Workbench.Host/elsa-diagnostics.db-shm
 ```
 
 **Windows PowerShell:**
@@ -149,7 +149,7 @@ rm -f -- \
     'elsa.db', 'elsa.db-wal', 'elsa.db-shm',
     'elsa-diagnostics.db', 'elsa-diagnostics.db-wal', 'elsa-diagnostics.db-shm'
 ) | ForEach-Object {
-    $databasePath = Join-Path './server/apps/Elsa.Workbench.Host' $_
+    $databasePath = Join-Path './hosts/src/Elsa.Workbench.Host' $_
     if (Test-Path -LiteralPath $databasePath -PathType Leaf) {
         Remove-Item -LiteralPath $databasePath
     }
@@ -177,7 +177,7 @@ use. Do not stop a process you do not own. After the build above, start on this 
 the first terminal:
 
 ```bash
-dotnet run --no-build --project server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj --no-launch-profile -- --urls http://localhost:5295 --environment Development
+dotnet run --no-build --project hosts/src/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj --no-launch-profile -- --urls http://localhost:5295 --environment Development
 ```
 
 In a second terminal at the repository root, check readiness and then run the smoke test with the same
@@ -231,7 +231,7 @@ revisions; they do not establish that every later checkout or allowed SDK patch 
 | SDK selector and hosted platform checks | Windows/Linux selected SDK `10.0.401`; [main verification for #2455](https://github.com/elsa-workflows/elsa-foundation/issues/2455#issuecomment-6024054462) | Evidence for the recorded runs, not every permitted SDK patch. |
 | Tool restore, focused build, occupied-port recovery, alternate-port smoke, and SQLite reset | macOS 26.6 ARM64, SDK `10.0.300`, Foundation `0e7e7f4b23ba9c55bdb6d9062348f12cf25e4101`; [#2458](https://github.com/elsa-workflows/elsa-foundation/issues/2458#issuecomment-6024342838) | Automated in an existing environment; build used `--no-restore`. The readiness and exact-file removal examples were not executed verbatim in that run. |
 
-The current [backend source platform workflow](../../.github/workflows/ci.yml) checks
+The current [backend source platform workflow](../../.github/workflows/nightly.yml) checks
 Windows and Linux using the locked-mode build, HTTP launch profile, and source-edit exercise. Check its run
 for your revision when evaluating CI evidence. The source-edit exercise also has its own
 [recorded baseline](backend-source-edit.md#verified-baseline).

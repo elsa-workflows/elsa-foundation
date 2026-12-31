@@ -20,7 +20,7 @@ namespace Elsa.Studio.Tests;
 /// Exercises the real <see cref="StudioHostingExtensions.AddElsaStudio"/> wiring (backend-bearer introspection scheme + policy) end to end
 /// against a TestServer that maps probe endpoints behind <see cref="StudioBridgeAuthorization.PolicyName"/>. This is the single
 /// gate for every browser-facing Studio host-control endpoint after ADR 0037 removed the browser-held management key:
-/// module/feature/theme management, the console-stream hub, and the Studio management bridge all sit behind it.
+/// module/feature management, the console-stream hub, and the Studio management bridge all sit behind it.
 ///
 /// The scheme validates the browser bearer by forwarding it to the backend's <c>/_elsa/identity/session</c> endpoint;
 /// these tests route that named client through a stub backend so the assertions are about the gate's HTTP behaviour,
@@ -40,11 +40,13 @@ public sealed class StudioBridgeAuthTests : IAsyncLifetime
     private const string ModuleManageBearer = "user-module-manage";
     private const string ToolReadBearer = "user-tool-read";
     private const string ToolManageBearer = "user-tool-manage";
+    private const string SuperuserBearer = "user-superuser";
+    private const string AllReadBearer = "user-all-read";
+    private const string OtherResourceBearer = "user-other-resource";
 
-    // A Studio module's own permission family (e.g. the optional Extension Builder module's extension-builder:read/
-    // .manage), declared inline through RequireStudioBridgePermission rather than as a host-named policy.
-    private const string ToolReadPermission = "tool.read";
-    private const string ToolManagePermission = "tool.manage";
+    // A Studio module can declare its own permission family through RequireStudioBridgePermission.
+    private const string ToolReadPermission = "tool:read";
+    private const string ToolManagePermission = "tool:manage";
 
     // A path under the query-token prefix (a browser WebSocket/SSE handshake) stands in for the console-stream hub,
     // and a plain REST probe that is not under it.
@@ -63,7 +65,10 @@ public sealed class StudioBridgeAuthTests : IAsyncLifetime
         [ModuleReadBearer] = [StudioBridgeAuthorization.ModuleManagementReadPermission],
         [ModuleManageBearer] = [StudioBridgeAuthorization.ModuleManagementManagePermission],
         [ToolReadBearer] = [ToolReadPermission],
-        [ToolManageBearer] = [ToolManagePermission]
+        [ToolManageBearer] = [ToolManagePermission],
+        [SuperuserBearer] = ["*"],
+        [AllReadBearer] = ["*:read"],
+        [OtherResourceBearer] = ["workflows/*:*"]
     };
 
     private WebApplication? _app;
@@ -177,8 +182,24 @@ public sealed class StudioBridgeAuthTests : IAsyncLifetime
         { "GET", ToolReadRoute, ToolManageBearer, HttpStatusCode.OK },
         { "POST", ToolManageRoute, null, HttpStatusCode.Unauthorized },
         { "POST", ToolManageRoute, ToolReadBearer, HttpStatusCode.Forbidden },
-        { "POST", ToolManageRoute, ToolManageBearer, HttpStatusCode.OK }
+        { "POST", ToolManageRoute, ToolManageBearer, HttpStatusCode.OK },
+        // A wildcard counts as it does on the backend, and only for what it covers.
+        { "GET", ReadRoute, SuperuserBearer, HttpStatusCode.OK },
+        { "POST", ManageRoute, SuperuserBearer, HttpStatusCode.OK },
+        { "GET", ReadRoute, AllReadBearer, HttpStatusCode.OK },
+        { "POST", ManageRoute, AllReadBearer, HttpStatusCode.Forbidden },
+        { "GET", ReadRoute, OtherResourceBearer, HttpStatusCode.Forbidden },
+        { "POST", ManageRoute, OtherResourceBearer, HttpStatusCode.Forbidden }
     };
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("tool.read")]
+    [InlineData("tool:*")]
+    public void AMalformedPermissionIsRefusedWhenTheEndpointIsMapped(string permission)
+    {
+        Assert.Throws<ArgumentException>(() => StudioBridgeAuthorization.BuildPermissionPolicy(permission));
+    }
 
     [Theory]
     [InlineData("GET", ReadRoute)]
@@ -215,8 +236,8 @@ public sealed class StudioBridgeAuthTests : IAsyncLifetime
 
     // ---- Bearer-introspection cache -----------------------------------------------------------------------------
     // The gate caches completed introspections (default 30s TTL, shorter for negatives, bounded entry count) so a
-    // polling frontend (e.g. the Extension Builder build poll at ~900ms) does not cost a backend round-trip per
-    // request. These tests drive expiry through the fake TimeProvider and count backend hits via the stub.
+    // polling frontend can avoid a backend round-trip per request. These tests drive expiry through the fake
+    // TimeProvider and count backend hits via the stub.
 
     [Fact]
     public async Task RepeatedBearerWithinTtlIntrospectsBackendOnce()
@@ -462,7 +483,7 @@ public sealed class StudioBridgeAuthTests : IAsyncLifetime
         app.MapPost(ManageRoute, () => Results.Ok())
             .RequireAuthorization(StudioBridgeAuthorization.ModuleManagementManagePolicyName);
         app.MapGet(ToolReadRoute, () => Results.Ok())
-            .RequireStudioBridgePermission(ToolReadPermission, ToolManagePermission);
+            .RequireStudioBridgePermission(ToolReadPermission);
         app.MapPost(ToolManageRoute, () => Results.Ok())
             .RequireStudioBridgePermission(ToolManagePermission);
 

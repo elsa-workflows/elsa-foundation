@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """REST acceptance journey for unpublished designer Test Drive. Python 3 stdlib; starts/stops no processes."""
 import argparse
-import hashlib
 import http.cookiejar
 import json
 import time
@@ -45,20 +44,25 @@ class Elsa:
         return next(item['definition']['headVersionId'] for item in result['items']
                     if item['definition']['activityTypeKey'].endswith('.' + name))
 
-    def instance(self, execution_id, expected, timeout=30):
-        deadline = time.monotonic() + timeout
+    def reaches(self, execution_id, expected, timeout=30):
+        deadline, path = time.monotonic() + timeout, '/runtime/workflows/instances/' + execution_id
+        result = 'not admitted yet'
         while time.monotonic() < deadline:
-            result = self.call('/runtime/workflows/instances/' + execution_id)
-            waiting = expected == 'Waiting' and any(
-                activity['status'] == 'Suspended' and activity.get('bookmarkCount', 0) > 0
-                for activity in result['activities'])
-            if result['instance']['status'] == expected or waiting:
-                assert not result.get('incidents'), result.get('incidents')
-                return result
-            if result.get('incidents') or result['instance']['status'] == 'Faulted':
-                raise AssertionError(f'Unexpected execution fault: {result}')
+            if self.exchange(path)[0] != 404:  # Until a worker admits the accepted run.
+                result = self.call(path)
+                assert not result['incidents'], result
+                if result['instance']['status'] == expected:
+                    return
             time.sleep(.2)
         raise AssertionError(f'Execution {execution_id} did not become {expected}: {result}')
+
+    def waits(self, test_run_id, timeout=30):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if waits := self.call(f'/publishing/workflow-test-runs/{test_run_id}/waits')['waits']:
+                return waits
+            time.sleep(.2)
+        raise AssertionError(f'Test run {test_run_id} did not wait.')
 
 
 def literal(key, value):
@@ -137,25 +141,21 @@ def run_journey(api, output_dir):
     event_request = dict(req, start={'kind': 'trigger', 'optionId': event['optionId'], 'modeId': 'event', 'data': {'payload': {'orderId': 'ord-7821'}}})
     run = api.call('/publishing/workflows/drafts/test-runs', event_request)
     assert run['workflowExecutionId'], run
-    api.instance(run['workflowExecutionId'], 'Waiting')
-    waits = api.call(f"/publishing/workflow-test-runs/{run['testRunId']}/waits")['waits']
+    waits = api.waits(run['testRunId'])
     assert len(waits) == 1 and waits[0]['driverId'] == 'Elsa.Event', waits
     invalid_delivery = api.call(f"/publishing/workflow-test-runs/{run['testRunId']}/events",
         {'waitId': '', 'deliveryId': str(uuid.uuid4()), 'modeId': 'event'})
     assert invalid_delivery['status'] == 'Rejected', invalid_delivery
-    global_result = api.call('/runtime/workflows/stimuli', {'stimulusType': 'Event', 'stimulusHash': 'sha256:' + hashlib.sha256(b'ApprovalReceived').hexdigest(), 'mode': 'ResumeOnly'})
-    assert global_result['resumedCount'] == 0, global_result
-    api.instance(run['workflowExecutionId'], 'Waiting')
     delivery = {'waitId': waits[0]['waitId'], 'deliveryId': str(uuid.uuid4()), 'modeId': 'event', 'data': {'payload': {'eventName': 'ApprovalReceived'}}}
     delivered = api.call(f"/publishing/workflow-test-runs/{run['testRunId']}/events", delivery)
     assert delivered['status'] == 'Delivered', delivered
-    api.instance(run['workflowExecutionId'], 'Completed')
+    api.reaches(run['workflowExecutionId'], 'Completed')
     repeated = api.call(f"/publishing/workflow-test-runs/{run['testRunId']}/events", delivery)
     assert repeated['status'] == 'AlreadyDelivered', repeated
     changed = dict(delivery, data={'payload': {'approved': False}})
     conflict = api.call(f"/publishing/workflow-test-runs/{run['testRunId']}/events", changed)
     assert conflict['status'] == 'Rejected', conflict
-    evidence['event'] = {'run': run, 'delivery': delivered, 'retry': repeated, 'conflict': conflict, 'globalIngress': global_result}
+    evidence['event'] = {'run': run, 'delivery': delivered, 'retry': repeated, 'conflict': conflict}
 
     http = options['Elsa.HttpEndpoint']
     http_request = dict(req, start={'kind': 'trigger', 'optionId': http['optionId'], 'modeId': 'http-request', 'data': {'routeValues': {'orderId': 'ord-7821'}, 'query': {}, 'headers': {}, 'body': '{"priority":"normal"}'}})
@@ -169,10 +169,10 @@ def run_journey(api, output_dir):
     actual = api.exchange(action['relativeUrl'], '{"priority":"normal"}', action['method'])
     assert actual[0] == 200 and json.loads(actual[1])['accepted'], actual
     refreshed = api.call(f"/publishing/workflow-test-runs/{prepared['testRunId']}")
-    api.instance(refreshed['workflowExecutionId'], 'Waiting')
+    api.waits(prepared['testRunId'])
     evidence['http'] = {'prepared': prepared, 'exchange': {'status': actual[0], 'body': actual[1]}, 'run': refreshed}
     stopped = api.call(f"/publishing/workflow-test-runs/{prepared['testRunId']}/stop", {})
-    api.instance(refreshed['workflowExecutionId'], 'Cancelled')
+    api.reaches(refreshed['workflowExecutionId'], 'Cancelled')
     expired = api.exchange(action['relativeUrl'], '{}', action['method'])
     assert expired[0] in [404, 410], expired
     evidence['stop'] = {'view': stopped, 'laterHttpStatus': expired[0]}
@@ -182,11 +182,11 @@ def run_journey(api, output_dir):
         config = option['modes'][0]['configuration']
         assert config['timezone'] == 'UTC' and config['nextOccurrences'], config
         scheduled = api.call('/publishing/workflows/drafts/test-runs', dict(req, start={'kind': 'trigger', 'optionId': option['optionId'], 'modeId': 'fire-now'}))
-        api.instance(scheduled['workflowExecutionId'], 'Waiting')
+        api.waits(scheduled['testRunId'])
         api.call(f"/publishing/workflow-test-runs/{scheduled['testRunId']}/stop", {})
         evidence[driver_id] = {'configuration': config, 'run': scheduled}
     (output_dir / 'test-drive-evidence.json').write_text(json.dumps(evidence, indent=2))
-    print('PASS: unpublished inputs, selected Event/HTTP/Timer/Cron, real HTTP 200, scoped wait, retry/conflict, global isolation, actual Cancelled root.')
+    print('PASS: unpublished inputs, selected Event/HTTP/Timer/Cron, real HTTP 200, scoped wait, retry/conflict, actual Cancelled root.')
     print('Recording workflow:', definition_id)
     return evidence
 

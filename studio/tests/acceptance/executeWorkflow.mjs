@@ -16,7 +16,7 @@ function headerSeconds(response) {
 }
 
 /**
- * Starts a run with `POST .../execute`. The kernel host sheds Execute with 429 and a retry hint when a node is busy;
+ * Starts a run with `POST .../execute`. The engine host sheds Execute with 429 and a retry hint when a node is busy;
  * that is intended admission control, so the hint is honoured (body `retryAfterSeconds`, then `Retry-After`, then 1 s,
  * each wait capped) until the budget is spent. Any other non-OK status fails at once.
  * `post(path, data)` sends the request and answers the raw response.

@@ -9,9 +9,7 @@ from uuid import uuid4
 
 
 REPOSITORY = Path(__file__).resolve().parents[2]
-IMPORT_FIXTURES = REPOSITORY / "extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests/Fixtures"
-MIGRATED_PROFILE = REPOSITORY / "docker/profiles/elsa3-import"
-MIGRATED_FIXTURE = MIGRATED_PROFILE / "example-migrated"
+IMPORT_FIXTURES = REPOSITORY / "modules/Elsa3/tests/Activities/Design/Import/Integration/Tests/Fixtures"
 
 
 class ProfileRequestError(RuntimeError):
@@ -20,13 +18,13 @@ class ProfileRequestError(RuntimeError):
         self.status = status
 
 
-def actor_activity_completions(request_json, instance, execution_id, artifact_id, source_reference_id, version_id=None):
+def activity_completions(request_json, instance, execution_id, artifact_id, source_reference_id, version_id=None):
     expected = {"workflowExecutionId": execution_id, "artifactId": artifact_id,
                 "sourceReferenceId": source_reference_id}
     if version_id is not None:
         expected["definitionVersionId"] = version_id
     if any(instance.get(field) != value for field, value in expected.items()):
-        raise RuntimeError(f"Unexpected published executable or source for actor run: {instance}")
+        raise RuntimeError(f"Unexpected published executable or source for run: {instance}")
 
     path = f"/runtime/workflows/instances/{quote(execution_id, safe='')}/history"
     query = {"name": "ActivityCompleted", "limit": 100}
@@ -34,18 +32,18 @@ def actor_activity_completions(request_json, instance, execution_id, artifact_id
     cursors = set()
     while True:
         history = request_json(f"{path}?{urlencode(query)}")
-        if history["coverage"]["policyId"] != "kernel-activity-journal-v1":
-            raise RuntimeError(f"Expected canonical Actor History: {history}")
+        if history["coverage"]["policyId"] != "engine-activity-journal-v1":
+            raise RuntimeError(f"Expected canonical engine History: {history}")
         completions.extend(item for item in history["items"]
                            if item["workflowExecutionId"] == execution_id and item["name"] == "ActivityCompleted"
-                           and item["authority"] == "CommittedTransition" and item["physicalCommitId"] and item["sequence"] > 0)
+                           and item["commitId"] and item["sequence"] > 0)
         cursor = history.get("nextContinuationToken")
         if cursor is None:
             if not history["scopeComplete"]:
-                raise RuntimeError(f"Actor History did not complete the retained scope: {history}")
+                raise RuntimeError(f"Engine History did not complete the retained scope: {history}")
             return completions
         if cursor in cursors:
-            raise RuntimeError(f"Actor History repeated a continuation for {execution_id}")
+            raise RuntimeError(f"Engine History repeated a continuation for {execution_id}")
         cursors.add(cursor)
         query["cursor"] = cursor
 
@@ -74,7 +72,7 @@ def execute(request_json, artifact_id, source_reference_id, version_id=None):
         if instance["status"] in ("Faulted", "Cancelled") or instance["incidentCount"]:
             raise RuntimeError(f"Workflow {execution_id} did not complete successfully: {details}")
         if instance["status"] in ("Completed", "Finished"):
-            completed = actor_activity_completions(
+            completed = activity_completions(
                 request_json, instance, execution_id, artifact_id, source_reference_id, version_id)
             nodes = sorted({item["executableNodeId"] for item in completed})
             return {"executionId": execution_id, "status": instance["status"], "executedNodes": nodes}
@@ -116,34 +114,24 @@ def verify_elsa3_import(request_json):
             "publishedReusableVersion": publications[0]["activityDefinitionVersionId"], "callerExecution": execution}
 
 
-def verify_migrated_files(request_json, find_activities):
-    activity, = json.loads((MIGRATED_FIXTURE / "activities/activities.json").read_text(encoding="utf-8"))
-    workflow, = json.loads((MIGRATED_FIXTURE / "workflows/example.json").read_text(encoding="utf-8"))
-    node = workflow["state"]["rootActivity"]
-    definitions = find_activities(activity["activityTypeKey"])
-    if len(definitions) != 1 or definitions[0]["headVersionId"] != node["activityVersionId"]:
-        raise RuntimeError(f"Mounted activity did not reconcile at the workflow's pinned version: {definitions}")
-
-    definition_id = workflow["definitionId"]
-    slots = request_json(f"/runtime/workflows/activation-slots/{quote(definition_id, safe='')}")
-    active = [slot["activeActivationId"] for slot in slots["items"] if slot["activeActivationId"]]
-    if len(active) != 1:
-        raise RuntimeError(f"Expected one active publication at readiness for {definition_id}: {slots}")
-    executables = request_json("/runtime/workflows/executables")
-    references = [
-        (item["artifactId"], reference["sourceReferenceId"])
-        for item in executables["items"] if item["definitionId"] == definition_id
-        for reference in item["references"] if reference["live"]
-    ]
-    if len(references) != 1:
-        raise RuntimeError(f"Expected one live runtime source reference for {definition_id}: {references}")
-    artifact_id, source_reference_id = references[0]
-    execution = execute(request_json, artifact_id, source_reference_id)
-    if node["nodeId"] not in execution["executedNodes"]:
-        raise RuntimeError(f"Mounted workflow did not execute its reconciled activity: {execution}")
-    return {"definitionId": definition_id, "activityVersionId": node["activityVersionId"],
-            "activeActivationId": active[0], "execution": execution,
-            "output": node["inputs"][0]["value"]["value"]}
+def verify_converted_workflows(request_json, folder):
+    """Run every workflow of a migrated/ folder. The host published them before it reported ready."""
+    executables = request_json("/runtime/workflows/executables")["items"]
+    executions = {}
+    for path in sorted((folder / "workflows").glob("*.json")):
+        workflow, = json.loads(path.read_text(encoding="utf-8"))
+        definition_id = workflow["definitionId"]
+        references = [(item["artifactId"], reference["sourceReferenceId"])
+                      for item in executables if item["definitionId"] == definition_id
+                      for reference in item["references"] if reference["live"]]
+        if len(references) != 1:
+            raise RuntimeError(f"Expected one live runtime source reference for {definition_id}: {references}")
+        executions[definition_id] = execute(request_json, *references[0])
+        if not executions[definition_id]["executedNodes"]:
+            raise RuntimeError(f"Converted workflow {definition_id} ran no activity")
+    if not executions:
+        raise RuntimeError(f"{folder} holds no converted workflows")
+    return executions
 
 
 def verify_secret_store(request_json):

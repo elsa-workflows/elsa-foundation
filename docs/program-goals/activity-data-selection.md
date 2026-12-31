@@ -6,7 +6,7 @@
 - **Steward:** Sipke. Codex coordinates delivery through M5 under the owner's 5 November continuation;
   executable ownership is recorded by a valid claim per leaf.
 - **Program:** [#3882](https://github.com/elsa-workflows/elsa-foundation/issues/3882).
-- **Delivery plan:** [Activity Data Selection](../plans/activity-data-selection.md).
+- **Delivery plan:** [Activity Data Selection](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/activity-data-selection.md).
 
 ## Purpose
 
@@ -31,7 +31,7 @@ before starting the remaining delivery leaves. Keep each leaf in an isolated wor
   relationship and narrower independently deliverable whole-output slice instead of duplicating the feature.
 - [Studio Expression Developer Experience #2310](studio-expression-developer-experience.md) retains text
   code-authoring scope. Share existing SDK, editor adapters, portable bindings and the delivered #3501/#3502 picker.
-- [Native Compensation #3035](native-compensation.md) and its consumers retain their semantics and ownership.
+- [Native Compensation #3035](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/native-compensation.md) and its consumers retain their semantics and ownership.
   #3094's original "before M3" note is historical: [#3046 is completed](https://github.com/elsa-workflows/elsa-foundation/issues/3046#issuecomment-6297263367).
   Retain compensation regression coverage; closing the still-open compensation program is not a prerequisite here.
 - Accepted [ADR 0045](../adr/0045-workflow-value-flow-uses-role-owned-bindings-and-immutable-invocation-records.md)
@@ -64,7 +64,7 @@ The owner instructed **"Set a goal to deliver all milestones"** on 5 November, r
 [#3882](https://github.com/elsa-workflows/elsa-foundation/issues/3882#issuecomment-6667218844).
 The active delivery objective includes M1–M5, review/merge and resulting-main qualification within the
 existing scope. M0 merged and its initial resulting main qualified. The
-[M1 research report](../reports/activity-data-selection-m1.md) merged: supporting persisted runtime
+[M1 research report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/activity-data-selection-m1.md) merged: supporting persisted runtime
 controls work, while the requested no-expression UI journey fails at identified binding/source seams.
 M1 [closed as bounded research](https://github.com/elsa-workflows/elsa-foundation/issues/3884#issuecomment-6670165196)
 after backend/full and Studio qualification passed at post-report descendant `e8476790`. Its

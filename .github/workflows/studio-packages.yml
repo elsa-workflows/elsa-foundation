@@ -1,34 +1,32 @@
 name: Studio Packages (consolidated gated)
 
-# Structural-consolidation replacement for studio/.github/workflows/packages.yml.
 # This workflow is manual-only. Build-only is the default; publication is inert until
 # the old Studio publisher has been disabled and the repository variable below is
 # explicitly enabled during the approved cutover. The Foundation `Packages` workflow
-# remains the sole publisher for Foundation packages and its Docker consumer.
+# remains the sole publisher for Foundation packages.
 #
 # Frontend (React/Vite) client assets are generated into each module's ignored wwwroot.
 # Build them in this job before .NET build/test/pack so the NuGet packages contain the
-# same host and RCL assets that the Studio Docker image ships.
+# same host and RCL assets that the Studio images ship.
 #
 # Alongside the NuGet packages, four workspace libraries are also published to npm as standalone
 # deliverables (@elsa-workflows/studio-sdk, studio-ui, studio-code-editor, studio-workflows).
 # On disk those packages stay `private: true` and export raw `src/` for the in-repo workspace
 # dev flow; the `build_npm` job builds each one's `dist/` via `build:lib`, runs
 # scripts/prepare-npm-package.mjs to rewrite each manifest into publishable shape (see that
-# script for the why), then packs and publishes them — preview builds to the elsa-4 feedz.io npm
-# feed on an explicitly requested preview, and the tagged version to npmjs.org on an
-# explicitly requested stable release, in dependency order.
+# script for the why), then packs them. An explicitly requested preview publishes them to the
+# elsa-4 feedz.io npm feed in dependency order. A build-only run from a release/* branch
+# packs the release candidate at the final version; a stable release promotes those packages and never rebuilds.
 
 on:
   workflow_dispatch:
     inputs:
       publish_target:
-        description: 'Build only by default. Publishing requires the repository opt-in and a reviewed manual dispatch from main or a release tag.'
+        description: 'Build only by default. Feedz preview publishing, from main or preview-fix/*, requires the repository opt-in. A stable release goes through the Release workflow.'
         type: choice
         options:
           - none
           - feedz-preview
-          - public-release
         default: none
         required: true
       preview_version:
@@ -40,9 +38,7 @@ on:
 env:
   base_version: '4.0.0'
   feedz_feed_source: 'https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json'
-  nuget_feed_source: 'https://api.nuget.org/v3/index.json'
   npm_feed_feedz: 'https://f.feedz.io/elsa-workflows/elsa-4/npm/'
-  npm_feed_npm: 'https://registry.npmjs.org/'
 
 permissions:
   contents: read
@@ -73,6 +69,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Require a preview fix to start at its preview
+        if: ${{ startsWith(github.ref, 'refs/heads/preview-fix/') }}
+        run: bash ../tools/versioning/require-preview-start.sh
+
       - name: Validate request and compute the existing Studio version
         id: version
         env:
@@ -97,10 +97,6 @@ jobs:
               echo "::error::Expected a v4 semver tag; got $GITHUB_REF_NAME."
               exit 1
             fi
-            if [[ "$PUBLISH_TARGET" == "public-release" && "$VERSION" == *-* ]]; then
-              echo "::error::Public-release publishing requires a stable v4 tag without a prerelease suffix."
-              exit 1
-            fi
             if [[ "$PUBLISH_TARGET" == "feedz-preview" && "$VERSION" != *-* ]]; then
               echo "::error::Feedz preview publishing from a tag requires a prerelease version."
               exit 1
@@ -119,17 +115,23 @@ jobs:
               else
                 VERSION="${base_version}-${PACKAGE_PREFIX}.${GITHUB_RUN_NUMBER}"
               fi
+            elif [[ "$BRANCH_NAME" == preview-fix/* ]]; then
+              # A fix of an earlier preview: preview-fix/4001.1 is 4.0.0-preview.4001.1, which sorts below the next preview.
+              FIX="${BRANCH_NAME#preview-fix/}"
+              if [[ ! "$FIX" =~ ^[1-9][0-9]*\.[1-9][0-9]*$ ]]; then
+                echo "::error::Name the branch after the preview it fixes and the number of the fix, such as preview-fix/4001.1."
+                exit 1
+              fi
+              VERSION="${base_version}-preview.${FIX}"
             elif [[ "$PUBLISH_TARGET" != "none" ]]; then
-              echo "::error::Studio publishing from a branch is allowed only on main."
+              echo "::error::Studio publishing from a branch is allowed only on main or preview-fix/*."
               exit 1
+            elif [[ "$BRANCH_NAME" == release/* ]]; then
+              # The release candidate: the final version, built once for qualification and promoted without a rebuild.
+              VERSION="$base_version"
             else
               VERSION="${base_version}-${PACKAGE_PREFIX}.${GITHUB_RUN_NUMBER}"
             fi
-          fi
-
-          if [[ "$PUBLISH_TARGET" == "public-release" && "$GITHUB_REF_TYPE" != "tag" ]]; then
-            echo "::error::Public-release publishing requires a manual dispatch from a 4.x release tag (with optional leading v)."
-            exit 1
           fi
 
           {
@@ -274,7 +276,7 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.attest.result == 'success' && vars.ELSA_STUDIO_CONSOLIDATED_PUBLISHING == 'true'
       && inputs.publish_target == 'feedz-preview'
-      && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') }}
+      && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/preview-fix/') || github.ref_type == 'tag') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/studio-signed-packages
@@ -291,33 +293,6 @@ jobs:
         env:
           FEEDZ_API_KEY: ${{ secrets.FEEDZ_API_KEY }}
         run: dotnet nuget push packages/nuget/*.nupkg -k "$FEEDZ_API_KEY" -s "$feedz_feed_source" --skip-duplicate
-
-  publish_nuget:
-    name: Publish release to nuget.org
-    needs: attest
-    environment: studio-publish
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    if: >-
-      ${{ !cancelled() && needs.attest.result == 'success' && vars.ELSA_STUDIO_CONSOLIDATED_PUBLISHING == 'true'
-      && inputs.publish_target == 'public-release'
-      && github.ref_type == 'tag' }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: ./.github/actions/studio-signed-packages
-        with:
-          artifact-id: ${{ needs.attest.outputs.artifact_id }}
-          kind: nuget
-          receipt-sha256: ${{ needs.attest.outputs.nuget_receipt }}
-          version: ${{ needs.attest.outputs.version }}
-
-      - name: Verify any existing NuGet versions before the first push
-        run: python3 ../tools/versioning/package-evidence/studio_nuget_feed.py packages/nuget "$RUNNER_TEMP/existing-nuget" "$nuget_feed_source" --preflight
-
-      - name: Publish to nuget.org
-        env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
-        run: dotnet nuget push packages/nuget/*.nupkg -k "$NUGET_API_KEY" -s "$nuget_feed_source" --skip-duplicate
 
   # Builds, packs and verifies the four npm workspace libraries. Runs in parallel with the NuGet
   # `build` job on the same triggers, sharing the identical versioning scheme.
@@ -378,9 +353,9 @@ jobs:
         run: |
           for dir in \
             src/essentials/Elsa.Studio.Hosting/StudioSdk \
-            src/essentials/Elsa.Studio.Hosting/StudioUi \
+            ui \
             src/essentials/Elsa.Studio.CodeEditor/Client \
-            src/essentials/Elsa.Studio.Workflows/Client; do
+            ../modules/Workflows/studio/Elsa.Studio.Workflows/Client; do
             node scripts/prepare-npm-package.mjs "$dir" "$VERSION"
           done
 
@@ -395,9 +370,9 @@ jobs:
           DEST="$(pwd)/packages/npm"
           for dir in \
             src/essentials/Elsa.Studio.Hosting/StudioSdk \
-            src/essentials/Elsa.Studio.Hosting/StudioUi \
+            ui \
             src/essentials/Elsa.Studio.CodeEditor/Client \
-            src/essentials/Elsa.Studio.Workflows/Client; do
+            ../modules/Workflows/studio/Elsa.Studio.Workflows/Client; do
             (cd "$dir" && pnpm pack --pack-destination "$DEST")
           done
 
@@ -494,8 +469,9 @@ jobs:
     name: Select and attest the Studio release snapshot
     needs: [version, build, build_npm]
     if: >-
-      ${{ !cancelled() && needs.version.result == 'success' && needs.version.outputs.publisher_gate == 'true'
-      && needs.version.outputs.publish_target != 'none'
+      ${{ !cancelled() && needs.version.result == 'success'
+      && ((needs.version.outputs.publisher_gate == 'true' && needs.version.outputs.publish_target != 'none')
+      || startsWith(github.ref, 'refs/heads/release/'))
       && (needs.version.outputs.signed_snapshot || (needs.build.result == 'success' && needs.build_npm.result == 'success')) }}
     environment: studio-publish
     runs-on: ubuntu-latest
@@ -593,7 +569,7 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.attest.result == 'success' && vars.ELSA_STUDIO_CONSOLIDATED_PUBLISHING == 'true'
       && inputs.publish_target == 'feedz-preview'
-      && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') }}
+      && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/preview-fix/') || github.ref_type == 'tag') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -611,42 +587,19 @@ jobs:
       - name: Publish verified tarballs in dependency order and check registry integrity
         env:
           NODE_AUTH_TOKEN: ${{ secrets.FEEDZ_API_KEY_BASE64 }}
-        run: python3 ../tools/versioning/package-evidence/studio_publish_npm.py packages/npm "$npm_feed_feedz" --tag preview
-
-  # Publishes a stable tagged version to npmjs.org only after an explicit gated request.
-  publish_npm_release:
-    name: Publish npm release to npmjs.org
-    needs: attest
-    environment: studio-publish
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    if: >-
-      ${{ !cancelled() && needs.attest.result == 'success' && vars.ELSA_STUDIO_CONSOLIDATED_PUBLISHING == 'true'
-      && inputs.publish_target == 'public-release'
-      && github.ref_type == 'tag' }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          registry-url: ${{ env.npm_feed_npm }}
-
-      - uses: ./.github/actions/studio-signed-packages
-        with:
-          artifact-id: ${{ needs.attest.outputs.artifact_id }}
-          kind: npm
-          receipt-sha256: ${{ needs.attest.outputs.npm_receipt }}
-          version: ${{ needs.attest.outputs.version }}
-
-      - name: Publish verified tarballs in dependency order and check registry integrity
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_API_KEY }}
-        run: python3 ../tools/versioning/package-evidence/studio_publish_npm.py packages/npm "$npm_feed_npm" --tag latest
+        run: |
+          tag=preview
+          if [[ "$GITHUB_REF_NAME" == preview-fix/* ]]; then
+            # The fixes of preview 4001 get the tag preview-4001, so that they don't take "preview" from a later preview.
+            fix="${GITHUB_REF_NAME#preview-fix/}"
+            tag="preview-${fix%.*}"
+          fi
+          python3 ../tools/versioning/package-evidence/studio_publish_npm.py packages/npm "$npm_feed_feedz" --tag "$tag"
 
   verify_nuget_feed:
     name: Verify registry-served NuGet packages and attest the receipt
-    needs: [attest, publish_preview_feedz, publish_nuget]
-    if: ${{ !cancelled() && (needs.publish_preview_feedz.result == 'success' || needs.publish_nuget.result == 'success') }}
+    needs: [attest, publish_preview_feedz]
+    if: ${{ !cancelled() && needs.publish_preview_feedz.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -665,9 +618,7 @@ jobs:
         with:
           dotnet-version: 10.x
       - name: Read back the package set and verify payload and registry signatures
-        env:
-          FEED: ${{ inputs.publish_target == 'public-release' && env.nuget_feed_source || env.feedz_feed_source }}
-        run: python3 ../tools/versioning/package-evidence/studio_nuget_feed.py packages/nuget packages/published "$FEED"
+        run: python3 ../tools/versioning/package-evidence/studio_nuget_feed.py packages/nuget packages/published "$feedz_feed_source"
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: studio/packages/published/nuget-feed-receipt.json

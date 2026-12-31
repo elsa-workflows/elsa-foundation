@@ -1,0 +1,6 @@
+#nullable enable
+Elsa.Workflows.Dashboard.WorkflowsDashboardRetainedFeature
+Elsa.Workflows.Dashboard.WorkflowsDashboardRetainedFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Dashboard.WorkflowsDashboardRetainedFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Workflows.Dashboard.WorkflowsDashboardRetainedFeature.WorkflowsDashboardRetainedFeature() -> void
+const Elsa.Workflows.Dashboard.WorkflowsDashboardRetainedFeature.FeatureName = "WorkflowsDashboardRetained" -> string!

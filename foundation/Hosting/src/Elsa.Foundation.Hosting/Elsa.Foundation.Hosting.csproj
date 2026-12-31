@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Opt-in Elsa Foundation shell startup and Nuplane discovery for ASP.NET Core hosts.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="README.md" Pack="true" PackagePath="/" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="CShells.AspNetCore" />
+    <PackageReference Include="CShells.Nuplane" />
+    <PackageReference Include="Nuplane" />
+    <PackageReference Include="Nuplane.Admin" />
+    <PackageReference Include="Nuplane.Loading" />
+    <PackageReference Include="Nuplane.Sources.Directory" />
+    <!-- One retry rule for the reload endpoint and the feature API, which share no project that knows CShells. -->
+    <Compile Include="../../../Modularity/src/Api/Reloading/SettledShellReload.cs" Link="SettledShellReload.cs" />
+    <!-- Typed endpoint ownership/security metadata for the opt-in health and module-management endpoints. -->
+    <ProjectReference Include="../../../Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj" />
+    <ProjectReference Include="../../../Locking/src/Core/Elsa.Locking.Core.csproj" />
+    <ProjectReference Include="../../../Modularity/src/Core/Elsa.Modularity.Core.csproj" />
+    <ProjectReference Include="../../../Persistence/src/Schema/Elsa.Persistence.Schema.csproj" />
+    <InternalsVisibleTo Include="Elsa.Foundation.Hosting.Tests" />
+  </ItemGroup>
+
+</Project>

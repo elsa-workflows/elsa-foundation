@@ -6,7 +6,7 @@ export const moduleMarker = "__MARKER__";
 export function register(api) {
   if (typeof createHttpClient !== "function") throw new Error("The public shared Studio SDK is unavailable");
   const path = "/qualification/custom";
-  api.navigation.add({ id: "acme-composition", label: "Acme module", path, order: 20, placement: "main" });
+  api.navigation.add({ id: "acme-composition", label: "Acme module", path, order: 20, placement: "build" });
   for (const route of ["/", path]) {
     api.routes.add({
       id: `acme-composition:${route}`, label: "Acme module", path: route,

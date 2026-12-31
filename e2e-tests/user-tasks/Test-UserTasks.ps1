@@ -46,8 +46,7 @@ for ($index = 0; $index -lt $actions.Count; $index++) {
 }
 $children += New-SetOutputNode -NodeId 'response-data' -OutputName ResponseData -ValueAlias JsonElement -Value @{ expressionType = 'Variable'; value = @{ referenceKey = 'task-data'; declaringScopeId = 'workflow' } }
 $root = New-ActivityNode -NodeId 'approval-flow' -VersionId $flowVersion -Structure @{ kind = 'elsa.flowchart.structure'; schemaVersion = '1.0.0'; payload = @{
-    activities = $children; connections = $connections; startNodeId = 'human-work'; nodeMetadata = @{}; connectionMetadata = @{};
-    variables = @((New-VariableDef -Key 'task-data' -Alias JsonElement -Default @{}))
+    activities = $children; connections = $connections; startNodeId = 'human-work'; nodeMetadata = @{}; connectionMetadata = @{}
 } }
 $definition = Submit-Workflow -Ctx $ctx -Name "User Tasks delivery $unique" -RootActivity $root -Variables @((New-VariableDef -Key 'task-data' -Alias JsonElement -Default @{}))
 $published = Publish-WorkflowVersion -Ctx $ctx -VersionId $definition.version.id

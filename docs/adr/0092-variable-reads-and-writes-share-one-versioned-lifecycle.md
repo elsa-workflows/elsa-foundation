@@ -112,6 +112,12 @@ record.
 
 ## Decision
 
+**Not in 4.0** ([#7346](https://github.com/elsa-workflows/elsa-foundation/issues/7346)): the write history and the kept overwritten value (decisions 6 and 13;
+a run that records values keeps each change of a workflow variable, per
+[ADR 0100](0100-a-run-records-the-values-of-its-steps-when-asked.md)), its inspection views, re-execute and accept
+(decisions 7 and 8), the background input refresh (decision 9), `ModifyVariable` (decision 12) and the activity-type
+opt-in to `Fault` (decision 6).
+
 ### 1. Two authoring surfaces, one mechanism
 
 Authors keep two ways to work with variables:
@@ -285,7 +291,7 @@ Recovery and operator actions are kept apart:
 - **Re-execute** is an operator action that creates a new invocation: a new `InvocationId`, inputs materialized again
   from current committed state, and a new input read set, as Set, Merge and Reduce successors already do. Its external
   effects repeat on purpose. A reschedule through the alterations API
-  ([ADR 0049](0049-runtime-alterations-use-snapshotted-atomic-jobs.md)), including one midway in the workflow, is a
+  ([ADR 0049](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0049-runtime-alterations-use-snapshotted-atomic-jobs.md)), including one midway in the workflow, is a
   re-execution (D-2: "a re-run is a new execution with new values").
 - **Accept recorded completion** is an operator action for a step whose body succeeded but whose commit conflicted
   (a lost-update fault). It does not run the body again. It revalidates the current state, scope, contracts and
@@ -410,7 +416,7 @@ overwritten value.
 
 This is the data source for variable write history in inspection, the commit-ordered journal and instance
 comparison, and the runtime trace of overwrites, that is, spec S-6. It is not the persistence journal
-proposed in [ADR 0084](0084-runtime-commit-journal.md), which is about commit cost.
+proposed in [ADR 0084](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0084-runtime-commit-journal.md), which is about commit cost.
 
 The history may be derived from checkpoint commits rather than written as extra rows, provided it preserves every
 intermediate write, including 0 → 1 → 0 within one buffered segment. Deriving history from only the final folded state

@@ -1,0 +1,239 @@
+using Elsa.Workflows.Engine.Testing;
+using Elsa.Workflows.Engine.Actors;
+using System.Text.Json;
+using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Model.WorkflowActors;
+using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
+using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
+using static Elsa.Workflows.Engine.Testing.NativeTerminalFixture;
+
+namespace Elsa.Workflows.Engine.Model.Checks;
+
+internal static class ServerRootThenDeleteChecks
+{
+    internal static async Task<int> RunAsync()
+    {
+        var connection = ServerDatabase.Connection;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
+        EngineDb Open() => ProductStore.OpenServer(options);
+        ComposedStore Store() => new(Open);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+        var stop = deadline.Token;
+        await using (var db = Open())
+            Check(await ServerDatabase.IsEmptyAsync(db, stop), "the fixture uses an empty database");
+        var cold = Store();
+        await ProductStore.PrepareAsync(Open, stop);
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
+        var tenant = EmbeddedActorTenant.Bind("then-delete");
+        var reads = cold.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 12);
+        ActorCore.ActorRef? protectedTarget = null;
+        var allowTerminate = true;
+        var allowDelete = false;
+        var ingress = ProductStore.OpenIngress(Open, PublicActor.ActorType,
+            (scope, _) => allowTerminate && ReferenceEquals(scope, tenant),
+            (scope, _) => allowDelete && ReferenceEquals(scope, tenant));
+        var runtime = new WorkflowRuntime(ingress, reads);
+        var registry = new WorkflowRegistry()
+            .Add(Wf.Workflow("wait", TestWf.Node<Gate>("idle")))
+            .Add(Wf.Workflow("approve", TestWf.Node<Gate>("approve")));
+        var actorType = new PublicActor([new ReceiptModel(new NativeExecutionModel(registry, new NativeOptions()), run => run.Ref == protectedTarget)]);
+
+        var remove = await Start("remove");
+        var keep = await Start("keep");
+        protectedTarget = keep;
+        var endsFirst = await Start("ends-first");
+        var finishesNaturally = await Start("naturally-finished", "approve");
+        StoreProbe.RootSnapshot removable;
+        StoreProbe.RootSnapshot protectedImage;
+        StoreProbe.RootSnapshot later;
+        StoreProbe.RootSnapshot beforeFinish;
+        long originalEpoch;
+        await using (var owner = await Own("original"))
+        {
+            removable = await Drive(owner, remove, InstanceStatus.Running);
+            protectedImage = await Drive(owner, keep, InstanceStatus.Running);
+            later = await Drive(owner, endsFirst, InstanceStatus.Running);
+            beforeFinish = await Drive(owner, finishesNaturally, InstanceStatus.Running);
+            originalEpoch = ((OwnerDriver)owner).Epoch;
+        }
+        var selected = (await reads.GetAsync(tenant, remove, stop))!;
+        var selectedKeep = (await reads.GetAsync(tenant, keep, stop))!;
+        var selectedLate = (await reads.GetAsync(tenant, endsFirst, stop))!;
+        var selectedBeforeFinish = (await reads.GetAsync(tenant, finishesNaturally, stop))!;
+        Check(ReceiptModel.IsOpen(Json.Read<NativeState>(protectedImage.State!)),
+            "the checkpoint has an open receipt");
+        Check((await Then("remove", selected)).Outcome == ActorCore.AdmissionOutcome.Refused,
+            "terminate permission alone does not admit ThenDelete");
+        allowTerminate = false;
+        allowDelete = true;
+        Check((await Then("remove", selected)).Outcome == ActorCore.AdmissionOutcome.Refused,
+            "delete permission alone does not admit ThenDelete");
+        allowTerminate = true;
+        var wrong = selected with { Header = selected.Header with { Ref = keep } };
+        Check((await Then("remove", wrong)).Outcome == ActorCore.AdmissionOutcome.Refused &&
+            (await ingress.SendAsync(tenant, new ActorCore.Target.Ref(remove), "remove", ActorCore.Kinds.Terminate,
+                JsonSerializer.Serialize(new ActorCore.OperatorCommand(selected.Selection, ThenDelete: true)), cancellationToken: stop)).Outcome ==
+                ActorCore.AdmissionOutcome.Refused, "the command requires the exact running selection and target");
+        Check((await Then("remove", selected)).Outcome == ActorCore.AdmissionOutcome.Accepted &&
+              (await Then("keep", selectedKeep)).Outcome == ActorCore.AdmissionOutcome.Accepted,
+            "both authorized live targets admit ThenDelete");
+        Check((await runtime.TerminateAsync(tenant, "end-first", selectedLate, cancellationToken: stop)).Outcome ==
+                ActorCore.AdmissionOutcome.Accepted &&
+            (await Then("remove-late", selectedLate)).Outcome == ActorCore.AdmissionOutcome.Accepted,
+            "the earlier Terminate and the selected ThenDelete are admitted before the owner runs");
+
+        await CheckWireFraming(removable);
+        await VerifyRollback(removable);
+        StoreProbe.RootSnapshot endedBeforeDelivery;
+        StoreProbe.RootSnapshot finishedBeforeAdmission;
+        await using (var owner = await Own("successor"))
+        {
+            Check(((OwnerDriver)owner).Epoch > originalEpoch, "a newer owner processes the admitted operations");
+            endedBeforeDelivery = await Drive(owner, endsFirst, InstanceStatus.Cancelled);
+            Check((await ingress.SendAsync(tenant, new ActorCore.Target.Ref(finishesNaturally), "natural-approval", NativeKinds.Resume,
+                Gate.Open("approve", "Ada"), cancellationToken: stop)).Outcome ==
+                    ActorCore.AdmissionOutcome.Accepted, "the ordinary Native completion input is admitted");
+            finishedBeforeAdmission = await Drive(owner, finishesNaturally, InstanceStatus.Finished);
+            Check((await Then("finished-remove", selectedBeforeFinish)).Outcome == ActorCore.AdmissionOutcome.Accepted,
+                "the earlier running selection still admits ThenDelete after the exact root finishes naturally");
+            while (await reads.GetAsync(tenant, remove, stop) is not null ||
+                   await reads.GetAsync(tenant, keep, stop) is not { Header.Status: ActorCore.ActorStatus.Cancelled } ||
+                   await reads.GetAsync(tenant, endsFirst, stop) is not null ||
+                   await reads.GetAsync(tenant, finishesNaturally, stop) is not null)
+                await Next(owner);
+
+            var protectedEnd = (await cold.ReadFirstRootAsync(tenant.Tenant, keep.Id, stop))!;
+            Check((await Then("keep-after-end", selectedKeep)).Outcome == ActorCore.AdmissionOutcome.Accepted,
+                "the earlier selection admits another authorized request to the protected ended root");
+            while (await admission.ReadDueRootOperatorAsync(tenant.Tenant, keep.Id, stop) is not null)
+                await Next(owner);
+            var unchanged = (await cold.ReadFirstRootAsync(tenant.Tenant, keep.Id, stop))!;
+            Check(unchanged.Revision == protectedEnd.Revision && unchanged.TerminalAt == protectedEnd.TerminalAt &&
+                  unchanged.State == protectedEnd.State,
+                "the ended-root decision respects retained Native receipt protection");
+        }
+
+        await using (var db = Open())
+        {
+            var marker = await ReadMarker(db, removable.Actor.Id);
+            var lateMarker = await ReadMarker(db, later.Actor.Id);
+            var finishedMarker = await ReadMarker(db, beforeFinish.Actor.Id);
+            var history = await cold.ReadJournalOfAsync(0, removable.Actor.Id, 0, stop);
+            var lateHistory = await cold.ReadJournalOfAsync(0, later.Actor.Id, 0, stop);
+            Check(marker is { Retired: true, Status: InstanceStatus.Cancelled, State: "null", WireBytes: null, Header: null, TerminalAt: > 0 } &&
+                marker.Revision == removable.Revision + 1 && marker.TerminalRevision == marker.Revision &&
+                history is [{ Revision: -1, Entries: """["delete"]""" }],
+                "an unprotected live root retires in one revision and leaves only a deletion marker");
+            Check(lateMarker is { Retired: true, Status: InstanceStatus.Cancelled } && lateMarker.Revision == later.Revision + 2 &&
+                lateMarker.TerminalRevision == endedBeforeDelivery.TerminalRevision && lateMarker.TerminalAt == endedBeforeDelivery.TerminalAt &&
+                lateHistory is [{ Revision: -1 }],
+                "an actor ended before delivery retires while preserving both fields of the earlier terminal mark");
+            Check(finishedMarker is { Retired: true, Status: InstanceStatus.Finished, WireBytes: null } &&
+                finishedMarker.Revision == finishedBeforeAdmission.Revision + 1 &&
+                finishedMarker.TerminalRevision == finishedBeforeAdmission.TerminalRevision &&
+                finishedMarker.TerminalAt == finishedBeforeAdmission.TerminalAt,
+                "an actor ended before admission keeps its finished status and both fields of the terminal mark");
+        }
+        var retained = (await cold.ReadFirstRootAsync(tenant.Tenant, keep.Id, stop))!;
+        Check(retained.Revision == protectedImage.Revision + 1 && retained.TerminalRevision == retained.Revision &&
+            retained.TerminalAt is not null && ReceiptModel.IsClosed(Json.Read<NativeState>(retained.State!)) &&
+            (await cold.ReadJournalOfAsync(0, protectedImage.Actor.Id, 0, stop)).Last() is { Revision: 2 },
+            "the receipt's protection keeps the cancelled checkpoint and its terminal journal");
+        Check((await Then("remove", selected)) is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var actor } && actor == remove &&
+              (await Then("new-operation", selected)).Outcome == ActorCore.AdmissionOutcome.Refused,
+            "the retired root replays its original admission and refuses a fresh operation");
+        return 0;
+
+        async Task CheckWireFraming(StoreProbe.RootSnapshot current)
+        {
+            await using var db = Open();
+            var row = await db.Messages.AsNoTracking().SingleAsync(message => message.Target == current.Actor.Id && !message.Done, stop);
+            Check(row.Start is not null && !row.Start.StartsWith("!engine-operator/1:", StringComparison.Ordinal) &&
+                ParkedOperatorRows.ThenDeletes(row, remove.Id),
+                "the combined command has its own envelope and the reader recognizes it");
+        }
+
+        async Task VerifyRollback(StoreProbe.RootSnapshot current)
+        {
+            var command = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, remove.Id, stop))!;
+            var store = Store();
+            await store.PrepareOwnerAsync(stop);
+            store.BindWorkerNode();
+            var lease = (await store.TakeAsync(0, "rollback", Defaults.Lease, stop))!;
+            var history = await cold.ReadJournalOfAsync(0, current.Actor.Id, 0, stop);
+            var terminated = new InstanceRow(current.Actor.Id, current.Model, current.Definition, InstanceStatus.Cancelled,
+                current.State!, current.Revision, null, Creation: current.Actor.Creation);
+            var turn = new TurnCommit(current.Actor.Id, CreationProtocol.Retire(terminated), current.Revision,
+                [], [command.InboxKey], [], [], [], """["delete"]""", Unsubscribe: true, Delete: true).AsDeletion(command);
+            try
+            {
+                await using var db = Open();
+                await db.Database.ExecuteSqlRawAsync(
+                    """ALTER TABLE "elsa_engine_journal" ADD CONSTRAINT fixture_no_deletion_marker CHECK ("Revision" <> -1)""", stop);
+                var stopped = false;
+                try { await store.CommitAsync(new(0, lease.Epoch, lease.Position, Defaults.Lease, false, [turn], [], []), stop); }
+                catch (StoreException error) when (error.Failure == Failure.Definite) { stopped = true; }
+                var after = await cold.ReadFirstRootAsync(tenant.Tenant, remove.Id, stop);
+                Check(stopped && after is { Status: InstanceStatus.Running, TerminalRevision: null, TerminalAt: null } &&
+                    after.Revision == current.Revision && after.State == current.State &&
+                    (await reads.GetAsync(tenant, remove, stop))?.Header.Status == ActorCore.ActorStatus.Running &&
+                    (await admission.ReadDueRootOperatorAsync(tenant.Tenant, remove.Id, stop)) == command &&
+                    (await cold.ReadJournalOfAsync(0, current.Actor.Id, 0, stop)).SequenceEqual(history) &&
+                    await db.Partitions.Select(partition => partition.Position).SingleAsync(stop) == lease.Position,
+                    "a refused deletion rolls back termination, checkpoint, operator input, journal, projection and fence");
+            }
+            finally
+            {
+                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                await using var db = Open();
+                await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "elsa_engine_journal" DROP CONSTRAINT fixture_no_deletion_marker""", cleanup.Token);
+                await store.ReleaseAsync(0, lease.Epoch, cleanup.Token);
+            }
+        }
+
+        async Task<ActorCore.ActorRef> Start(string id, string definition = "wait") =>
+            (await runtime.StartAsync(tenant, id, NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value;
+
+        ValueTask<ActorCore.Admission> Then(string id, ActorCore.ActorView at) =>
+            runtime.TerminateThenDeleteAsync(tenant, id, at, stop);
+
+        async Task<OwnerActivation> Own(string node)
+        {
+            var store = Store();
+            var host = new OwnerHost([new OwnerDriver(node, 0, store.WorkerStore, await ProductStore.BindOwnerAsync(store, actorType, stop),
+                new DriverOptions { Partitions = 1 })]);
+            await host.HeartbeatAsync(Defaults.Lease, stop);
+            return await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take its partition.");
+        }
+
+        async Task Next(OwnerActivation owner)
+        {
+            await owner.WokenAsync(null, stop);
+            await owner.RunAsync(stop);
+        }
+
+        async Task<StoreProbe.RootSnapshot> Drive(OwnerActivation owner, ActorCore.ActorRef target, InstanceStatus status)
+        {
+            while (true)
+            {
+                await Next(owner);
+                if (await cold.ReadFirstRootAsync(tenant.Tenant, target.Id, stop) is { } image && image.Status == status) return image;
+            }
+        }
+
+        Task<PhysicalMarker> ReadMarker(EngineDb db, string id) => db.Database.SqlQuery<PhysicalMarker>($"""
+            SELECT "State", octet_length("StateWire") AS "WireBytes", "Header",
+                "Retired", "Status", "Revision", "TerminalRevision", "TerminalAt"
+            FROM "elsa_engine_actor" WHERE "Id" = {id}
+            """).SingleAsync(stop);
+    }
+
+    private sealed record PhysicalMarker(string State, int? WireBytes, string? Header, bool Retired, InstanceStatus Status, long Revision, long? TerminalRevision, long? TerminalAt);
+
+    private static void Check(bool pass, string description)
+    {
+        if (!pass) throw new InvalidOperationException(description);
+        Console.WriteLine($"ok {description}");
+    }
+}

@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { inspectorTab, openInspector, saveWorkflow } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Expression = { expressionType: string; value: unknown };
@@ -76,7 +77,6 @@ export async function userTaskGroupedInputsJourney(page: Page, info: TestInfo, c
   const literal = (value: unknown) => ({ expressionType: "Literal", value });
   const editorUrl = new URL(page.url());
   editorUrl.searchParams.set("definition", definitionId);
-  const inspectorSections = page.getByRole("tablist", { name: "Activity inspector sections", exact: true });
   const assignment = page.getByRole("group", { name: "Assignment", exact: true });
   const assignTo = assignment.getByRole("combobox", { name: "Assign to", exact: true });
   const formPicker = page.locator(".user-task-form-picker");
@@ -86,19 +86,9 @@ export async function userTaskGroupedInputsJourney(page: Page, info: TestInfo, c
     const task = page.locator('.wf-sequence-step[data-id="review"]');
     await expect(task).toBeAttached();
     await task.press("Enter");
-    const expand = page.getByRole("button", { name: "Expand inspector panel", exact: true });
-    if (await expand.isVisible()) await expand.click();
-    await inspectorSections.getByRole("tab", { name: "Inputs", exact: true }).click();
+    await openInspector(page);
+    await inspectorTab(page, "Inputs").click();
     await expect(assignment).toBeVisible();
-  }
-  async function save() {
-    const saved = page.waitForResponse(response => response.request().method() === "PUT" && new URL(response.url()).pathname === draftPath);
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    expect((await saved).ok()).toBe(true);
-    // An autosave can answer the response wait; Saved without data-pending covers the live draft before reopening.
-    const status = page.locator(".wf-editor-save-status");
-    await expect(status).toHaveText(/Saved$/);
-    await expect(status).not.toHaveAttribute("data-pending");
   }
 
   await open();
@@ -155,9 +145,9 @@ export async function userTaskGroupedInputsJourney(page: Page, info: TestInfo, c
   await expect.poll(() => stored("FormVersion")).toEqual(literal("2"));
   await formSummary.press("Enter");
   await expect(formPicker.getByRole("button", { name: `Select ${formName} version 2`, exact: true })).toHaveAttribute("aria-pressed", "true");
-  await formPicker.getByRole("button", { name: "Other versions", exact: true }).click();
-  await expect(formPicker.getByRole("button", { name: `Select ${formName} version 1`, exact: true })).toBeVisible();
   const formRow = formPicker.locator(".user-task-form-picker__form-row").filter({ has: page.getByRole("button", { name: `Select ${formName} version 2`, exact: true }) });
+  await formRow.getByRole("button", { name: "Other versions", exact: true }).click();
+  await expect(formPicker.getByRole("button", { name: `Select ${formName} version 1`, exact: true })).toBeVisible();
   await expect.poll(() => formRow.evaluate(row => {
     const name = row.querySelector(".studio-button:first-child > span")!;
     const versions = row.querySelector(".studio-button:last-child")!.getBoundingClientRect();
@@ -170,7 +160,7 @@ export async function userTaskGroupedInputsJourney(page: Page, info: TestInfo, c
   await page.keyboard.press("Escape");
   await expect(formPicker.locator(".user-task-form-picker__disclosure")).toHaveJSProperty("open", false);
   await expect(formSummary).toBeFocused();
-  await save();
+  await saveWorkflow(page);
 
   await open();
   await expect(assignment.getByRole("combobox", { name: "Expression returns", exact: true })).toHaveValue("AssigneeId");
@@ -178,13 +168,13 @@ export async function userTaskGroupedInputsJourney(page: Page, info: TestInfo, c
   await expect(expressionRow.locator(".wf-syntax-picker-trigger")).toHaveAttribute("aria-label", "Assignee ID expression syntax: JavaScript");
   await expect(expressionRow).toContainText(source);
   const expressionValidation = await api<{ errors: unknown[] }>(`${draftPath}/validations`);
-  expect(expressionValidation.errors, "Actor validation refuses the saved JavaScript assignee").toMatchObject([{
-    code: "actor-user-task.literal-required", nodeId: "review", member: "inputs/AssigneeId", severity: "Error"
+  expect(expressionValidation.errors, "Engine validation refuses the saved JavaScript assignee").toMatchObject([{
+    code: "user-task.literal-required", nodeId: "review", member: "inputs/AssigneeId", severity: "Error"
   }]);
 
   await assignment.getByRole("button", { name: "Use a fixed person or group", exact: true }).click();
   await assignTo.selectOption(`person:${who.userId}`);
-  await save();
+  await saveWorkflow(page);
   const beforeReopen = await read();
   await open();
   await expect(assignTo).toHaveValue(`person:${who.userId}`);

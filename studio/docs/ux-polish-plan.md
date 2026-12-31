@@ -35,13 +35,9 @@ Most of the win is available in **(a) quick token-level work** with no structura
 
 Legend: ✅ = Elsa 4 already comparable/good · ⚠️ = noticeable gap · 🔴 = clear gap that drives the "less polished" feeling.
 
-### Home — direct workflow tasks (`exists`)
-
-The #3063 Home slice adds a compact Workflow tasks group before the configurable widgets: one-use **Create workflow**, **Continue editing** by current draft identity, **Needs attention** into Runs' active-incident view, and **Browse workflows**. A single current-draft candidate opens its exact definition; multiple candidates use a chooser that shows stable IDs. Empty and failed discovery stay separate, and a stale or unavailable editor keeps the selected ID with explicit recovery. The group does not participate in widget preferences. Known permission checks only explain Home affordances; Workflows endpoints retain authorization authority, including the existing anonymous posture. No separate Home polish backlog item was present; the broader editor and shell work below remains open independently.
-
 ### Resource pages — consistency (#3071 accepted)
 
-Secrets and Connections follow the accepted [resource-list contract](ux/design-spec.md#resource-list-consistency-3071) recorded in [Foundation #3071](https://github.com/elsa-workflows/elsa-foundation/issues/3071): a familiar heading/search/results hierarchy and one primary header create action. Secrets keeps Edit direct and progressively discloses its secondary operations; Connections keeps Details as its domain entry. Search, truthful inventory coverage, masking, permissions, confirmation and focus behavior remain part of the contract. Home's Needs attention destination mirrors effective runtime-read access without changing Continue. This slice acceptance does not mark the broader #3075 composed qualification complete.
+Secrets and Connections follow the accepted [resource-list contract](ux/design-spec.md#resource-list-consistency-3071) recorded in [Foundation #3071](https://github.com/elsa-workflows/elsa-foundation/issues/3071): a familiar heading/search/results hierarchy and one primary header create action. Secrets keeps Edit direct and progressively discloses its secondary operations; Connections keeps Details as its domain entry. Search, truthful inventory coverage, masking, permissions, confirmation and focus behavior remain part of the contract. This slice acceptance does not mark the broader #3075 composed qualification complete.
 
 ### 1. Workflow definition editor — canvas
 
@@ -181,7 +177,7 @@ C1 (shared primitive layer) first — it absorbs and standardizes everything fro
 
 ### Token work summary
 
-- **Reuse existing host tokens:** `--radius-sm/--radius/--radius-md/--radius-xl` (A2), `--shadow-sm/md/lg/xl` (A3), `--studio-*-size` type tokens (A4), `--transition-fast/base/slow` (already used). The shell already defines these in `Elsa.Studio.Hosting/Client/src/app/ui/tokens.css` and `app/styles.css` — the workflow module just needs to consume them.
+- **Reuse existing host tokens:** `--radius-sm/--radius/--radius-md/--radius-xl` (A2), `--shadow-sm/md/lg/xl` (A3), `--studio-*-size` type tokens (A4), `--transition-fast/base/slow` (already used). The shell already defines these in `ui/src/tokens.css` and the host's `app/styles.css` — the workflow module just needs to consume them.
 - **Add new `--wf-*` tokens:** `--wf-text-2xs` (A4), `--wf-shadow-node/overlay/menu` (A3), `--wf-activity-terminal/composite/runtime/trigger` (A5), `--wf-label-weight`/`--wf-label-transform` (A1), `--wf-disabled-text` (A7), `--wf-radius-*` aliases if a local mapping is cleaner than referencing host tokens directly (A2).
 
 ---

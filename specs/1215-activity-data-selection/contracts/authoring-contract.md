@@ -10,7 +10,7 @@ The canonical value roles remain in the [Elsa glossary](../../../docs/glossary/e
 ## Input interaction and document authority
 
 The initial product reference is the existing activity property row and workflow-input argument picker,
-using [Studio module controls](../../../Studio/docs/module-ui.md). An eligible untouched input offers
+using [Studio module controls](https://github.com/elsa-workflows/elsa-foundation/blob/a400aa581feb430df0136ee7e74a8efd515be5d4/studio/docs/module-ui.md). An eligible untouched input offers
 **Choose data** without first creating a literal, variable, output capture or expression. The chooser
 browses available source groups and declared members. Selecting the root means the whole value; selecting
 members means a read from that value. A collection root remains a collection.

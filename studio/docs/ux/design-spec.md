@@ -16,7 +16,7 @@ code.
 | Tag | Meaning |
 |---|---|
 | `exists` | True on `main` today. |
-| `target, phase N` | Not true yet. `N` is the phase in [ux-polish-plan.md](../ux-polish-plan.md) (1 texture, 2 empty/error, 3 motion/finish, 4 structural). Settings › Appearance, System as a pickable mode, and Reset now `exists`. |
+| `target, phase N` | Not true yet. `N` is the phase in [ux-polish-plan.md](../ux-polish-plan.md) (1 texture, 2 empty/error, 3 motion/finish, 4 structural). Settings › Appearance and System as a pickable mode now `exists`. |
 
 ## Principles
 
@@ -28,26 +28,18 @@ code.
    always-visible widget toolbar is the first thing on screen.
 2. **One primary action per view.** `exists` on list and detail pages as the review rule;
    Designer is an exception (see Layout). One filled (`primary`) action per page header;
-   everything else is `default`, `ghost` or in an overflow menu. The Designer header keeps Save,
-   the filled publication split control (Review & publish by default), and outlined Test Run visible.
-   The adjacent publication menu selects the supported publication mode; it is part of that same action.
+   everything else is `default`, `ghost` or in an overflow menu. The workflow editor keeps Publish (filled)
+   and Test run visible; the menu beside each holds its variants, such as Review & publish and Run live version.
 3. **Tokens only.** Colour, radius, shadow, spacing and type come from `--studio-*` tokens.
-   Colour lint is only partly true today: `pnpm lint:css` (`elsa/no-raw-color-literal`) covers
-   `src/essentials/*/Client/src/**/*.css` and `Extensions/*/studio/*/Client/src/**/*.css`.
-   `.stylelintrc.json` ignores `**/Elsa.Studio.Hosting/Client/**`, so the app shell, `ui/forms`,
-   `ui/layout`, `ui/feedback` and `app/styles.css` are **not** colour-linted. The disclosure kit
-   CSS (`ui/disclosure/**/*.css`) is linted via `.stylelintrc.disclosure.json`. Module colour:
-   `exists`. Shell/`ui` colour: review-only until coverage is extended (`target, phase 4`).
-   Radius, shadow and type: `target, phase 1`.
+   `pnpm lint:css` refuses raw colours, unknown `--studio-*` variables and styles on `.studio-*`
+   classes in module CSS (`exists`). The same rules are published for other modules, see
+   [module-ui.md](../module-ui.md#verify-a-new-module). `.stylelintrc.json` lists what is not covered yet:
+   the app shell, and the modules whose screens are not rebuilt. Radius, shadow and type: review-only.
    **Check:** the diff uses only `--studio-radius-sm`, `--studio-radius`, `--studio-radius-md`,
    `--studio-radius-lg` and `--studio-shadow-sm` (see [design-tokens.md](../design-tokens.md)).
    Fail if changed CSS adds a raw `px` radius, a hex/rgba `box-shadow`, or a token outside that
    set. Type sizes must be the `--studio-*-size` tokens from the same contract.
-4. **Every theme, every mode.** `exists` as a review rule. Each change is checked in Classic
-   Light and one dark theme, and must not break Dim or High contrast. Concrete modes are `light`,
-   `dark`, `dim` and `high-contrast`. `system` exists as a stored preference (follows the OS, live)
-   and is the default. Settings › Appearance offers System; the ThemeSwitcher still lists the
-   four concrete modes (`exists`).
+4. **Every mode.** `exists` as a review rule. Each change is checked in light, dark and high contrast.
 5. **Quiet typography.** `target, phase 1` Sentence case for labels, tabs and panel titles.
    Keep the capitals in “Test Run” and “Executable Inspector”. Other UI labels use sentence case,
    including “User tasks”. Table headers use sentence case and the shared label size. Technical identifiers may use mono.
@@ -58,12 +50,13 @@ code.
 
 | Region | Status | Rule |
 |---|---|---|
-| Shell | `exists` | Sidebar or top menubar (theme or user choice). The top bar holds the page title, global actions, the theme control (`ThemeSwitcher`) and, when sign-in is on, the user menu. |
-| Navigation placement | `exists` | Home is direct; initially open Build, Operate and Integrations groups hold purpose-specific destinations. Settings stays separate. Module placement, inherited child views, permissions and disclosure behavior follow [module UI guidance](../module-ui.md#navigation). Library owns activity/template views; Workflows owns definition/executable views; Diagnostics owns its routed diagnostic views. Existing URLs remain valid. |
-| Settings shell | `exists` | `/settings` is a two-pane shell (section list + content). Sections are deep-linkable as `/settings/<id>`. Original admin paths (`/modules`, `/theme-builder`, …) open the same shell and the same gate; a signed-in user without host-control read sees those sections as unavailable. The route is lazy-loaded. |
+| Shell | `exists` | A rail with the five areas, the pages of the current area, and a top bar. The top bar says where the page is (area and ancestors) and holds search, open tabs, the backend, the assistant, notifications, the appearance menu and links. It doesn't repeat the page's title: the page heading is the title. On a phone the areas are one bar at the bottom and the top bar scrolls away with the page. |
+| Navigation placement | `exists` | Home, Build, Operate, Library and Settings. See [module UI guidance](../module-ui.md#navigation). |
+| Settings | `exists` | An area like the others: its pages are grouped under Studio, Workflow authoring, Runtime and Administration, and are deep-linkable as `/settings/<id>`. Original paths (`/modules`, …) open the same page with the same gate; a signed-in user without host-control read sees those pages as unavailable. The route is lazy-loaded. |
+| Workspace tabs | `exists` | One open page is the page itself. The tab strip appears with a second or a pinned tab, except on a phone. The menu in the top bar lists the open tabs on every screen. |
 | User menu | `exists` | See [User menu and sign-out](#user-menu-and-sign-out). |
 | Bottom dock | `exists` | Remembers the user's last state in `elsa-studio-bottom-panel-collapsed`, `elsa-studio-bottom-panel-height`, `elsa-studio-bottom-panel-maximized` and `elsa-studio-active-bottom-panel`. With no stored value the dock is collapsed on desktop and narrow screens. Default chrome values stay represented by absent keys; explicit nondefault choices persist. |
-| Bottom dock default | `exists` | Collapsed by default when no stored value, including on desktop. Reset restores the default and keeps the cleared chrome keys absent. |
+| Bottom dock default | `exists` | Collapsed by default when no stored value, including on desktop. |
 | Bottom dock errors | `target, phase 2` | A status dot on the collapsed dock signals new errors. |
 | Page | `exists` | Content sits on the page surface. No wrapping card around a whole page. |
 | Page header | `exists` | Shared `StudioPageHeader`: compact title, optional description/context, wrapping actions. One `primary` button (see Principles). |
@@ -71,8 +64,8 @@ code.
 | Runs | `exists` for the reference implementation | Workflow names lead, with exact execution, artifact, definition and version IDs available as copyable identifiers. Bulk actions appear only after row selection and preserve the host's permission gates. Detail navigation returns to the validated local list query, including page size and cursor. Loading, empty, unsupported and request-error states stay distinct; failed requests offer Retry. |
 | Designer | `exists` | Palette / canvas / inspector. |
 | Designer tabs | `exists` for inspector / Runtime / Artifacts panel tabs (wrap + `title`, no ellipsis); remaining collapse-to-icon is `target, phase 1` | Tab labels never truncate. The inspector panel tabs wrap and keep a `title` plus keyboard access. Below the width they need they should collapse to icon + tooltip. |
-| Designer header | `exists` | Save, the publication split control and Test Run are all visible. These domain controls do not use `StudioButton`. `WorkflowEditorToolbar` fills the publication action; Test Run uses the surface background with an accent border. |
-| Designer header primary | `exists` | The publication split control is the filled action, defaulting to Review & publish. Save is an icon action and Test Run is outlined. |
+| Designer header | `exists` | The workflow editor uses `StudioEditorPage`: the name, the live version, the save status, Test run and Publish stay at the same place on every tab. Save appears only while something is unsaved. The reusable activity editor still has its own toolbar with Save, the publication split control and Test Run. |
+| Designer header primary | `exists` | Publish is the filled action. While there are issues it opens the issue list instead of publishing. |
 
 ## Executable Inspector activity details
 
@@ -83,13 +76,13 @@ Check an unselected activity tab, a published activity with a long input and a s
 ## Shared module composition (#3511)
 
 **Status: `exists`**; exact-revision qualification is recorded on [PR #3512](https://github.com/elsa-workflows/elsa-foundation/pull/3512). The
-[coverage inventory](../../../docs/reports/studio-design-language-audit.md) records
+[coverage inventory](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-design-language-audit.md) records
 all discovered module surfaces, including modules absent from the default host.
 The [module UI guide](../module-ui.md) owns public imports and composition examples.
 
 Collections share a flat page, a 20px page title, 13px description/body, 12px
 sentence-case table headers, search before filters, 32px default controls, and a
-48px minimum row height. Longer content may grow a row. Use the shared footer for
+36px minimum row height. Longer content may grow a row. Use the shared footer for
 counts, page-size selection and cursor-based Load more actions. Keep those labels in sentence
 case and show “Loading…” while loading more. The host's horizontal gutter scales with the viewport
 from 16px to 36px, preserving room for desktop tables beside folder navigation.
@@ -107,14 +100,14 @@ Module authors must not copy a snapshot of host component CSS.
 Purposeful differences remain: template catalogs and dashboard widgets may use
 cards; authoring canvases, staged review workflows and diagnostic streams retain
 their task layout. Detail pages use the compact StudioPageHeader with a 16px, weight-600 title, a status chip when a resource has a status, and contextual actions. The active shell shows the clickable ancestor trail. Designer and inspection toolbars retain their domain actions and use the same title size and weight. Embedded headers can also use the compact variant. These exceptions
-still use the shared theme tokens, control recipes, typography and feedback.
+still use the shared design tokens, control recipes, typography and feedback.
 
 ## Live workflow execution (#3392)
 
 **Status: `exists`** in the shared definition-editor and instance-viewer implementation. The
 [program record](https://github.com/elsa-workflows/elsa-foundation/issues/3392) and its final
 qualification feature [#3399](https://github.com/elsa-workflows/elsa-foundation/issues/3399)
-own acceptance evidence. The [program charter](../../../docs/program-goals/unified-workflow-workspace.md)
+own acceptance evidence. The [program charter](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/unified-workflow-workspace.md)
 owns architectural boundaries; the [Studio guide](../../../website/docs/studio/README.md)
 explains the user journey.
 
@@ -199,21 +192,18 @@ and token contract while keeping each resource's domain columns and operations:
   Creation retains the accepted query, announces the exact created name and reloads that query.
   Select the created item only if its exact name is returned. Test describes local readiness;
   Revoke describes Elsa-side status.
-- **Home destination:** Only Needs attention requires effective `workflows/runtime:read` for
-  authenticated sessions. Preserve its active-incident Runs URL, authentication-disabled
-  behavior and the complete authorized Continue catalog.
 
 ## Components
 
 | Component | Status | Rule |
 |---|---|---|
-| Button (today) | `exists` | `ui/forms/Button` (`StudioButton`): variants `primary`, `default`, `ghost`, `danger`; sizes `sm` / `md`. Use `danger` for destructive actions: “Delete” destroys a record; “Remove” detaches an item from a list or parent. Focus ring is `--studio-focus` (there is no `--studio-ring`). See the [worked examples](../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/README.md#worked-examples). |
+| Button (today) | `exists` | `ui/forms/Button` (`StudioButton`): variants `primary`, `default`, `ghost`, `danger`; sizes `sm` / `md`. Use `danger` for destructive actions: “Delete” destroys a record; “Remove” detaches an item from a list or parent. Focus ring is `--studio-focus` (there is no `--studio-ring`). See the [worked examples](../../ui/README.md#worked-examples). |
 | Field (today) | `exists` | `ui/forms/Field` (`StudioField`) wraps a control with its label and optional description/meta. It is exported by the public `@elsa-workflows/studio-ui` package for host pages and independently bundled modules; see the UI README. |
 | Icon-only button | `exists` | `StudioIconButton`: 28px control with a 16px lucide icon, a required `aria-label` and a tooltip that defaults to that label. Use `variant="danger"` for destructive hover treatment. |
 | Button (additions) | `target, phase 3` | Pressed state (`:active` translate) and a spinner while pending. |
 | Button (new variant) | `target, phase 4` | `outline` variant. Until it exists, use `default` / `ghost` and do not name `outline` in new call sites. |
 | Tabs | `exists` | `ui/layout/Tabs` (`StudioTabs`). Sentence case; overflow collapse is `target, phase 1`. |
-| DataGrid | `exists` | `ui/data-grid/DataGrid` (`StudioDataGrid`) supplies table semantics; with `onSelect`, its rows activate on click and Enter/Space. Without `onSelect`, rows have no activation handlers or tab stop. It does not isolate nested controls: callers must stop click and Enter/Space propagation for inner controls or use a guarded caller wrapper. Custom rows own their target guards; Workflow Definitions guards descendant clicks and uses the name link for keyboard entry. See the [worked examples](../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/README.md#worked-examples). |
+| DataGrid | `exists` | `ui/data-grid/DataGrid` (`StudioDataGrid`) supplies table semantics; with `onSelect`, its rows activate on click and Enter/Space. Without `onSelect`, rows have no activation handlers or tab stop. It does not isolate nested controls: callers must stop click and Enter/Space propagation for inner controls or use a guarded caller wrapper. Custom rows own their target guards; Workflow Definitions guards descendant clicks and uses the name link for keyboard entry. See the [worked examples](../../ui/README.md#worked-examples). |
 | Secrets inventory | `exists` (#3069) | Search by secret name or display name is server-backed and requests up to 100 records. Counts identify rows shown and loaded alongside the result total; a submitted search appears in the count so draft text cannot change its meaning. More matches than loaded means the result is partial; a full 100-row page with a total of 100 is complete. Type, store, scope and status facets apply only to loaded rows, and scope choices describe loaded results. |
 | DataGrid extras | `target, phase 4` | Sortable headers with an indicator; optional column picker persisted per grid; secondary actions in a ⋯ menu. |
 | Status | `exists` | `StatusChip` (filled) for run and definition status; `StatusPill` (outline) for low-emphasis metadata. Colours from the status tokens only. |
@@ -238,57 +228,37 @@ resource actions, domain sections, then optional technical details. Compose the 
 `StudioButton`, `StudioLink`, status treatment, `TechnicalDetails` and `CopyableIdentifier`
 primitives. Keep exact IDs copyable and use resource links to inspect their precise entities.
 Technical metadata belongs in the keyboard-accessible disclosure; important next steps do not.
-Use the theme surface and spacing to group content without nesting decorative cards. Callers
+Use the surface and spacing tokens to group content without nesting decorative cards. Callers
 own domain status, permissions, observations and navigation. This is a composition pattern,
 not a requirement to migrate every details view or introduce a generic data-view framework.
 
 ## Appearance
 
-The appearance model is `app/themes/appearance.ts` (`exists`, landed in #2710). ThemeProvider
-owns the live state; this module owns the shape, defaults, persistence and resolution.
+The user picks a mode and a [theme](../themes.md). The modes are System (follows the operating system's color scheme and
+contrast, live), Light, Dark and High contrast. The choices are kept in this browser as `elsa-studio-theme-mode` and
+`elsa-studio-theme`; without one, the host's default applies.
 
-| Preference | Status | Values | Default | Stored as |
-|---|---|---|---|---|
-| Theme | `exists` | any selectable theme id | configured `Themes:DefaultThemeId`, else the first theme | `elsa-studio-theme` |
-| Workspace style | `exists` | `quiet`, `focus`, `open`, or unset to inherit the preset | unset | `elsa-studio-workspace-style` |
-| Color scheme | `exists` | any selectable theme id, or unset to inherit preset colors | unset | `elsa-studio-color-scheme` |
-| Mode | `exists` | `system`, `light`, `dark`, `dim`, `high-contrast` | `system` (follows OS colour scheme and contrast, live) | `elsa-studio-theme-mode` |
-| Navigation | `exists` | `theme`, `left`, `top` | `theme` | `elsa-studio-nav-mode` |
-
-- The topbar `ThemeSwitcher` edits workspace style, color scheme, mode and navigation.
-  Settings › Appearance edits the same model and offers original complete presets under
-  Theme presets. Applying a preset intentionally clears both overrides. Normal style/color
-  changes preserve the other choices and mounted authoring state. Theme Builder preview is
-  transient. See [ADR 0023](../adr/0023-separate-workspace-style-and-color-scheme.md).
-- `resetAppearancePreferences()` / `resetAppearance` exist (`exists`) and **Reset appearance**
-  on Settings › Appearance exposes them. Reset clears these ten keys (`exists`):
-  - `elsa-studio-theme`
-  - `elsa-studio-workspace-style`
-  - `elsa-studio-color-scheme`
-  - `elsa-studio-theme-mode`
-  - `elsa-studio-nav-mode`
-  - `elsa-studio-sidebar-collapsed`
-  - `elsa-studio-bottom-panel-collapsed`
-  - `elsa-studio-bottom-panel-height`
-  - `elsa-studio-bottom-panel-maximized`
-  - `elsa-studio-active-bottom-panel`
-  It does **not** clear editor layout keys (palette, inspector, run-detail widths).
-- A theme that lacks the chosen mode renders its nearest supported mode, but the preference is
-  kept (`exists`: `preferredMode` vs `mode` in `ThemeProvider`).
-- Theme definitions (Theme Builder, theme store) are admin-level and server-side; appearance
-  preferences are per browser (`exists`).
+- `AppearanceMenu` in the top bar has both, one click away on every screen. It stays open after a choice, so the looks
+  can be compared.
+- Settings › Appearance has the same choices with previews, and the time zone.
+- With a single theme, both show only the modes.
 
 ## User menu and sign-out
 
-`exists` (ADR 0085 D7). `UserMenu` sits on the topbar after the theme control.
+`exists` (ADR 0085 D7). `UserMenu` sits at the foot of the area rail, and on a phone at the end of the top bar.
 
-- The trigger shows the signed-in display name (or the account id when there is none).
-- The menu repeats the name under "Signed in as" and offers **Sign out**.
+- The trigger shows the initials of the display name (or of the account id when there is none), with the full name
+  as its accessible name.
+- The menu shows the name under "Signed in as" and offers **Sign out**.
+- Sign out first asks "Discard unsaved changes?" when any workspace tab holds work that closing the browser would lose.
 - Sign out calls `useAuthContext().logout()`, which posts to `/_elsa/identity/logout/{provider}`.
   The session it leaves is anonymous, so `RequireAuth` sends the browser to the provider's
   challenge: the backend-owned login page. Studio renders no login page of its own.
 - A failed sign-out keeps the menu open and says so in place.
-- When no auth provider is configured, the menu is omitted.
+- Without a signed-in user, such as with sign-in off, there is no user menu.
+- When the server ends the session while Studio is open, the screens stay and `SessionEndedNotice` above them offers
+  **Sign in**. After signing in, the user is back on the same screen. The browser asks first when there are unsaved changes.
+  Recovery drafts of reusable activities stay for that user.
 
 ## Toasts vs banners
 
@@ -306,8 +276,8 @@ completed actions become toasts.
 |---|---|---|
 | Minimap | `exists` | Designer (`GraphAuthoringCanvas`) shows `MiniMap` only when the graph’s unzoomed bounds exceed the canvas pane. Run / executable canvases still render `MiniMap` unconditionally. |
 | Fit / zoom | `exists` | xyflow `Controls` on the same canvases. First-visit and Auto layout `fitView` clamp `maxZoom` to 1 so small graphs stay at their natural size. |
-| Empty-canvas add | `exists` | `.wf-empty-canvas-add`; editorial layout also has **Add step**. |
-| Save-state indicator | `exists` | `.wf-editor-save-status` in the Designer header (pending spinner / saved check). |
+| Empty-canvas add | `exists` | `.wf-empty-canvas-add`. |
+| Save-state indicator | `exists` | The `save` property of `StudioEditorPage` (Saving, a check mark with the saved time in its tooltip, Unsaved changes with Save, Not saved with the reason and Try again). |
 | Duplicate / copy-paste | `exists` | In-workflow only. Ctrl/Cmd+C and Ctrl/Cmd+V copy the selected activities; Duplicate is on the node context menu and Ctrl/Cmd+D. Fresh ids and names, offset position, one undo step, nested containers remapped. Cross-workflow clipboard and graph-editor paste are later slices. |
 | Node toolbar | `target, phase 3` | Hover/selection toolbar on the node (not a permanent chrome bar). |
 
@@ -320,18 +290,22 @@ widgets with `registerHomeWidget` (id, title, size, lazy component, optional
 Reset deletes the user layout. Anonymous/demo sessions use `localStorage` or the built-in
 default.
 
-The built-in default landing is Get started, Quick actions, Recent workflows, Recent
-runs, and Needs attention. **Get started** ticks Create a workflow / Run it / See what
-happened from real state, links to the Elsa 4 docs for an empty install, hides when every
-step is done or dismissed, and can be restored from Add widget. **Quick actions** link to
-create a workflow and open the designer. Recent runs show status. List widgets have
-title / description / CTA empty states. **Tasks** is in the default layout and the widget
-registry, and only renders when `user-tasks` is enabled (`Elsa.Studio.UserTasks` matches).
+Home answers one question per block, in this order, and fits a laptop screen without scrolling:
+
+1. **Needs attention**: the only colored block, with the number of runs that failed or wait for a retry and
+   the latest three. When there are none it is one quiet line; before the first run it is absent.
+2. **Recent runs** (8 columns) beside **Recent workflows** (4 columns): one line per record. A workflow names
+   its state only when it isn't published.
+3. **Get started**, above both, only until there is a workflow and a run: three steps side by side with one
+   button, on the first open step.
+
+**New workflow** is the primary button in the header, or the button of the first step while Get started is open.
+It opens the create dialog of the workflow list. Nothing on Home repeats the navigation.
+A widget is a white card on `--studio-canvas` with a title, a link to its full page and a ⋯ menu. An empty list is
+one line of text. Statistics (run health, portfolio) are under Add widget.
 `requiresFeature: "workflows"` matches `Elsa.Studio.Workflows` only (not `Contoso.Workflows` or `Elsa.Studio.WorkflowsX`). A missing `enabledFeatures` list hides gated widgets.
 
-`exists`: a durable **Workflow tasks** group sits before the configurable grid and is not a widget. **Create workflow** consumes a one-use request to open the existing Workflows create dialog; **Browse workflows** still opens the definition collection. **Continue editing** reads the complete authorized definition list and uses actual current `draftId` values: one candidate opens that exact definition, while multiple candidates show a chooser with names and stable IDs. Empty results, request failures and missing current drafts remain distinct; a failed or stale selected definition keeps its ID and offers retry/browse recovery without silently choosing another workflow or creating a draft. **Needs attention** links to Runs' active-incident view. When Workflows is not composed the task group is absent; known permission denials are explained at Home while the existing server endpoints remain authoritative. None of these entries alter saved widget order, options or Get started behavior.
-
-**Edit home** is a tinted mode with add, remove, reorder, Add widget, Reset to default, and
+**Edit home** adds controls to every widget, Add widget, Reset to default, and
 (for `studio/preferences/defaults:manage`) Save as server default. Normal view collapses
 per-widget chrome into `OverflowMenu`. Add widget moves focus into the dialog, closes on
 Escape, and returns focus to the trigger. Reorder keeps focus on the moved widget and
@@ -339,11 +313,9 @@ announces the new position.
 
 ## Dashboard widget chrome
 
-`exists`: normal Home view shows one ⋯ `OverflowMenu` per widget (Refresh, Options, Resize,
-Remove). Edit home shows move, size, settings, refresh and hide in `.dashboard-widget-actions`.
-
-`target, phase 1`: remaining chrome stays hidden until the widget is hovered or focused. Title,
-description, pinned mark and body stay visible (content first).
+`exists`: normal Home view shows one ⋯ `OverflowMenu` per widget (Refresh with the time of the last one, Options,
+Resize, Remove). A widget has no description, divider or footer of its own. Edit home shows move, size, settings,
+refresh and hide in `.dashboard-widget-actions`.
 
 ## Activity icons
 
@@ -375,16 +347,14 @@ through `--wf-activity-*`, which honour the host override `--studio-wf-activity-
 registered React icons should use `currentColor` so they follow those tone tokens.
 
 `target, phase 4`: `iconColor` from the catalog is still unused; category tone wins so icons
-track the theme instead of a per-descriptor hex.
+follow the design tokens instead of a per-descriptor hex.
 
 ## Review checklist for UX PRs
 
 - [ ] One surface; no unrelated refactors.
-- [ ] Before/after screenshots at 1600×1000 @2x, Classic Light and one dark theme.
-- [ ] Only `--studio-*` tokens. `pnpm lint:css` passes for module CSS it actually covers
-      (`essentials` and `Extensions` Client CSS, plus `ui/disclosure/**/*.css`). Shell / other
-      `ui` colour is review-only until `Elsa.Studio.Hosting/Client` is no longer in
-      `.stylelintrc.json` `ignoreFiles`.
+- [ ] Before/after screenshots at 1600×1000 @2x, light and dark.
+- [ ] Only `--studio-*` tokens and shared components. `pnpm lint` passes, and a rebuilt screen's module
+      leaves the exception lists in `.stylelintrc.json` and `eslint.config.js`.
 - [ ] Keyboard and focus behaviour unchanged or better.
 - [ ] Axe: `pnpm test:browser -- expression-code-intelligence-accessibility.spec.ts` (Chromium
       project in `Studio/playwright.config.ts`) passes (it fails on any critical/serious

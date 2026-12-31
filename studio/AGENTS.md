@@ -2,7 +2,7 @@
 
 ## Project conventions
 
-For Spec Kit feature work, read the plan in the feature directory identified by the request, ticket, or branch. Do not assume one feature plan applies repository-wide.
+Start from the Foundation issue and any plans or specifications it links. Apply the [Studio constitution](.specify/memory/constitution.md) and [Studio UX acceptance](../docs/contributing/studio-ux-acceptance.md) to the affected journey. See [Plans and artifacts](CONTRIBUTING.md#plans-and-artifacts).
 
 ### Issue tracker
 
@@ -22,14 +22,5 @@ Before domain-sensitive exploration, follow `docs/agents/domain.md`: read the ro
 
 ### Design tokens
 
-Module CSS styles against the `--studio-*` token contract, never raw colour literals or
-another module's private namespace. The versioned contract — the stable tokens, the
-`--studio-material-*` surface-role ladder, and the module
-rules — is `docs/design-tokens.md`. It is enforced by `elsa/no-raw-color-literal`
-(`pnpm lint:css`, wired into `pnpm lint`).
-
-<!-- SPECKIT START -->
-For additional context about technologies, project structure, contracts, and
-validation scenarios for the active work unit, read
-`specs/094-expression-code-intelligence/plan.md`.
-<!-- SPECKIT END -->
+Module CSS uses the `--studio-*` variables, never raw color literals or another module's private
+variables. The tokens and the rules are in `docs/design-tokens.md`. `pnpm lint` enforces them.

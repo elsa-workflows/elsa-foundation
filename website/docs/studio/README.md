@@ -22,11 +22,11 @@ Choose **Return to editing** to resume the separate draft. Later edits do not ch
 
 Open a workflow instance from **Runs** to inspect its current status and follow subsequent execution on the same canvas, including when the instance was already running before you opened it. Activity selection, nested scope and viewport remain stable during updates and connection recovery.
 
-Both views show brief visual cues for newly recorded activity changes. Sequence connectors and supported Flowchart connections animate only when the recorded evidence establishes that route. Updates can arrive together, and missing evidence does not imply that an activity or connection never executed. Other structures retain their supported activity-state cues. Reduced-motion preferences suppress the new motion; status text and inspection remain available.
+Both views show a brief visual cue on an activity when a new change is recorded for it. Connections are not animated, because a run does not record which route was taken. Updates can arrive together, and missing evidence does not imply that an activity never executed. Reduced-motion preferences suppress the new motion; status text and inspection remain available.
 
-BPMN connections and external execution boundaries do not gain inferred traversal animation. A dispatched child workflow is a separate execution; inspect its own run for the evidence it exposes. Custom activities and external providers retain their existing pinned structure and available evidence, without expanding their internal execution onto the parent canvas.
+A dispatched child workflow is a separate execution; inspect its own run for the evidence it exposes. Custom activities and external providers retain their existing pinned structure and available evidence, without expanding their internal execution onto the parent canvas.
 
-Captured values depend on the server's capture policy and your access. Missing, unavailable or redacted values stay explicitly identified. Following a run does not enable additional data capture or provide engine pause or rewind.
+Captured values depend on the workflow's recording settings and your access. Missing, unavailable or redacted values stay explicitly identified. Following a run does not enable additional data capture or provide engine pause or rewind.
 
 ## Cancel a run
 
@@ -40,11 +40,11 @@ Open an existing run from **Runs**. When its server provides activity recording,
 
 Use **Previous** and **Next** to move one occurrence at a time, or drag **Activity position** to seek. Focus the position control and use the arrow keys to step with the keyboard. Repeated activities and retries have separate execution identities; the selected occurrence determines the details you inspect.
 
-Choose **Play** to advance automatically and **Pause** to stop. **Presentation pace** offers 0.5×, 1×, 2× and 4×; 1× shows one activity step per second. The original timestamps and recorded waits remain unchanged. Manual navigation, explicit Activity inspection and switching away from the run pause playback. At the end of an available segment, **Replay** starts again only when you choose it.
+Choose **Play** to advance automatically and **Pause** to stop. **Presentation pace** offers 0.5×, 1×, 2× and 4×; 1× shows one activity step per second. The original timestamps and recorded waits remain unchanged. Manual navigation, explicit Activity inspection and switching away from the run pause playback. After the last recorded activity, **Replay** starts again only when you choose it.
 
-Playback keeps its recorded range while a live run continues. Pause and choose **Include new history** to include subsequent observations. **Refresh playback** checks the available range again. Playback does not execute activities or change the running workflow.
+Playback keeps its recorded range while a live run continues. Choose **Load new steps** when the run has recorded more; that pauses playback. Playback does not execute activities or change the running workflow.
 
-The controls describe missing, partial or unavailable recording and stop at known gaps. Direct scrubbing needs a known, supported position range. Missing diagram material does not remove readable timeline facts. Recorded order alone does not establish a causal route or reconstruct earlier workflow state; captured values still depend on recording policy and your current access.
+**Partial recording** appears when the first part of a run was removed, so playback starts at a later step. The controls also say when recording is missing or unavailable. Direct scrubbing needs a known, supported position range. Missing diagram material does not remove readable timeline facts. Recorded order alone does not establish a causal route or reconstruct earlier workflow state; captured values still depend on the recording settings and your current access.
 
 ## What Studio looks like
 

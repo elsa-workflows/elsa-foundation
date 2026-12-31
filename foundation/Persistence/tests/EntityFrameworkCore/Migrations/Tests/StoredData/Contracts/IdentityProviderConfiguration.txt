@@ -1,0 +1,76 @@
+identity_global_provider_configurations.PermissionPropagation
+  0 ImmediateServerSide
+  1 TokenRefreshBoundary
+identity_global_provider_configurations.SettingsJson (settings)
+  $[][]: string
+identity_global_provider_configurations.SettingsJson (connections)
+  $[].Admission.DefaultRoleIds[]: string
+  $[].Admission.Matcher: string
+  $[].Admission.Type: string
+  $[].ArchivedAt: string (date and time)
+  $[].DisplayName: string
+  $[].DisplayOrder: integer
+  $[].Enabled: boolean
+  $[].Id: string
+  $[].Key: string
+  $[].OverridesDeployment: boolean
+  $[].Preferred: boolean
+  $[].Protocol: string
+  $[].Secrets.*.Name: string
+  $[].Secrets.*.Scope: string
+  $[].Secrets.*.TypeName: string
+  $[].Settings.*: string
+identity_global_provider_configurations.SettingsJson (connection proofs)
+  $.Format: integer
+  $.Key: string
+  $.Proofs[].AuthenticationSessionId: string
+  $.Proofs[].CredentialBinding: string
+  $.Proofs[].ExternalLinkRevision: string
+  $.Proofs[].Issuer: string
+  $.Proofs[].MaterialRevision: string
+  $.Proofs[].ObservedAt: string (date and time)
+  $.Proofs[].RecordId: string
+  $.Proofs[].RedirectUri: string
+  $.Proofs[].SecurityVersion: string
+  $.Proofs[].SessionProvider: string
+  $.Proofs[].Subject: string
+  $.Proofs[].UserId: string
+  $.Tenant: string
+identity_provider_configurations.PermissionPropagation
+  0 ImmediateServerSide
+  1 TokenRefreshBoundary
+identity_provider_configurations.SettingsJson (settings)
+  $[][]: string
+identity_provider_configurations.SettingsJson (connections)
+  $[].Admission.DefaultRoleIds[]: string
+  $[].Admission.Matcher: string
+  $[].Admission.Type: string
+  $[].ArchivedAt: string (date and time)
+  $[].DisplayName: string
+  $[].DisplayOrder: integer
+  $[].Enabled: boolean
+  $[].Id: string
+  $[].Key: string
+  $[].OverridesDeployment: boolean
+  $[].Preferred: boolean
+  $[].Protocol: string
+  $[].Secrets.*.Name: string
+  $[].Secrets.*.Scope: string
+  $[].Secrets.*.TypeName: string
+  $[].Settings.*: string
+identity_provider_configurations.SettingsJson (connection proofs)
+  $.Format: integer
+  $.Key: string
+  $.Proofs[].AuthenticationSessionId: string
+  $.Proofs[].CredentialBinding: string
+  $.Proofs[].ExternalLinkRevision: string
+  $.Proofs[].Issuer: string
+  $.Proofs[].MaterialRevision: string
+  $.Proofs[].ObservedAt: string (date and time)
+  $.Proofs[].RecordId: string
+  $.Proofs[].RedirectUri: string
+  $.Proofs[].SecurityVersion: string
+  $.Proofs[].SessionProvider: string
+  $.Proofs[].Subject: string
+  $.Proofs[].UserId: string
+  $.Tenant: string

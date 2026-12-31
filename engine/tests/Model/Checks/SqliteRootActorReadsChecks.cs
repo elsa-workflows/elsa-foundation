@@ -1,0 +1,248 @@
+using System.Data.Common;
+using Elsa.Workflows.Engine.Testing;
+using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Persistence.Sqlite;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using ActorCore = Elsa.Actors.Core;
+
+namespace Elsa.Workflows.Engine.Model.Checks;
+
+internal static partial class SqliteHostLifetimeChecks
+{
+    private const string ActorReadsKind = "sqlite-root-actor-reads";
+
+    internal static async Task<int> RunActorReadsAsync()
+    {
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var token = budget.Token;
+        var directory = Directory.CreateTempSubdirectory(ActorReadsKind);
+        try
+        {
+            var file = Path.Combine(directory.FullName, "reads.db");
+            var foundation = new SqliteEmbeddedFoundation(file, "retention-policy-reads", ActorReadsKind);
+            await foundation.InstallAsync(token);
+            var tenant = EmbeddedActorTenant.Bind(ActorReadsKind);
+            var other = ContractScopes.Bind("reads-other");
+            var reads = SqliteEmbeddedHosting.CreateFoundationReads(file, pageSize: 1);
+            var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ActorReadsKind,
+                (_, _, kind) => kind == ActorCore.Kinds.Delete, cancellationToken: token);
+            var reader = new ComposedStore(() => OpenDb(file));
+            var first = await AdmitAsync(tenant, "first", "nul");
+            var escaped = await AdmitAsync(tenant, "escaped", "escaped");
+            var parked = await AdmitAsync(tenant, "parked", "park");
+            var hidden = await AdmitAsync(other, "hidden", "nul");
+            await reader.PrepareOwnerAsync(token);
+            reader.BindWorkerNode();
+            var pending = await CheckCreatorRollbackAsync(file, tenant.Tenant, first, token);
+            Require((await reader.LoadAsync([pending, pending], token)).Count == 0,
+                "the batched SQLite load recognizes an admitted birth before its first checkpoint");
+            Require((await reader.LoadAsync([pending, InstanceRef.In(0, "unadmitted").Id], token)).Count == 0,
+                "the batched SQLite load reads an actor without a birth as absent");
+            await using var host = SqliteNode.Over(file, ActorReadsKind, new ActorReadsProbe(),
+                reason => throw new InvalidOperationException(reason), Loops);
+            await host.StartAsync(token);
+            foreach (var root in new[] { first, escaped, parked })
+                await WaitForRootAsync(reader, tenant.Tenant, root, 1, token);
+            await WaitForRootAsync(reader, other.Tenant, hidden, 1, token);
+            Require(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(parked), "poison", "fail", cancellationToken: token) is
+                { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the actor read fixture admits the Park-causing input");
+            await WaitForRootAsync(reader, tenant.Tenant, parked, 2, token);
+            var parkedImage = (await reader.ReadFirstRootAsync(tenant.Tenant, parked.Id, token))!;
+            var loaded = (await reader.LoadAsync([parkedImage.Actor.Id, pending, parkedImage.Actor.Id], token)).OrderBy(row => row.Revision).ToArray();
+            Require(loaded is [{ Status: InstanceStatus.Running, Revision: 1 } running, { Status: InstanceStatus.Faulted, Revision: 2 } faulted] &&
+                faulted.Id == parkedImage.Actor.Id && faulted.DispatchReference() == parked.Id &&
+                running.Id == pending && running.DispatchReference() == first.Id,
+                "one batched SQLite load restores the exact Parked and Running roots, each once");
+
+            // Spec 1266: the inspection read of an ordinary root's committed state, under the host's bound scope.
+            var committed = (ActorCore.IActorCommittedStateReads)reads;
+            Require(await committed.ReadCommittedStateAsync(tenant, first, token) is { Status: ActorCore.ActorStatus.Running, Parked: false } &&
+                await committed.ReadCommittedStateAsync(tenant, parked, token) is { Status: ActorCore.ActorStatus.Faulted, Parked: true },
+                "the committed-state read returns an ordinary root's status and Park");
+            Require(await committed.ReadCommittedStateAsync(tenant, hidden, token) is null &&
+                await committed.ReadCommittedStateAsync(other, first, token) is null &&
+                await committed.ReadCommittedStateAsync(EmbeddedActorTenant.Isolate(tenant, "test-run"), first, token) is null &&
+                await committed.ReadCommittedStateAsync(tenant, new ActorCore.ActorRef("missing"), token) is null,
+                "the committed-state read answers only the scope's own ordinary roots");
+
+            var unrestricted = new ActorCore.ActorQuery(Type: ActorReadsKind);
+            var page = await reads.ListAsync(tenant, unrestricted, cancellationToken: token);
+            Require(page is { Items.Count: 1, Next: not null, AsOf: > 0 }, "the list returns its first bounded page with the SQLite snapshot clock");
+            await ExpectFailureAsync<ArgumentException>(() => reads.ListAsync(other, unrestricted, page.Next, token).AsTask(),
+                "the actor-list cursor cannot be reused by a different tenant");
+            await ExpectFailureAsync<ArgumentException>(() => reads.ListAsync(tenant,
+                unrestricted with { Parked = true }, page.Next, token).AsTask(), "the actor-list cursor binds the query filters");
+            var all = await ListAsync(tenant, unrestricted);
+            Require(all.Select(row => row.Header.Ref.Id).SequenceEqual(new[] { first.Id, escaped.Id, parked.Id }.Order(StringComparer.Ordinal)) &&
+                (await ListAsync(other, unrestricted)).Select(row => row.Header.Ref).SequenceEqual([hidden]),
+                "actor-list keyset pages use ordinal order and expose only the tenant's roots");
+            Require((await ListAsync(tenant, unrestricted with { Parked = true, Status = ActorCore.ActorStatus.Faulted })).Single().Header.Ref == parked &&
+                (await ListAsync(tenant, unrestricted with { Parked = false, Status = ActorCore.ActorStatus.Running })).Count == 2,
+                "status and Park filters use committed projection metadata");
+            Require((await ListAsync(tenant, unrestricted with { Labels = new Dictionary<string, string> { ["key\0"] = "a\0b", ["group"] = "example" } }))
+                    .Select(row => row.Header.Ref).SequenceEqual([first]) &&
+                (await ListAsync(tenant, unrestricted with { Labels = new Dictionary<string, string> { ["key\0"] = "a\\u0000b" } }))
+                    .Select(row => row.Header.Ref).SequenceEqual([escaped]) &&
+                (await ListAsync(tenant, unrestricted with { Labels = new Dictionary<string, string> { ["KEY\0"] = "a\0b" } })).Count == 0,
+                "label conjunction and ordinal matching distinguish escaped NUL, literal backslash and case");
+            var counts = (ActorCore.IActorLabelCounts)reads;
+            Require(await counts.CountByLabelAsync(tenant, ActorReadsKind, "group", token) is { Counts: { Count: 1 } groups, Unlabelled.Count: 0 } &&
+                groups["example"] == 3, "a count by label takes every actor of the tenant and none of another");
+            Require((await counts.CountByLabelAsync(tenant, ActorReadsKind, "key\0", token)).Counts is { Count: 3 } keys &&
+                keys["a\0b"] == 1 && keys["a\\u0000b"] == 1 && keys["park"] == 1, "a count by label keeps an escaped NUL and a literal backslash apart");
+            Require(await counts.CountByLabelAsync(tenant, ActorReadsKind, "GROUP", token) is { Counts.Count: 0, Unlabelled: var without } &&
+                without.Select(view => view.Header.Ref).ToHashSet().SetEquals([first, escaped, parked]),
+                "actors without the label are returned instead of counted");
+            Require((await ListAsync(tenant, new(Type: ActorReadsKind.ToUpperInvariant()))).Count == 0,
+                "the actor type filter uses ordinal equality");
+
+            var journal = await reads.TailAsync(tenant, first, cancellationToken: token);
+            Require(journal is { Items.Count: 1, Next: not null, AsOf: > 0 }, "the actor journal returns one entry and a cursor within the checkpoint");
+            await ExpectFailureAsync<ArgumentException>(() => reads.TailAsync(other, first, journal.Next, token).AsTask(),
+                "the actor journal cursor is tenant-bound");
+            await ExpectFailureAsync<ArgumentException>(() => reads.TailAsync(tenant, escaped, journal.Next, token).AsTask(),
+                "the actor journal cursor is reference-bound");
+            var entries = new List<ActorCore.JournalEntry>();
+            ActorCore.PageToken? last = null;
+            while (journal.Items is [var entry] && journal.Next is { } tokenAfter)
+            {
+                entries.Add(entry);
+                last = tokenAfter;
+                journal = await reads.TailAsync(tenant, first, last, token);
+            }
+            Require(entries.Where(entry => entry.Entry.Contains("\"Step\"", StringComparison.Ordinal))
+                    .SequenceEqual([new(1, "{\"Step\":\"start-first\"}"), new(1, "{\"Step\":\"start-second\"}")]) &&
+                entries.Select(entry => entry.CommitOrdinal).SequenceEqual(Enumerable.Range(0, entries.Count).Select(index => (int?)index)) &&
+                journal is { Items.Count: 0, Next: null, AsOf: > 0 } &&
+                await reads.TailAsync(other, first, cancellationToken: token) is { Items.Count: 0, AsOf: > 0 },
+                "journal paging resumes exactly within one revision and keeps other tenants' journals empty");
+
+            Require(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(first), "finish", "finish", cancellationToken: token) is
+                { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the fixture admits its next journal checkpoint");
+            await WaitForRootAsync(reader, tenant.Tenant, first, 2, token);
+            var terminal = (await reader.ReadFirstRootAsync(tenant.Tenant, first.Id, token))!;
+            Require(terminal is { Status: InstanceStatus.Finished, TerminalAt: > 0 } &&
+                await reads.TailAsync(tenant, first, last, token) is { Items: [{ Revision: 2, CommitOrdinal: 0 }], Next: not null },
+                "the previously caught-up journal cursor resumes at the new checkpoint");
+            Require((await ListAsync(tenant, unrestricted with { Status = ActorCore.ActorStatus.Finished, To = terminal.TerminalAt - 1 })).Count == 0 &&
+                (await ListAsync(tenant, unrestricted with { Status = ActorCore.ActorStatus.Finished, To = terminal.TerminalAt })).Single().Header.Ref == first,
+                "the time filter includes the exact terminal time");
+            await RetentionPolicyChecks.CheckAsync(foundation.RetentionPolicies, tenant, other, () => OpenDb(file), terminal.TerminalAt!.Value, token);
+            var finished = (await reads.GetAsync(tenant, first, token))!;
+            Require(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(first), "delete", ActorCore.Kinds.Delete,
+                Json.Write(new ActorCore.OperatorCommand(finished.Selection!, ExpectedTarget: first)), cancellationToken: token) is
+                { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the SQLite actor reader supplies the exact terminal selection for retirement");
+            while (await reads.GetAsync(tenant, first, token) is not null) await Task.Delay(25, token);
+            Require((await ListAsync(tenant, unrestricted)).All(row => row.Header.Ref != first) &&
+                await reads.TailAsync(tenant, first, last, token) is { Items.Count: 0, AsOf: > 0 } &&
+                (await reader.LoadAsync([pending], token)).Count == 0,
+                "retirement removes the actor from lists, journal observations and worker loads");
+            await host.StopAsync(token);
+            Require(host.LastError is null, "the SQLite read fixture owner stops cleanly");
+            return 0;
+
+            async Task<ActorCore.ActorRef> AdmitAsync(ActorCore.BoundScope scope, string id, string definition) => (await ingress.SendAsync(scope,
+                new ActorCore.Target.Start(new(ActorReadsKind, definition)), id, ActorCore.Kinds.Start, cancellationToken: token)).Actor!.Value;
+
+            async Task<List<ActorCore.ActorView>> ListAsync(ActorCore.BoundScope scope, ActorCore.ActorQuery query)
+            {
+                var items = new List<ActorCore.ActorView>();
+                ActorCore.PageToken? after = null;
+                do
+                {
+                    var next = await reads.ListAsync(scope, query, after, token);
+                    items.AddRange(next.Items);
+                    after = next.Next;
+                } while (after is not null);
+                return items;
+            }
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    private static async Task<string> CheckCreatorRollbackAsync(string file, string tenant, ActorCore.ActorRef actor, CancellationToken token)
+    {
+        await using var db = OpenDb(file);
+        var admitted = await db.Messages.FromSqlInterpolated($"""
+            SELECT m.* FROM "elsa_engine_message" m JOIN "elsa_engine_root" b ON b."Creator" = m."Id"
+                AND b."Actor" = m."Target" AND b."Partition" = m."Partition"
+            WHERE b."Tenant" = {tenant} AND b."Reference" = {actor.Id} AND m."InboxScope" = 0 AND NOT m."Done"
+            """).AsNoTracking().SingleAsync(token);
+        var creator = FormatFixture.DecodeCreator(admitted);
+        var drift = new CreatorRouteDrift(admitted.Target);
+        var store = new ComposedStore(() => OpenDb(file, drift));
+        await store.PrepareOwnerAsync(token);
+        store.BindWorkerNode();
+
+        var leaseTime = TimeSpan.FromSeconds(10);
+        var lease = await store.TakeAsync(admitted.Partition, "creator-bind-probe", leaseTime, token)
+            ?? throw new InvalidOperationException("The creator-bind probe did not take its fence.");
+        var turn = FormatFixture.Birth(tenant, actor.Id, creator, "null");
+        var batch = new CommitBatch(admitted.Partition, lease.Epoch, lease.Position, leaseTime, false, [turn], [], []);
+        drift.Armed = true;
+        var refused = await store.CommitAsync(batch, token);
+        Require(drift.Altered && !refused.Landed &&
+            await db.Messages.AnyAsync(row => row.Id == admitted.Id && row.InboxScope == 0 && !row.Done && row.ReplyTo == admitted.ReplyTo, token) &&
+            !await db.Instances.AnyAsync(row => row.Id == admitted.Target, token) &&
+            !await db.Journal.AnyAsync(row => row.Actor == admitted.Target, token) &&
+            await db.Partitions.Where(row => row.Id == admitted.Partition).Select(row => row.Position).SingleAsync(token) == lease.Position,
+            "a changed creator envelope rolls back the fenced delete, checkpoint and journal and keeps the creator pending");
+        await store.ReleaseAsync(admitted.Partition, lease.Epoch, token);
+        return admitted.Target;
+    }
+
+    /// <summary>
+    /// Changes the start's reply address after the turn is prepared, inside the commit's transaction. The fingerprint doesn't
+    /// include that address, so only the comparison of the whole message can refuse the turn.
+    /// </summary>
+    private sealed class CreatorRouteDrift(string actor) : DbCommandInterceptor
+    {
+        internal bool Armed { private get; set; }
+        internal bool Altered { get; private set; }
+
+        // The commit prepares with reads in its own transaction, so its first command that updates is the commit itself.
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (!Armed || Altered || !command.CommandText.Contains("UPDATE", StringComparison.Ordinal)) return result;
+            using var change = ((SqliteConnection)command.Connection!).CreateCommand();
+            change.Transaction = (SqliteTransaction)command.Transaction!;
+            change.CommandText = """UPDATE "elsa_engine_message" SET "ReplyTo" = $route WHERE "Target" = $actor AND "InboxScope" = 0""";
+            change.Parameters.AddWithValue("$actor", actor);
+            change.Parameters.AddWithValue("$route", ReplyTo.Of("creator-bind-probe", "another-registration", long.MaxValue));
+            Altered = await change.ExecuteNonQueryAsync(cancellationToken) == 1;
+            return result;
+        }
+    }
+
+    private sealed class ActorReadsProbe : ActorCore.IActorType
+    {
+        public string Type => ActorReadsKind;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
+        {
+            if (turn.StartSettings is not null)
+            {
+                turn.SetHeader(turn.Header.TypeData, new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["group"] = "example",
+                    ["definition"] = turn.Header.TypeData switch { "nul" => "a\0b", "escaped" => "a\\u0000b", _ => turn.Header.TypeData },
+                    ["key\0"] = turn.Header.TypeData switch { "nul" => "a\0b", "escaped" => "a\\u0000b", _ => "park" }
+                });
+                turn.Record(new { Step = "start-first" });
+                turn.Record(new { Step = "start-second" });
+                turn.State = "null";
+            }
+            else if (turn.Inbox.Any(input => input.Kind == "fail")) throw new InvalidOperationException("Park from actor read fixture.");
+            else if (turn.Inbox.Any(input => input.Kind == "finish")) turn.End(ActorCore.ActorStatus.Finished);
+            return ValueTask.CompletedTask;
+        }
+    }
+}

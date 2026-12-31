@@ -1,0 +1,24 @@
+#nullable enable
+Elsa.Activities.Scripting.Activities.RunJavaScript
+Elsa.Activities.Scripting.Activities.RunJavaScript.Arguments.get -> System.Text.Json.JsonElement
+Elsa.Activities.Scripting.Activities.RunJavaScript.Arguments.set -> void
+Elsa.Activities.Scripting.Activities.RunJavaScript.PossibleOutcomes.get -> System.Collections.Generic.ICollection<string!>?
+Elsa.Activities.Scripting.Activities.RunJavaScript.PossibleOutcomes.set -> void
+Elsa.Activities.Scripting.Activities.RunJavaScript.RunJavaScript(Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptScriptEvaluator! evaluator, Elsa.Activities.IActivityExecutionSettings! settings, Elsa.Expressions.Core.Contracts.IExecutionWarningSink! warnings, Elsa.Activities.IActivityVariables? variables = null, Elsa.Activities.IActivityWorkflowState? workflowState = null) -> void
+Elsa.Activities.Scripting.Activities.RunJavaScript.Script.get -> string!
+Elsa.Activities.Scripting.Activities.RunJavaScript.Script.set -> void
+Elsa.Activities.Scripting.Activities.RunJavaScriptResult
+Elsa.Activities.Scripting.Activities.RunJavaScriptResult.<Clone>$() -> Elsa.Activities.Scripting.Activities.RunJavaScriptResult!
+Elsa.Activities.Scripting.Activities.RunJavaScriptResult.Equals(Elsa.Activities.Scripting.Activities.RunJavaScriptResult? other) -> bool
+Elsa.Activities.Scripting.Activities.RunJavaScriptResult.RunJavaScriptResult(System.Text.Json.JsonElement? value) -> void
+Elsa.Activities.Scripting.Activities.RunJavaScriptResult.Value.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Scripting.ActivitiesScriptingFeature
+Elsa.Activities.Scripting.ActivitiesScriptingFeature.ActivitiesScriptingFeature() -> void
+Elsa.Activities.Scripting.ActivitiesScriptingFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+const Elsa.Activities.Scripting.Activities.RunJavaScript.ActivityType = "Elsa.RunJavaScript" -> string!
+const Elsa.Activities.Scripting.Activities.RunJavaScript.PossibleOutcomesInputKey = "possibleOutcomes" -> string!
+override Elsa.Activities.Scripting.Activities.RunJavaScriptResult.Equals(object? obj) -> bool
+override Elsa.Activities.Scripting.Activities.RunJavaScriptResult.GetHashCode() -> int
+override Elsa.Activities.Scripting.Activities.RunJavaScriptResult.ToString() -> string!
+static Elsa.Activities.Scripting.Activities.RunJavaScriptResult.operator !=(Elsa.Activities.Scripting.Activities.RunJavaScriptResult? left, Elsa.Activities.Scripting.Activities.RunJavaScriptResult? right) -> bool
+static Elsa.Activities.Scripting.Activities.RunJavaScriptResult.operator ==(Elsa.Activities.Scripting.Activities.RunJavaScriptResult? left, Elsa.Activities.Scripting.Activities.RunJavaScriptResult? right) -> bool

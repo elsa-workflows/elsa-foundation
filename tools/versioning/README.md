@@ -2,7 +2,7 @@
 
 Computes every package's version, the affected set and each package's input fingerprint for one commit, against
 one revision of the last-published record
-([spec 150](../../specs/150-package-version-computation/spec.md),
+([spec 150](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/150-package-version-computation/spec.md),
 [ADR 0067](../../docs/adr/0067-package-versioning-uses-two-lines-with-computed-patch.md)). Packing (#2080) and
 publishing (#2082) read its output; it packs, pushes and records nothing itself. The publisher beside it does the
 pushing and the recording, and the Packages workflow runs it ([Publishing](#publishing)).
@@ -31,12 +31,35 @@ default, `auto`, is what publishing uses.
 | 1 | A publish gate refused: monotonicity (FR-012), or forward-only (FR-021), which includes a latest publish missing from the repository. Nothing may be published. |
 | 2 | Invalid input: usage, an unreadable record, a stale, unknown-schema or underivable dependency map, a `--dataset` source the commit cannot serve, a record entry whose commit is missing, an import it cannot resolve, a force-advance naming no package, a package twice, a package the commit lacks, or no reason. |
 
+## Public API baselines
+
+Each library that references PublicApiAnalyzers owns a pair under
+[`eng/public-api/<MSBuildProjectName>/`](../../eng/public-api). The folder uses the project filename
+without `.csproj`, even when the package ID differs. Move it with a project rename and remove it
+when retiring the library. Moving a project without renaming it needs no baseline change.
+
+Run these commands from the repository root.
+
+```sh
+python3 tools/versioning/public_api.py foundation/Api/src/Capabilities/Core/Elsa.Api.Capabilities.Core.csproj
+python3 tools/versioning/public_api.py --check
+```
+
+The first command creates the pair for a new library or updates its unshipped changes from compiler
+diagnostics. Review the diff before committing. Omitting project paths updates all tracked libraries.
+The read-only inventory check evaluates MSBuild without compiling and rejects missing, orphaned,
+shared or misdirected baselines. Builds still check the public signatures. Only the
+[release process](../../docs/contributing/releasing.md) promotes changes into the shipped baseline.
+
+The calculator includes the two files in the owning project's inputs, including when a tool carries
+that library. It still reads project-local files in historical commits.
+
 ## What it reads
 
 Only git objects: the commit being built, the commit each record entry names, and the
 [dependency map](../../docs/maps/README.md#dependency-map-dataset) for each of them, which is its sole source of
 package ids, version lines, project paths, ownership and the packages each nuspec lists. A commit from before
-[spec 259](../../specs/259-derived-dependency-map/spec.md) carries the map committed at `docs/maps/dependency-map.json`,
+[spec 259](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/259-derived-dependency-map/spec.md) carries the map committed at `docs/maps/dependency-map.json`,
 and the calculator reads that copy as it is, so the inputs recorded for those publishes never move. Any other commit
 has the map derived from its own tree by the scan the maps generator runs (`tools/maps/Elsa.Maps.Projects`): its project
 files, `Directory.Build.props` files, `VersionLines.props`, `Directory.Packages.props` and lock files. A tree the scan
@@ -60,14 +83,14 @@ Each line's `major.minor` comes from `ElsaVersion` (Line B) and `ElsaContractsVe
   "schema_version": 1,
   "last_publish_commit": "<the main commit the most recent publish was built from>",
   "packages": [
-    { "package_id": "Elsa.Tasks", "version": "4.0.7-preview", "commit": "<the commit that version was built from>" }
+    { "package_id": "Elsa.Tasks", "version": "4.0.7-preview", "commit": "<the commit that version was built from>", "released_version": "4.0.6" }
   ]
 }
 ```
 
 Entries are ordered by package id and never removed; package ids compare case-insensitively, as a feed compares
 them. Commits are full lowercase object ids. `last_publish_commit` is null only while there are no entries, before
-the first publish. Reading is strict: an unknown schema version or property, a duplicate id, or a malformed version
+the first publish. `released_version` is the last stable release; a package that never had one lacks it. Reading is strict: an unknown schema version or property, a duplicate id, or a malformed version
 or commit is refused. `PublishedVersions.Serialize()` is the one serialization.
 
 ## Output (schema 1)
@@ -109,7 +132,7 @@ directly, and each the dependency map records as a pinned-transitive edge, a pac
 dependencies whose pin `CentralPackageTransitivePinningEnabled` writes into its nuspec. So a pin bump advances exactly
 the packages whose nuspec lists that package, and a package whose set of pinned-transitive edges changes advances
 although no pin moved; a reason such as `Directory.Packages.props: Microsoft.OpenApi, pinned transitively (changed)`
-names the edge. Spec 150's [Decisions](../../specs/150-package-version-computation/spec.md#decisions) record exactly
+names the edge. Spec 150's [Decisions](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/150-package-version-computation/spec.md#decisions) record exactly
 which files those are, and the rules on top: Line A moving as one, tool packages, and a major change reaching the
 packages that reference it.
 
@@ -139,16 +162,13 @@ dotnet build Elsa.Server.pack.slnf -c Release -p:CustomBeforeDirectoryBuildProps
 dotnet pack Elsa.Server.pack.slnf -c Release --no-build -p:CustomBeforeDirectoryBuildProps="$PWD/package-versions.props"
 ```
 
-The Docker Images workflow builds the Workbench image through the same file, so the image's Elsa assemblies and its
+Release images builds the Foundation host image through the same file, so the image's Elsa assemblies and its
 `deps.json` carry the versions the feed does (#2084). Its restore reads the file too: `deps.json` takes a project
-reference's version from the restore, not the build. Images are built only for main (#2751), and the image build
-does not plan again - planning twice for the same commit would race the Packages workflow's own plan and write-back
-to `publish-state` (spec 150 FR-020) - it instead takes the file the Packages run for that commit already produced,
-from that run's `elsa-foundation-nuget-packages` artifact, so its Elsa package versions are exactly what Packages
-computed (and, on a publish, exactly what it wrote to the feed).
+reference's version from the restore, not the build. It does not plan again. It takes the file from the
+`elsa-foundation-nuget-packages` artifact of the Packages run that built the same commit.
 
 The file sets `ElsaVersionComputationCommit`, and for each packable project, selected by project name,
-`ElsaComputedPackageVersion` and `ElsaInputFingerprint`. [`PackageVersioning.props`](../../PackageVersioning.props) at
+`ElsaComputedPackageVersion`, `ElsaInputFingerprint` and, after a stable release, `ElsaReleasedPackageVersion`. [`PackageVersioning.props`](../../PackageVersioning.props) at
 the repository root reads them for every project under `src/`, and makes the computed version both the package's and
 its assemblies' version. The file is a pure function of its inputs and is
 never committed, so the calculator never reads it as an input; a hook rather than an import in the root build files,
@@ -163,6 +183,7 @@ because the calculator refuses an import whose path it cannot resolve statically
   branch carries `branch-<name>`: a leading `refs/heads/` dropped, lowercased, every run of characters other than
   `a-z` and `0-9` made one `-`, `-` trimmed from both ends, cut to 40 characters and trimmed again. `feat/Issue_2080`
   gives `4.0.9-branch-feat-issue-2080`. No `main` build carries that prefix, and it sorts below `preview`.
+  A [preview fix](#preview-fix) carries `fix.<preview>.<fix>`, such as `4.0.9-fix.4001.1`.
   [`PrereleaseLabel`](Elsa.Versioning.Calculator/PrereleaseLabel.cs) is the one implementation. A branch build packs
   for CI artifacts and never pushes: its label names the branch, not the commit.
 - **Ranges (FR-007), on Elsa packages only.** Every range on a project reference stops below its floor's
@@ -173,14 +194,30 @@ because the calculator refuses an import whose path it cannot resolve statically
   Every one of these effects is gated on this file's own `ElsaVersionComputationCommit`: a pack that does not import
   it - a dev pack, or a local pack with only a global `/p:Version` - bounds nothing and carries no fingerprint, the
   same shape packing has always had.
+- **Version step.** A package that had a stable release is compared with it by the .NET SDK's package validation, and the
+  pack fails when its version step is smaller than the change to its public API ([ADR 0067](../../docs/adr/0067-package-versioning-uses-two-lines-with-computed-patch.md)):
+  - the same `major.minor`: no change to the public API;
+  - a higher minor: additions only;
+  - a higher major: anything.
+
+  To fix it, undo the change or raise `ElsaVersion` (`ElsaContractsVersion` for Line A) in `VersionLines.props`. A type marked
+  `[Experimental]` may change in a minor release, which the check does not know: accept such a change in a reviewed
+  [`CompatibilitySuppressions.xml`](https://learn.microsoft.com/dotnet/fundamentals/apicompat/overview) in the
+  project's folder, written by packing with `-p:ApiCompatGenerateSuppressionFile=true`. The check compares types and
+  members. It does not see a changed constant or default value, which the diff of the public API files shows, nor a
+  changed attribute, such as `[Obsolete]` that became an error.
+
+  The check holds for previews too, so a change that needs a higher minor shows up in the first nightly run after it.
+  Before a package's first release there is nothing to compare. The release comes from NuGet.org, and a missing one fails the restore.
+  [`Directory.Build.targets`](../../Directory.Build.targets) sets it up; `PackagePublicApiStepTests` proves it on real packs.
 - **Fingerprint and source commit (FR-018).** The fingerprint is `elsa-input-fingerprint.json` at the package root,
   `{"schema_version":1,"fingerprint":"sha256:<hex>"}`: NuGet has no custom nuspec metadata, and silently drops an
   element it does not know. The source commit is the nuspec's `<repository commit="…"/>`, and the pack fails unless
   it is the commit the working tree holds.
 
 Without the file, a pack is a dev pack: every package under `src/` is `<its line's major.minor>.0-dev`, which sorts
-below every computed version, and carries no fingerprint. Its assemblies keep the SDK's default version, so a dev
-build's activity versions and assembly-qualified names are what they were before package versions were computed.
+below every computed version, and carries no fingerprint. Its assemblies carry that version too, so the activity
+versions of a source build run on every published host of the same line (ADR 0101 section 1).
 Projects outside `src/` are left as their own properties have them. Nothing else may set `PackageVersion`, nor, with
 the file, `Version`; the build fails when something did, except that without the file a global `/p:Version` becomes
 the package version, so a local pack can still name one. `packages.yml` passes none (FR-005).
@@ -194,7 +231,7 @@ protocol) and the record branch (`IPublishState`, git) behind interfaces; the wo
 
 ```bash
 dotnet run --project tools/versioning/Elsa.Versioning.Publisher -- plan \
-  --ref "$GITHUB_REF" --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/versions" [--bootstrap true|false] \
+  --ref "$GITHUB_REF" --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/versions" [--bootstrap true|false] [--candidate true|false] \
   [--force-advance <ids> --force-reason <text>] [--github-output <file>] [--summary <file>] [--remote origin]
 dotnet run --project tools/versioning/Elsa.Versioning.Publisher -- publish \
   --ref "$GITHUB_REF" --commit "$GITHUB_SHA" --plan-dir "$RUNNER_TEMP/versions" \
@@ -204,30 +241,30 @@ dotnet run --project tools/versioning/Elsa.Versioning.Publisher -- publish \
 Both exit 0 when done, 1 when they refused or a publish failed, and 2 on invalid input. An empty `--force-advance`
 with an empty `--force-reason` means none, so the workflow passes its dispatch inputs as they are.
 
-On a push to `main` the pack job runs neither command until the same commit's CI push run has succeeded
-([`tools/ci/await_ci_result.py`](../ci/await_ci_result.py), #4002). A CI run that fails, or is cancelled by a newer
-push, fails the Packages run before anything is packed: nothing reaches the feed, `publish-state` is not written, and
-`docker.yml` admits no image build for the commit. The newer commit's own run then publishes every change the refused
-one would have (FR-020). Manual runs do not wait; the operator chose the commit. If no CI push run for the commit ever
-appears, the gate waits out its budget (85 minutes in the workflow) and fails; publish it with a manual run.
+The workflow runs nightly on `main` and by hand; a push to `main` does not start it. The nightly run packs what a publish
+would push, as a check, and publishes nothing. Release images builds from the artifact of a manual
+run with `publish` or `candidate`. Those runs, and one with `bootstrap`, refuse at once unless `Build & test` has
+passed on their commit (#4002).
 
-**`plan`**, the pack job's first publisher step (after the CI gate on a push), asks the remote whether `publish-state` exists (an unanswered question fails;
+**`plan`**, the pack job's first publisher step, asks the remote whether `publish-state` exists (an unanswered question fails;
 it is never taken for "no") and decides the run's mode:
 
 | Run | `publish-state` | Mode | Computed against | Pushes |
 |---|---|---|---|---|
-| Any branch but `main` | either | `branch` | the newest record revision whose latest publish the commit descends from, else an empty record | never (FR-008) |
+| Any other branch | either | `branch` | the newest record revision whose latest publish the commit descends from, else an empty record | never (FR-008) |
 | `main` | absent | `dry-run` | an empty record: the bootstrap's versions | nothing; the job summary says the bootstrap is pending |
 | `main`, `bootstrap: true` | absent | `bootstrap` | an empty record | every package, then creates the record |
 | `main` | exists | `publish` | its tip | the affected set |
+| `preview-fix/*` | exists | `preview-fix` | as `branch` | the affected set, without recording it |
 
 The bootstrap is refused off `main` and once `publish-state` exists. The plan writes `plan.json`, the calculator's
 `computation.json`, its `package-versions.props` for the branch, and `packages.slnf`, a solution filter holding
 exactly the affected set, which the workflow restores, builds and packs through the props file into `nuget/`.
 
-**`publish`**, the publish job, pushes only for a plan of `main` in the `publish` or `bootstrap` mode. Before pushing
-anything it asks the remote for `publish-state` again, and refuses when a publish finds it moved since the plan (the
-versions may no longer be the ones to publish) or the bootstrap finds it existing; it recomputes and requires the
+**`publish`**, the publish job, pushes only for a plan of `main` in the `publish` or `bootstrap` mode, or for a
+[preview fix](#preview-fix). Before pushing anything it asks the remote for `publish-state` again, and refuses when a
+publish finds it moved since the plan (the versions may no longer be the ones to publish) or the bootstrap finds it
+existing; it recomputes and requires the
 calculator's output to be the plan's bytes, which runs the forward-only gate (FR-021) again; and it requires the
 packages to be exactly the affected set, each at its computed version with its computed fingerprint. Then:
 
@@ -254,7 +291,7 @@ unsigned pre-cutover package with different bytes, use the [historical recovery 
 The next run must see the same inputs for those
 packages; if a later commit changed one of them before any run recorded it, the feed's copy no longer matches and
 the publish fails as a collision for [operator repair](#repair) (FR-019, #2083). A bootstrap that stops part way **after a successful write-back**
-leaves `publish-state` in place, and the next push to `main` publishes the remainder at their first versions.
+leaves `publish-state` in place, and the next publish from `main` publishes the remainder at their first versions.
 If an initial PUT was accepted but read-back or the first write-back failed while the remote record is absent, follow the [first-bootstrap recovery procedure](#verify-a-foundation-preview-package).
 
 The workflow serializes every run from `main`, from its plan to its write-back, on the concurrency group
@@ -265,6 +302,42 @@ package artifact or feed write; the release path does not pack or publish it.
 
 To rehearse against a scratch feed, run `plan`, pack as the workflow does, and `publish` with `--feed` at the scratch
 feed and `--remote` at a scratch repository, which then holds the record.
+
+## Preview fix
+
+A Packages run with `publish: true` from a branch such as `preview-fix/4001.1` publishes a fix of an earlier preview,
+without what `main` got since. The steps are in
+[Fix an earlier preview](../../docs/contributing/releasing.md#fix-an-earlier-preview).
+
+- **The branch starts at the preview's commit.** Both package workflows read that commit from the preview's image and refuse a
+  branch that left `main` anywhere else, or that merged `main`, because it would publish work that the preview didn't have.
+- **The version sorts between the preview and the next one.** `4.0.40-preview` is fixed by `4.0.41-fix.4001.1`, then by
+  `4.0.41-fix.4001.2`, and `main` publishes `4.0.41-preview` once it changes that package. So the fix must be on `main`
+  before the next preview, or that preview keeps `4.0.40-preview`, below the fix.
+- **`publish-state` doesn't change**, because the record may only name commits that `main` contains (FR-021). A publish
+  that stopped part way is run again and finds what it pushed by its fingerprint.
+- To verify a package, pass its branch: `verify.py <package> --source-ref refs/heads/preview-fix/4001.1`.
+
+## Release candidate
+
+A manual Packages run from a release branch with `candidate: true` packs the packages of a stable release at their final
+versions (spec 150 GA-001, GA-002). It holds what the server images ship: the packages that the
+[profiles](../../docker/profiles) install, those that the Foundation host downloads by default
+([`foundation/packages.txt`](../../docker/profiles/foundation/packages.txt)), and its project references.
+[`release-packages.txt`](release-packages.txt) adds the few that no image contains. Every first-party package these
+reference comes along, and all of Line A when one member is among them. Each one advances past its last published
+version and carries no prerelease label: `4.0.31-preview` becomes `4.0.32`.
+Every other package stays a preview and is left out. The versions follow `publish-state`'s tip, so a preview published
+afterwards makes the candidate stale; compare the `state_commit` in its `plan.json`.
+
+The run uploads the packages, their SBOMs and the plan, attests them, and publishes nothing. To verify a candidate or
+released package, pass its branch: `verify.py <package> --source-ref refs/heads/release/4.0`. NuGet.org adds a
+signature to the archive, so verify the file from the release artifact. It is refused on `main` and `preview-fix/*`, whose runs
+the publish job takes. Packing fails when a stable package depends on a prerelease one
+(NU5104). `publish` refuses versions without a prerelease label, so emptying `ElsaPrereleaseLabel` cannot start a
+stable release by accident. After the Release workflow has pushed the packages, `record-release --plan-dir <dir>`
+writes their versions to `publish-state`, once. The order of a whole release is in [Releasing Elsa
+4.0](../../docs/contributing/releasing.md).
 
 ## Repair
 
@@ -310,15 +383,15 @@ reason and `--actor` (`github.actor`). It joins the `publish-state` concurrency 
 
 ## Tests
 
-`tests/essentials/Versioning/Calculator/Tests` builds synthetic histories in throwaway repositories — moves, renames,
+`tests/Versioning/Calculator/Tests` builds synthetic histories in throwaway repositories — moves, renames,
 deletions, re-adds, reverts, a rewritten `main`, partial publishes, pins reached only transitively, force-advances —
 and runs in CI's fast test job, as do the label and pack-properties tests beside them.
-`tests/essentials/Architecture/Tests/PackageVersionBuildCheckTests.cs` and `PackageVersioningPackTests.cs` prove the MSBuild
+`tests/Architecture/Tests/PackageVersionBuildCheckTests.cs` and `PackageVersioningPackTests.cs` prove the MSBuild
 side against real builds and packs, and `PinnedTransitivePackTests.cs` that pack writes exactly the pinned-transitive
 packages restore lists; `NuGetLockFileTests.cs` beside them holds the dependency map, which reads them from the committed
 lock files, to that list.
 
-`tests/essentials/Versioning/Publisher/Tests` runs the publisher's plan and publish over the same synthetic histories,
+`tests/Versioning/Publisher/Tests` runs the publisher's plan and publish over the same synthetic histories,
 with a bare repository as the remote holding `publish-state` and an in-memory feed that answers 201, 409 with the
 same fingerprint and 409 with another: the dry run, the bootstrap and each of its refusals, one changed module publishing
 alone, a crash between push and write-back recovered by the next run, a collision failing without overwriting, the
@@ -330,15 +403,6 @@ it also holds a stray higher version and a prerelease alongside a stable one, re
 the colliding version, refusing to lower an entry, resetting `last_publish_commit` to a commit on `main` and refusing
 one that is not, and the end-to-end acceptance — a repair followed by a publish that succeeds at one past the feed's
 version.
-
-## Merge245 incident recovery
-
-The manual, default read-only exact20 recovery path for consolidation M4 is documented in
-[the recovery runbook](recovery/README.md). It uses original pinned artifacts and the shared
-`publish-state` workflow lock; installing the mechanism does not authorize publication or restart
-the normal publishers. This incident path does not change the normal computation/repair rules above. The incident is
-closed: its workflow, `publish-exact20-recovery.yml`, was deleted with the lean CI (20 Nov 2026), and `recover-exact20
---execute` only runs from that workflow, so only the read-only preflight remains.
 
 ## Verify a Foundation preview package
 

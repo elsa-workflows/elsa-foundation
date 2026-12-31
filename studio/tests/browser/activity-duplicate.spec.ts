@@ -1,53 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import axe from "axe-core";
+import { actionMessage, inspectorTitle } from "../workflowEditor";
 
 test.use({
   screenshot: "only-on-failure",
   video: "retain-on-failure",
   trace: "retain-on-failure"
-});
-
-test("duplicates the selected activity from the context menu with a fresh name", async ({ page }) => {
-  await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.goto("/?mode=activity-duplicate&theme=light");
-
-  const original = page.getByRole("button", { name: "Notify buyer", exact: true });
-  await expect(original).toBeVisible();
-  await original.click({ button: "right" });
-
-  const menu = page.getByRole("menu", { name: "Activity actions" });
-  await expect(menu).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: /Duplicate/ })).toBeVisible();
-  await menu.getByRole("menuitem", { name: /Duplicate/ }).click();
-
-  await expect(page.getByRole("status")).toHaveText("Duplicated 1 activity.");
-  const copy = page.getByRole("button", { name: "Notify buyer (copy)", exact: true });
-  await expect(copy).toBeVisible();
-  await expect(original).toBeVisible();
-  const originalBox = await original.boundingBox();
-  const copyBox = await copy.boundingBox();
-  expect(copyBox!.x).toBeGreaterThan(originalBox!.x);
-  expect(copyBox!.y).toBeGreaterThan(originalBox!.y);
-  await expect(copy).toHaveAttribute("aria-pressed", "true");
-});
-
-test("copies and pastes with Ctrl/Cmd shortcuts and ignores them in a text field", async ({ page }) => {
-  await page.goto("/?mode=activity-duplicate&theme=dark");
-
-  await page.getByRole("button", { name: "Notify buyer", exact: true }).click();
-  await page.keyboard.press("Control+c");
-  await expect(page.getByRole("status")).toHaveText("Copied 1 activity.");
-  await page.keyboard.press("Control+v");
-  await expect(page.getByRole("status")).toHaveText("Pasted 1 activity.");
-  await expect(page.getByRole("button", { name: "Notify buyer (copy)", exact: true })).toBeVisible();
-
-  await page.getByLabel("Display name").focus();
-  await page.keyboard.press("Control+d");
-  await expect(page.getByRole("button", { name: "Notify buyer (copy 2)", exact: true })).toHaveCount(0);
-
-  await page.getByRole("button", { name: "Notify buyer", exact: true }).click();
-  await page.keyboard.press("Control+d");
-  await expect(page.getByRole("button", { name: "Notify buyer (copy 2)", exact: true })).toBeVisible();
 });
 
 async function selectNotifyBuyer(page: import("@playwright/test").Page) {
@@ -91,9 +48,9 @@ test("duplicate in the real editor undoes in a single step", async ({ page }) =>
   const startingCount = await page.locator(".wf-canvas .wf-node").count();
 
   await selectNotifyBuyer(page);
-  await expect(page.getByRole("complementary", { name: /inspector/i })).toContainText("write-one");
+  await expect(inspectorTitle(page)).toHaveText("Notify buyer");
   await dispatchCanvasShortcut(page, "d");
-  await expect(page.locator(".wf-editor-save-status")).toContainText("Duplicated 1 activity.");
+  await expect(actionMessage(page)).toContainText("Duplicated 1 activity.");
   await expect(page.locator(".wf-canvas .wf-node").filter({ hasText: "Notify buyer (copy)" })).toBeVisible();
   await expect(page.locator(".wf-canvas .wf-node")).toHaveCount(startingCount + 1);
 
@@ -138,28 +95,11 @@ test("Ctrl+D does nothing while the designer code editor is focused", async ({ p
   expect(activeAfterPress.inEditor).toBe(true);
 
   await expect.poll(async () => {
-    const duplicated = (await page.locator(".wf-editor-save-status").textContent())?.includes("Duplicated") === true;
+    const duplicated = (await actionMessage(page).textContent())?.includes("Duplicated") === true;
     return { duplicated, count: await nodes.count() };
   }).toEqual({ duplicated: false, count: startingCount });
   await expect(page.locator(".wf-canvas .wf-node").filter({ hasText: "Notify buyer (copy)" })).toHaveCount(0);
-  await expect(page.locator(".wf-editor-save-status")).not.toContainText("Duplicated");
-});
-
-test("activity duplicate menu has no critical or serious automated accessibility violations", async ({ page }) => {
-  await page.goto("/?mode=activity-duplicate&theme=light");
-  await page.getByRole("button", { name: "Notify buyer", exact: true }).click({ button: "right" });
-  await expect(page.getByRole("menu", { name: "Activity actions" })).toBeVisible();
-
-  await page.addScriptTag({ content: axe.source });
-  const violations = await page.evaluate(async () => {
-    const result = await (window as Window & {
-      axe: { run: (root: Document, options: object) => Promise<{ violations: Array<{ id: string; impact: string | null; help: string }> }> };
-    }).axe.run(document, { resultTypes: ["violations"] });
-    return result.violations.filter(violation =>
-      violation.impact === "critical" || violation.impact === "serious"
-    );
-  });
-  expect(violations).toEqual([]);
+  await expect(actionMessage(page)).not.toContainText("Duplicated");
 });
 
 test("floating node tools duplicate with undo and keep keyboard focus in the canvas", async ({ page }) => {
@@ -184,6 +124,51 @@ test("floating node tools duplicate with undo and keep keyboard focus in the can
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.locator(".react-flow__node[data-id='write-one']")).toBeVisible();
+});
+
+test("two quick duplicates undo one at a time", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?mode=activity-duplicate-editor&theme=dark");
+  await selectNotifyBuyer(page);
+  const nodes = page.locator(".react-flow__node");
+  const before = await nodes.count();
+  // Both shortcuts arrive well within the delay after which history records an ordinary edit.
+  await page.evaluate(() => {
+    for (let index = 0; index < 2; index++)
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "d", ctrlKey: true, bubbles: true, cancelable: true }));
+  });
+  await expect(nodes).toHaveCount(before + 2);
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await undo.click();
+  await expect(nodes).toHaveCount(before + 1);
+  await undo.click();
+  await expect(nodes).toHaveCount(before);
+});
+
+for (const command of ["duplicate", "deletion"] as const) test(`an edit right after a ${command} is a separate Undo step`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?mode=activity-duplicate-editor&theme=dark");
+  await selectNotifyBuyer(page);
+  const nodes = page.locator(".react-flow__node");
+  const before = await nodes.count();
+  const after = command === "duplicate" ? before + 1 : before - 1;
+  // Auto-layout follows well within the delay after which history records an ordinary edit.
+  await page.evaluate(async command => {
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    if (command === "duplicate")
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "d", ctrlKey: true, bubbles: true, cancelable: true }));
+    else document.querySelector<HTMLElement>("button[aria-label='Delete Notify buyer']")!.click();
+    await nextFrame();
+    await nextFrame();
+    document.querySelector<HTMLElement>("button[aria-label='Auto-layout']")!.click();
+  }, command);
+  await expect(nodes).toHaveCount(after);
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await undo.click();
+  await expect(nodes).toHaveCount(after);
+  await undo.click();
+  await expect(nodes).toHaveCount(before);
+  await expect(undo).toBeDisabled();
 });
 
 test("Sequence uses authored order, step commands, undo and nested body navigation", async ({ page }) => {
@@ -222,7 +207,7 @@ test("Activity Graph Sequence host preserves order, undo, and duplicate focus", 
   await page.getByRole("button", { name: "1. Write Line", exact: true }).click();
   await page.getByRole("button", { name: "Move Write Line down", exact: true }).click();
   expect(await ids()).toEqual(["loop", "write-one", "write-two"]);
-  await page.getByRole("button", { name: "Undo Activity Graph edit", exact: true }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
   expect(await ids()).toEqual(["write-one", "loop", "write-two"]);
 
   await page.getByRole("button", { name: "1. Write Line", exact: true }).click();

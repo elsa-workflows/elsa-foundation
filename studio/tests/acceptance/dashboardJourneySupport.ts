@@ -83,17 +83,17 @@ export async function seedDashboardRuns(backend: Backend, suffix: string) {
   }
 }
 
-/** Counts only actual native browser requests that would submit a generic Weaver turn. */
-export function observeNativeWeaverBoundary(page: Page) {
+/** Counts only actual native browser requests that would submit a generic assistant turn. */
+export function observeNativeAssistantBoundary(page: Page) {
   const attempts: string[] = [];
   const collect = (request: Request) => {
-    if (request.method() === "POST" && /\/_elsa\/weaver\/sessions\/[^/]+\/messages(?:\?|$)/.test(request.url())) attempts.push(request.url());
+    if (request.method() === "POST" && /\/_elsa\/assistant\/sessions\/[^/]+\/messages(?:\?|$)/.test(request.url())) attempts.push(request.url());
   };
   page.on("request", collect);
   return {
     async verify(info: TestInfo, prefix = "native") {
-      expect(attempts, "Native editing/save/refresh/drill must submit no generic Weaver message").toEqual([]);
-      await attachDashboardJson(info, `${prefix}-weaver-boundary.json`, { genericWeaverMessagePosts: attempts.length, provider: "disabled in private owned host", physicalAdapterCalls: "not measured by browser instrumentation" });
+      expect(attempts, "Native editing/save/refresh/drill must submit no generic assistant message").toEqual([]);
+      await attachDashboardJson(info, `${prefix}-assistant-boundary.json`, { genericAssistantMessagePosts: attempts.length, provider: "disabled in private owned host", physicalAdapterCalls: "not measured by browser instrumentation" });
     },
     dispose: () => page.off("request", collect)
   };
@@ -105,7 +105,6 @@ export async function attachDashboardJson(info: TestInfo, name: string, value: u
 }
 
 export async function signInDashboardReader(page: Page, info: TestInfo) {
-  await page.addInitScript(mode => { localStorage.setItem("elsa-studio-theme-mode", mode); localStorage.setItem("elsa-studio-workspace-style", "linen"); }, info.project.use.colorScheme ?? "light");
   await page.goto("/questions");
   const form = page.locator('form[action="/_elsa/identity/login"]');
   await form.getByLabel(/username/i).fill("dashboard-reader");

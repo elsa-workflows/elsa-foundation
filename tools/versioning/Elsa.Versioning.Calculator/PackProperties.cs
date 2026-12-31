@@ -16,7 +16,8 @@ namespace Elsa.Versioning.Calculator;
 /// project name, <c>ElsaComputedPackageVersion</c> and <c>ElsaInputFingerprint</c>. A package being published carries
 /// its computed <c>major.minor.patch</c> with the branch's prerelease label (<see cref="PrereleaseLabel"/>); a package
 /// that is not keeps the exact version its record names, label and all, because that is the version on the feed that
-/// the ranges of packages referencing it must start at (SC-002).
+/// the ranges of packages referencing it must start at (SC-002). A package being published that was released as stable
+/// before also gets <c>ElsaReleasedPackageVersion</c>, the version <c>Directory.Build.targets</c> compares its public API with.
 /// </para>
 /// <para>
 /// It is a pure function of the computation and the branch, so the same commit, record revision and branch give the
@@ -28,6 +29,7 @@ public static partial class PackProperties
     public const string CommitProperty = "ElsaVersionComputationCommit";
     public const string VersionProperty = "ElsaComputedPackageVersion";
     public const string FingerprintProperty = "ElsaInputFingerprint";
+    public const string ReleasedVersionProperty = "ElsaReleasedPackageVersion";
 
     private static readonly XmlWriterSettings WriterSettings = new()
     {
@@ -42,10 +44,11 @@ public static partial class PackProperties
     /// The commit's <c>VersionLines.props</c> does not assign <c>ElsaPrereleaseLabel</c>, the branch makes no label, or
     /// two packable projects share a name.
     /// </exception>
-    public static string Render(VersionComputation computation, string branch)
-    {
-        var label = LabelFor(computation, branch);
+    public static string Render(VersionComputation computation, string branch) => Render(computation, branch, LabelFor(computation, branch));
 
+    /// <summary>Renders the file with an explicit label, or none for a release candidate.</summary>
+    public static string Render(VersionComputation computation, string branch, string? label)
+    {
         var projects = computation.Packages.Select(package => (Name: Path.GetFileNameWithoutExtension(package.Path), Package: package)).ToArray();
         var invalid = projects.Where(project => !ProjectName().IsMatch(project.Name)).Select(project => project.Package.Path).ToArray();
         if (invalid.Length > 0)
@@ -64,7 +67,8 @@ public static partial class PackProperties
             projects.OrderBy(project => project.Name, StringComparer.Ordinal).Select(project => new XElement("PropertyGroup",
                 new XAttribute("Condition", $"'$(MSBuildProjectName)' == '{project.Name}'"),
                 new XElement(VersionProperty, VersionOf(project.Package, label)),
-                new XElement(FingerprintProperty, project.Package.Fingerprint))));
+                new XElement(FingerprintProperty, project.Package.Fingerprint),
+                project.Package is { Affected: true, LastPublished.ReleasedVersion: { } released } ? new XElement(ReleasedVersionProperty, released) : null)));
 
         var text = new StringBuilder();
         using (var writer = XmlWriter.Create(text, WriterSettings))

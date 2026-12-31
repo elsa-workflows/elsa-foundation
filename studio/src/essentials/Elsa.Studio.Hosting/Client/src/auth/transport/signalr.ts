@@ -5,19 +5,26 @@ export interface SignalRAccessTokenOptions {
   fallbackAccessTokenFactory?: () => string | Promise<string>;
 }
 
+/**
+ * Refreshes the session for each token. A connection can't report that the server refused its token, so it would
+ * reconnect with the same refused one.
+ */
 export function createSignalRAccessTokenFactory(
-  auth: Pick<AuthProviderManager, "getAccessToken">,
+  auth: Pick<AuthProviderManager, "getAccessToken" | "refresh">,
   options: SignalRAccessTokenOptions = {}
 ) {
-  return async () => await auth.getAccessToken()
-    ?? await options.fallbackAccessTokenFactory?.()
-    ?? options.anonymousToken
-    ?? "";
+  return async () => {
+    await auth.refresh();
+    return await auth.getAccessToken()
+      ?? await options.fallbackAccessTokenFactory?.()
+      ?? options.anonymousToken
+      ?? "";
+  };
 }
 
 export function withAuthenticatedSignalROptions<TOptions extends Record<string, unknown>>(
   options: TOptions,
-  auth: Pick<AuthProviderManager, "getAccessToken">
+  auth: Pick<AuthProviderManager, "getAccessToken" | "refresh">
 ): TOptions & { accessTokenFactory: () => Promise<string> } {
   const fallbackAccessTokenFactory = isAccessTokenFactory(options.accessTokenFactory)
     ? options.accessTokenFactory.bind(options)

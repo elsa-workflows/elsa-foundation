@@ -1,0 +1,70 @@
+#nullable enable
+Elsa.Diagnostics.StructuredLogs.Api.StructuredLogEntrySerializer
+Elsa.Diagnostics.StructuredLogs.Api.StructuredLogEntrySerializer.Serialize(Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry! entry) -> string!
+Elsa.Diagnostics.StructuredLogs.Api.StructuredLogEntrySerializer.SerializeDropped(Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal! signal) -> string!
+Elsa.Diagnostics.StructuredLogs.Api.StructuredLogEntrySerializer.SerializeMany(System.Collections.Generic.IReadOnlyList<Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry!>! entries) -> string!
+Elsa.Diagnostics.StructuredLogs.Api.StructuredLogEntrySerializer.StructuredLogEntrySerializer() -> void
+Elsa.Diagnostics.StructuredLogs.Api.StructuredLogFilterBinder
+Elsa.Diagnostics.StructuredLogs.Api.StructuredLogFilterBinder.Bind(string? minLevel, string? category, string? source, string? take) -> Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter!
+Elsa.Diagnostics.StructuredLogs.Api.StructuredLogFilterBinder.StructuredLogFilterBinder() -> void
+Elsa.Diagnostics.StructuredLogs.Api.StructuredLogSseFormatter
+Elsa.Diagnostics.StructuredLogs.Api.StructuredLogSseFormatter.Format(Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem! item) -> string!
+Elsa.Diagnostics.StructuredLogs.Api.StructuredLogSseFormatter.FormatDropped(Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal! dropped) -> string!
+Elsa.Diagnostics.StructuredLogs.Api.StructuredLogSseFormatter.FormatEntry(Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry! entry) -> string!
+Elsa.Diagnostics.StructuredLogs.Api.StructuredLogSseFormatter.Heartbeat() -> string!
+Elsa.Diagnostics.StructuredLogs.Api.StructuredLogSseFormatter.StructuredLogSseFormatter(Elsa.Diagnostics.StructuredLogs.Api.StructuredLogEntrySerializer! serializer) -> void
+Elsa.Diagnostics.StructuredLogs.Api.StructuredLogSseWriter
+Elsa.Diagnostics.StructuredLogs.Api.StructuredLogSseWriter.StreamAsync(Microsoft.AspNetCore.Http.HttpResponse! response, System.Collections.Generic.IAsyncEnumerable<Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem!>! stream, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Diagnostics.StructuredLogs.Api.StructuredLogSseWriter.StructuredLogSseWriter(Elsa.Diagnostics.StructuredLogs.Api.StructuredLogSseFormatter! formatter, System.TimeSpan? heartbeatInterval = null, System.TimeSpan? pendingMoveNextCleanupTimeout = null) -> void
+Elsa.Diagnostics.StructuredLogs.Api.StructuredLogsApi
+Elsa.Diagnostics.StructuredLogs.Authorization.StructuredLogsPermissionContributor
+Elsa.Diagnostics.StructuredLogs.Authorization.StructuredLogsPermissionContributor.Contribute() -> System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Authorization.Permission!>!
+Elsa.Diagnostics.StructuredLogs.Authorization.StructuredLogsPermissionContributor.ContributorType.get -> string!
+Elsa.Diagnostics.StructuredLogs.Authorization.StructuredLogsPermissionContributor.OwnerId.get -> string!
+Elsa.Diagnostics.StructuredLogs.Authorization.StructuredLogsPermissionContributor.StructuredLogsPermissionContributor() -> void
+Elsa.Diagnostics.StructuredLogs.Authorization.StructuredLogsPermissions
+Elsa.Diagnostics.StructuredLogs.Capture.StructuredLogCaptureProvider
+Elsa.Diagnostics.StructuredLogs.Capture.StructuredLogCaptureProvider.CreateLogger(string! categoryName) -> Microsoft.Extensions.Logging.ILogger!
+Elsa.Diagnostics.StructuredLogs.Capture.StructuredLogCaptureProvider.Dispose() -> void
+Elsa.Diagnostics.StructuredLogs.Capture.StructuredLogCaptureProvider.SetScopeProvider(Microsoft.Extensions.Logging.IExternalScopeProvider! scopeProvider) -> void
+Elsa.Diagnostics.StructuredLogs.Capture.StructuredLogCaptureProvider.StructuredLogCaptureProvider(Elsa.Diagnostics.StructuredLogs.Core.Storage.IStructuredLogSink! sink, Elsa.Diagnostics.StructuredLogs.Core.Sources.IStructuredLogSourceProvider! sourceProvider, Microsoft.Extensions.Options.IOptions<Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions!>! options) -> void
+Elsa.Diagnostics.StructuredLogs.Capture.StructuredLogCapturingLogger
+Elsa.Diagnostics.StructuredLogs.Capture.StructuredLogCapturingLogger.BeginScope<TState>(TState state) -> System.IDisposable?
+Elsa.Diagnostics.StructuredLogs.Capture.StructuredLogCapturingLogger.IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) -> bool
+Elsa.Diagnostics.StructuredLogs.Capture.StructuredLogCapturingLogger.Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, System.Exception? exception, System.Func<TState, System.Exception?, string!>! formatter) -> void
+Elsa.Diagnostics.StructuredLogs.Capture.StructuredLogCapturingLogger.StructuredLogCapturingLogger(string! category, Elsa.Diagnostics.StructuredLogs.Core.Storage.IStructuredLogSink! sink, Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions! options, System.Func<string!>! sourceIdAccessor, System.Func<Microsoft.Extensions.Logging.IExternalScopeProvider?>! scopeProviderAccessor) -> void
+Elsa.Diagnostics.StructuredLogs.Live.InMemoryStructuredLogLiveFeed
+Elsa.Diagnostics.StructuredLogs.Live.InMemoryStructuredLogLiveFeed.InMemoryStructuredLogLiveFeed(Microsoft.Extensions.Options.IOptions<Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions!>! options) -> void
+Elsa.Diagnostics.StructuredLogs.Live.InMemoryStructuredLogLiveFeed.Publish(Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry! entry) -> void
+Elsa.Diagnostics.StructuredLogs.Live.InMemoryStructuredLogLiveFeed.Subscribe(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter! filter, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem!>!
+Elsa.Diagnostics.StructuredLogs.Sources.LocalStructuredLogSourceProvider
+Elsa.Diagnostics.StructuredLogs.Sources.LocalStructuredLogSourceProvider.GetKnownSources() -> System.Collections.Generic.IReadOnlyList<Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource!>!
+Elsa.Diagnostics.StructuredLogs.Sources.LocalStructuredLogSourceProvider.GetLocalSource() -> Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource!
+Elsa.Diagnostics.StructuredLogs.Sources.LocalStructuredLogSourceProvider.LocalSourceId.get -> string!
+Elsa.Diagnostics.StructuredLogs.Sources.LocalStructuredLogSourceProvider.LocalStructuredLogSourceProvider(string? serviceName = null, string? displayName = null) -> void
+Elsa.Diagnostics.StructuredLogs.Storage.InMemoryStructuredLogStore
+Elsa.Diagnostics.StructuredLogs.Storage.InMemoryStructuredLogStore.AppendAsync(Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry! entry, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry!>
+Elsa.Diagnostics.StructuredLogs.Storage.InMemoryStructuredLogStore.GetRecentAsync(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry!>!>!
+Elsa.Diagnostics.StructuredLogs.Storage.InMemoryStructuredLogStore.GetTailCursorAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor?>!
+Elsa.Diagnostics.StructuredLogs.Storage.InMemoryStructuredLogStore.InMemoryStructuredLogStore(Microsoft.Extensions.Options.IOptions<Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions!>! options, Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding? binding = null) -> void
+Elsa.Diagnostics.StructuredLogs.Storage.InMemoryStructuredLogStore.ReadAfterAsync(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor? afterCursor, Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter! filter, int maxCount, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage!>!
+Elsa.Diagnostics.StructuredLogs.Storage.InMemoryStructuredLogStore.TrimAsync(int keepNewest, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Diagnostics.StructuredLogs.Storage.StructuredLogSink
+Elsa.Diagnostics.StructuredLogs.Storage.StructuredLogSink.Emit(Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry! entry) -> void
+Elsa.Diagnostics.StructuredLogs.Storage.StructuredLogSink.StructuredLogSink(Elsa.Diagnostics.StructuredLogs.Core.Storage.IStructuredLogStore! store, Elsa.Diagnostics.StructuredLogs.Core.Live.IStructuredLogLivePublisher! publisher) -> void
+Elsa.Diagnostics.StructuredLogs.StructuredLogsFeature
+Elsa.Diagnostics.StructuredLogs.StructuredLogsFeature.BufferCapacity.get -> int
+Elsa.Diagnostics.StructuredLogs.StructuredLogsFeature.BufferCapacity.set -> void
+Elsa.Diagnostics.StructuredLogs.StructuredLogsFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Diagnostics.StructuredLogs.StructuredLogsFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Diagnostics.StructuredLogs.StructuredLogsFeature.MinimumLevel.get -> string!
+Elsa.Diagnostics.StructuredLogs.StructuredLogsFeature.MinimumLevel.set -> void
+Elsa.Diagnostics.StructuredLogs.StructuredLogsFeature.ServiceName.get -> string?
+Elsa.Diagnostics.StructuredLogs.StructuredLogsFeature.ServiceName.set -> void
+Elsa.Diagnostics.StructuredLogs.StructuredLogsFeature.SourceDisplayName.get -> string?
+Elsa.Diagnostics.StructuredLogs.StructuredLogsFeature.SourceDisplayName.set -> void
+Elsa.Diagnostics.StructuredLogs.StructuredLogsFeature.StructuredLogsFeature() -> void
+const Elsa.Diagnostics.StructuredLogs.Authorization.StructuredLogsPermissions.OwnerId = "Elsa.Diagnostics.StructuredLogs" -> string!
+const Elsa.Diagnostics.StructuredLogs.Authorization.StructuredLogsPermissions.Policy = "diagnostics/structured-logs:read" -> string!
+const Elsa.Diagnostics.StructuredLogs.Authorization.StructuredLogsPermissions.Read = "diagnostics/structured-logs:read" -> string!
+static Elsa.Diagnostics.StructuredLogs.Api.StructuredLogsApi.MapStructuredLogsApi(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> void

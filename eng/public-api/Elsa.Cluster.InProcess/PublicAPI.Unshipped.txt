@@ -1,0 +1,13 @@
+#nullable enable
+Elsa.Cluster.InProcess.InProcessClusterMembershipServiceCollectionExtensions
+Elsa.Cluster.InProcess.SchemaDormancyCheck
+Elsa.Cluster.InProcess.SchemaDormancyCheck.EnsureAvailableAsync(System.Collections.Generic.IEnumerable<Elsa.Cluster.Core.Models.SchemaVersionRequirement!>! requirements, string? featureId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Cluster.InProcess.SchemaDormancyCheck.Evaluate(System.Collections.Generic.IEnumerable<Elsa.Cluster.Core.Models.SchemaVersionRequirement!>! requirements) -> Elsa.Cluster.Core.Models.SchemaAvailability!
+Elsa.Cluster.InProcess.SchemaDormancyCheck.EvaluateAsync(System.Collections.Generic.IEnumerable<Elsa.Cluster.Core.Models.SchemaVersionRequirement!>! requirements, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Cluster.Core.Models.SchemaAvailability!>
+Elsa.Cluster.InProcess.SchemaDormancyCheck.Observe() -> System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.SchemaFamilyObservation!>!
+Elsa.Cluster.InProcess.SchemaDormancyCheck.ReadStatusAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.SchemaFamilyObservation!>!>
+Elsa.Cluster.InProcess.SchemaDormancyCheck.SchemaDormancyCheck(Microsoft.Extensions.Options.IOptions<Elsa.Cluster.Core.Options.SchemaDormancyOptions!>? options = null, Elsa.Cluster.Core.Contracts.IObservedSchemaFinalization? observed = null) -> void
+Elsa.Cluster.InProcess.SchemaDormancyCheckServiceCollectionExtensions
+const Elsa.Cluster.InProcess.InProcessClusterMembershipServiceCollectionExtensions.ProviderName = "in-process" -> string!
+static Elsa.Cluster.InProcess.InProcessClusterMembershipServiceCollectionExtensions.TryAddInProcessClusterMembership(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Cluster.InProcess.SchemaDormancyCheckServiceCollectionExtensions.TryAddSchemaDormancyCheck(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

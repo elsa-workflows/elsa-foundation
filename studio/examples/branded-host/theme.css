@@ -1,0 +1,19 @@
+/* The Northstar theme: a sidebar in the company's purple, on Studio's Rose theme. */
+[data-studio-theme~="northstar"] {
+  --studio-canvas: #f3f0f7;
+  --studio-bg: #fbfafd;
+  --studio-surface-muted: #f6f3fa;
+  --studio-nav-bg: #2e1a3d;
+  --studio-nav-text: #ffffff;
+  --studio-nav-muted: #cdbfd8;
+  --studio-nav-active: #533069;
+  --studio-nav-active-text: #ffffff;
+}
+
+[data-studio-theme~="northstar"][data-theme-mode="dark"],
+[data-studio-theme~="northstar"][data-studio-theme-preview="dark"] {
+  --studio-canvas: #110d16;
+  --studio-bg: #17121d;
+  --studio-surface-muted: #1c1624;
+  --studio-nav-bg: #1d1127;
+}

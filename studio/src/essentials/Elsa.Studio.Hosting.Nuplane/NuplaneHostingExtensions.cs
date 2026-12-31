@@ -91,6 +91,17 @@ public static class NuplaneHostingExtensions
                 value.StateFilePath = Resolve(contentRoot, value.StateFilePath ?? ".nuplane/store-state.json");
         });
         studio.Services.PostConfigure<LockFileOptions>(value => value.Path = Resolve(contentRoot, value.Path));
+        var catalog = studio.Services.Last(service => !service.IsKeyedService && service.ServiceType == typeof(IPackageAssemblyCatalog));
+        var catalogKey = new object();
+        var innerCatalog = catalog.ImplementationInstance is { } instance
+            ? ServiceDescriptor.KeyedSingleton(typeof(IPackageAssemblyCatalog), catalogKey, instance)
+            : catalog.ImplementationFactory is { } factory
+                ? ServiceDescriptor.DescribeKeyed(typeof(IPackageAssemblyCatalog), catalogKey, (provider, _) => factory(provider), catalog.Lifetime)
+                : ServiceDescriptor.DescribeKeyed(typeof(IPackageAssemblyCatalog), catalogKey, catalog.ImplementationType!, catalog.Lifetime);
+        var catalogIndex = studio.Services.IndexOf(catalog);
+        studio.Services[catalogIndex] = innerCatalog;
+        studio.Services.Insert(catalogIndex + 1, ServiceDescriptor.Describe(typeof(IPackageAssemblyCatalog), provider =>
+            new StudioPackageAssemblyCatalog(provider.GetRequiredKeyedService<IPackageAssemblyCatalog>(catalogKey)), catalog.Lifetime));
         studio.Services.AddNuplaneFeatureCatalog();
         // Retain shared feature/settings semantics while requiring native admission for installed metadata.
         var manifestContributor = studio.Services.Single(service => service.ServiceType == typeof(IFeatureCatalogContributor)

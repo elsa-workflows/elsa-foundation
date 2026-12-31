@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Mapping\Elsa3.Mapping.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Serialization\src\SystemText\Elsa.Serialization.SystemText.csproj" />
+    <!-- The credential-literal rule the collection import admits its mapped states through (spec 188). -->
+    <ProjectReference Include="..\..\..\..\Workflows\src\Design\Validations\Elsa.Workflows.Design.Validations\Elsa.Workflows.Design.Validations.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Serialization\tests\Testing\Elsa.Serialization.Testing.csproj" />
+  </ItemGroup>
+
+  <!-- The Elsa 4 portable JavaScript evaluator, so converted expressions are run and compared with Elsa 3's results
+       (spec 247 SC-003). Test-only. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\..\foundation\Expressions\src\Elsa.Expressions\Elsa.Expressions.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Expressions\src\JavaScript\Elsa.Expressions.JavaScript\Elsa.Expressions.JavaScript.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Expressions\src\JavaScript\Jint\Elsa.Expressions.JavaScript.Jint.csproj" />
+  </ItemGroup>
+
+  <!-- The real activity catalog the map is tested against (spec 236 SC-002): the CLR scanner over the shipped Elsa 4
+       activity assemblies the map targets, and the graph provider that proves converted reusable output (R-10).
+       Test-only; the production Mapping project references none of these. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Activities\src\Design\Reconciliation\Clr\Elsa.Activities.Design.Reconciliation.Clr.csproj" />
+    <ProjectReference Include="..\..\..\..\Activities\src\ControlFlow\Elsa.Activities.ControlFlow.csproj" />
+    <ProjectReference Include="..\..\..\..\Activities\src\Sequence\Elsa.Activities.Sequence.csproj" />
+    <ProjectReference Include="..\..\..\..\Activities\src\Flowchart\Elsa.Activities.Flowchart.csproj" />
+    <ProjectReference Include="..\..\..\..\Activities\src\Primitives\Elsa.Activities.Primitives.csproj" />
+    <ProjectReference Include="..\..\..\..\Activities\src\Scheduling\Elsa.Activities.Scheduling.csproj" />
+    <ProjectReference Include="..\..\..\..\Http\src\Elsa.Activities.Http\Elsa.Activities.Http.csproj" />
+    <ProjectReference Include="..\..\..\..\Activities\src\DispatchWorkflow\Runtime\Elsa.Activities.DispatchWorkflow.Runtime.csproj" />
+    <ProjectReference Include="..\..\..\..\Activities\src\DispatchWorkflow\Design\Elsa.Activities.DispatchWorkflow.Design.csproj" />
+    <ProjectReference Include="..\..\..\..\Activities\src\Scripting\Elsa.Activities.Scripting.csproj" />
+    <ProjectReference Include="..\..\..\..\Activities\src\Graph\Runtime\Elsa.Activities.Graph.Runtime.csproj" />
+    <ProjectReference Include="..\..\..\..\Activities\src\Graph\Design\Elsa.Activities.Graph.Design.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Fixtures\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Canonical inline event pipeline used by the real source-analysis fixture. -->
+    <ProjectReference Include="../../../../../foundation/Events/src/Elsa.Events/Elsa.Events.csproj" />
+  </ItemGroup>
+
+</Project>

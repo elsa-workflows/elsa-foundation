@@ -64,15 +64,14 @@ the host management bridge. Browser configuration contains neither server addres
 Personal profile metadata uses the governed backend-profiles preference namespace through feature-owned
 `GET/PUT <studio-shell-prefix>/_elsa/studio/backends/profiles`. The server derives user, tenant and Studio HostId; caller-supplied scope is
 ignored. Read/write require studio/preferences:read and studio/preferences:write respectively. Writes require
-If-None-Match: * or an exact If-Match revision. Limits are 32 profiles, 32 KiB namespace value and a bounded request body.
+If-None-Match: * or an exact If-Match revision. A read answers null while nothing is stored. Limits are 32 profiles, 32 KiB namespace value and a bounded request body.
 Unknown fields and secrets are rejected. Authenticated sessions without a verified subject and tenant cannot persist
 profiles. Anonymous development uses origin/host/session-scoped browser metadata, never a shared anonymous server record.
 
 The default module store is in memory and survives browser reloads within the running host, **not a host restart**.
 For durable profiles, replace IStudioPreferenceStore with the existing Preferences persistence adapter in the root
 container; for example, reference Elsa.Studio.Preferences.Persistence.EntityFrameworkCore and a selected EF provider,
-register StudioPreferencesSqliteDbContext as StudioPreferencesDbContext and EfStudioPreferenceStore as a scoped
-IStudioPreferenceStore. The host owns connection strings, schema initialization and migrations. The Backends package requires Preferences.Core; base Hosting does not. BackendProfilesTests exercises the public feature API across a real SQLite host restart.
+and call AddStudioPreferencesEntityFrameworkCore. The host owns connection strings, schema initialization and migrations. The Backends package requires Preferences.Core; base Hosting does not. BackendProfilesTests exercises the public feature API across a real SQLite host restart.
 
 Selection is tab-local and resource links carry backend=<profile-id>. A resource URL without that reference resolves
 to the configured default, never another tab's last choice. Studio validates a candidate before leaving the current
@@ -86,4 +85,4 @@ and caches discovery per immutable endpoint context. Unsupported contributions a
 they are unavailable. Permission policies still run independently. Optional actions inside a supported page must check
 their own required relations, as the workflow Publish and Test Run controls do. After Server feature Apply, emit
 studioBackendCapabilitiesChangedEvent with the exact backendSession.key to refresh discovery for that lifetime.
-See [API capability composition](../../../../essentials/src/Api/Capabilities/Elsa.Api.Capabilities/README.md) for server declarations.
+See [API capability composition](../../../../foundation/Api/src/Capabilities/Elsa.Api.Capabilities/README.md) for server declarations.

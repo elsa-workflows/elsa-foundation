@@ -6,7 +6,7 @@ using Elsa.Studio.Hosting;
 using Elsa.Studio.Backends;
 using Elsa.Studio.Preferences.Core.Contracts;
 using Elsa.Studio.Preferences.Persistence.EntityFrameworkCore;
-using Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Stores;
+using Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Builder;
@@ -46,11 +46,7 @@ public sealed class BackendProfilesTests : IAsyncLifetime
         if (profilesOnly) builder.Configuration.AddInMemoryCollection(new Dictionary<string,string?>
         { ["Studio:BackendBaseUrl"] = null, ["Studio:BackendServerBaseUrl"] = null, ["Studio:Backends:DefaultId"] = "managed" });
         if (database is not null)
-        {
-            builder.Services.AddDbContext<StudioPreferencesSqliteDbContext>(options => options.UseSqlite($"Data Source={database}"));
-            builder.Services.AddScoped<StudioPreferencesDbContext>(services => services.GetRequiredService<StudioPreferencesSqliteDbContext>());
-            builder.Services.AddScoped<IStudioPreferenceStore, EfStudioPreferenceStore>();
-        }
+            builder.Services.AddStudioPreferencesEntityFrameworkCore(new() { Provider = "Sqlite", ConnectionString = $"Data Source={database}" });
         var studio = builder.AddElsaStudio(options => options.ShellsFile = null);
         builder.Services.AddStudioBackendsHostConfiguration(builder.Configuration);
         studio.ConfigureShells(shells => shells.WithAssemblies(typeof(BackendsStudioFeature).Assembly));
@@ -126,8 +122,16 @@ public sealed class BackendProfilesTests : IAsyncLifetime
         Assert.Contains("Personal backend", await own.Content.ReadAsStringAsync());
         using var tenant = await ReadAsync(client, "alice-b");
         using var subject = await ReadAsync(client, "bob-a");
-        Assert.Equal(HttpStatusCode.NotFound, tenant.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, subject.StatusCode);
+        await AssertNothingStoredAsync(tenant);
+        await AssertNothingStoredAsync(subject);
+    }
+
+    private static async Task AssertNothingStoredAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("null", await response.Content.ReadAsStringAsync());
+        Assert.Null(response.Headers.ETag);
+        Assert.True(response.Headers.CacheControl?.NoStore);
     }
 
     [Fact]
@@ -260,7 +264,7 @@ public sealed class BackendProfilesTests : IAsyncLifetime
         var other=new BackendProfilesTests();
         try {
             using var second=await other.StartAsync();
-            Assert.Equal(HttpStatusCode.NotFound,(await ReadAsync(second,"alice-a")).StatusCode);
+            await AssertNothingStoredAsync(await ReadAsync(second,"alice-a"));
             Assert.Equal(HttpStatusCode.OK,(await ReadAsync(first,"alice-a")).StatusCode);
         } finally {await other.DisposeAsync();}
     }
@@ -293,7 +297,7 @@ public sealed class BackendProfilesTests : IAsyncLifetime
         using var response = await client.SendAsync(request);
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge,response.StatusCode);
         using var read = await ReadAsync(client,"alice-a");
-        Assert.Equal(HttpStatusCode.NotFound,read.StatusCode);
+        await AssertNothingStoredAsync(read);
     }
 
     [Fact]

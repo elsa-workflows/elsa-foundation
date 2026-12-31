@@ -1,0 +1,2 @@
+elsa_studio_preferences.ValueJson
+  no contract: Studio chooses what it keeps here.

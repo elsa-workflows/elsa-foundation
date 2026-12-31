@@ -1,5 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { activityDataSupport, attachActivityDataJson, type Capture } from "./activityDataJourneySupport";
+import { chooseFieldAction } from "../fieldMenu";
+import { expectNoIssues, issuesToggle, openIssues } from "../workflowEditor";
 
 export async function numericBindingJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const s = await activityDataSupport(page, info, registerCleanup);
@@ -36,18 +38,14 @@ export async function numericBindingJourney(page: Page, info: TestInfo, capture:
   };
   const caller = await s.seed("numeric binding", s.root([
     { nodeId: "producer", activityVersionId: sum.outcome.definitionVersionId, inputs: [literal("a", 10), literal("b", 9.25)], outputs: [] },
-    // Observe Text returns the text it received, and its Set Output hands that to Observed: the kernel host keeps no
+    // Observe Text returns the text it received, and its Set Output hands that to Observed: the engine host keeps no
     // activity input values (#5647).
     await s.observer(), s.observed(), callerOutput
   ]), [], [], [{ referenceKey: "caller-sum", name: "CallerSum", type, isNullable: false }, s.observedOutput]);
 
   await s.open(caller);
-  await s.trigger().press("Enter");
-  await s.chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: /(?:^| › )Sum$/ }) }).press("Enter");
-  // The composed host enables member reads, and a published activity's result has no described shape: the chooser opens
-  // its detail view with member-name entry, and the whole value is chosen there.
-  await expect(s.memberName()).toBeVisible();
-  await s.chooser().getByRole("button", { name: "Use whole value", exact: true }).press("Enter");
+  await s.openChooser();
+  await s.chooser().getByRole("option", { name: /^Sum\b/ }).press("Enter");
   await expect(s.chooser()).toHaveCount(0);
   await expect.poll(() => s.stored(caller)).toEqual(binding);
   const reference = page.locator(".wf-data-reference");
@@ -55,10 +53,9 @@ export async function numericBindingJourney(page: Page, info: TestInfo, capture:
   await expect(automatic).toBeVisible();
   await capture(page, info, "automatic-conversion");
 
-  const toggle = page.getByRole("button", { name: /^Text conversion:/ });
   const mode = page.getByRole("button", { name: "Text conversion mode", exact: true });
   async function chooseMode(name: "None" | "Auto") {
-    if (!(await mode.isVisible())) await toggle.click();
+    if (!(await mode.isVisible())) await chooseFieldAction(page, "Text", "Show conversion");
     await mode.press("Enter");
     await page.getByRole("listbox", { name: "Text conversion mode", exact: true }).getByRole("option", { name, exact: true }).press("Enter");
   }
@@ -71,8 +68,8 @@ export async function numericBindingJourney(page: Page, info: TestInfo, capture:
   await chooseMode("None");
   const reason = reference.getByText(/requires an exact source and target contract match/i);
   await expect(reason).toBeVisible();
-  const validation = page.locator(".wf-validation");
-  await expect(validation).toContainText(/exact source and target contract match/i);
+  await expect(await openIssues(page)).toContainText(/exact source and target contract match/i);
+  await issuesToggle(page).click();
   await reason.scrollIntoViewIfNeeded();
   await capture(page, info, "incompatible-conversion");
   await expect.poll(storedMode).toBe("none");
@@ -91,10 +88,10 @@ export async function numericBindingJourney(page: Page, info: TestInfo, capture:
   await expect.poll(storedMode).toBe("auto");
   await s.open(caller);
   await expect(automatic).toBeVisible();
-  await expect(validation).toContainText("No validation issues found");
+  await expectNoIssues(page);
   await capture(page, info, "recovered-conversion");
   const { instance, consumerInput, publication, run } = await s.publishRun(caller, "19.25");
-  // The kernel host returns a workflow output's raw JSON value.
+  // The engine host returns a workflow output's raw JSON value.
   const completed = await s.api<{ outputs: { CallerSum: { value: unknown } } }>(instance);
   expect(completed.outputs.CallerSum.value).toBe(19.25);
   expect(consumerInput).toMatchObject({ kind: "string", preview: "19.25" });

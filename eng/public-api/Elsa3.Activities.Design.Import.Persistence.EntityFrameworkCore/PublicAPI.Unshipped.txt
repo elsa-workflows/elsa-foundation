@@ -1,0 +1,84 @@
+#nullable enable
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection.Elsa3ImportEntityFrameworkCoreOptions
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection.Elsa3ImportEntityFrameworkCoreOptions.ConnectionName.get -> string?
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection.Elsa3ImportEntityFrameworkCoreOptions.ConnectionName.set -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection.Elsa3ImportEntityFrameworkCoreOptions.ConnectionString.get -> string?
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection.Elsa3ImportEntityFrameworkCoreOptions.ConnectionString.set -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection.Elsa3ImportEntityFrameworkCoreOptions.Elsa3ImportEntityFrameworkCoreOptions() -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection.Elsa3ImportEntityFrameworkCoreOptions.Pooling.get -> bool
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection.Elsa3ImportEntityFrameworkCoreOptions.Pooling.set -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection.Elsa3ImportEntityFrameworkCoreOptions.Provider.get -> string!
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection.Elsa3ImportEntityFrameworkCoreOptions.Provider.set -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection.Elsa3ImportEntityFrameworkCoreOptions.Schema.get -> string?
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection.Elsa3ImportEntityFrameworkCoreOptions.Schema.set -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection.Elsa3ImportEntityFrameworkCoreRegistration
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportActivitiesEntityFrameworkCoreFeature
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportActivitiesEntityFrameworkCoreFeature.ConnectionName.get -> string?
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportActivitiesEntityFrameworkCoreFeature.ConnectionName.set -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportActivitiesEntityFrameworkCoreFeature.ConnectionString.get -> string?
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportActivitiesEntityFrameworkCoreFeature.ConnectionString.set -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportActivitiesEntityFrameworkCoreFeature.Elsa3ImportActivitiesEntityFrameworkCoreFeature() -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportActivitiesEntityFrameworkCoreFeature.Pooling.get -> bool
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportActivitiesEntityFrameworkCoreFeature.Pooling.set -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportActivitiesEntityFrameworkCoreFeature.Provider.get -> string!
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportActivitiesEntityFrameworkCoreFeature.Provider.set -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportActivitiesEntityFrameworkCoreFeature.Schema.get -> string?
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportActivitiesEntityFrameworkCoreFeature.Schema.set -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportDbContext
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportDbContext.Elsa3ImportDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportMySqlDbContext
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportMySqlDbContext.Elsa3ImportMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportMySqlDbContext!>! options) -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportPostgreSqlDbContext
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportPostgreSqlDbContext.Elsa3ImportPostgreSqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportPostgreSqlDbContext!>! options) -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportSqlServerDbContext
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportSqlServerDbContext.Elsa3ImportSqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportSqlServerDbContext!>! options) -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportSqliteDbContext
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportSqliteDbContext.Elsa3ImportSqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportSqliteDbContext!>! options) -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.MySql.Initial
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.MySql.Initial.Initial() -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.PostgreSql.Initial
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.PostgreSql.Initial.Initial() -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.SqlServer.Initial
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.SqlServer.Initial.Initial() -> void
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.Sqlite.Initial
+Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.Sqlite.Initial.Initial() -> void
+abstract Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.CollectionTable = "elsa3_reusable_import_collections" -> string!
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.CommitAttemptIdLength = 32 -> int
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.DefaultConnectionName = "ElsaElsa3Import" -> string!
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.DefaultSqliteConnectionString = "Data Source=elsa-elsa3-import.db" -> string!
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.DefinitionBindingTable = "elsa3_reusable_import_definition_bindings" -> string!
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.EncodedIdentityMaximumLength = 1200 -> int
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.HashLength = 64 -> int
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.HistoryModuleName = "Elsa3ReusableActivityImport" -> string!
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.IdentityMaximumLength = 450 -> int
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.KindMaximumLength = 64 -> int
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.ReceiptTable = "elsa3_reusable_import_receipts" -> string!
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.SchemaFamily = "Elsa3Import" -> string!
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.SchemaVersionMaximumLength = 32 -> int
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.TenantKeyLength = 66 -> int
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportMySqlDbContext.CharacterSet = "utf8mb4" -> string!
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportPostgreSqlDbContext.ExpectedProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL" -> string!
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportSqlServerDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.SqlServer" -> string!
+const Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportSqliteDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.Sqlite" -> string!
+override Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection.Elsa3ImportEntityFrameworkCoreRegistration.AddElsa3ImportEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection.Elsa3ImportEntityFrameworkCoreOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportDbContext.ApplyOrdinalCollation(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! providerName) -> void
+static Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.HistoryTableName.get -> string!
+static readonly Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
+virtual Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportActivitiesEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+~override Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

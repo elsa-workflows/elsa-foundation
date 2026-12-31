@@ -4,7 +4,7 @@
 > `addffea7c850063d1ebe710b07866ff1640a93cb` ([verdict](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-6990560103)). The implementation evidence is owed at K1 to K12,
 > and the [gate 2 conditions](../program-goals/clean-slate-kernel.md#gate-2-conditions) stay open until it lands.
 > This page answers design-now question 3 of the
-> [design sketch](../reports/clean-slate-kernel/design-sketch-draft-5.md#open-questions).
+> [design sketch](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#open-questions).
 
 Partitions share nodes, and the instances of a virtual partition share one owner, one poll and one committer. One
 tenant's burst can therefore delay every other tenant whose instances hash to the same virtual partitions or run on the
@@ -12,10 +12,10 @@ same node. This page proposes four mechanisms, each at the layer that owns the r
 
 | Mechanism | Layer | Protects | Release 1 |
 |---|---|---|---|
-| Admission at the edge: per-tenant rates, per-node limits | 2, ingress | Every partition, from work that enters from outside | Yes |
+| Admission at the edge: per-tenant rates, per-host limits | 2, ingress | Every partition, from work that enters from outside | Yes |
 | An ingress threshold on due inbox depth per virtual partition | 2 | Queueing delay inside one virtual partition, from outside work | Yes |
 | Fair turn selection and a turn budget per pass | 2, with a hint to 1 | The node's passes, and tenants inside one pass | Yes |
-| Credits between instances, and caps on sends per turn | 3, with a kernel guard | Inbox growth that turns cause | Caps yes; credits with ETL |
+| Credits between instances, and caps on sends per turn | 3, with an engine guard | Inbox growth that turns cause | Caps yes; credits with ETL |
 
 Terms used here: a **pass** is one call of `IScopeActivation.RunAsync` (layer 1 calls it, layer 2 runs it); a **turn** is
 one instance handling its deliverable messages; **due depth** is the number of unfinished messages of a virtual partition
@@ -31,27 +31,26 @@ Built, in `prototypes/kernel-model` at main `433c79341`, with the rows K1 change
 | A pass gives every ready instance of the node's set one turn, in ordinal id order | `Worker.RunAsync` (`ReadyForTurns(...).Order(StringComparer.Ordinal)`) | No instance takes two turns before another ready instance takes one, across the set. A pass has no turn budget, so its length grows with the ready set. The runtime suite's case "fairness: a hot partition does not hold back the rest of the node's set" checks it. |
 | A turn takes the instance's contiguous deliverable messages | `Worker.Deliverable` | A deep inbox costs fewer turns. A generation-tracked parent takes each child completion alone (`WorkflowInstance.SingleMessage`). |
 | A flush writes at most `MaxBatch` (500) instance commits, over every partition of the set it touches, under one k-row fence | `Worker.FlushAsync` | Bounds one transaction; the remainder waits for the next pass. |
-| At most `MaxInstances` idle instances stay in memory | `Worker.Evict`, FINDINGS section 19, invariant 21 | Bounds owner memory. The default is unbounded. |
+| At most `MaxInstances` idle instances stay in memory | `InstanceCache.Evict`, called by `Worker.Evict`, FINDINGS section 19, invariant 21 | Bounds owner memory. The default is unbounded. |
 | One loop per node calls the passes of its scopes one after another, in scope order; the node's host runs one worker pass per round for all of them | `RuntimeNode.LoopAsync`, `DurableHost` (the one-pass rule) | Every scope of the node waits on the same pass, so a long pass delays the whole set. |
 | A node holds its fair share of partitions, by node count, moving the fewest | `PartitionRuntime.BalanceAsync`, `Balancer.Plan` | Balances partitions, not load. A node's set may be scattered. |
 | A poison trial stops every other turn in the process | `TrialGate`, FINDINGS F11 | A deliberate, rare fairness cost. Under one worker per node it holds back every partition of the set (K1 slice 5b). |
-| The ETL spike keeps at most 8 children outstanding per coordinator | `models/Etl/EtlModel.cs`, [ETL.md](../../prototypes/kernel-model/models/Etl/ETL.md) | The one credit protocol on the kernel; measured locally, below. |
-| A Native invocation inbox with a capacity: input above `Capacity` or `ReceiptCapacity` is answered `Full` or `ReceiptFull` | [InvocationInbox.cs](../../essentials/src/Workflows/Runtime/Native/Model/InvocationInbox.cs), `models/Admission.Run` (its `IgnoreCapacity` control) | A bounded inbox inside one instance's state, in layer 3, that refuses by reply. M0 research, not the production contract. |
+| The ETL spike keeps at most 8 children outstanding per coordinator | `models/Etl/EtlModel.cs`, [ETL.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/models/Etl/ETL.md) | The one credit protocol on the engine; measured locally, below. |
 
 Not built in the prototype's layers 1 and 2: a tenant field (the prototype's `InstanceRow` and `Message` have none),
 admission at ingress, a bound on a virtual partition's inbox, a pass budget, a pressure signal or a cap on sends per
-turn. The one bounded inbox is the layer 3 invocation inbox above. No fairness measurement exists. Everything
+turn. No inbox is bounded. No fairness measurement exists. Everything
 in the sections below is **proposed and unverified** unless it cites a run.
 
 ## Where the delay comes from
 
-1. **Ingress.** Anyone may add a message (`IKernelStore.AddAsync`). Nothing limits how many starts, commands or outside
+1. **Ingress.** Anyone may add a message (`IWorkerStore.AddAsync`). Nothing limits how many starts, commands or outside
    publishes a tenant inserts.
 2. **Turns.** A turn may send or start any number of messages in its commit. A parent's children report back into one
    inbox. [Large fan-out](large-fan-out.md) covers that case.
 3. **Outside publishes.** One publish takes one admission, and then adds one message per matching wait, into whichever
    virtual partitions those waits live in, whatever their depth. Admission does not cover that fan-out; the number of
-   matching waits bounds it. Proposed (fifth review R5-M2): the publish is first one kernel-issued publish ticket in
+   matching waits bounds it. Proposed (fifth review R5-M2): the publish is first one engine-issued publish ticket in
    the virtual partition its digest places ([observability](observability.md#recover)), which the partition
    high-water rule covers like a keyed command. The fan-out itself is a paged match step, at most `P_page` waits per
    step, each step a bounded commit under its own deadline, so a broadcast to any number of waits is never refused
@@ -69,7 +68,7 @@ tail.
 
 ## Admission at the edge
 
-**Contract (proposed).** Every message that enters from outside the kernel passes an admission decision before its row
+**Contract (proposed).** Every message that enters from outside the engine passes an admission decision before its row
 is written: API and HTTP starts, keyed commands, outside event publishes, and ingress adapters (brokers, webhooks,
 schedule sources). Messages that turns send, timers, job results and child completions are already owed and are never
 refused. Control commands and operator actions have their own rule, below.
@@ -92,18 +91,20 @@ its tenant-qualified id. Its virtual partition is read from the id inside layer 
 the contract itself names no partition, so layer 3 and the public API stay host-neutral. A start without a caller key
 has no target yet. Inline execution places it in a virtual partition the receiving node owns; placement picks one below
 the high-water mark, and admission refuses the start only when every one of the node's virtual partitions is above it.
-An inline Ephemeral start that writes no row passes the tenant rate check only.
+An inline Ephemeral start that writes no row passes the tenant rate check, and the start brake of the host that would run it.
 
 **The limits (proposed):**
 
 | Limit | Scope | State | Exact or approximate |
 |---|---|---|---|
-| Tenant rate: a token bucket per tenant and `AdmissionKind` (rate, burst) | Per node | In memory | Exact per node. Cluster-wide it is the configured rate divided by the node count from membership, so approximate while nodes join or leave, and below the configured rate when ingress traffic is uneven across nodes |
-| Admissions in flight | Per node | In memory | Exact |
+| Tenant rate: a token bucket per tenant and `AdmissionKind` (rate, burst) | Per host; the owners of a host share it | In memory | Exact per host. The cluster admits this rate once per host, so every host adds capacity |
+| Admissions in flight | Per host; the owners of a host share it | In memory | Exact |
 | Due depth of the target's virtual partition | Per virtual partition | The pressure list, below | Approximate by up to one refresh interval of arrivals (plus one heartbeat interval under the node lease amendment) |
+| Wait of a new start: the stored starts that wait for a host's owners, divided by the starts those owners begin in a second ([below](#a-bound-on-the-wait-of-a-start)) | Per host; other hosts read it from the store | In memory, and in the owner's node row at each node heartbeat | An estimate ([below](#a-bound-on-the-wait-of-a-start)); what other hosts accepted is up to one heartbeat old, and what other hosts see up to two |
 
-Background jobs are limited in a different way: the job scheduler gives each tenant a number of slots per node, and a
-job beyond them waits for a slot. That limit refuses nothing.
+Background jobs are limited in a different way: a host runs a number of jobs at once, a workflow runs a number of jobs at
+once over all hosts, and a job beyond them waits. While too many jobs wait, workflows wait before they add another one.
+Neither refuses anything. See [what is built](job-workers.md#what-is-built).
 
 **Control commands and operator actions (decision 4).** `Suspend`, `Terminate`, `Delete` and an operator's discard of
 parked work shed load, so they are exempt from `InboxFull` and from the tenant rate; a separate operator rate limits
@@ -124,7 +125,7 @@ The durable inbox is the overflow: rows wait in the table. Owner memory is bound
 `MaxInstances`, which is unbounded by default; release 1 sets a value. What needs a bound is the due depth per virtual
 partition, because it sets the wait at the back of the poll window.
 
-**What is bounded, and where.** The kernel bounds what enters from outside, at admission, from a published estimate:
+**What is bounded, and where.** The engine bounds what enters from outside, at admission, from a published estimate:
 an **ingress threshold**. It gives no hard bound on total depth. Internal arrivals (sends, timers, job results, child
 completions) keep landing after ingress is refused, and only the send cap, the ForEach cap and models' credits bound
 them. The store never refuses an insert for depth:
@@ -141,7 +142,7 @@ the previous page's last restored row is not yet handed off to the model and whi
 page restores at most `P_page` less the restored rows not yet handed off (fifth review R5-M3). A poll's `Seen` mark
 alone no longer counts. The drain admits a page only while the restored rows the current owner has not handed off
 number fewer than `P_page` and their bytes stay under `B_credit` = 4 MiB (proposed), and with none pending a page
-always restores its first row. So at all times, across any number of takeovers, the drain's restored rows not `Done`, other than ticket kinds (job, meet and publish), which are kernel work, are at most `P_page`
+always restores its first row. So at all times, across any number of takeovers, the drain's restored rows not `Done`, other than ticket kinds (job, meet and publish), which are engine work, are at most `P_page`
 plus the rows its model holds or has held and not since consumed, and their bytes at most `B_credit` plus those held
 rows' bytes plus one row larger than `B_credit` restored alone ([observability](observability.md#resolving-a-park-a-bounded-drain)).
 The gate does not wait on this threshold, because a recover drain's own withheld arrivals count in the backlog and
@@ -176,7 +177,7 @@ owner or position leaving every stored estimate unchanged. The physical index an
 
 **The pressure list (decision 2).** The owner writes its estimate into a new `backlog` column of the virtual partition's
 fence row, with its next commit, which already updates that row, so this adds bytes and no round trip; it adds one
-assignment to the owned commit SQL on all four engines ([COMMIT-SQL.md](../../prototypes/kernel-model/COMMIT-SQL.md)). Under the node lease amendment (19 November) the
+assignment to the owned commit SQL on all four engines ([COMMIT-SQL.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/COMMIT-SQL.md)). Under the node lease amendment (19 November) the
 heartbeat no longer writes partition rows, so only commits write the estimate: an owner with work commits at least its
 seen marks while messages arrive, and its last commit before the partition falls idle writes the estimate it leaves.
 When a sampled estimate crosses the low- or high-water mark and the partition has had no commit for one heartbeat
@@ -190,8 +191,8 @@ inactivity when the sample crosses a mark. A successor starts from the published
 The short-poll estimate and the behind-partition sample optimisation qualify with the provider poll path at K4.
 Release configuration, refusal policy and the production pressure list stay with K11.
 Ingress nodes keep a list of the virtual partitions above the low-water mark. Under the built-in runtime, the heartbeat
-already queries the partition rows for free ones (`EfStore.HeartbeatAsync`), and that query can return the list as
-well. Another runtime refreshes it with one query per node per interval:
+already queries the partition rows for free ones (`EfActorOwnershipStore.HeartbeatAsync`), and that query can return the
+list as well. Another runtime refreshes it with one query per node per interval:
 
 ```sql
 SELECT id, backlog FROM partition WHERE backlog >= :lowWater;
@@ -215,16 +216,113 @@ smaller and so make this less likely. A per-tenant share of a virtual partition'
 | API or HTTP caller | A refusal before any row is written: `InboxFull` or `NodeBusy` (HTTP 503), or `RateLimited` (HTTP 429), each with `Retry-After`. A retry, keyed or not, is safe. |
 | Ingress adapter (broker, webhook, schedule source) | The same refusal. A broker adapter stops acknowledging and pauses consumption, so the broker keeps the backlog; a schedule source fires late. |
 | Outside publisher | Admission against its tenant's rate, and (proposed, fifth review R5-M2) `InboxFull` when its publish ticket's virtual partition is above the high-water mark, before any row is written. The publish's fan-out into waiting instances is never refused: the waits are committed. |
-| A turn (`Send`, `Start`, `Publish`) | Its sends always commit with its state. It is bounded where it starts: the cap on sends per turn, the [parallel ForEach cap](large-fan-out.md), and credits. The kernel checks the cap when it seals the turn's outcome, so a model cannot catch it; a turn above it fails, and the kernel parks the instance as for any turn that throws. The target's lag shows in the depth metric. |
-| A termination cascade | Nothing: its terminates and cancels are owed and land, as every internal send does. A cascade page is a kernel commit, never a turn. A terminate's cascade to the children and jobs of a large registry is paged: each commit carries at most `P_cascade` = 1,000 entries (proposed) and one `kernel.cascade`, under a durable cursor, so every page is bounded, while every turn, model and actor-type alike, keeps the cap as decided ([observability](observability.md#every-park-operation-names-its-park), "A termination cascade is paged and idempotent", fifth review R5-B2). |
+| A turn (`Send`, `Start`, `Publish`) | Its sends always commit with its state. It is bounded where it starts: the cap on sends per turn, the [parallel ForEach cap](large-fan-out.md), and credits. The engine checks the cap when it seals the turn's outcome, so a model cannot catch it; a turn above it fails, and the engine parks the instance as for any turn that throws. The target's lag shows in the depth metric. |
+| A termination cascade | Nothing: its terminates and cancels are owed and land, as every internal send does. A cascade page is an engine commit, never a turn. A terminate's cascade to the children and jobs of a large registry is paged: each commit carries at most `P_cascade` = 1,000 entries (proposed) and one `engine.cascade`, under a durable cursor, so every page is bounded, while every turn, model and actor-type alike, keeps the cap as decided ([observability](observability.md#every-park-operation-names-its-park), "A termination cascade is paged and idempotent", fifth review R5-B2). |
 | A timer, job result or child completion | Nothing: it is owed and lands. |
+
+## A bound on the wait of a start
+
+**Built.** The ingress threshold bounds a partition at 10,000 messages, far more than a host begins
+in a minute. A tenant whose rate is above what its host finishes therefore fills the durable inbox, and every start and
+every step of running work waits behind it: 505 expression starts a second against a host that finishes 312 made a quiet
+run's first request leave after 38 seconds in the middle and up to 71 (4 cores shared with PostgreSQL, 26 December 2026). The start brake (`StartBrake`)
+bounds that wait.
+
+**The measure.** A host counts the stored starts that wait for its owners: one more for each start it commits into a
+partition that one of its owners holds, fewer for those an owner begins, and the store's own count at each node
+heartbeat, which also knows what other hosts accepted. An owner tells of a start when the commit that began it lands,
+so the store's next count, which no longer holds that start, is not lowered by it again (the estimate below names the one
+moment when it still is). A start that was tried before
+counts on neither side: the store's count leaves it out, and so does the owner. The host measures its pace: the stored starts its owners begin per
+second of their own pass time. What an owner tells counts only while starts wait for it, because without them the number
+shows how fast starts came. What waits, divided by the pace, is how long a new start would wait. The host is **behind** once that reaches
+5 seconds and has caught up at 2 seconds. Fewer than 64 waiting starts never put the brake on; once it is on, only the lower level takes it off. The age of the oldest
+waiting message was tried first and rejected: it shows an overload only after the queue has grown for that long.
+
+An owner tells the brake of its work when a commit that began starts lands and when a pass ends. On a host whose
+callers leave its owners little processor time, or whose store is slow to answer, that can take many seconds. So the
+host is also behind once an owner that starts wait for has told nothing for 5 seconds, counted from when the first of
+those starts began to wait.
+This is the only rule that holds before a host has a pace.
+
+**What is refused.** Only a start that a caller outside the engine asks for. It is refused as `NodeBusy` with a
+`Retry-After` of one second. When every partition belongs to a host that is behind it is refused on arrival, before the
+engine calls its database, also when its caller waits for the workflow's answer. Otherwise it is refused once it has its
+partition, after the read that looks for an earlier start with the same id. A start that would run in the host's own
+memory is refused when that host is behind. It is not moved to another partition,
+because the hosts that keep up would then get every start. A caller that repeats a start which was accepted is refused
+on arrival the same way, and gets its first answer once there is room.
+
+A start that a timer, a schedule or an event is due for, a child workflow and every message for a running workflow are
+taken as before; a triggered start counts as waiting. Everything that a standalone trigger starts is such a start, a
+request to a standalone HTTP trigger included: the runtime stored it before it handed it to the engine, so the engine
+must not drop it.
+
+**Several hosts.** The owners of one host are judged together: they share its processor, and a caller that one of them
+refuses reaches another. Each owner writes the host's wait into its node row (`LagMs`, 0 while the host keeps up) at its
+heartbeat when the value changed, and reads which partitions belong to owners with a value above 0. One host writes at
+its heartbeat and the other reads at its own, so a host refuses a start for another host that is behind up to two
+heartbeats late (3.3 seconds each on PostgreSQL), and takes one again as long after that host caught up. A host that
+only receives requests has no heartbeat: it reads the store when a request arrives, at most every 5 seconds, also when
+it refuses that request. A partition whose owner died while its host was behind stays closed until another owner takes
+it.
+
+**Partition groups.** The owners that a host has for a [partition group](ownership-and-fencing.md#partition-groups) are judged apart
+from its other owners, and a start is only refused for the group that it goes to. So a batch that is behind doesn't close the host for
+other work. When an ordinary owner takes over a group that nobody serves, the starts that wait there count for that owner, because it
+now does that work. Two limits stay common to all groups: the rate of a tenant, and the 256 starts and messages that a host admits at the same moment.
+
+**What an operator sees.** A warning when the host falls behind and an information line when it has caught up, the gauge
+`elsa.engine.starts.wait` (milliseconds) and the counter `elsa.engine.starts.braked`, whose `at` says where the start
+was refused: `arrival` or `placement`. The gauge is the estimate, also while few starts wait and the brake is off. What belongs to a
+partition group has a `workload_class` tag. The log lines say that this host's brake is on; the counter also counts the starts that a host refuses for the partitions
+of another host that is behind.
+
+**Limits.** A host has no pace until one of its owners has worked for a second with starts waiting. The first flood
+after a process starts therefore gets in until an owner has told of a second of such work, or for 5 seconds when it
+tells nothing in that time, and the host then works through what it took. A quiet host keeps the pace it measured last. The two levels are fixed.
+Under lasting overload the queue settles between the levels, so every message of running work waits behind it as well,
+and a step that takes several messages waits several times (the two quiet runs under Measured show both).
+A host judges itself when something happens: a start that it stores, a commit that began starts, a pass that ends, a
+heartbeat.
+
+The measure is an estimate. The pace is starts begun per second of everything a pass does, so a pass that mostly runs steps of
+other workflows lowers it, and the brake then comes on earlier and goes off later than the host's real pace for starts
+would ask. Between
+two heartbeats the host keeps its own tally, which misses what it did not store itself: a child workflow's start and a
+start that another host accepted are subtracted when they begin but only added at the next count. The store's count at
+each heartbeat replaces the tally. A count is taken beside the host's own work, so until the next count it can be off
+by what happened around it: a count taken after a commit and before the owner has told of it is lowered by that
+commit's starts once more, and a count taken after a start is stored and before the host has added it to its tally
+holds that start twice. A commit that lands outside a pass, when an owner hands partitions over, tells of its starts
+without the time of that commit.
+
+Two doors are not covered. Requests to standalone HTTP triggers are not held back, because the runtime accepts them
+before the engine sees them. And the route that starts a published workflow reads its executable and applies the start
+policy before it reaches the engine, so a refused start costs those reads there. A brake at the runtime's doors is not
+built.
+
+**Measured** with the same flood (26 December 2026, six runs with the brake and two without): at most 2,900 messages
+wait instead of 26,900, the host finishes 262 to 309 runs a second while it refuses the rest (310 to 314 before), and the
+quiet run's first request leaves after 5 to 6 seconds in the middle and at most 13, instead of 38 and at most 71. The
+request is a background job that the run's first turn queues, so it waits behind the queue more than once; a quiet run
+that is one start and nothing else finishes in 2 to 3 seconds in the middle and at most 7. A simple workflow on a host
+that keeps up costs the same as before. On a host that just started (`server-tenant-start-load limited 30000`: 32 callers
+in the host's own process offer 30,000 starts as fast as they can) the host takes 5,300 to 9,200 starts in nine runs and
+refuses the rest, where it took 26,991 before, and the quiet tenant's slowest start takes 26 to 52 seconds instead of
+157.
 
 ## Fair scheduling within a pass
 
 **Worker scheduling (layer 2):**
 
 1. **A turn budget per pass (K3, in-memory).** A pass runs at most `PassTurnBudget` turns, flushes, and returns `TimeSpan.Zero` while
-   ready work remains. Layer 1 then runs its other scopes before this one again. The flush cap stays.
+   ready work remains. Layer 1 then runs its other scopes before this one again. The flush cap stays. A pass also runs
+   no further turn once its turns have taken a quarter of the lease. The host renews the lease only while passes
+   complete within it ([ownership and fencing](ownership-and-fencing.md), "Liveness follows the Worker's passes"), so
+   a pass of many slow turns would otherwise lose its work with the lease and begin the same work again. A batch that
+   the store refuses is committed one turn at a time to find the turn to park; the refused batch and those commits get a
+   quarter of the lease together, and the turns that are left are offered again by the next passes.
 2. **Deficit round robin by tenant (K3, in-memory).** The ready instances are grouped by the tenant on their row. Each round gives every
    tenant with ready instances a quantum of turns (its weight; equal by default). Within a tenant, instances rotate: a
    newly ready instance joins the back of its tenant's queue, in the order its oldest deliverable message was
@@ -263,15 +361,16 @@ tenant: a later option, if measurements show the need.
 ## Virtual partitions and the Cluster profile
 
 - **Per virtual partition.** The owner's decisions of 16 November fix 1,024 virtual partitions with a fence row each
-  ([PARTITIONS.md](../../prototypes/kernel-model/PARTITIONS.md)). The bound, the estimate and the `backlog` field are per
+  ([PARTITIONS.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/PARTITIONS.md)). The bound, the estimate and the `backlog` field are per
   virtual partition, so the store-wide ingress threshold is 1,024 times the high-water mark. Internal arrivals can take
   the due rows above it.
 - **Range ownership (built in K1).** A node's one worker owns a set of virtual partitions, possibly scattered, with
   one pass. The turn budget and the round robin span the set; the capped count runs per behind virtual partition of
   the set.
 - **Embedded.** One node: admission is exact, and the pressure list is local memory.
-- **Cluster.** Each node runs its own limiters. The rate per node is the configured cluster rate divided by the node
-  count the membership reports. The balancer counts nodes and does not see load; with a fence row per virtual
+- **Cluster.** Each host runs its own limiters, which its local owners share. The rate is not divided by the number of nodes,
+  so a tenant can start more when a host is added. What protects the shared database is the backlog limit per partition,
+  which all hosts see. The balancer counts nodes and does not see load; with a fence row per virtual
   partition, moving one hot virtual partition is one release and one take (PARTITIONS.md), so load-aware rebalancing is
   cheap to add later. Placing a tenant's unkeyed starts on a subset of virtual partitions (shuffle sharding) would
   limit a burst's reach. It conflicts with inline execution, which places a start in a partition the receiving node
@@ -286,7 +385,7 @@ outstanding per coordinator was 8 in both the tree and the direct run (rerun at 
 `--mutate-credit` control, which admits one extra child, fails the credit check with 9 observed (exit 1). The spike
 runs on the in-memory store, and its credit is local to each coordinator (ETL.md).
 
-The kernel's mechanisms are the safety net for models that do not cooperate, and credits keep a cooperating model away
+The engine's mechanisms are the safety net for models that do not cooperate, and credits keep a cooperating model away
 from them:
 
 - A consumer's inbox holds at most C messages from one producer. A credited pipeline stays under a virtual partition's
@@ -296,16 +395,16 @@ from them:
 - Admission never touches them: they are messages between instances.
 - Native's parallel ForEach with a degree of parallelism is the same pattern inside one instance.
 
-The kernel does not implement credits; ETL ships them as part of its model.
+The engine does not implement credits; ETL ships them as part of its model.
 
 ## Release 1: the basic form
 
 The sketch's release 1 scope names "admission control with bounded inboxes". Proposed contents:
 
-- `IAdmission` on every ingress path, with per-tenant token buckets per node and an in-flight limit per node.
+- `IAdmission` on every ingress path, with per-tenant token buckets and an in-flight limit per host.
 - The tenant from the bound scope and a tenant column on every tenant-keyed record, as [tenancy](tenancy.md) defines;
   the instance row's column, which the sketch's data model already lists, is the one turn selection reads.
-- Per-tenant job slots in the job scheduler.
+- Limits on the background jobs of a host and of a workflow, and a pause for workflows while the job queue is full. Built.
 - The ingress threshold on due depth per virtual partition: the `backlog` field, the capped count with its index, and
   the pressure list, with 503 refusals and the exemptions for control commands and operator actions.
 - The cap on sends per turn and the parallel ForEach cap.
@@ -315,8 +414,8 @@ The sketch's release 1 scope names "admission control with bounded inboxes". Pro
 Defaults (rates, high and low water, budget, sample interval, send cap) are set by the release 1 cost runs. Proposed
 starting points, all unmeasured: `PassTurnBudget` 500 (equal to `MaxBatch`), high water 10,000 and low water 8,000 due
 rows per virtual partition, a 5 s sample interval, 10,000 sends per turn. The send cap applies to every turn
-unchanged, model and actor-type turns alike; a cascade page is a kernel commit of at most `P_cascade` = 1,000 entries
-and one `kernel.cascade` (proposed, fifth review R5-B2).
+unchanged, model and actor-type turns alike; a cascade page is an engine commit of at most `P_cascade` = 1,000 entries
+and one `engine.cascade` (proposed, fifth review R5-B2).
 
 **Later:** hard running-instance quotas, a poll per tenant, a per-tenant share of a virtual partition's depth, charging
 an outside publish for its matches, priorities, load-aware rebalancing and shuffle sharding.
@@ -339,21 +438,21 @@ an outside publish for its matches, priorities, load-aware rebalancing and shuff
 ## Decisions (owner, 16–17 November 2026)
 
 The owner took these on 17 November; the [decision register](decisions.md#the-seven-design-now-answers-1617-november) lists them with
-the rest of the kernel's. Rejected options are kept for the record.
+the rest of the engine's. Rejected options are kept for the record.
 
 1. **Running-instance quotas in release 1: none (a).** Rates and the ingress threshold only. Rejected: (b) soft quotas
    from a projected count per tenant; (c) hard quotas through a quota actor per tenant.
 2. **The backlog estimate goes on the virtual partition's fence row (a).** Rejected: (b) the node heartbeat row.
-3. **A turn above the send cap fails and the instance parks (a).** Rejected: (b) no kernel cap.
+3. **A turn above the send cap fails and the instance parks (a).** Rejected: (b) no engine cap.
 4. **`InboxFull` exempts only the commands that shed load (a):** `Suspend`, `Terminate`, `Delete` and discard of parked
    work, under an operator rate; `Resume` and retry obey `InboxFull`. Rejected: (b) exempt every control command and
    operator action; (c) no exemption.
 
 ## Contract and evidence
 
-The [design sketch](../reports/clean-slate-kernel/design-sketch-draft-5.md) states the question and the release 1
+The [design sketch](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md) states the question and the release 1
 scope. The [storage model](storage-model.md) gives the poll and the inbox records, and [ownership and
 fencing](ownership-and-fencing.md) the fence row this page extends. The prototype's
-[DESIGN.md](../../prototypes/kernel-model/DESIGN.md), [FINDINGS.md](../../prototypes/kernel-model/FINDINGS.md) sections 9
-and 19, [PARTITIONS.md](../../prototypes/kernel-model/PARTITIONS.md) and
-[ETL.md](../../prototypes/kernel-model/models/Etl/ETL.md) hold the built and measured evidence cited here.
+[DESIGN.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/DESIGN.md), [FINDINGS.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/FINDINGS.md) sections 9
+and 19, [PARTITIONS.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/PARTITIONS.md) and
+[ETL.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/models/Etl/ETL.md) hold the built and measured evidence cited here.

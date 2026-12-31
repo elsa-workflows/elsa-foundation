@@ -6,7 +6,7 @@ below (D1–D11) supersede the first draft's bidirectional/multi-environment fra
 catalog served by several Writer nodes.
 
 Program goal: `none/free-flow`. GitOps for workflow definitions is not owned by an existing bucket
-(see [Groundwork Persistence Readiness](../program-goals/groundwork-persistence-readiness.md),
+(see [Groundwork Persistence Readiness](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/groundwork-persistence-readiness.md),
 [Workspace Split Readiness](../program-goals/workspace-split-readiness.md)). Promote to a bucket only
 if it grows into a mid-term coordination surface.
 
@@ -21,17 +21,17 @@ A 2026-07-07 feasibility pass accepted "git as a GitOps source/sink reconciled i
 rejected "git as a replacement operational store" (git is a poor OLTP store: no cross-store txn,
 per-session working copies for concurrency, no efficient `ListAsync(filter)`, commit latency vs draft
 autosave). The reconciliation seam already exists and is empty:
-[`IWorkflowReconciliationSource`](../../src/essentials/Workflows/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation/Contracts/IWorkflowReconciliationSource.cs)
+[`IWorkflowReconciliationSource`](../../modules/Workflows/src/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation/Contracts/IWorkflowReconciliationSource.cs)
 names "git" in its doc, the abstract
-[`WorkflowsDesignReconciliationFeature`](../../src/essentials/Workflows/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation/WorkflowsDesignReconciliationFeature.cs)
+[`WorkflowsDesignReconciliationFeature`](../../modules/Workflows/src/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation/WorkflowsDesignReconciliationFeature.cs)
 is built to be extended by source-variant features, and
-[`specs/002`](../../specs/002-workflow-state-scope/spec.md) lists git as a trusted external source —
+[`specs/002`](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/002-workflow-state-scope/spec.md) lists git as a trusted external source —
 but no concrete git source exists yet, and the workflow reconciliation lifecycle is not wired into
-any shell today ([`shells.baseline.json`](../../src/apps/Elsa.Server/shells.baseline.json) enables
+any shell today ([`shells.baseline.json`](../../hosts/src/Elsa.Workbench.Host/shells.baseline.json) enables
 `ActivitiesDesignReconciliation` only).
 
 **Do not justify this on version history.** Elsa already has an immutable SemVer version model
-([`WorkflowDefinitionVersion`](../../src/essentials/Workflows/Design/Persistence/Core/Entities/WorkflowDefinitionVersion.cs),
+([`WorkflowDefinitionVersion`](../../modules/Workflows/src/Design/Persistence/Core/Entities/WorkflowDefinitionVersion.cs),
 write-once `StateSource`). Git's incremental value is narrower and real: **PR/diff review** of
 authored workflows, cross-environment **distribution/promotion**, an out-of-DB **canonical record**,
 and portable/offline authoring.
@@ -39,7 +39,7 @@ and portable/offline authoring.
 **The reconciliation policy this must obey (Model X / FR-016, `specs/002`).** Lookup a candidate by
 `(id, version)`; absent → create with immutable provenance; present + matching content hash →
 skip-or-throw per config; present + **mismatched** hash → **throw** (same logical identity must mean
-same content; a mismatch means the source is broken). Versions are never deleted.
+same content; a mismatch means the source is broken). A source never deletes a version.
 
 This ADR was sharpened through a design grilling; the decisions are recorded as D1–D11 below.
 
@@ -52,8 +52,9 @@ This ADR was sharpened through a design grilling; the decisions are recorded as 
 - **[Content authority](../glossary/elsa.md)** — the source (git). For a given `(definitionId,
   version)`, git's *canonical content* (see D3) is the version's content; the catalog never rewrites
   it.
-- **[Retention authority](../glossary/elsa.md)** — the catalog. An append-only, write-once ledger a
-  source can add to but never mutate or delete from (source disappearance is informational only).
+- **[Retention authority](../glossary/elsa.md)** — the catalog. A write-once ledger a source can add to but
+  never mutate or delete from (source disappearance is informational only). Only a person deletes a
+  version, and only an older one that nothing uses.
 
 Because a version is immutable, a fixed `(id, version)` is single-valued everywhere, so the two
 authorities never contend. The only cross-authority event possible is "same `(id, version)`,
@@ -146,9 +147,8 @@ proposal and violate single-writer. So:
 - **Thin opt-in follow-on:** a **one-way WIP snapshot** — commit the current draft state to
   `drafts/` (or a WIP branch) on demand for backup / work-in-progress review. **Never imported back**;
   git is not the draft's store. Outside the reconciler.
-- **Separate future ADR:** branch-based collaborative draft authoring (draft ≈ branch, edit
-  round-trips through git, promote = merge). That is "Extension Builder for definitions" — the
-  working-copy/branch/conflict model this unit scopes out.
+- **Separate future ADR:** branch-based collaborative draft authoring would need a working-copy
+  model, draft branches, conflict handling and promotion by merge.
 
 ### D7 — Single-writer is enforced by ff-only push + hash tripwire
 
@@ -212,35 +212,27 @@ simply becomes deterministic.
 
 ### D9 — One shared `Elsa.Git` library ✅ DONE
 
-**Landed 2026-07-07 (commit `7275e0d8`, "refactor(git): extract shared Elsa.Git library from
-ExtensionBuilder"), pending merge into this branch/main.** The shared **public `Elsa.Git`** library
-now exists at `src/essentials/Git/`, holding `IGitClient` + `GitClient` + `GitClientOptions` +
+The shared **public `Elsa.Git`** library lives in
+[`modules/Git/src/Elsa.Git/`](../../modules/Git/src/Elsa.Git/), holding
+`IGitClient` + `GitClient` + `GitClientOptions` +
 `AddGitClient()` (DI extension) together — a thin §2.17 mechanical utility (shells out to git,
 `GIT_TERMINAL_PROMPT=0`, zero domain deps). Contract+impl in one lib (the strict `.Core`+impl split of
 ADR 0033 is overkill for a ~100-line utility). It is a **true leaf project** (`net10.0`, only
 `Microsoft.Extensions.DependencyInjection.Abstractions` + `Logging.Abstractions` — no Elsa coupling),
 so any layer may reference it and the dependency-envelope guard stays clean.
 
-`IGitClient` exposes exactly the three original methods (`RunAsync`, `RunOrDefault`,
-`IsGitRepository`). DI consumers call `AddGitClient(...)` (registers `IGitClient` as a singleton);
-consumers needing a per-repository executable (Extension Builder, whose git path is per
-`ExtensionBuilderOptions`) construct `new GitClient(gitExecutable, logger)` directly. The Design-layer
-git feature resolves `IGitClient` via `AddGitClient`.
-
-**Correction to the framing above:** at design time the wrapper was reported as `internal sealed` in
-the `Elsa.Server` app, but the Extension-Builder-to-module refactor had already relocated it to
-`Elsa.Modularity.ExtensionBuilder`; this extraction pulled it from there into `Elsa.Git`. Either way
-the "not referenceable from the Design layer" blocker is now gone.
+`IGitClient` exposes `RunAsync`, `RunOrDefault` and `IsGitRepository`. A `RunAsync` overload
+accepts environment variables for that invocation. `AddGitClient(...)` registers `IGitClient`
+as a singleton for the Design-layer Git feature. Consumers with a per-repository Git executable can
+construct `new GitClient(gitExecutable, logger)` directly.
 
 ### D10 — Sequence `Elsa.Git` behind the ExtensionBuilder module refactor ✅ RESOLVED
 
-The ExtensionBuilder module refactor owned GitClient's relocation, so a parallel extraction would
-have collided. This unit sequenced behind it and coordinated the landing spot; the refactor landed
-GitClient in the shared public `Elsa.Git` lib (D9) rather than module-internal, and rewired the EB
-module to `IGitClient` (deleting the old module-internal `GitClient`) — serving both consumers in one
-move. **The coordination succeeded**: the GitOps unit's original FR-001 (extract the client) is
-**obviated** — the Design.Reconciliation feature now only adds a `<ProjectReference>` to `Elsa.Git`.
-Validation reported green (75/75 Extension Builder tests, 49/49 architecture guard).
+The Extension Builder module refactor moved `GitClient` into the shared `Elsa.Git` library (D9)
+in commit `7275e0d8`, satisfying the GitOps unit's original FR-001. Design.Reconciliation can
+reference the shared library directly. At the time, all 75 module tests and 49 architecture guard
+tests passed. Extension Builder was later removed in
+[PR #7554](https://github.com/elsa-workflows/elsa-foundation/pull/7554).
 
 ### D11 — Asymmetric roles, two clone modes
 
@@ -300,7 +292,7 @@ of a work tree, so an empty directory nested in another repository gets a fresh 
   (`SourceKind = "git"`), read from the working clone, emitting `WorkflowVersionReconciliationModel`
   entries (`State = Published`, `SourceCreatedAt` from `git log -1 --format=%cI -- {path}` — the
   commit that introduced the immutable version file). The existing
-  [`WorkflowVersionsReconcilingHandler`](../../src/essentials/Workflows/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation/Handlers/WorkflowVersionsReconcilingHandler.cs)
+  [`WorkflowVersionsReconcilingHandler`](../../modules/Workflows/src/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation/Handlers/WorkflowVersionsReconcilingHandler.cs)
   turns each model into the entity pair — no custom handler.
 - **`WorkflowVersionReconciliationModel` gains an optional `ContentHash`** (additive) so the source
   carries the canonical hash (D3) ahead of a persisted home; the reconciler enforces full Model X the
@@ -325,19 +317,15 @@ of a work tree, so an empty directory nested in another repository gets a fresh 
 
 - **Auth**: `GIT_TERMINAL_PROMPT=0` (already in `GitClient`); credentials out-of-band (SSH deploy key,
   credential helper, or a `Secret` token) — never on the command line.
-- **Commit shape** (writer export): machine identity `Elsa Design <design@elsa.local>` set
-  per-invocation with `-c user.name/-c user.email` (as Extension Builder does); message `Publish
-  {name} v{version} ({definitionId})`; optional tag `wf/{definitionId}/v{version}`. **No** export
-  trailer (D4).
+- **Commit shape** (writer export): set machine identity `Elsa Design <design@elsa.local>` per
+  invocation with `-c user.name/-c user.email`. Use the message
+  `Publish {name} v{version} ({definitionId})` and optionally tag `wf/{definitionId}/v{version}`.
+  The commit has no export trailer (D4).
 
 ## Scope boundaries and non-goals
 
 - **NOT a replacement operational store.** Git is a source + export sink over the catalog; it never
   becomes an `IWorkflowDefinitionStore`, and it is never read on the runtime execution path.
-- **NOT the Extension Builder git stack.** EB stores extension **.NET source**; this stores
-  definition **JSON**. Reused: the **`GitClient` wrapper** (via `Elsa.Git`, D9) and EB's *safety
-  conventions* (non-destructive ops, ff-only, preflight, machine identity) — **not** its working-copy
-  / branch / collaboration model.
 - **NOT multi-writer / git-first authoring** (D2), **NOT branch-based draft authoring** (D6), **NOT a
   source-deletion mirror** (D1/D5).
 
@@ -370,10 +358,9 @@ are three prerequisites (one already satisfied) and one behavior change:
 
 ## Follow-up
 
-- Spec: [`specs/085-workflow-definition-gitops`](../../specs/085-workflow-definition-gitops/spec.md).
+- Spec: [`specs/085-workflow-definition-gitops`](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/085-workflow-definition-gitops/spec.md).
 - Prerequisites: (1) `Elsa.Git` — ✅ done (commit `7275e0d8`); (2) deterministic shared
   payload serializer; (3) import-reconciler definition-metadata update path.
 - Cross-references: `IWorkflowReconciliationSource`; `WorkflowsDesignReconciliationFeature`;
-  [`specs/002` Model X / FR-016 / FR-016a](../../specs/002-workflow-state-scope/spec.md);
-  `WorkflowDefinitionVersion`; glossary [Content authority / Retention authority](../glossary/elsa.md);
-  Extension Builder ADRs EB-0001–EB-0019 (git identity, safety envelope, branch model, conflict handling).
+  [`specs/002` Model X / FR-016 / FR-016a](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/002-workflow-state-scope/spec.md);
+  `WorkflowDefinitionVersion`; glossary [Content authority / Retention authority](../glossary/elsa.md).

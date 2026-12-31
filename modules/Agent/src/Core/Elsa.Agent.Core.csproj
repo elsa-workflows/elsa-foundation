@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
+    <ProjectReference Include="../../../../foundation/Primitives/src/Primitives/Elsa.Primitives.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Elsa.Workflows.Engine.Model.Checks</RootNamespace>
+    <AssemblyName>Elsa.Workflows.Engine.Model.Checks</AssemblyName>
+    <NoWarn>$(NoWarn);EF1002</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />
+    <Using Include="Elsa.Actors.Hosting" />
+    <Using Include="Elsa.Actors.Persistence.EntityFrameworkCore.Commits" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../../../foundation/Actors/tests/Persistence/EntityFrameworkCore/Testing/Elsa.Actors.Persistence.EntityFrameworkCore.Testing.csproj" />
+    <Using Include="Elsa.Actors.Persistence.EntityFrameworkCore.Testing" />
+    <ProjectReference Include="../../../../foundation/Actors/tests/Simulation/Elsa.Actors.Simulation.csproj" />
+    <Using Include="Elsa.Actors.Durable" />
+    <Using Include="Elsa.Actors.Simulation" />
+    <Using Include="Elsa.Actors.Testing" />
+    <Using Include="Elsa.Actors.SampleActors" />
+    <Compile Include="../../Simulation/NativeTerminalFixture.cs" Link="NativeTerminalFixture.cs" />
+    <ProjectReference Include="../Migration/SqliteFixture/Elsa.Workflows.Engine.Model.Migration.SqliteFixture.csproj" />
+    <ProjectReference Include="../Migration/SelectionFixture/Elsa.Workflows.Engine.Model.Migration.SelectionFixture.csproj" />
+    <ProjectReference Include="../TestActivities/Elsa.Workflows.Engine.Model.TestActivities.csproj" />
+    <ProjectReference Include="../../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
+    <ProjectReference Include="../../../src/Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj" />
+    <ProjectReference Include="../../../src/Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj" />
+    <ProjectReference Include="../../Persistence/InMemory.Testing/Elsa.Workflows.Engine.Persistence.InMemory.Testing.csproj" />
+    <ProjectReference Include="../../Testing/Elsa.Workflows.Engine.Testing.csproj" />
+    <ProjectReference Include="../../../src/Model/Elsa.Workflows.Engine.Model.csproj" />
+    <ProjectReference Include="../../../src/Serving/Elsa.Workflows.Engine.Serving.csproj" />
+    <ProjectReference Include="../../Hosting/Testing/Elsa.Workflows.Engine.Hosting.Testing.csproj" />
+    <ProjectReference Include="../../../../modules/Workflows/src/Runtime/Hosting/Elsa.Workflows.Runtime.Hosting.csproj" />
+    <ProjectReference Include="../../../src/Persistence/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Elsa.Workflows.Engine.Hosting.Testing" />
+    <Using Include="Elsa.Actors.Addressing" />
+    <Using Include="Elsa.Actors.Admissions" />
+    <Using Include="Elsa.Actors.Ownership" />
+    <Using Include="Elsa.Actors.Storage" />
+    <Using Include="Elsa.Actors.Partitions" />
+    <Using Include="Elsa.Workflows.Engine.Durable" />
+    <Using Include="Elsa.Workflows.Engine.SampleActors" />
+  </ItemGroup>
+</Project>

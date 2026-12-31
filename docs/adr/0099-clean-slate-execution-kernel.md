@@ -20,7 +20,7 @@ the design. Implementation starts at K1, the prototype Worker refactor, before p
 and the review's conditions stay open in the plan's [gate 2 conditions](../program-goals/clean-slate-kernel.md#gate-2-conditions)
 until their evidence lands. The decisions below are the owner's, listed with dates and sources in the
 [kernel decision register](../architecture/decisions.md). Detail lives in the [architecture references](../architecture/README.md)
-and the [design sketch](../reports/clean-slate-kernel/design-sketch-draft-5.md); this record does not repeat it.
+and the [design sketch](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md); this record does not repeat it.
 
 ## Context
 
@@ -32,9 +32,9 @@ and the [design sketch](../reports/clean-slate-kernel/design-sketch-draft-5.md);
 | HTTP request with its response | 15 | 83 / 80 | 5 (3) / 2; 0 / 0 inline in Ephemeral |
 | Fork, join, one resume | 25 | 131 / 142 | 26 (18) / 11 |
 
-Sources: Elsa 3 measured 15 November ([receipt](../reports/clean-slate-kernel/evidence/elsa3-cost/RECEIPT.md), default
+Sources: Elsa 3 measured 15 November ([receipt](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/evidence/elsa3-cost/RECEIPT.md), default
 configuration, counted until the call returned; its "not apples to apples" section lists the differences in
-guarantees). Elsa 4 and the kernel from [NATIVE.md section 5](../../prototypes/kernel-model/NATIVE.md#5-what-it-costs)
+guarantees). Elsa 4 and the kernel from [NATIVE.md section 5](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/NATIVE.md#5-what-it-costs)
 and the [#2531 closeout](https://github.com/elsa-workflows/elsa-foundation/issues/2531), which gives 64 and 48 on main
 at its close. Ten Durable WriteLines cost 230 PostgreSQL round trips on Elsa 4 and 22 on the prototype. The kernel
 figures are prototype measurements; no kernel product exists.
@@ -49,8 +49,8 @@ provider and MongoDB possible; the actor model as its own replaceable layer; syn
 **Evidence.** A standalone prototype (`prototypes/kernel-model/`, on main since #4250–#4260) carries the design:
 deterministic simulation with mutation checks in CI, store conformance on PostgreSQL, SQL Server, SQLite, MySQL and
 MongoDB, a runtime conformance suite (with an Orleans reference adapter until its retirement on 19 November), killed-connection stress, and native, Flowchart
-(graph engine), StateMachine, BPMN, ETL, agent and values-by-reference spikes. Its [README](../../prototypes/kernel-model/README.md),
-[DESIGN.md](../../prototypes/kernel-model/DESIGN.md) and [FINDINGS.md](../../prototypes/kernel-model/FINDINGS.md) record
+(graph engine), StateMachine, BPMN, ETL, agent and values-by-reference spikes. Its [README](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/README.md),
+[DESIGN.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/DESIGN.md) and [FINDINGS.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/FINDINGS.md) record
 what is built, run and unverified. Prototype checks are design evidence; they qualify no product.
 
 ## Decision
@@ -63,7 +63,7 @@ what is built, run and unverified. Prototype checks are design evidence; they qu
 | 2. Durable actors | The durable inbox, the fenced atomic commit of a turn's state and sends, timers, background jobs, events, poison handling, the journal, over the persistence abstraction |
 | 3. Actor types | What an actor does with its messages. A workflow instance is one actor type that runs an execution model; job and plan actors are others |
 
-Runtimes host partitions only, and the built-in runtime ships ([sketch, three layers](../reports/clean-slate-kernel/design-sketch-draft-5.md#three-layers)).
+Runtimes host partitions only, and the built-in runtime ships ([sketch, three layers](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#three-layers)).
 Layers 1 and 2 together are the kernel's built-in **foundation**: an actor implementation on the database. Layer 3 is
 where Elsa adds its own capabilities, behind a strong contract, and a whole foundation is what can be replaced there
 (owner, 16 and 19 November; Non-goals). The Orleans reference adapter, which hosted each partition as a grain under
@@ -81,7 +81,7 @@ An execution model implements `TurnAsync(ITurn)` and `ExecuteJobAsync(IJob)` ove
 inbox and state in memory and produces new state, sends, timers, subscriptions, jobs and journal entries; the kernel
 commits them atomically at the turn's end and only there. Everything that crosses an instance boundary is a message; no
 instance reads another's state. The inbox alone says what is owed
-([sketch, the execution model contract](../reports/clean-slate-kernel/design-sketch-draft-5.md#the-execution-model-contract)).
+([sketch, the execution model contract](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#the-execution-model-contract)).
 A turn runs with its instance's tenant, which it reads as `ITurn.Instance.Tenant` and cannot change: `Send`, `Start`
 and `Publish` take no tenant, and everything a turn produces carries the instance's tenant
 ([tenancy](../architecture/tenancy.md#where-the-tenant-comes-from)).
@@ -92,7 +92,7 @@ implements `RestoreWaits`, which returns the waits its committed state holds, ea
 absolute time on `ITurn.Now`'s clock that the kernel writes unchanged; each job comes back as a `JobSpec` (job key,
 arguments captured at arm, effect key) and each subscription counts toward the plan's bounds (fourth review, also a
 coordinator design choice, [register](../architecture/decisions.md#the-gate-2-fourth-review-round-18-november))
-([observability](../architecture/observability.md#recover)). Termination is bounded kernel work (fifth review, a coordinator design choice, [register](../architecture/decisions.md#the-gate-2-fifth-review-round-18-november)): a terminate's cascade is a durable obligation that layer 2 discharges in pages of at most `P_cascade` entries, with an idempotent job cancel, and every terminate of that cascade carries a kernel-only cascade origin mark that each recipient checks against its recorded parent in every state, while a model's own `kernel.terminate` keeps its existing authorization ([observability](../architecture/observability.md#every-park-operation-names-its-park)). Events reach waits without a clock: every publish, a turn's or an outside one, is a publish ticket whose match step reads the committed subscriptions, so a wait that did not ask for kept events receives every event accepted after it committed and an earlier one only while that step is outstanding, with no clock bound, and a wait that keeps events is entitled from max(its registration, the tenant's sweep horizon plus 1 ms) to every event whose window was open, which the sweep keeps while the wait's catch-up on that key is outstanding (fifth review, a coordinator design choice, [register](../architecture/decisions.md#the-gate-2-fifth-review-round-18-november); the non-keeping wait's window is an owner decision of 18 November, [register](../architecture/decisions.md#the-gate-2-sixth-review-round-18-november)). The sixth review's repairs are coordinator design choices too ([register](../architecture/decisions.md#the-gate-2-sixth-review-round-18-november)). A live row's envelope check reserves its model's terminal growth, reported by the layer 3 hook `TerminalGrowth(state)` (Native: 7 bytes per open invocation inbox and 23 per non-final receipt, measured; 0 for a model with no terminal growth), beside its registries at the marker's sizes, so a terminate's ending commit always fits; a terminate drain withholds physical job entry, and a model's own job cancel is the cascade's idempotent cancel. Event deliveries are bound to a publication: an event row's 16-byte `Incarnation`, a random value the kernel generates, enters the match digest, the delivery id and the outside publish ticket's id (version 2 of the canonical encoding), so a later publication of the same key and event id never collides with an earlier one's delivery or receipt. A keeping wait's catch-up is one chain with a stable `CatchUpId`, and its coverage is keyed by the subscription incarnation and that id. Match steps page subscriptions and meet steps page matches, each within a byte allowance. The seventh review's answers ([register](../architecture/decisions.md#the-gate-2-seventh-review-round-18-november)): a live row's envelope check counts the projected terminal row, so `CustomHandles` and every other variable-length field are counted at their encoded size beside the state, its terminal growth and the registries, and a fixed reserve covers only the bounded fields (a coordinator design choice); and a turn's event id carries the reserved first code unit `~`, while the outside publish refuses `InvalidEventId` any caller event id provider-equal to one starting with `~`, so workflow-issued and caller-issued event ids never share an event row (an owner decision of 18 November).
+([observability](../architecture/observability.md#recover)). Termination is bounded kernel work (fifth review, a coordinator design choice, [register](../architecture/decisions.md#the-gate-2-fifth-review-round-18-november)): a terminate's cascade is a durable obligation that layer 2 discharges in pages of at most `P_cascade` entries, with an idempotent job cancel, and every terminate of that cascade carries a kernel-only cascade origin mark that each recipient checks against its recorded parent in every state, while a model's own `kernel.terminate` keeps its existing authorization ([observability](../architecture/observability.md#every-park-operation-names-its-park)). Events reach waits without a clock: every publish, a turn's or an outside one, is a publish ticket whose match step reads the committed subscriptions, so a wait that did not ask for kept events receives every event accepted after it committed and an earlier one only while that step is outstanding, with no clock bound, and a wait that keeps events is entitled from max(its registration, the tenant's sweep horizon plus 1 ms) to every event whose window was open, which the sweep keeps while the wait's catch-up on that key is outstanding (fifth review, a coordinator design choice, [register](../architecture/decisions.md#the-gate-2-fifth-review-round-18-november); the non-keeping wait's window is an owner decision of 18 November, [register](../architecture/decisions.md#the-gate-2-sixth-review-round-18-november)). The sixth review's repairs are coordinator design choices too ([register](../architecture/decisions.md#the-gate-2-sixth-review-round-18-november)). A live row's envelope check reserves its model's terminal growth, reported by the layer 3 hook `TerminalGrowth(state)` (Native: 7 bytes per open invocation inbox and 23 per non-final receipt, measured; 0 for a model with no terminal growth), beside its registries at the marker's sizes, so a terminate's ending commit always fits; a terminate drain withholds physical job entry, and a model's own job cancel is the cascade's idempotent cancel. Event deliveries are bound to a publication: an event row's 16-byte `Incarnation`, a random value the kernel generates, enters the match digest, the delivery id and the outside publish ticket's id (version 2 of the canonical encoding), so a later publication of the same key and event id never collides with an earlier one's delivery or receipt. A keeping wait's catch-up is one chain with a stable `CatchUpId`, and its coverage is keyed by the subscription incarnation and that id. Match steps page subscriptions and meet steps page matches, each within a byte allowance. The seventh review's answers ([register](../architecture/decisions.md#the-gate-2-seventh-review-round-18-november)): a live row's envelope check counts the projected terminal row, so `CustomHandles` and every other variable-length field are counted at their encoded size beside the state, its terminal growth and the registries, and a fixed reserve covers only the bounded fields (a coordinator design choice); and a turn's event id carries the reserved first code unit `~`, while the outside publish refuses `InvalidEventId` any caller event id that starts with `~`, so workflow-issued and caller-issued event ids never share an event row (an owner decision of 18 November).
 
 ### 3. The foundation contract
 
@@ -107,7 +107,7 @@ approved with conditions by the independent architecture review on 19 November a
 > models** (every non-owner query). A storage provider implements all four as one unit. A send is recorded atomically
 > with its sender's state and may be delivered later. The prototype's `IKernelStore` and `IActorRuntime` still combine
 > them; the split is part of the first product slice's design
-> ([round 5 H paper](../reports/clean-slate-kernel/log-profile-contract-sketch.md)).
+> ([round 5 H paper](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/log-profile-contract-sketch.md)).
 
 Layer 3 sees a foundation through one contract in plain domain words: the **actor turn** (what an actor type receives
 and returns: its inbox, state, sends, timers, jobs, events, subscriptions, children, journal entries and live output,
@@ -132,7 +132,7 @@ runtime, one node) and **Cluster** (built-in runtime, partitions shared over nod
 profile is withdrawn with the adapter (owner, 19 November): an Orleans or Proto.Actor deployment would come as a
 foundation adapter behind layer 3's contract. **Log** (replicated-log groups) is planned and not designed. A workflow behaves the same under every
 profile, and no capability flag makes it fail on one. Inline execution is chosen per workflow or route
-([sketch, profiles](../reports/clean-slate-kernel/design-sketch-draft-5.md#deployment-profiles-not-runtimes)).
+([sketch, profiles](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#deployment-profiles-not-runtimes)).
 
 ### 5. Virtual partitions and the fence
 
@@ -149,7 +149,9 @@ its heartbeat renews, and covers every partition it owns; a partition row carrie
 by the independent review on 19 November ([verdict](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7006654424))). The kernel writes its own commit SQL on PostgreSQL,
 SQL Server, SQLite and MySQL, with the fence in the batch; EF Core keeps the schema, migrations and cold paths
 ([ownership and fencing](../architecture/ownership-and-fencing.md),
-[PARTITIONS.md](../../prototypes/kernel-model/PARTITIONS.md), [COMMIT-SQL.md](../../prototypes/kernel-model/COMMIT-SQL.md)).
+[PARTITIONS.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/PARTITIONS.md), [COMMIT-SQL.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/COMMIT-SQL.md)).
+*Amended 23 December 2026:* [ADR 0102](0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md) replaces the handwritten commit SQL
+with a writer that builds its SQL from the EF model. The fence stays in the batch.
 
 **Tenant identity in the built-in foundation** (the owner's tenancy decisions of 17 November, moved here from section 3 on 19 November with the foundation contract, which the independent review approved with conditions the same day, wording unchanged; [tenancy](../architecture/tenancy.md)). Every ingress takes the tenant only
 from a `BoundScope`, the bound persistence scope of ADR 0097's binder, and refuses a request without one. Every name a
@@ -158,17 +160,24 @@ event matching and the effect key never cross tenants; every tenant-keyed record
 the owner checks on load and consumption. Release 1 runs only the shared store: tenants share one database and its
 1,024 virtual partitions. On SQL Server and MySQL every column holding a tenant id, an actor id or a tenant-qualified
 name has one pinned, non-locale collation, used in every expression over it, so `Q` stays injective whatever the
-database's default collation is. A caller key resolves its actor id through a binding row unique under that collation, written by
-insert-or-read before routing, so equivalent spellings reach one actor; a keyed request's operation id is compared exactly and
-stored as a digest, while an operator command's operation id stays its outside id `Q(t, operation)` (fourth review R4-M6, a coordinator design choice).
+database's default collation is. A caller key is compared exactly and has a binding row, written by insert-or-read
+before routing and never deleted, that holds its latest creation and its reuse window; a keyed request's operation id is
+compared exactly and stored as a digest, while an operator command's operation id stays its outside id `Q(t, operation)` (fourth review R4-M6, a coordinator design choice).
 
 ### 6. Persistence modes
 
 The author chooses per workflow. **Ephemeral:** an instance that ends in its first turn without sending writes nothing,
-and its short waits stay in memory. **Balanced** (default): one commit per wait; activities since the last commit may run
-again after a crash. **Durable:** a commit after every activity. History is Full by default, with State and Minimal per
+and its short waits stay in memory. One that ends Faulted is always saved, so that it can be looked up: which steps ran,
+and why it faulted. An author may choose the mode to keep data out of the database, so that record holds none of the
+run's variables, inputs or outputs, and in a workflow that uses a sensitive value it leaves out every message and outcome
+name. When a run has nothing else to commit and that save fails, the caller still gets the original fault. A Park is not a
+fault of the workflow: when the engine itself fails in a turn, it keeps the start's exact input for a recovery, in this mode
+too. A start that is handed over in the database needs a stored run, so an Ephemeral workflow that starts on a schedule or an
+event is refused at publish, a standalone trigger does not accept it as a target, and starting it as a child faults the
+parent's step. **Balanced** (default): one commit per wait; activities since the last commit may run again after a crash.
+**Durable:** a commit after every activity. History is Full by default, with State and Minimal per
 workflow, and viewer rows are projected from the journal after the commit
-([NATIVE.md](../../prototypes/kernel-model/NATIVE.md), [storage model](../architecture/storage-model.md)).
+([NATIVE.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/NATIVE.md), [storage model](../architecture/storage-model.md)).
 
 ### 7. The effect key
 
@@ -203,7 +212,7 @@ Timers, messages, events and subscriptions stay inside the fenced commit. Replac
 actor runtime, execution models and actor types, ingress adapters (brokers, webhooks, schedulers as idempotent message
 inserts), egress through jobs or an outbox with the effect key, the wake notifier and a test clock. No external broker
 is the inbox and no scheduler library is the timer engine
-([sketch, extensibility boundary](../reports/clean-slate-kernel/design-sketch-draft-5.md#extensibility-boundary-owner-principle-15-november)).
+([sketch, extensibility boundary](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#extensibility-boundary-owner-principle-15-november)).
 
 *The owner's reading of 19 November (decision 1 of the contract page), approved with conditions by the
 independent architecture review on 19 November at `2825b0ed1` ([verdict](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7010917998)); the paragraph above is the earlier
@@ -216,20 +225,35 @@ the inbox and no scheduler library is the timer engine.
 
 ### 10. Release 1 scope
 
-The kernel with the built-in runtime; Embedded and Cluster; the native model with structured containers, Flowchart on
-the extracted graph engine and StateMachine; synchronous HTTP; PostgreSQL, SQL Server and SQLite tuned, MySQL
-supported; Studio on the new core with run views on the projections; agents as native activities;
-basic trace context and metrics, retention and delete, admission control, simple instance migration; parked-work
-inspect, retry and discard; values by reference
-([sketch, release 1](../reports/clean-slate-kernel/design-sketch-draft-5.md#release-1-scope-owner-decision-amended-15-november)).
+Release 1 is 4.0 GA. The owner trimmed the scope on 24 November 2026
+([decision](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7142657677)) and has amended it
+since; this section states the current result.
+
+**In:** the kernel with the built-in runtime, Embedded and Cluster; the native model with structured containers and
+Flowchart on the extracted graph engine; synchronous HTTP; PostgreSQL tuned and SQLite for local development, with SQL
+Server and MySQL engine support required for GA (24 December,
+[#7095](https://github.com/elsa-workflows/elsa-foundation/issues/7095)); Studio on the new core with run views on the
+projections; admission control, retention and delete, basic trace context and metrics, one-page recover of parked work;
+complete value capture behind a host setting ([#5647](https://github.com/elsa-workflows/elsa-foundation/issues/5647));
+Elsa 3 conversion in full ([#3052](https://github.com/elsa-workflows/elsa-foundation/issues/3052)); memory-only variable
+storage and host-registered storage drivers (22 December,
+[decision](https://github.com/elsa-workflows/elsa-foundation/issues/3052#issuecomment-7946106641)).
+
+**Out:** native agents (24 December), compensation
+([#6855](https://github.com/elsa-workflows/elsa-foundation/issues/6855)), StateMachine, parked-work discard, retry
+selection and multi-page drain, the migration plan runner and simple instance migration, values by reference, and traces
+and metrics beyond the basics.
+
+**Toolbox (24 November):** core activities run, Timer and Cron included, except Compensation Scope, Compensate, Confirm,
+the three BPMN activities, Create User Task and Read Line, which were to be hidden. Create User Task has since been built on the
+kernel.
 
 MongoDB remains a prototype. Its qualification and production support are [on hold](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7108927599). The storage contract remains provider-neutral.
 
 #### Workflow background jobs for 4.0 GA
 
 On 20 December 2026 the owner amended the release scope for background jobs within workflows. The following are
-requirements for GA. The built-in workflow host currently runs jobs locally on the owning node, with one outstanding
-job per workflow root in stock Workbench on SQLite and PostgreSQL.
+requirements for GA. [What is built](../architecture/job-workers.md#what-is-built) describes the current state.
 
 1. Independent activities already eligible for background execution can overlap by default within a bound. Existing
    placement and dependency rules apply. Sequence stays ordered and workflow state writes stay serialized.
@@ -251,12 +275,12 @@ job per workflow root in stock Workbench on SQLite and PostgreSQL.
    Work targeting a named pool can run only in that pool, including for local execution and recovery. Membership
    alone grants no permission. Preserve worker authorization, tenant scope, compatible handlers and versions,
    capability checks, durable admission before remote pickup, and valid assignments through owner changes.
-7. Detached `Effect.Work` queues durably without a default queue expiration. The originating workflow may continue
+7. Detached `Effect.StartJob` queues durably without a default queue expiration. The originating workflow may continue
    as soon as the enqueue commits. It needs no worker acknowledgement. Enqueue, acquisition and execution start are
    distinct. The execution timeout starts when the worker begins the operation. Preserve durable ownership through
    settlement, even after the originating workflow ends, and retain the original idempotency key across recovery and
-   retry. [`Wait.ForWork`](0101-unobtrusive-activities-on-the-kernel.md#3-a-generic-wait-and-trigger-contract)
-   retains its schedule-to-result deadline, including queue time and downtime.
+   retry. [`Wait.ForJob`](0101-unobtrusive-activities-on-the-kernel.md#3-a-generic-wait-and-trigger-contract)
+   times out the same way.
 8. Count active worker assignments against the originating workflow instance across all pools and nodes, including
    detached work after the parent finishes. An unassigned job consumes no execution slot. Reserve a slot atomically
    when a grant becomes valid, and release it exactly once on settlement or invalidation. An assignment that
@@ -268,13 +292,23 @@ job per workflow root in stock Workbench on SQLite and PostgreSQL.
    the default and with host overrides. Reassess the default using those results.
 10. Automatic producer backpressure is the default for sustained overload. Slow the affected producer at a safe
     durable boundary before it creates additional work. A detached enqueue that commits still lets its workflow
-    continue without worker acknowledgement. Hosts can choose monitoring-only mode, which applies no job-specific
-    queue ceiling or producer pause. Both modes expose queue health and retain existing ingress and storage
-    safeguards. Deferred choices include hard rejection of internally generated work and custom backlog policies.
+    continue without worker acknowledgement. Hosts expose queue health and retain existing ingress and storage
+    safeguards. No mode only reports pressure: a high limit of jobs per host has the same effect. Deferred choices
+    include hard rejection of internally generated work and custom backlog policies.
 11. Keep the existing pre-GA upgrade policy and schema review. Qualify changes on fresh disposable stores.
     Incompatible readers and writers must refuse before processing, including after a restart. The
     [RC migration freeze](https://github.com/elsa-workflows/elsa-foundation/issues/2580) and
     [schema review](https://github.com/elsa-workflows/elsa-foundation/issues/6906) retain their gates.
+12. Modules register typed jobs, a contract and a handler, without depending on a scheduler. A replaceable worker keeps
+    the identity of each job type. Elsa keeps the authority over assignment, deadline, cancellation, concurrency and
+    result acceptance.
+13. Elsa owns execution retries. A worker provider owns delivery, and a repeated delivery never starts another execution.
+    A lost acknowledgement resubmits the result without running the handler again. A lost worker is recovered apart
+    from a failure that the handler reports. A retry keeps the idempotency key and the original deadline, and stops
+    when the workflow is cancelled.
+14. A module declares which failures are safe to retry, with default settings. Without that declaration a failed job is
+    not run again. A host can tune, limit or turn off retries, but cannot make another failure retryable. Workflow
+    authors get no retry settings for single workflows or activities in 4.0.
 
 The GA evidence must include a third-party runner using the public boundary, actual remote pickup while the workflow
 partition owner stays fixed, and continuation of the same healthy remote attempt through a real owner transfer.
@@ -283,13 +317,13 @@ retain PostgreSQL owner-loss recovery with one job settled and an older one outs
 across eligible nodes with no pool configuration, isolation in both directions despite spare capacity elsewhere,
 and recovery when the selected pool is unavailable. Verify that detached work queued beyond the former five-minute
 budget survives restart, starts in its selected pool with the full execution budget and retains its effect identity.
-A waiting activity under the same conditions keeps its original deadline. Verify competing grants for the last
+A waiting activity under the same conditions gets its result. Verify competing grants for the last
 execution slot and continued progress in an eligible pool while another is offline. Verify that a valid grant
 keeps its slot across owner transfer and that worker loss or settlement releases it once, including on settlement
 replay. Verify the default, an explicit limit of one, and a higher override across local and remote assignments.
 Verify the automatic pause survives restart and production resumes as capacity returns. Preserve accepted work,
-original deadlines, independent branches, eligible pools, draining, result delivery and recovery. Verify
-monitoring-only reports pressure without pausing producers, with no lost or duplicate jobs in either mode.
+original deadlines, independent branches, eligible pools, draining, result delivery and recovery, with no
+lost or duplicate jobs.
 Pressure thresholds, worker capacity, the public API shape, transport and topology, unavailable-capacity policy,
 protocol and storage representation, and migration remain open.
 [Decisions 1–3](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7886915538),
@@ -300,7 +334,9 @@ protocol and storage representation, and migration remain open.
 [decision 8](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887865596),
 [decision 9](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887988710),
 [decision 10](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7888239770),
-[decision 11](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7888314058) and
+[decision 11](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7888314058),
+[decision 12](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7968293292),
+[decisions 13 and 14](https://github.com/elsa-workflows/elsa-foundation/issues/7295) and
 [worker acceptance checks](../architecture/job-workers.md#acceptance-for-40-ga).
 
 ### 11. The seven design-now answers
@@ -331,7 +367,8 @@ The gate 2 review added an eighth page, [tenancy](../architecture/tenancy.md), w
   guarantees. That is a research priority after release 1; release 1 protects the boundary with the contracts package
   (section 8) (owner, 16 and 19 November).
 - The Log profile.
-- BPMN (its prototype stream is parked until after release 1), ETL and its combiner tree, and a dedicated agent model.
+- BPMN (its prototype stream is parked until after release 1), ETL and its combiner tree, native agents and a dedicated agent
+  model.
 - MongoDB production support, on hold.
 - Standalone Elsa.Jobs, named Hangfire and Wolverine adapters, a general queue product, and a language-independent worker SDK.
 
@@ -346,7 +383,7 @@ The gate 2 review added an eighth page, [tenancy](../architecture/tenancy.md), w
   amendment). Activity code runs at least once in Balanced. No instance
   reads another's state; lists and counts lag the projector. The whole state is rewritten at each commit, which values
   by reference bound. One shared database is the cluster's write ceiling. The sketch's
-  [trade-offs](../reports/clean-slate-kernel/design-sketch-draft-5.md#trade-offs) list the rest.
+  [trade-offs](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#trade-offs) list the rest.
 - **Product work** comes in small PRs behind a host switch, with the old core the default until the switch. Changes to
   kernel behaviour need two independent reviews.
 - **Budgets.** Ten WriteLines under Balanced: 32 SQLite commands or fewer and 16 PostgreSQL round trips or fewer, as
@@ -368,43 +405,43 @@ The gate 2 review added an eighth page, [tenancy](../architecture/tenancy.md), w
 
 ## ADRs this supersedes, amends or keeps
 
-The owner sees this list before any ADR is changed. "Supersede" takes effect at the switch, when the old core goes;
-until then the listed ADRs keep governing the current core.
+The superseded records took effect with the removal of the old core and are deleted; their links point at the last commit
+that had them.
 
 | ADR | Disposition | Why |
 |---|---|---|
-| [0001](0001-checkpoint-gated-activity-execution-inspection.md) checkpoint-gated inspection | Supersede | Viewer rows are projected from the journal after the commit |
-| [0020](0020-runtime-checkpoint-commit-post-commit-work.md) checkpoint commit and post-commit work | Supersede | Its checkpoint-commit port and post-commit dispatcher go. The kernel records its durable obligations (sends, job tickets, publish tickets) in the fenced commit and acts on them afterwards from those rows: the recorded send of section 3, jobs and the projector. An HTTP response is live output, held in memory until its turn's commit lands and then released; it is never recorded, so a process lost between the commit and the release leaves the caller to the HTTP error and timeout contract of the plan's K8 |
-| [0029](0029-runtime-execution-flows-through-the-pipelines.md) execution pipelines | Supersede | The drain dispatch point it wraps goes; any activity pipeline is a native-model question |
-| [0031](0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md) sticky single-writer burst | Supersede | One owner per partition runs turns in memory; work items and the drainer go |
-| [0032](0032-runtime-checkpoint-cadence-is-policy-driven-per-workflow.md) checkpoint cadence | Supersede | Persistence modes are turn boundaries (section 6) |
-| [0033](0033-runtime-core-splits-contracts-from-engine.md) Runtime.Core split | Supersede | Release 1's package layout replaces those packages (section 8) |
-| [0047](0047-replaysafe-activities-execute-as-fused-hops-with-precomputed-routing.md) ReplaySafe fused hops | Supersede | A turn runs many activities in memory; there are no hops to fuse |
-| [0049](0049-runtime-alterations-use-snapshotted-atomic-jobs.md) alterations as snapshotted atomic jobs | Supersede | Owner, 17 November: migration widens to running instances at a turn boundary, through a plan actor. 0049 governs every runtime alteration; its parts and what replaces each are listed below |
-| [0084](0084-runtime-commit-journal.md) commit journal | Supersede | The kernel's per-partition journal is the commit journal it proposed |
+| [0001](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0001-checkpoint-gated-activity-execution-inspection.md) checkpoint-gated inspection | Supersede | Viewer rows are projected from the journal after the commit |
+| [0020](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0020-runtime-checkpoint-commit-post-commit-work.md) checkpoint commit and post-commit work | Supersede | Its checkpoint-commit port and post-commit dispatcher go. The kernel records its durable obligations (sends, job tickets, publish tickets) in the fenced commit and acts on them afterwards from those rows: the recorded send of section 3, jobs and the projector. An HTTP response is live output, held in memory until its turn's commit lands and then released; it is never recorded, so a process lost between the commit and the release leaves the caller to the HTTP error and timeout contract of the plan's K8 |
+| [0029](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0029-runtime-execution-flows-through-the-pipelines.md) execution pipelines | Supersede | The drain dispatch point it wraps goes; any activity pipeline is a native-model question |
+| [0031](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md) sticky single-writer burst | Supersede | One owner per partition runs turns in memory; work items and the drainer go |
+| [0032](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0032-runtime-checkpoint-cadence-is-policy-driven-per-workflow.md) checkpoint cadence | Supersede | Persistence modes are turn boundaries (section 6) |
+| [0033](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0033-runtime-core-splits-contracts-from-engine.md) Runtime.Core split | Supersede | Release 1's package layout replaces those packages (section 8) |
+| [0047](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0047-replaysafe-activities-execute-as-fused-hops-with-precomputed-routing.md) ReplaySafe fused hops | Supersede | A turn runs many activities in memory; there are no hops to fuse |
+| [0049](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0049-runtime-alterations-use-snapshotted-atomic-jobs.md) alterations as snapshotted atomic jobs | Supersede | Owner, 17 November: migration widens to running instances at a turn boundary, through a plan actor. 0049 governs every runtime alteration; its parts and what replaces each are listed below |
+| [0084](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0084-runtime-commit-journal.md) commit journal | Supersede | The kernel's per-partition journal is the commit journal it proposed |
 | 0098 journal-first core (PR #4176, not on main) | Supersede | Superseded by the clean-slate decision of 12 November |
 | 0096 Elsa.Jobs (Codex branch, not on main) | Supersede | Standalone Jobs are rebuilt as a job actor type in 1.x |
-| [0073](0073-ef-core-is-the-only-first-party-persistence-family.md) EF Core only | Amend | The kernel's commit SQL is hand-written per engine. A future first-party MongoDB provider stays behind the storage contract and requires separate qualification. |
+| [0073](0073-ef-core-is-the-only-first-party-persistence-family.md) EF Core only | Amend | The kernel's commit SQL is hand-written per engine until [ADR 0102](0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md) replaces it with SQL built from the EF model. A future first-party MongoDB provider stays behind the storage contract and requires separate qualification. |
 | [0074](0074-first-party-ef-stores-retry-in-bounded-application-loops.md) bounded EF retry | Amend | The kernel's commit classifies failures itself (reset, retry as is, park); 0074 keeps governing other stores |
 | [0078](0078-workflow-executions-are-virtual-actors-and-cluster-membership-is-a-foundation-contract.md) virtual actors, membership | Amend | Virtual actors stay; ownership is per partition under a fence. How the membership contract maps to the built-in runtime's node rows is settled in the runtime slice |
 | [0080](0080-elsa-4-simplification-decisions.md) simplification | Amend | D2's modes keep their names on turn boundaries; D0 gains the kernel program (owner, 17 November: now, with the proposal; the amendment and registry row are in the program plan's PR) |
 | [0094](0094-agent-definitions-own-authored-content-and-providers-publish-activities.md) agent content | Amend, terminology | "Agent turn" becomes "agent request" when agents run on the kernel, since a turn is the kernel's term |
-| [0052](0052-execution-evidence-is-checkpoint-atomic-and-at-least-once-delivered.md)–[0062](0062-execution-evidence-starts-in-memory-and-adds-groundwork-durability.md) execution evidence | Keep, revisit | Proposed and parked; checkpoint-atomic capture maps to journal entries in the turn's commit when the program resumes |
-| 0087 ETL, 0088 Rules, 0095 Decisions | Keep, revisit | Domain ownership holds; each runs as an execution model or job on the kernel when built |
+| 0052–0062 execution evidence | Removed | Never accepted; the program was closed as not planned |
+| [0087](https://github.com/elsa-workflows/elsa-foundation/blob/917765bddd0a091f983d150f1533db7515b68f40/docs/adr/0087-etl-owns-its-execution-domain.md) ETL, [0088](https://github.com/elsa-workflows/elsa-foundation/blob/917765bddd0a091f983d150f1533db7515b68f40/docs/adr/0088-rules-owns-its-execution-domain.md) Rules | Removed | Built for the old core. The owner took both modules out of 4.0 on 25 December 2026; they come back as an execution model or job on the kernel, under the reserved domain names `Elsa.Etl` and `Elsa.Rules` |
+| 0095 Decisions | Keep, revisit | Domain ownership holds; it runs as an execution model or job on the kernel when built |
 | 0063 BPMN library, 0064 Flowchart dead paths, 0086 compensation | Keep | The kernel hosts Bpmn.Semantics; the graph engine keeps dead-path joins; compensation semantics are the models' |
 | 0027, 0028, 0045, 0046, 0048, 0089, 0090 variables and value flow | Keep | Layer 3 native-model semantics; a step's unit of work commits with its turn |
 | 0043 publication slots, 0038–0040 artifacts, 0079 host package sets | Keep | Definition, artifact and hosting rules; the route table is built from publications |
 | [0077](0077-a-module-upgrades-in-place-only-when-its-persisted-schema-is-unchanged.md) schema upgrade | Keep, applied to the kernel | F14 withholding covers model state versions only. The kernel's own schema and protocol families, with every reader and writer (owned SQL, take and heartbeat, poll, sweeper, projector, viewer), follow 0077's coordination rule: a process refuses before it processes a family version it cannot read. The plan names the families, adds the refusal checks at K4 and a mixed-version rehearsal at K12, and documents the rollback floor ([plan](../program-goals/clean-slate-kernel.md#kernel-schema-and-protocol-compatibility-proposed)) |
 | [0075](0075-oracle-is-not-a-supported-ef-core-engine.md) Oracle not supported | Keep | It fixes the four relational engines the owned commit SQL covers |
-| [0076](0076-persistence-tooling-runs-inside-the-host-closure.md) persistence tooling in the host closure | Keep | The kernel's EF schema and migrations use the same tooling; the owned commit SQL needs no tooling of its own |
+| [0076](0076-persistence-tooling-runs-inside-the-host-closure.md) persistence tooling in the host closure | Keep | The kernel's EF schema and migrations use the same tooling; the owned commit SQL needs no tooling of its own. [ADR 0102](0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md) carries this out |
 | [0035](0035-serialization-unifies-on-the-alias-registry-and-retires-open-object-polymorphism.md) serialization alias registry | Keep | The kernel treats state and payloads as opaque; the native model serializes its state, messages and job arguments under 0035, with state versions added on top |
 | 0097 multi-tenancy (PR #4156, open) | Amend, for kernel-generated keys | Owner, 17 November ([tenancy](../architecture/tenancy.md#decisions-owner-17-november-2026-by-card) decision 4): caller-chosen names are tenant-qualified as 0097 (a) requires, while generated ids, journal positions and value rows stay unique store-wide with a checked tenant column. Release 1 uses 0097's shared-store v1 baseline only. The tenant-id grammar (decision 5) constrains 0097's tenant catalog. 0097's author carries both into it; its own open questions stay with it |
 | 0091 JSON data integrity (PR #3408), 0092 variable lifecycle (PR #4316), both open | Check when they land | Layer 3 value semantics; each must commit with the turn and keep to opaque state |
 
 The remaining ADRs on main (0002, 0003, 0021–0026, 0034, 0036, 0037, 0044, 0050, 0051, 0066–0068, 0070, 0071, 0081–0083,
-0085 and the EB series) concern authoring, expressions, Studio, APIs, identity, packaging, the agent harness or the
-Extension Builder; none describes the runtime core or its persistence. ADRs 0030, 0041, 0042, 0065, 0069 and 0072 are
-already superseded.
+0085) concern authoring, expressions, Studio, APIs, identity, packaging or the agent harness. ADRs 0030, 0041, 0042,
+0065, 0069 and 0072 are already superseded.
 
 **ADR 0049's parts.** Release 1's only alteration is migration; the rest of 0049's alterations wait for their own design.
 
@@ -422,11 +459,11 @@ already superseded.
 ## References
 
 - [Kernel decision register](../architecture/decisions.md) and [architecture references](../architecture/README.md).
-- [Design sketch, draft 5](../reports/clean-slate-kernel/design-sketch-draft-5.md) and the
+- [Design sketch, draft 5](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md) and the
   [walkthrough](https://vowful-mustard-pd8t.here.now/).
 - [Program plan, coexistence, retirement and rollback](../program-goals/clean-slate-kernel.md).
-- Prototype: [README](../../prototypes/kernel-model/README.md), [DESIGN](../../prototypes/kernel-model/DESIGN.md),
-  [FINDINGS](../../prototypes/kernel-model/FINDINGS.md), [NATIVE](../../prototypes/kernel-model/NATIVE.md),
-  [ENGINES](../../prototypes/kernel-model/ENGINES.md), [MONGO](../../prototypes/kernel-model/MONGO.md),
-  [WRITES](../../prototypes/kernel-model/WRITES.md), [COMMIT-SQL](../../prototypes/kernel-model/COMMIT-SQL.md),
-  [PARTITIONS](../../prototypes/kernel-model/PARTITIONS.md).
+- Prototype: [README](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/README.md), [DESIGN](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/DESIGN.md),
+  [FINDINGS](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/FINDINGS.md), [NATIVE](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/NATIVE.md),
+  [ENGINES](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/ENGINES.md), [MONGO](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/MONGO.md),
+  [WRITES](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/WRITES.md), [COMMIT-SQL](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/COMMIT-SQL.md),
+  [PARTITIONS](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/PARTITIONS.md).

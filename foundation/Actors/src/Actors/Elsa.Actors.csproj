@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The built-in actor runtime, including partition ownership, turns, jobs and fenced commits.</Description>
+    <!-- The built-in worker and in-memory store implement the experimental provider contract. -->
+    <NoWarn>$(NoWarn);ELSAEXP001</NoWarn>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Elsa.Actors.Core.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Elsa.Actors.Persistence.EntityFrameworkCore" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Elsa.Actors.Testing" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Elsa.Actors.Tests" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Elsa.Actors.Conformance" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Elsa.Actors.Simulation" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Elsa.Actors.Persistence.Conformance" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Elsa.Actors.Persistence.EntityFrameworkCore.Testing" /></ItemGroup>
+</Project>

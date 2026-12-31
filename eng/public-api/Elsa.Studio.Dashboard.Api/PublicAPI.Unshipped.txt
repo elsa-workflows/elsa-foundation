@@ -1,0 +1,5 @@
+#nullable enable
+Elsa.Studio.Dashboard.Api.DashboardResourcesApiFeature
+Elsa.Studio.Dashboard.Api.DashboardResourcesApiFeature.DashboardResourcesApiFeature() -> void
+override Elsa.Studio.Dashboard.Api.DashboardResourcesApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+virtual Elsa.Studio.Dashboard.Api.DashboardResourcesApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void

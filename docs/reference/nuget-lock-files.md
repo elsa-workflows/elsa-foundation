@@ -11,9 +11,9 @@ with its version and content hash, and every project its references reach. Two t
   or removed, a `PackageReference` or `ProjectReference` added or removed. A dependency change therefore lands only as a
   reviewed lock-file diff, and a version the feed has since removed fails the restore rather than resolving to another.
 - **Generating and deriving the dependency map needs no restore.** Its pinned-transitive edges
-  ([spec 149](../../specs/149-canonical-dependency-map/spec.md) FR-012) are read from each packable project's lock file,
+  ([spec 149](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/149-canonical-dependency-map/spec.md) FR-012) are read from each packable project's lock file,
   so the versioning calculator derives the dataset from a commit's tree alone
-  ([spec 259](../../specs/259-derived-dependency-map/spec.md)), and
+  ([spec 259](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/259-derived-dependency-map/spec.md)), and
   `dotnet run --project tools/maps/Elsa.Maps.Generator -- dependency-map` is a scan of the checkout alone.
 
 ## Updating lock files on a package bump
@@ -58,7 +58,7 @@ so that mismatch, and the warning it produced, are both gone; the pin and the lo
 
 **A new project** gets its lock file from its first restore; commit it with the project. A locked restore of a project
 with no lock file does not fail: NuGet writes one and carries on, unlocked. So
-`essentials/tests/Architecture/Tests/NuGetLockFileTests.cs` fails for any project in `Elsa.Server.slnx` without a committed
+`tests/Architecture/Tests/NuGetLockFileTests.cs` fails for any project in `Elsa.Server.slnx` without a committed
 lock file beside it, for two projects sharing a directory (and so one lock file), and for a committed lock file with no
 project beside it. The same rule covers prototype projects listed in `Elsa.Server.slnx`.
 Projects listed only in `studio/Elsa.Studio.slnx` may commit a lock file without joining the server solution.
@@ -92,7 +92,7 @@ exclusion or the installed SDK's pruning catalog.
   implies it), or because the command carries `-p:RestoreLockedMode=true` itself: `dotnet run --project
   tools/maps/Elsa.Maps.Generator` and `dotnet build tools/versioning/Elsa.Versioning.Publisher`, the tool projects a
   workflow builds and runs with no separate restore step, restore themselves locked against their own committed lock
-  file this way. `WorkflowRestoreLockTests` (`essentials/tests/Architecture`) scans every workflow for one of these
+  file this way. `WorkflowRestoreLockTests` (`tests/Architecture`) scans every workflow for one of these
   four markers on the same command and fails on a new step that restores unlocked.
 - Local restores are not locked, so the restore after a change is what updates the lock files.
 - **The one place CI does not restore locked**: Elsa.Workbench's Dockerfile restores its RID-specific ReadyToRun
@@ -131,7 +131,7 @@ brings it up to date.
 ## Versioning
 
 A lock file is a file its project owns, so the version calculator counts it among the package's inputs
-([spec 150](../../specs/150-package-version-computation/spec.md) FR-002): a lock-file change advances its package. A
+([spec 150](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/150-package-version-computation/spec.md) FR-002): a lock-file change advances its package. A
 pin bump that reaches a package's nuspec advances it anyway (FR-003). A lock file also changes when a bump reaches the
 package only privately, through a `PrivateAssets="all"` reference such as an analyzer or a source generator whose output
 is compiled in, and then advances a package whose nuspec is unchanged. Adding `RestorePackagesWithLockFile` to
@@ -145,5 +145,5 @@ first commit of the lock files.
   ([Pinning and integrity](../host-feeds/pinning-and-closures.md#pinning-and-integrity)).
 - **Repository-local .NET tools.** `dotnet tool restore` reads `.config/dotnet-tools.json`, which pins each tool's version
   and has no lock file.
-- **Projects listed in neither solution**, such as the repros under `docs/reports/repros/`. A lock file generated
+- **Projects listed in neither solution**. A lock file generated
   by restoring one stays uncommitted, except for standalone prototypes covered by the rule above.

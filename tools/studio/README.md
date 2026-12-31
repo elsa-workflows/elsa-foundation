@@ -43,7 +43,7 @@ reference DLLs must match the candidate archives and its version stamp.
 | Archive controls | Original/restored success; genuine dependency/framework omission, exclusive/empty dependency ranges, missing vendor/CSS/chunk, empty entry and changed SDK failures; originals immutable |
 | [API closure](ApiPackageClosure.Probe/README.md) | Isolated package-only restore/publish/run; precise missing-Core dependency control and restoration |
 | [Hosting assets](HostingAssets.Probe/README.md) | Actual standard/fallback shell, custom frontend opt-out and collision; vendor/runtime faults and restoration; archive/cache/publish/HTTP/browser observations |
-| [Composition](Composition.Probe/README.md) | Four external custom-module/optional profiles, separate actual Web, cold auth, managed theme restart and actual network stream across native replacement |
+| [Composition](Composition.Probe/README.md) | Three external custom-module/optional profiles, separate actual Web, cold auth, and actual network stream across native replacement |
 | [Hosting reuse/pruning](HostingReuse.Probe/README.md) | Existing scripted shared-adapter sequencing plus actual enrolled store/admitted range overlap, each normal/control/restored; this is distinct from the actual production package consumers |
 
 Only the precise intended stage, diagnostic, input bytes and causal state qualify
@@ -67,7 +67,7 @@ published/source trees. The initial archive verifier also writes a failed receip
 when its check fails before consumer execution. Existing publisher holds and
 read-only validation permissions are unchanged.
 
-The [accepted hosting contract](../../docs/reports/studio-hosting-contract.md)
+The [accepted hosting contract](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-hosting-contract.md)
 owns product boundaries. These proofs do not claim arbitrary filesystem mutation,
 source-link cycle recovery, performance measurement, deployed Elsa Server behavior,
 remote publication or deployment.

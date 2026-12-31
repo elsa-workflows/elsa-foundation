@@ -16,6 +16,7 @@ import {
   type StudioActivityPropertyEditorContext,
   type StudioExpressionEditorContribution,
   type StudioFeatureAreaContribution,
+  type StudioNavigationContribution,
   type StudioTestStimulusEditorContribution,
   type StudioUserTaskFieldControlContribution
 } from "../sdk";
@@ -77,7 +78,7 @@ describe("studio registry", () => {
     expect(api.routes.slot.id).toBe(studioSlotIds.routes);
     expect(api.dashboardWidgets.slot.id).toBe(studioSlotIds.dashboardWidgets);
     expect(api.dashboardRecordLinks?.slot.id).toBe(studioSlotIds.dashboardRecordLinks);
-    expect(api.homeSections.slot.id).toBe(studioSlotIds.homeSections);
+    expect(api.homeActions.slot.id).toBe(studioSlotIds.homeActions);
     expect(api.workflowDesigner.panels.slot.id).toBe(studioSlotIds.workflowDesignerPanels);
     expect(typeof api.workflowDesigner.registerActivityIcons).toBe("function");
     api.workflowDesigner.registerActivityIcons?.({});
@@ -86,12 +87,11 @@ describe("studio registry", () => {
     expect(api.triggerConfigurationEditors?.slot.id).toBe(studioSlotIds.triggerConfigurationEditors);
     expect(api.triggerTypePresentations?.slot.id).toBe(studioSlotIds.triggerTypePresentations);
     expect(api.workflowTestStimulusEditors?.slot.id).toBe(studioSlotIds.workflowTestStimulusEditors);
-    expect(api.workflowRunRelatedLinks?.slot.id).toBe("workflow.run.related-links");
-    expect(api.weaver.promptStarters.slot.id).toBe(studioSlotIds.weaverPromptStarters);
-    expect(api.weaver.toolSlots.slot.id).toBe(studioSlotIds.weaverToolSlots);
-    expect(api.weaver.toolContracts.slot.id).toBe(studioSlotIds.weaverToolContracts);
-    expect(api.weaver.resultRenderers.slot.id).toBe(studioSlotIds.weaverResultRenderers);
-    expect(api.weaver.promptActions.slot.id).toBe(studioSlotIds.weaverPromptActions);
+    expect(api.assistant.promptStarters.slot.id).toBe(studioSlotIds.assistantPromptStarters);
+    expect(api.assistant.toolSlots.slot.id).toBe(studioSlotIds.assistantToolSlots);
+    expect(api.assistant.toolContracts.slot.id).toBe(studioSlotIds.assistantToolContracts);
+    expect(api.assistant.resultRenderers.slot.id).toBe(studioSlotIds.assistantResultRenderers);
+    expect(api.assistant.promptActions.slot.id).toBe(studioSlotIds.assistantPromptActions);
   });
 
   it("exposes a host-policy-aware Slot for module-owned user-task field controls", () => {
@@ -234,16 +234,16 @@ describe("studio registry", () => {
       availability?: { state: "unavailable"; reason: string };
     }>();
 
-    registry.add({ id: "weaver.prompt.build", availability: { state: "unavailable", reason: "Weaver backend is offline." } });
-    registry.add({ id: "weaver.prompt.explain" });
+    registry.add({ id: "assistant.prompt.build", availability: { state: "unavailable", reason: "Assistant backend is offline." } });
+    registry.add({ id: "assistant.prompt.explain" });
 
-    expect(registry.list().map(item => item.id)).toEqual(["weaver.prompt.explain"]);
+    expect(registry.list().map(item => item.id)).toEqual(["assistant.prompt.explain"]);
     expect(registry.compose({ includeUnavailable: true }).map(item => ({
       id: item.contribution.id,
       availability: item.availability
     }))).toEqual([
-      { id: "weaver.prompt.build", availability: { state: "unavailable", reason: "Weaver backend is offline.", source: "runtime" } },
-      { id: "weaver.prompt.explain", availability: { state: "available" } }
+      { id: "assistant.prompt.build", availability: { state: "unavailable", reason: "Assistant backend is offline.", source: "runtime" } },
+      { id: "assistant.prompt.explain", availability: { state: "available" } }
     ]);
   });
 
@@ -356,16 +356,10 @@ describe("studio registry", () => {
     expect(api.expressionEditors.list()[0]?.sourceRenderer).toBe(inlineEditor.sourceRenderer);
   });
 
-  it("preserves navigation icon colors", () => {
-    const api = createStudioRegistry({
-      hostVersion: "1.0.0",
-      sdkVersion: "1.0.0",
-      ...createEndpointContext("https://studio.example/")
-    });
-
-    api.navigation.add({ id: "weather", label: "Weather", path: "/weather", iconColor: "#14b8a6" });
-
-    expect(api.navigation.list()[0]).toMatchObject({ iconColor: "#14b8a6" });
+  it("refuses a navigation entry whose area doesn't exist", () => {
+    const api = createStudioRegistry({ hostVersion: "1.0.0", sdkVersion: "1.0.0", ...createEndpointContext("https://studio.example") });
+    const item = { id: "acme", label: "Acme", path: "/acme", placement: "sidebar" } as unknown as StudioNavigationContribution;
+    expect(() => api.navigation.add(item)).toThrow('Navigation entry "acme" has an unknown placement "sidebar"');
   });
 
   it("expands feature areas into navigation and route contributions", () => {
@@ -383,16 +377,12 @@ describe("studio registry", () => {
       id: "workflows",
       title: "Workflows",
       description: "Workflow management.",
-      navGroup: "Workspace",
       ownedPaths: ["/workflows"],
-      required: true,
-      defaultEnabled: true,
       order: 20,
       nav: {
         title: "Workflows",
         path: "/workflows/definitions",
         icon: ParentIcon,
-        iconColor: "#0ea5e9",
         items: [
           { title: "Definitions", path: "/workflows/definitions" },
           { title: "Instances", path: "/workflows/instances", icon: ChildIcon }
@@ -405,7 +395,7 @@ describe("studio registry", () => {
     });
 
     expect(api.featureAreas.list()).toEqual([
-      expect.objectContaining({ id: "workflows", ownedPaths: ["/workflows"], required: true, defaultEnabled: true })
+      expect.objectContaining({ id: "workflows", ownedPaths: ["/workflows"] })
     ]);
     expect(api.navigation.list()).toEqual([
       expect.objectContaining({ id: "workflows", path: "/workflows/definitions", activePathPrefix: "/workflows", icon: ParentIcon }),
@@ -430,10 +420,10 @@ describe("studio registry", () => {
       nav: {
         title: "Workflows",
         path: "/workflows/definitions",
-        placement: "main",
+        placement: "home",
         items: [
-          { title: "Definitions", path: "/workflows/definitions", placement: "main", order: 20 },
-          { title: "Runs", path: "/workflows/instances", placement: "main", order: 30 },
+          { title: "Definitions", path: "/workflows/definitions", placement: "home", order: 20 },
+          { title: "Runs", path: "/workflows/instances", placement: "home", order: 30 },
           { title: "Executables", path: "/workflows/executables", placement: "build", order: 10, requiresFeature: "executables" }
         ]
       },
@@ -441,8 +431,8 @@ describe("studio registry", () => {
     });
 
     expect(api.navigation.list()).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: "workflows", placement: "main", path: "/workflows/definitions" }),
-      expect.objectContaining({ id: "workflows-runs", placement: "main", parentId: undefined }),
+      expect.objectContaining({ id: "workflows", placement: "home", path: "/workflows/definitions" }),
+      expect.objectContaining({ id: "workflows-runs", placement: "home", parentId: undefined }),
       expect.objectContaining({ id: "workflows-executables", placement: "build", requiresFeature: "executables", parentId: undefined })
     ]));
     expect(api.navigation.list()).toHaveLength(3);
@@ -456,7 +446,7 @@ describe("studio registry", () => {
     });
     const listener = vi.fn();
 
-    api.weaver.promptActions.add({
+    api.assistant.promptActions.add({
       id: "explain-resource",
       label: "Explain",
       placement: "selection",
@@ -468,7 +458,7 @@ describe("studio registry", () => {
     unsubscribe();
     api.ai.dispatchPrompt({ message: "This should not be observed." });
 
-    expect(api.weaver.promptActions.list()).toEqual([expect.objectContaining({ id: "explain-resource" })]);
+    expect(api.assistant.promptActions.list()).toEqual([expect.objectContaining({ id: "explain-resource" })]);
     expect(listener).toHaveBeenCalledTimes(1);
     expect(listener).toHaveBeenCalledWith({ message: "Explain this workflow." });
   });

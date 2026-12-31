@@ -46,7 +46,7 @@ import test_results  # noqa: E402
 
 MANIFEST = "tools/ci/test-tiers.json"
 SOLUTION = affected_tests.SOLUTION
-ARCHITECTURE_TESTS = "essentials/tests/Architecture/Tests/Elsa.Architecture.Tests.csproj"
+ARCHITECTURE_TESTS = "tests/Architecture/Tests/Elsa.Architecture.Tests.csproj"
 WORK_DIR = "artifacts/local-tests"
 HANG_TIMEOUT = "10m"  # run_shard.py's value: one test that makes no progress
 DEFAULT_PROJECT_MINUTES = 15
@@ -224,7 +224,7 @@ def selection_markdown(base: str, merge_base: str, paths: list[str], selection: 
 
 # Studio ------------------------------------------------------------------------------------------------------------
 
-STUDIO_WORKSPACE = re.compile(r"studio/pnpm-workspace\.yaml", re.IGNORECASE)  # `Studio/` before the root restructure
+STUDIO_WORKSPACE = "studio/pnpm-workspace.yaml"
 # Files directly in studio/ that every workspace package builds or tests with.
 STUDIO_SHARED_SUFFIXES = (".json", ".yaml", ".yml", ".ts", ".js", ".mjs", ".cjs")
 VITEST_EMPTY_REASON = "Vitest found no test files"
@@ -232,16 +232,14 @@ VITEST_EMPTY_REASON = "Vitest found no test files"
 
 def studio_packages(tree: affected_tests.Tree) -> dict[str, dict]:
     """The pnpm workspace packages, by directory: {"name", "test" (it has a test script), "uses" (workspace names)}."""
-    workspace = next((path for path in tree.files if STUDIO_WORKSPACE.fullmatch(path)), None)
-    if workspace is None:
+    if STUDIO_WORKSPACE not in tree.files:
         return {}
-    root = workspace.split("/", 1)[0]
     globs, listing = [], False
-    for line in tree.read(workspace).splitlines():
+    for line in tree.read(STUDIO_WORKSPACE).splitlines():
         if re.match(r"^\S", line):
             listing = line.strip() == "packages:"
         elif listing and (item := re.match(r"^\s+-\s+['\"]?([^'\"#]+?)['\"]?\s*(?:#.*)?$", line)):
-            globs.append(affected_tests.posixpath.normpath(f"{root}/{item.group(1)}"))
+            globs.append(affected_tests.posixpath.normpath(f"studio/{item.group(1)}"))
     manifests = [path for path in tree.files if path.endswith("/package.json") and "/node_modules/" not in path]
     directories = {path.rsplit("/", 1)[0] for path in manifests}
     packages = {}
@@ -254,7 +252,7 @@ def studio_packages(tree: affected_tests.Tree) -> dict[str, dict]:
             continue
         uses = {name for section in ("dependencies", "devDependencies", "peerDependencies")
                 for name, version in (manifest.get(section) or {}).items() if str(version).startswith("workspace:")}
-        packages[directory] = {"name": manifest.get("name") or directory, "uses": uses, "root": root,
+        packages[directory] = {"name": manifest.get("name") or directory, "uses": uses,
                                "test": bool((manifest.get("scripts") or {}).get("test"))}
     return packages
 
@@ -269,13 +267,12 @@ def _glob_match(directory: str, pattern: str) -> bool:
 def studio_selection(paths: list[str], packages: dict[str, dict]) -> tuple[list[str], str]:
     """The package directories whose vitest suites the paths reach, and why. Dependents follow `workspace:` versions."""
     changed, shared = set(), None
-    root = next((package["root"] for package in packages.values()), "studio")
     for path in paths:
         owner = max((directory for directory in packages if path.startswith(directory + "/")), key=len, default=None)
         if owner:
             if not path.endswith(".md"):
                 changed.add(owner)
-        elif path.startswith(root + "/") and path.count("/") == 1 and path.endswith(STUDIO_SHARED_SUFFIXES):
+        elif path.startswith("studio/") and path.count("/") == 1 and path.endswith(STUDIO_SHARED_SUFFIXES):
             shared = shared or path
     if shared:
         return sorted(directory for directory, package in packages.items() if package["test"]), \
@@ -873,7 +870,6 @@ def run(args: argparse.Namespace) -> int:
                        solution=graph.solution)
     packages = studio_packages(affected_tests.Tree.worktree(include_untracked=True))
     studio, studio_reason = studio_selection(paths, packages)
-    studio_root = next((package["root"] for package in packages.values()), "studio")
     for directory in studio:
         selection.run.append({"project": directory, "tier": "studio", "suite": "", "env": {},
                               "package": packages[directory]["name"]})
@@ -963,10 +959,10 @@ def run(args: argparse.Namespace) -> int:
                 # because corepack picks the pnpm version from the packageManager of the directory it starts in.
                 code, output, timed_out = _logged([*pnpm, "install", "--frozen-lockfile", "--prefer-offline"],
                                                   os.path.join(out, "pnpm-install.log"), studio_env,
-                                                  RESTORE_TIMEOUT_SECONDS, cwd=studio_root, slot=build_slot)
+                                                  RESTORE_TIMEOUT_SECONDS, cwd="studio", slot=build_slot)
                 if code != 0 or timed_out:
                     print(_tail(output, 40), flush=True)
-                    print(f"\n`pnpm install --frozen-lockfile` failed in {studio_root}/; no test ran. "
+                    print(f"\n`pnpm install --frozen-lockfile` failed in studio/; no test ran. "
                           f"Log: {os.path.join(out, 'pnpm-install.log')}")
                     return 1
     finally:
@@ -995,7 +991,7 @@ def run(args: argparse.Namespace) -> int:
                     code, output, timed_out = _logged(
                         [*pnpm, "--filter", entry["package"], "test", "--no-color", "--reporter=default",
                          "--reporter=json", f"--outputFile.json={report}"],
-                        os.path.join(results, "test.log"), studio_env, minutes * 60, cwd=studio_root, slot=test_slot)
+                        os.path.join(results, "test.log"), studio_env, minutes * 60, cwd="studio", slot=test_slot)
                     seconds = time.time() - test_started
                 last_line = next((line.strip() for line in reversed(output.splitlines()) if line.strip()), "")[:160]
                 if vitest_found_no_files(report, last_line, code, timed_out):
@@ -1184,11 +1180,11 @@ def self_test() -> int:
     check("this process is alive and a finished one is not", process_alive(os.getpid()) and not process_alive(finished.pid))
 
     # Restore and build.
-    filter_json, outside = solution_filter(["tests/A/A.Tests.csproj", "prototypes/P/P.Tests.csproj", "tests/A/A.Tests.csproj"],
+    filter_json, outside = solution_filter(["tests/A/A.Tests.csproj", "elsewhere/P/P.Tests.csproj", "tests/A/A.Tests.csproj"],
                                            {"tests/A/A.Tests.csproj", "src/A/A.csproj"})
     check("the filter holds the solution's projects once, relative to the work directory",
           filter_json == {"solution": {"path": "../../Elsa.Server.slnx", "projects": ["tests/A/A.Tests.csproj"]}})
-    check("a project outside the solution is built by path", outside == ["prototypes/P/P.Tests.csproj"])
+    check("a project outside the solution is built by path", outside == ["elsewhere/P/P.Tests.csproj"])
     root = os.path.abspath(os.sep + os.path.join("repo", "w"))
     absolute = os.path.join(root, "src", "A", "A.csproj")
     output = (f"  Determining projects to restore...\n{absolute} : error NU1004: The project reference B has changed. [{absolute}]\n"
@@ -1197,7 +1193,7 @@ def self_test() -> int:
     check("stale lock files are read from NU1004 only", stale_lock_projects(output, root) == ["src/A/A.csproj", "src/C/C.csproj"])
     check("restore is locked", "--locked-mode" in restore_command("x.slnf"))
 
-    analyzer = "essentials/tests/Architecture/Analyzers/Tests/Elsa.Architecture.Analyzers.Tests.csproj"
+    analyzer = "tests/Architecture/Analyzers/Tests/Elsa.Architecture.Analyzers.Tests.csproj"
     guard = Selection(False, "affected", run=[{"project": path, "suite": ""} for path in (analyzer, ARCHITECTURE_TESTS)])
     projects = [r["project"] for r in guard.run]
     graphs = architecture_restore_commands(projects, update_locks=False, all_projects=False)
@@ -1309,22 +1305,22 @@ def self_test() -> int:
 
     files = {
         "studio/pnpm-workspace.yaml": 'packages:\n  - "src/Hosting/Sdk"\n  - "src/Hosting/Ui"\n  - "src/Workflows/Client"\n'
-                          '  - "../extensions/*/studio/*/Client"\n  - examples/host # trailing\noverrides:\n  - "not/a/package"\n',
+                          '  - "../modules/*/studio/*/Client"\n  - examples/host # trailing\noverrides:\n  - "not/a/package"\n',
         "studio/package.json": package("root"),
         "studio/src/Hosting/Sdk/package.json": package("@x/sdk", test=False),
         "studio/src/Hosting/Ui/package.json": package("@x/ui", "@x/sdk"),
         "studio/src/Workflows/Client/package.json": package("@x/workflows", "@x/ui"),
         "studio/src/Workflows/Client/src/a.test.ts": "",
         "studio/examples/host/package.json": package("@x/host", "@x/workflows"),
-        "extensions/Etl/studio/Etl/Client/package.json": package("@x/etl", "@x/sdk"),
-        "extensions/Etl/studio/Etl/Client/node_modules/dep/package.json": package("dep"),
-        "extensions/Etl/src/Other/package.json": package("@x/not-a-member"),
+        "modules/Decisions/studio/Decisions/Client/package.json": package("@x/decisions", "@x/sdk"),
+        "modules/Decisions/studio/Decisions/Client/node_modules/dep/package.json": package("dep"),
+        "modules/Decisions/src/Other/package.json": package("@x/not-a-member"),
         "studio/not/a/package/package.json": package("@x/override-line"),
     }
     tree = affected_tests.Tree(sorted(files), lambda wanted: {path: files.get(path, "") for path in wanted})
     members = studio_packages(tree)
     check("workspace members come from the packages list only, an extension's Client included",
-          sorted(members) == ["extensions/Etl/studio/Etl/Client", "studio/examples/host", "studio/src/Hosting/Sdk",
+          sorted(members) == ["modules/Decisions/studio/Decisions/Client", "studio/examples/host", "studio/src/Hosting/Sdk",
                               "studio/src/Hosting/Ui", "studio/src/Workflows/Client"])
     check("a tree without the Studio workspace has no packages", studio_packages(affected_tests.Tree([], lambda wanted: {})) == {})
     picked, why = studio_selection(["studio/src/Hosting/Ui/src/button.tsx"], members)
@@ -1332,18 +1328,13 @@ def self_test() -> int:
           picked == ["studio/examples/host", "studio/src/Hosting/Ui", "studio/src/Workflows/Client"] and "depend" in why)
     picked, _ = studio_selection(["studio/src/Hosting/Sdk/src/api.ts"], members)
     check("a package without a test script is not run, its dependents are",
-          picked == ["extensions/Etl/studio/Etl/Client", "studio/examples/host", "studio/src/Hosting/Ui", "studio/src/Workflows/Client"])
+          picked == ["modules/Decisions/studio/Decisions/Client", "studio/examples/host", "studio/src/Hosting/Ui", "studio/src/Workflows/Client"])
     check("an extension's Client package is selected by its own path",
-          studio_selection(["extensions/Etl/studio/Etl/Client/src/x.ts"], members)[0] == ["extensions/Etl/studio/Etl/Client"])
+          studio_selection(["modules/Decisions/studio/Decisions/Client/src/x.ts"], members)[0] == ["modules/Decisions/studio/Decisions/Client"])
     picked, why = studio_selection(["studio/tsconfig.base.json"], members)
     check("a shared Studio root file selects every package with tests", len(picked) == 4 and "tsconfig.base.json" in why)
-    renamed = {("Studio" + path[6:] if path.startswith("studio/") else path): text for path, text in files.items()}
-    capital = studio_packages(affected_tests.Tree(sorted(renamed), lambda wanted: {path: renamed.get(path, "") for path in wanted}))
-    check("the Studio folder is found under either spelling",
-          "Studio/src/Hosting/Ui" in capital and studio_selection(["Studio/tsconfig.base.json"], capital)[0]
-          and studio_selection(["Studio/src/Hosting/Ui/a.ts"], capital)[0])
     for path in ("studio/README.md", "studio/src/Hosting/Ui/README.md", "studio/docs/guide.md", "studio/tests/browser/a.spec.ts",
-                 "studio/src/Hosting/Elsa.Studio.Hosting.csproj", "essentials/src/A/A.cs"):
+                 "studio/src/Hosting/Elsa.Studio.Hosting.csproj", "foundation/A/src/A.cs"):
         check(f"no vitest suite for {path}", studio_selection([path], members) == ([], ""))
     studio_entry = {"project": "studio/src/Hosting/Ui", "tier": "studio", "suite": "", "env": {}, "package": "@x/ui"}
     with tempfile.TemporaryDirectory() as directory:

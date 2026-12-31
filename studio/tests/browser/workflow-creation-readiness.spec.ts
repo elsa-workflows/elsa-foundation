@@ -1,24 +1,18 @@
 import { expect, test } from "@playwright/test";
 
 for (const theme of ["light", "dark"]) {
-  test(`starting point retains its dropdown arrow across workspace styles (${theme})`, async ({ page }, testInfo) => {
+  test(`starting point retains its dropdown arrow (${theme})`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/?mode=workflow-creation-readiness&theme=${theme}`);
     await page.getByRole("button", { name: "Open create workflow" }).click();
     const picker = page.getByRole("combobox", { name: "Starting point" });
-    for (const workspace of [null, "minimal", "linen"]) {
-      await page.evaluate(value => {
-        if (value) document.documentElement.dataset.workspaceStyle = value;
-        else delete document.documentElement.dataset.workspaceStyle;
-      }, workspace);
-      // appearance:none hides the browser arrow: the host's replacement must survive module styles.
-      await expect(picker).toHaveCSS("appearance", "none");
-      await expect(picker).not.toHaveCSS("background-image", "none");
-      await expect(picker.locator('option[value="http"]')).toHaveText("HTTP request and response");
-      await picker.focus();
-      await expect(picker).toBeFocused();
-      await page.screenshot({ path: testInfo.outputPath(`starting-point-${workspace ?? "default"}.png`) });
-    }
+    // appearance:none hides the browser arrow: the host's replacement must survive module styles.
+    await expect(picker).toHaveCSS("appearance", "none");
+    await expect(picker).not.toHaveCSS("background-image", "none");
+    await expect(picker.locator('option[value="http"]')).toHaveText("HTTP request and response");
+    await picker.focus();
+    await expect(picker).toBeFocused();
+    await page.screenshot({ path: testInfo.outputPath("starting-point.png") });
     await page.emulateMedia({ forcedColors: "active" });
     await expect(picker).toHaveCSS("appearance", "auto");
     await expect(picker).toHaveCSS("background-image", "none");
@@ -37,8 +31,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(dialog).toBeVisible();
     await expect(startingPoint).toHaveValue("blank");
     await expect(startingPoint.locator('option[value="http"]')).toHaveAttribute("disabled", "");
-    await expect(startingPoint).toHaveAttribute("aria-describedby", "wf-http-starter-unavailable");
-    const reason = dialog.locator("#wf-http-starter-unavailable");
+    await expect(startingPoint).toHaveAttribute("aria-describedby", "wf-starter-unavailable");
+    const reason = dialog.locator("#wf-starter-unavailable");
     await expect(reason).toContainText("HTTP Endpoint is not present in the activity catalog");
     await expect(reason).toContainText("Write HTTP Response is not present in the activity catalog");
 
@@ -72,10 +66,8 @@ test("associates a concrete catalog availability reason with a disabled root cho
 
   const dialog = page.getByRole("dialog", { name: "New workflow" });
   const flowchart = dialog.getByRole("radio", { name: "Flowchart" });
-  const flowchartReason = dialog.locator("#wf-root-availability-flowchart");
-  await expect(flowchartReason).toHaveText("The selected engine does not expose Flowchart right now.");
   await expect(flowchart).toBeDisabled();
-  await expect(flowchart).toHaveAttribute("aria-describedby", "wf-root-availability-flowchart");
+  await expect(flowchart).toHaveAccessibleDescription(/The selected engine does not expose Flowchart right now\.$/);
   await expect(dialog.getByRole("radio", { name: "Sequence" })).toBeDisabled();
 
   await dialog.getByRole("textbox", { name: "Display name" }).fill("Unavailable root workflow");
@@ -129,7 +121,7 @@ test("explains pending catalog readiness on keyboard activation without reportin
   await expect(create).toHaveAttribute("aria-disabled", "true");
   await expect(create).toHaveAccessibleDescription("Loading available starting activities…");
   await expect(dialog.getByRole("combobox", { name: "Starting point" })).toHaveAccessibleDescription("Loading available starting activities…");
-  await expect(dialog.locator("#wf-http-starter-unavailable, .wf-root-card-unavailable")).toHaveCount(0);
+  await expect(dialog.locator("#wf-starter-unavailable, .wf-root-card-unavailable")).toHaveCount(0);
   await page.keyboard.press("Enter");
   await page.keyboard.press("Space");
   await expect(dialog).toBeVisible();

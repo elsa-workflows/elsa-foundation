@@ -1,11 +1,32 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazyComponent, preloadWhenIdle, type LazyComponent, type Preloadable } from "@elsa-workflows/studio-sdk";
+import { Suspense, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { FallbackCodeEditor } from "./engines/FallbackCodeEditor";
 import {
   getStudioCodeEditorSession,
   isStudioCodeEditorSessionRevoked,
   subscribeToStudioCodeEditorSessionRevocation
 } from "./sessions/studioCodeEditorSessions";
-import type { StudioCodeDiagnostic, StudioCodeEditorEngineProps, StudioCodeEditorProps } from "./types";
+import type { StudioCodeDiagnostic, StudioCodeEditorEngineProps, StudioCodeEditorLoader, StudioCodeEditorProps, StudioCodeLanguageAdapter } from "./types";
+
+// One per loader, so that only the first editor waits for the code.
+const richEditors = new WeakMap<StudioCodeEditorLoader, LazyComponent<ComponentType<StudioCodeEditorEngineProps>>>();
+
+function richEditorFor(loadEditor: StudioCodeEditorLoader) {
+  const existing = richEditors.get(loadEditor);
+  if (existing) return existing;
+  const editor = lazyComponent(() => loadEditor().catch(error => {
+    // React remembers a failed load, so the next editor needs a new component to try again.
+    richEditors.delete(loadEditor);
+    throw error;
+  }));
+  richEditors.set(loadEditor, editor);
+  return editor;
+}
+
+/** The code of a language's editor, for `preloadWhenIdle` on a screen that opens the editor later. */
+export function studioCodeEditorCode({ loadEditor }: StudioCodeLanguageAdapter): Preloadable {
+  return loadEditor ? richEditorFor(loadEditor) : { preload: async () => {} };
+}
 
 let activeCompactSession: string | undefined;
 const compactEditorSubscribers = new Set<(activeSession: string | undefined) => void>();
@@ -91,7 +112,8 @@ export function StudioCodeEditor({
   const visibleDiagnostics = diagnostics.filter(diagnostic => !diagnostic.uri || diagnostic.uri === document.uri);
   const languageLabel = languageAdapter?.displayName ?? document.language;
   const loadEditor = languageAdapter?.loadEditor;
-  const RichCodeEditor = useMemo(() => loadEditor ? lazy(loadEditor) : null, [loadEditor]);
+  const RichCodeEditor = loadEditor ? richEditorFor(loadEditor) : null;
+  useEffect(() => { if (RichCodeEditor) preloadWhenIdle(RichCodeEditor); }, [RichCodeEditor]);
   const session = suppliedSession ?? getStudioCodeEditorSession(sessionKey ?? document.uri);
   const isCompactPreview = profile === "compact" && !compactActive && !editingInteraction.current;
   const fallbackSelection = useMemo<NonNullable<StudioCodeEditorEngineProps["fallbackSelection"]>>(
@@ -166,6 +188,7 @@ export function StudioCodeEditor({
           Expression source is hidden because the authorization session changed.
         </div>
       ) : isCompactPreview ? (
+        // eslint-disable-next-line elsa/use-studio-components -- Looks like the field that it opens.
         <button
           type="button"
           className="studio-code-editor-preview"
@@ -175,8 +198,7 @@ export function StudioCodeEditor({
             if (!isMultilinePreview) activateCompactSession(compactSession);
           }}
         >
-          <code>{previewValue(document.value)}</code>
-          {document.value.includes("\n") ? <span aria-hidden="true">↗</span> : null}
+          {document.value ? <code>{document.value}</code> : <span className="studio-code-editor-placeholder">Write an expression</span>}
         </button>
       ) : RichCodeEditor ? (
         <Suspense fallback={<FallbackCodeEditor {...engineProps} />}>
@@ -217,10 +239,6 @@ function StudioCodeDiagnostics({ diagnostics, profile }: { diagnostics: StudioCo
       })}
     </div>
   );
-}
-
-function previewValue(value: string) {
-  return value.replace(/\n/g, " ↵ ") || "Expression";
 }
 
 function highestPriorityDiagnostic(diagnostics: StudioCodeDiagnostic[]) {

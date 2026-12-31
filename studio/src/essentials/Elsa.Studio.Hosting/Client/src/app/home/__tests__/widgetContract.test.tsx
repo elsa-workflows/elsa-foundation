@@ -28,7 +28,7 @@ describe("Home widget contract", () => {
   it("registers the shell's Home navigation entry and routes", () => {
     const api = stubApi();
     registerHome(api);
-    expect(api.navigation.list().map(item => [item.id, item.path, item.placement])).toEqual([["home", "/dashboard", "main"]]);
+    expect(api.navigation.list().map(item => [item.id, item.path, item.placement])).toEqual([["home", "/dashboard", "home"]]);
     expect(api.routes.list().map(item => item.path)).toEqual([...homePaths]);
     expect(api.routes.list().every(item => item.label === "Home" && !item.requiresBackend)).toBe(true);
   });
@@ -52,7 +52,7 @@ describe("Home widget contract", () => {
     seedHomeLayout(api, ["workflows.runs"]);
     const container = document.createElement("div");
     const root = createRoot(container);
-    flushSync(() => root.render(<AnonymousAuthProvider><HomePage api={api} /></AnonymousAuthProvider>));
+    flushSync(() => root.render(<AnonymousAuthProvider><HomePage api={api} navigate={vi.fn()} /></AnonymousAuthProvider>));
     await flush();
     expect(container.textContent).toContain("Workflow runs");
     expect(container.textContent).toContain("Body 7d");
@@ -60,21 +60,19 @@ describe("Home widget contract", () => {
     flushSync(() => root.unmount());
   });
 
-  it("exposes a data-backed widget's configured stale time", async () => {
+  it("says in the widget's menu when it was refreshed", async () => {
     const api = stubApi();
-    api.dashboardWidgets.add(widget({
-      cacheLifetimeMs: 60_000,
-      load: async () => ({ total: 12 }),
-      component: ({ snapshot }) => <span>Total {(snapshot as { total?: number } | undefined)?.total}</span>
-    }));
+    api.dashboardWidgets.add(widget({ load: async () => ({}), component: () => <span>Loaded</span> }));
     seedHomeLayout(api, ["workflows.runs"]);
     const container = document.createElement("div");
+    document.body.append(container);
     const root = createRoot(container);
-    flushSync(() => root.render(<AnonymousAuthProvider><HomePage api={api} /></AnonymousAuthProvider>));
-    await waitUntil(() => container.textContent?.includes("Total 12") === true);
-    expect(container.textContent).toContain("Total 12");
-    expect(container.querySelector("footer")?.textContent).toContain("stale");
+    flushSync(() => root.render(<AnonymousAuthProvider><HomePage api={api} navigate={vi.fn()} /></AnonymousAuthProvider>));
+    await waitUntil(() => container.textContent?.includes("Loaded") === true);
+    flushSync(() => container.querySelector<HTMLButtonElement>('button[aria-label="Workflow runs actions"]')!.click());
+    expect(document.querySelector('[role="menuitem"]')?.textContent).toMatch(/Refresh.*Updated just now/);
     flushSync(() => root.unmount());
+    container.remove();
   });
 
   it("times out even when a contribution consumes the abort without rejecting", async () => {
@@ -89,7 +87,7 @@ describe("Home widget contract", () => {
     seedHomeLayout(api, ["workflows.runs"]);
     const container = document.createElement("div");
     const root = createRoot(container);
-    flushSync(() => root.render(<AnonymousAuthProvider><HomePage api={api} /></AnonymousAuthProvider>));
+    flushSync(() => root.render(<AnonymousAuthProvider><HomePage api={api} navigate={vi.fn()} /></AnonymousAuthProvider>));
 
     await waitUntil(() => container.textContent?.includes("The widget timed out.") === true);
     expect(container.textContent).not.toContain("Late widget body");
@@ -108,7 +106,7 @@ describe("Home widget contract", () => {
     seedHomeLayout(api, ["workflows.runs"]);
     const container = document.createElement("div");
     const root = createRoot(container);
-    flushSync(() => root.render(<AnonymousAuthProvider><HomePage api={api} /></AnonymousAuthProvider>));
+    flushSync(() => root.render(<AnonymousAuthProvider><HomePage api={api} navigate={vi.fn()} /></AnonymousAuthProvider>));
 
     await waitUntil(() => container.textContent?.includes("No workflow runs") === true);
     expect(container.textContent).toContain("Runs will appear after the first dispatch.");
@@ -124,12 +122,12 @@ describe("Home widget contract", () => {
     seedHomeLayout(api, ["workflows.runs"]);
 
     const firstRoot = createRoot(document.createElement("div"));
-    flushSync(() => firstRoot.render(<AnonymousAuthProvider><HomePage api={api} /></AnonymousAuthProvider>));
+    flushSync(() => firstRoot.render(<AnonymousAuthProvider><HomePage api={api} navigate={vi.fn()} /></AnonymousAuthProvider>));
     await waitUntil(() => load.mock.calls.length === 1);
     flushSync(() => firstRoot.unmount());
 
     const secondRoot = createRoot(document.createElement("div"));
-    flushSync(() => secondRoot.render(<AnonymousAuthProvider><HomePage api={api} /></AnonymousAuthProvider>));
+    flushSync(() => secondRoot.render(<AnonymousAuthProvider><HomePage api={api} navigate={vi.fn()} /></AnonymousAuthProvider>));
     await waitUntil(() => load.mock.calls.length === 2);
     flushSync(() => secondRoot.unmount());
   });
@@ -169,7 +167,7 @@ describe("Home widget contract", () => {
     const manager = authenticatedManager({ permissions: [] });
     const container = document.createElement("div");
     const root = createRoot(container);
-    flushSync(() => root.render(<AuthProvider manager={manager}><HomePage api={api} /></AuthProvider>));
+    flushSync(() => root.render(<AuthProvider manager={manager}><HomePage api={api} navigate={vi.fn()} /></AuthProvider>));
 
     await waitUntil(() => container.querySelector("article") != null);
     expect(container.textContent).toContain("Workflow runs");
@@ -191,13 +189,9 @@ describe("Home widget contract", () => {
     expect((await first.load()).value.widgets.map(entry => entry.id)).toEqual(["home.recent-runs"]);
     expect((await second.load()).value.widgets.map(entry => entry.id)).toEqual([
       "home.get-started",
-      "workflows.run-health",
-      "workflows.portfolio",
-      "home.quick-actions",
       "home.needs-attention",
       "home.recent-runs",
-      "home.recent-workflows",
-      "home.tasks"
+      "home.recent-workflows"
     ]);
     await first.reset();
     expect((await first.load()).source).toBe("builtin");
@@ -422,6 +416,7 @@ function authenticatedManager(overrides: Partial<AuthSession> = {}): AuthProvide
 
   return {
     getSession: () => session,
+    subscribe: () => () => undefined,
     getCapabilities: async () => ({ ownershipMode: "foundation-owned", providers: [] }),
     initialize: async () => session,
     login: async () => undefined,

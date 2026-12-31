@@ -12,7 +12,7 @@ namespace Elsa.Maps.Generator;
 /// </remarks>
 public static partial class ExtensionPointMapGenerator
 {
-    [GeneratedRegex(@"\]\(((?:essentials/src|extensions/[^/]+/src)/[^)]+/EXTENSION_POINTS\.md)\)", RegexOptions.Compiled)]
+    [GeneratedRegex(@"\]\(((?:engine|hosts|(?:foundation|modules)/[^/]+)/src/[^)]+/EXTENSION_POINTS\.md)\)", RegexOptions.Compiled)]
     private static partial Regex RootIndexLinkPattern { get; }
 
     private sealed record Catalog(
@@ -41,7 +41,7 @@ public static partial class ExtensionPointMapGenerator
 
         var catalogPaths = new List<string>();
         if (hasRootIndex) catalogPaths.Add("EXTENSION_POINTS.md");
-        catalogPaths.AddRange(repo.ListFiles(RepoLayout.CatalogPathspecs));
+        catalogPaths.AddRange(repo.ListFiles("*/EXTENSION_POINTS.md").Where(RepoLayout.IsModulePath));
 
         var catalogs = catalogPaths
             .Distinct(StringComparer.Ordinal)

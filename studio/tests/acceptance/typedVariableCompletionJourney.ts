@@ -1,7 +1,8 @@
 import { expect, type Locator, type Page, type Response, type TestInfo } from "@playwright/test";
 import { activityDataSupport, attachActivityDataJson, type Capture } from "./activityDataJourneySupport";
+import { expectSaved } from "../workflowEditor";
 
-const connectionAlias = "Elsa.Activities.Runtime.Core.Models.ConnectionReference";
+const connectionAlias = "Elsa.Activities.ConnectionReference";
 const declaredNote = "the stored value may differ";
 
 /**
@@ -32,12 +33,18 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   const untyped = { referenceKey: "plain", name: "plain", type: { alias: "Object", collectionKind: "Single" }, storageDriverType: null };
   const consumer = s.line(); consumer.inputs = [{ referenceKey: "text", value: { expressionType: "JavaScript", value: "" } }];
   const created = await s.seed("typed completion", s.root([consumer]), [], [typed, untyped]);
+  // Hold the rich editor chunk back from the page load on, because Studio loads it before the editor opens. The first
+  // text then lands in the fallback textarea and is carried across the promotion to CodeMirror (#5886).
+  const richEditorChunk = /\/CodeMirrorStudioCodeEditor-[^/]*\.js(\?|$)/;
+  let releaseRichEditor!: () => void;
+  const richEditorHeld = new Promise<void>(resolve => { releaseRichEditor = resolve; });
+  await page.route(richEditorChunk, async route => { await richEditorHeld; await route.continue(); });
   // Open on the backend this session is signed in to.
   const backend = new URL(page.url()).searchParams.get("backend");
   await page.goto(`/workflows/definitions?definition=${created.definition.id}${backend ? `&backend=${encodeURIComponent(backend)}` : ""}`);
   await expect(page.locator('.wf-sequence-step[data-id="consumer"]')).toBeAttached();
   await s.select();
-  await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+  await expectSaved(page);
 
   const expressionSource = (value: unknown) => typeof value === "string" ? value : (value as { source: string } | null | undefined)?.source;
   const source = async () => expressionSource((await s.stored(created))?.value);
@@ -130,12 +137,6 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   }
 
   // Compact editor: the typed variable's members, each with its type and the declared-type note.
-  // Hold the rich editor chunk back, so the first text lands in the fallback textarea and is carried across the
-  // promotion to CodeMirror (#5886).
-  const richEditorChunk = /\/CodeMirrorStudioCodeEditor-[^/]*\.js(\?|$)/;
-  let releaseRichEditor!: () => void;
-  const richEditorHeld = new Promise<void>(resolve => { releaseRichEditor = resolve; });
-  await page.route(richEditorChunk, async route => { await richEditorHeld; await route.continue(); });
   await page.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true }).click();
   const compact = page.getByRole("textbox", { name: "JavaScript expression", exact: true });
   await expect(compact).toBeFocused();
@@ -162,10 +163,10 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   await page.unroute(richEditorChunk);
   await expect(compact).toHaveText("variables.conn");
   await expect.poll(source).toBe("variables.conn");
-  await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+  await expectSaved(page);
   await page.keyboard.press(".");
   await expect.poll(source).toBe("variables.conn.");
-  await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+  await expectSaved(page);
   await expectConnectionMembers();
   await capture(page, info, "typed-compact-completion");
 
@@ -188,7 +189,7 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   expect(save.ok(), "Studio saved the applied completion").toBe(true);
   expect(await source()).toBe("variables.conn.connection");
   await expectNoOverscroll(compact, "Applied member");
-  await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+  await expectSaved(page);
   await capture(page, info, "typed-member-applied");
 
   // Hover on the applied member shows its type and the declared-type note.
@@ -237,7 +238,7 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
       response.request().timing().startTime >= acknowledgedAt, { timeout: 10_000 }),
     (async () => {
       expect(await source()).toBe(plainSource);
-      await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+      await expectSaved(page);
     })()
   ]);
   const plainRevisions = await assertExpressionResult(plainValidation, "The saved expression has a refreshed editor context");
@@ -255,7 +256,7 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   await page.keyboard.insertText(" + variables.conn.");
   const expandedSource = "variables.conn.connection + variables.plain. + variables.conn.";
   await expect.poll(source).toBe(expandedSource);
-  await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+  await expectSaved(page);
   await complete(expandedSource);
   await expectConnectionMembers();
   await expect(expanded.locator(".js-expression-expanded .studio-code-editor")).toHaveCSS("outline-style", "solid");
@@ -278,18 +279,17 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   await page.keyboard.insertText(" + ");
   const beforeInsert = `${expandedSource} + `;
   await expect.poll(source).toBe(beforeInsert);
-  await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
-  await expanded.getByRole("button", { name: "Insert data", exact: true }).press("Enter");
-  const chooser = page.getByRole("dialog", { name: "Choose data for Text", exact: true });
+  await expectSaved(page);
+  const chooser = expanded.getByRole("region", { name: "Data", exact: true });
   const variables = chooser.getByRole("listbox", { name: "Variables", exact: true });
-  const variable = variables.getByRole("option", { name: `conn ${connectionAlias}`, exact: true });
+  const variable = variables.getByRole("option", { name: "conn ConnectionReference", exact: true });
   await expect(variable).toBeVisible();
   const type = variable.locator(".wf-data-chooser-option-type");
-  await expect(type).toHaveText(connectionAlias);
+  await expect(type).toHaveText("ConnectionReference");
   await expectReadable(type, "Variable type");
-  await expect(variables.getByRole("option", { name: "plain Any", exact: true })).toBeVisible();
+  await expect(variables.getByRole("option", { name: "plain JSON", exact: true })).toBeVisible();
   await capture(page, info, "chooser-typed-variable");
-  await s.chooseWholeExpressionSource(created, variable);
+  await s.chooseWholeExpressionSource(created, chooser, variable);
   await expect(large).toBeFocused();
   type Stored = { source: string; parameters: Record<string, { kind: string; variableKey?: string }> };
   const inserted = async () => {
@@ -300,7 +300,7 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
     return alias && definition.source === `${beforeInsert}args.${alias}` ? alias : null;
   };
   await expect.poll(inserted, { message: "The conn variable is saved with a source-based parameter name" }).toBe("conn");
-  await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+  await expectSaved(page);
   await expect(large).toHaveText(`${beforeInsert}args.conn`);
   // The editor scrolls to the inserted reference, so its end is on screen at narrow widths too.
   await expect.poll(() => expanded.locator(".cm-scroller").evaluate(scroller => {

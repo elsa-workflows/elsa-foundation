@@ -34,7 +34,7 @@ const features = {
     SeedAdminUserName: "admin", SeedAdminPassword: password, SeedAdminRoleName: "administrator" },
   IdentityIamEntityFrameworkCore: { ConnectionString: connection }, IdentityProviderConfigurationEntityFrameworkCore: { ConnectionString: connection },
   FoundationIdentityOpenIddict: { IsDevelopmentOrDemo: false, SigningKey: key.privateKey.toString("base64"),
-    ConnectionString: `Data Source=${join(root, "tokens.db")};Pooling=False`, AutoMigrate: true },
+    ConnectionString: `Data Source=${join(root, "tokens.db")};Pooling=False` },
   FoundationIdentityExternalAuthentication: { PublicBaseUrl: backend, AllowDatabaseManagement: true, AllowDeploymentOverrides: true },
   FoundationIdentityExternalAuthenticationApi: {}, FoundationIdentityExternalOidc: { AllowLoopbackHttpForDevelopment: true },
   FoundationIdentityExternalAuthenticationEntityFrameworkCore: { ConnectionString: connection },
@@ -53,7 +53,7 @@ writeFileSync(join(root, "appsettings.json"), JSON.stringify({
 const log = openSync(join(root, "workbench.log"), "w", 0o600);
 const environment = { ...process.env, ASPNETCORE_ENVIRONMENT: "Development", DOTNET_ENVIRONMENT: "Development" };
 for (const name of Object.keys(environment)) if (/^(Elsa__|CShells__|ConnectionStrings__|ASPNETCORE_URLS)/i.test(name)) delete environment[name];
-const host = spawn("dotnet", [join(repo, "server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host.dll"),
+const host = spawn("dotnet", [join(repo, "hosts/src/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host.dll"),
   "--contentRoot", root, "--urls", origin], { cwd: root, env: environment, stdio: ["ignore", log, log] });
 let browser;
 try {

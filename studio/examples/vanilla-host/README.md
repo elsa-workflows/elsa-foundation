@@ -26,7 +26,7 @@ pnpm --filter @elsa-workflows/example-vanilla-host build
 ## Install in your own app (external consumer)
 
 ```bash
-npm install @elsa-workflows/studio-ui @elsa-workflows/studio-code-editor react react-dom
+npm install @elsa-workflows/studio-ui @elsa-workflows/studio-code-editor react react-dom @tanstack/react-query
 ```
 
 ```ts
@@ -35,14 +35,13 @@ import { createRoot } from "react-dom/client";
 import { StudioCodeEditor, javaScriptLanguageAdapter } from "@elsa-workflows/studio-code-editor";
 import { StatusChip, StudioToolbar } from "@elsa-workflows/studio-ui";
 
-import "@elsa-workflows/studio-ui/styles.css"; // token defaults and components
+import "@elsa-workflows/studio-ui/styles.css"; // design tokens and components
 import "@elsa-workflows/studio-code-editor/style.css";
-import "./theme.css"; // your overrides
 ```
 
 The same CSS subpaths work in the workspace and from published packages. Import
-`@elsa-workflows/studio-ui/styles.css` once for token defaults and component styles,
-then your theme overrides. The editor stylesheet is exported as
+`@elsa-workflows/studio-ui/styles.css` once for the design tokens and component
+styles. The editor stylesheet is exported as
 `@elsa-workflows/studio-code-editor/style.css`. No copied component CSS is needed.
 
 ## Peer dependencies
@@ -50,3 +49,4 @@ then your theme overrides. The editor stylesheet is exported as
 | Peer | Version |
 | --- | --- |
 | `react`, `react-dom` | `^18` or `^19` |
+| `@tanstack/react-query` | `^5` |

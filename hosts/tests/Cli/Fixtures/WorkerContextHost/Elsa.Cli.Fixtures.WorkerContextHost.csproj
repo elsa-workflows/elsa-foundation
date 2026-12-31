@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>A reflection-compatible v2 host API for worker context lifetime tests.</Description>
+  </PropertyGroup>
+
+</Project>

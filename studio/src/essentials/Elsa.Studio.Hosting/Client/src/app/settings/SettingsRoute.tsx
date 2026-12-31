@@ -1,35 +1,30 @@
 import React from "react";
-import type { StudioNavigationContribution } from "../../sdk";
+import type { StudioNavigationContribution } from "@elsa-workflows/studio-sdk";
 import { useShellNavigationAccess } from "../navigation/useShellNavigationAccess";
 import { AppearancePage } from "./AppearancePage";
-import { SettingsShell } from "./SettingsShell";
+import { observeFocusedContent } from "../focusedContentVisibility";
 import {
   getSettingsSectionGroups,
   resolveSettingsPane,
   settingsAccessDeniedMessage,
-  settingsEmptyMessage,
-  settingsPathFor
+  settingsEmptyMessage
 } from "./settingsSections";
+import "./settings.css";
 
 export function SettingsRoute({
   path,
   navigation,
   enabledFeatures,
-  onNavigate,
   renderSection
 }: {
   path: string;
   navigation: StudioNavigationContribution[];
   enabledFeatures?: ReadonlySet<string> | readonly string[];
-  onNavigate: (path: string) => void;
   renderSection: (section: StudioNavigationContribution) => React.ReactNode;
 }) {
   const access = useShellNavigationAccess(enabledFeatures);
   const groups = getSettingsSectionGroups(navigation, access);
   const pane = resolveSettingsPane(path, groups, navigation);
-  const themeBuilder = groups
-    .flatMap(group => group.sections)
-    .find(item => item.id === "theme-builder" || item.path === "/theme-builder");
 
   let content: React.ReactNode;
   if (pane.status === "empty") {
@@ -37,12 +32,7 @@ export function SettingsRoute({
   } else if (pane.status === "forbidden") {
     content = <div className="empty-state" role="status">{settingsAccessDeniedMessage}</div>;
   } else if (pane.section.id === "appearance") {
-    content = (
-      <AppearancePage
-        themeBuilderHref={themeBuilder ? settingsPathFor(themeBuilder) : undefined}
-        onNavigate={onNavigate}
-      />
-    );
+    content = <AppearancePage />;
   } else {
     content = renderSection(pane.section) ?? (
       <div className="empty-state">No Studio route is registered for {pane.section.path}.</div>
@@ -50,8 +40,10 @@ export function SettingsRoute({
   }
 
   return (
-    <SettingsShell groups={groups} activeId={pane.status === "ok" ? pane.section.id : undefined} onNavigate={onNavigate}>
-      {content}
-    </SettingsShell>
+    <div ref={keepFocusVisible} className="settings-pane">{content}</div>
   );
+}
+
+function keepFocusVisible(pane: HTMLDivElement | null) {
+  return pane ? observeFocusedContent(pane) : undefined;
 }

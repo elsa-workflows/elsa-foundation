@@ -1,5 +1,8 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 import { studioBackendLink } from "./studioBackendLink";
+import { closeSidePanels, editorViews, openInspector, saveWorkflow, setAutosave } from "../workflowEditor";
+import { declarationPanel, openDeclaration, typeField } from "../workflowData";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Variable = {
@@ -58,56 +61,48 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
   });
   const draftPath = `/design/workflows/drafts/${draft.id}`;
   const editorPath = `/workflows/definitions?definition=${definition.id}`;
-  const row = (name: string) => page.locator(".wf-properties-table tbody tr").filter({ has: page.locator(`input[aria-label='Variable name'][value='${name}']`) });
+  const items = declarationPanel(page, "Items");
   async function showVariables() {
-    for (const name of ["Collapse activities panel", "Collapse inspector panel"]) {
-      const collapse = page.getByRole("button", { name, exact: true });
-      if (info.project.name.startsWith("narrow") && await collapse.isVisible()) await collapse.click();
-    }
-    await page.getByRole("tablist", { name: "Editor view tabs", exact: true }).getByRole("tab", { name: "Variables", exact: true }).click();
-    await expect(row("Items")).toBeVisible();
+    if (info.project.name.startsWith("narrow")) await closeSidePanels(page);
+    await editorViews(page).getByRole("tab", { name: "Variables", exact: true }).click();
+    await openDeclaration(page, "Items");
   }
   try {
     await page.goto(studioBackendLink(page, editorPath));
     await showVariables();
-    const actions = page.getByRole("button", { name: "More workflow actions", exact: true });
-    await actions.click();
-    const autosave = page.getByRole("menuitemcheckbox", { name: /Autosave/ });
-    if (await autosave.getAttribute("aria-checked") === "true") await autosave.click();
-    await page.keyboard.press("Escape");
+    await setAutosave(page, false);
 
-    await expect(row("Items").getByText("No items yet.", { exact: true })).toBeVisible();
-    const addItem = row("Items").getByRole("button", { name: "Add Variable default value item", exact: true });
+    await expect(items.getByText("No default", { exact: true })).toBeVisible();
+    const addItem = items.getByRole("button", { name: "Add item", exact: true });
     const addBounds = await addItem.boundingBox();
-    const pane = await page.locator(".wf-properties-view").boundingBox();
+    const pane = await items.boundingBox();
     expect(addBounds).not.toBeNull();
     expect(pane).not.toBeNull();
     expect(addBounds!.x + addBounds!.width).toBeLessThanOrEqual(pane!.x + pane!.width);
     await capture(page, info, "collection-empty");
-    const legacy = row("Legacy");
-    await legacy.scrollIntoViewIfNeeded();
-    await expect(legacy.getByRole("textbox", { name: "Variable default value", exact: true })).toHaveValue("a, b");
+    const legacy = await openDeclaration(page, "Legacy");
+    await expect(legacy.getByRole("textbox", { name: "Default", exact: true })).toHaveValue("a, b");
     await expect(legacy.getByRole("alert")).toContainText("JSON array");
     await capture(page, info, "collection-invalid");
-    await legacy.getByRole("textbox", { name: "Variable default value", exact: true }).fill('["kept,as one item"]');
+    await legacy.getByRole("textbox", { name: "Default", exact: true }).fill('["kept,as one item"]');
 
-    const flags = row("Flags");
-    const rawFlag = flags.getByRole("textbox", { name: "Variable default value item 1", exact: true });
+    const flags = await openDeclaration(page, "Flags");
+    const rawFlag = flags.getByRole("textbox", { name: "Item 1", exact: true });
     await rawFlag.scrollIntoViewIfNeeded();
     await expect(rawFlag).toHaveValue('"true"');
     await expect(rawFlag).toHaveAttribute("aria-invalid", "true");
     await expect(flags.getByRole("alert")).toContainText('JSON boolean (true or false). Stored JSON: "true"');
-    await expect(flags.getByRole("checkbox", { name: "Variable default value item 1", exact: true })).toHaveCount(0);
+    await expect(flags.getByRole("checkbox", { name: "Item 1", exact: true })).toHaveCount(0);
     await capture(page, info, "collection-invalid-items");
     await rawFlag.fill("true");
     await expect(rawFlag).toBeFocused();
     await expect(flags.getByRole("alert")).toHaveCount(0);
     await rawFlag.press("Tab");
-    await expect(flags.getByRole("checkbox", { name: "Variable default value item 1", exact: true })).toBeChecked();
+    await expect(flags.getByRole("checkbox", { name: "Item 1", exact: true })).toBeChecked();
 
-    const dates = row("Dates");
+    const dates = await openDeclaration(page, "Dates");
     for (const [index, value] of ["2026-99-99", "2026-02-30", "2025-02-29"].entries()) {
-      const rawDate = dates.getByRole("textbox", { name: `Variable default value item ${index + 1}`, exact: true });
+      const rawDate = dates.getByRole("textbox", { name: `Item ${index + 1}`, exact: true });
       await expect(rawDate).toHaveValue(JSON.stringify(value));
       await expect(rawDate).toHaveAttribute("aria-invalid", "true");
       const description = await rawDate.getAttribute("aria-describedby");
@@ -115,69 +110,62 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
       await expect(dates.locator(`[id="${description}"]`)).toContainText(`Stored JSON: ${JSON.stringify(value)}`);
     }
     await expect(dates.getByRole("alert")).toHaveCount(3);
-    await dates.getByRole("group", { name: "Variable default value", exact: true }).scrollIntoViewIfNeeded();
+    await dates.getByRole("group", { name: "Default", exact: true }).scrollIntoViewIfNeeded();
     await capture(page, info, "collection-invalid-dates");
     for (let index = 1; index <= 3; index += 1) {
-      const rawDate = dates.getByRole("textbox", { name: `Variable default value item ${index}`, exact: true });
+      const rawDate = dates.getByRole("textbox", { name: `Item ${index}`, exact: true });
       await rawDate.fill('"2024-02-29"');
       await expect(rawDate).toBeFocused();
       await expect(rawDate).toHaveValue('"2024-02-29"');
       await rawDate.press("Tab");
-      const nativeDate = dates.getByLabel(`Variable default value item ${index}`, { exact: true });
+      const nativeDate = dates.getByLabel(`Item ${index}`, { exact: true });
       await expect(nativeDate).toHaveAttribute("type", "date");
       await expect(nativeDate).toHaveValue("2024-02-29");
+      // A phone leaves the date readable: beside the delete button where both fit, otherwise on its own line.
       if (info.project.name.startsWith("narrow"))
-        await expect.poll(() => nativeDate.evaluate(input => {
-          const item = input.closest("li")!;
-          return item.getBoundingClientRect().width - input.getBoundingClientRect().width;
-        })).toBeLessThanOrEqual(2);
+        await expect.poll(() => nativeDate.evaluate(input => input.getBoundingClientRect().width)).toBeGreaterThanOrEqual(180);
     }
     await expect(dates.getByRole("alert")).toHaveCount(0);
     await capture(page, info, "collection-dates-recovered");
 
-    const strings = row("Items");
-    const add = strings.getByRole("button", { name: "Add Variable default value item", exact: true });
+    const strings = await openDeclaration(page, "Items");
+    const add = strings.getByRole("button", { name: "Add item", exact: true });
     await add.press("Enter");
-    await expect(strings.getByRole("textbox", { name: "Variable default value item 1", exact: true })).toBeFocused();
-    await strings.getByRole("textbox", { name: "Variable default value item 1", exact: true }).fill("first,second");
+    await expect(strings.getByRole("textbox", { name: "Item 1", exact: true })).toBeFocused();
+    await strings.getByRole("textbox", { name: "Item 1", exact: true }).fill("first,second");
     await add.click();
-    await strings.getByRole("textbox", { name: "Variable default value item 2", exact: true }).fill('quoted "value"');
+    await strings.getByRole("textbox", { name: "Item 2", exact: true }).fill('quoted "value"');
     await add.click();
-    await strings.getByRole("button", { name: "Remove Variable default value item 3", exact: true }).press("Enter");
-    await expect(strings.getByRole("textbox", { name: "Variable default value item 2", exact: true })).toBeFocused();
-    const number = row("Counts").getByRole("spinbutton", { name: "Variable default value item 2", exact: true });
+    await strings.getByRole("button", { name: "Remove item 3", exact: true }).press("Enter");
+    await expect(strings.getByRole("textbox", { name: "Item 2", exact: true })).toBeFocused();
+    const counts = await openDeclaration(page, "Counts");
+    const number = counts.getByRole("spinbutton", { name: "Item 2", exact: true });
     await number.fill("");
     await expect(number).toBeFocused();
     await expect(number).toHaveAttribute("aria-invalid", "true");
-    await expect(row("Counts").getByRole("alert")).toContainText('Stored JSON: ""');
+    await expect(counts.getByRole("alert")).toContainText('Stored JSON: ""');
     await capture(page, info, "collection-incomplete-number");
     await number.fill("3");
     await expect(number).toBeFocused();
-    await expect(row("Counts").getByRole("alert")).toHaveCount(0);
-    await flags.getByRole("checkbox", { name: "Variable default value item 2", exact: true }).check();
-    const tags = row("Tags");
-    await expect(tags.getByRole("combobox", { name: "Variable collection kind" })).toHaveValue("HashSet");
-    await tags.getByRole("textbox", { name: "Variable default value item 2", exact: true }).fill("three");
-    await strings.scrollIntoViewIfNeeded();
+    await expect(counts.getByRole("alert")).toHaveCount(0);
+    await openDeclaration(page, "Flags");
+    await flags.getByRole("checkbox", { name: "Item 2", exact: true }).check();
+    const tags = await openDeclaration(page, "Tags");
+    await expect(typeField(tags)).toContainText("Set of String");
+    await tags.getByRole("textbox", { name: "Item 2", exact: true }).fill("three");
+    await openDeclaration(page, "Items");
     await capture(page, info, "collection-populated");
-    const json = row("JSON");
-    await json.scrollIntoViewIfNeeded();
-    const jsonItem = json.getByRole("textbox", { name: "Variable default value item 1", exact: true });
+    const json = await openDeclaration(page, "JSON");
+    const jsonItem = json.getByRole("textbox", { name: "Item 1", exact: true });
     await expect(jsonItem).toHaveValue(exactJson);
     await jsonItem.fill("1,2");
     await expect(jsonItem).toHaveAttribute("aria-invalid", "true");
     await jsonItem.fill(exactJson);
     await expect(jsonItem).not.toHaveAttribute("aria-invalid", "true");
-    await expect.poll(() => jsonItem.evaluate(input => {
-      const field = input.closest("fieldset")!;
-      const label = field.querySelector("legend label")!;
-      return Math.ceil(label.getBoundingClientRect().bottom - input.getBoundingClientRect().top
-        - Number.parseFloat(getComputedStyle(input).paddingTop));
-    })).toBeLessThanOrEqual(1);
     await expect.poll(() => jsonItem.evaluate(input => input.scrollHeight - input.clientHeight)).toBeLessThanOrEqual(1);
     await capture(page, info, "collection-json");
 
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await saveWorkflow(page);
     await expect.poll(async () => (await api<{ state: State }>(draftPath)).state.variables.find(item => item.referenceKey === "strings")!.default?.value).toBe(JSON.stringify(["first,second", 'quoted "value"']));
     const saved = await api<{ state: State }>(draftPath);
     expect(saved.state.variables.find(item => item.referenceKey === "numbers")!.default).toEqual({ expressionType: "Literal", value: "[1,3]" });
@@ -190,17 +178,21 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     expect(saved.state.variables.find(item => item.referenceKey === "json")!.default?.value).toBe(`[${exactJson}]`);
     await page.reload();
     await showVariables();
-    await expect(row("Items").getByRole("textbox", { name: "Variable default value item 1", exact: true })).toHaveValue("first,second");
-    await expect(row("Legacy").getByRole("textbox", { name: "Variable default value item 1", exact: true })).toHaveValue("kept,as one item");
-    await expect(tags.getByRole("textbox", { name: "Variable default value item 2", exact: true })).toHaveValue("three");
-    await expect(row("Dates").getByLabel("Variable default value item 1", { exact: true })).toHaveAttribute("type", "date");
-    await expect(row("Dates").getByLabel("Variable default value item 1", { exact: true })).toHaveValue("2024-02-29");
-    await row("Items").scrollIntoViewIfNeeded();
+    await expect(items.getByRole("textbox", { name: "Item 1", exact: true })).toHaveValue("first,second");
+    await expect((await openDeclaration(page, "Legacy")).getByRole("textbox", { name: "Item 1", exact: true })).toHaveValue("kept,as one item");
+    await expect((await openDeclaration(page, "Tags")).getByRole("textbox", { name: "Item 2", exact: true })).toHaveValue("three");
+    const reopenedDate = (await openDeclaration(page, "Dates")).getByLabel("Item 1", { exact: true });
+    await expect(reopenedDate).toHaveAttribute("type", "date");
+    await expect(reopenedDate).toHaveValue("2024-02-29");
+    await openDeclaration(page, "Items");
     await capture(page, info, "collection-reopened");
 
     const version = await api<{ id: string }>(`${draftPath}/promote`, "POST", { operationKey: crypto.randomUUID() });
     const published = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${version.id}/publish`, "POST", {});
-    const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
+    const run = await executeWorkflow<{ workflowExecutionId: string }>(
+      (path, data) => page.request.fetch(`${base}${path}`, { method: "POST", data }),
+      `/runtime/workflows/executables/${published.artifactId}/execute`,
+      { sourceReferenceId: published.sourceReferenceId });
     type Instance = {
       instance: { status: string; workflowExecutionId: string; artifactId: string; definitionVersionId: string; sourceReferenceId: string };
       incidents: unknown[];
@@ -208,7 +200,7 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     };
     const instancePath = `/runtime/workflows/instances/${run.workflowExecutionId}`;
     await expect.poll(async () => {
-      // An accepted Actor execution can precede its first committed turn.
+      // An accepted engine execution can precede its first committed turn.
       const response = await page.request.get(`${base}${instancePath}`);
       if (response.status() === 404) return "NotRecordedYet";
       expect(response.status(), `GET ${instancePath}`).toBe(200);
@@ -226,35 +218,29 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     expect(completed.outputs.Numbers).toMatchObject({ isRedacted: false, value: [1, 3] });
     await info.attach("collection-runtime.json", { body: JSON.stringify(completed, null, 2), contentType: "application/json" });
     // A promoted version URL still opens a working draft. Inspect the captured Test Run after an edit.
-    await page.getByRole("button", { name: "Test Run", exact: true }).click();
+    await page.getByRole("button", { name: "Test run", exact: true }).click();
     const updateTest = page.getByRole("button", { name: "Update test", exact: true });
     if (await updateTest.isVisible()) await updateTest.click();
     await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
     const runtime = page.getByRole("region", { name: "Test run summary", exact: true });
     await expect(runtime.getByText("Workflow execution completed.", { exact: true })).toBeVisible();
     const executionControls = page.getByRole("group", { name: "Execution controls", exact: true });
-    await executionControls.getByRole("button", { name: "Return to editing", exact: true }).click();
+    await executionControls.getByRole("button", { name: "Hide results on the canvas", exact: true }).click();
     await showVariables();
-    const firstItem = row("Items").getByRole("textbox", { name: "Variable default value item 1", exact: true });
+    const firstItem = items.getByRole("textbox", { name: "Item 1", exact: true });
     await firstItem.fill("new draft value");
-    const expandInspector = page.getByRole("button", { name: "Expand inspector panel", exact: true });
-    if (await expandInspector.isVisible()) await expandInspector.click();
-    await page.getByRole("tab", { name: "Runtime", exact: true }).click();
-    await page.getByRole("button", { name: "Inspect captured snapshot", exact: true }).click();
-    await expect(executionControls).toContainText("Captured snapshot · read only");
-    const startNotice = page.locator(".studio-toast").filter({ hasText: "Test run started" });
-    if (await startNotice.isVisible()) await startNotice.getByRole("button", { name: "Dismiss notification", exact: true }).click();
-    await expect(executionControls.getByRole("button", { name: "Return to editing", exact: true })).toBeVisible();
+    await editorViews(page).getByRole("tab", { name: "Designer", exact: true }).click();
+    await openInspector(page);
+    await page.getByRole("tab", { name: "Test run", exact: true }).click();
+    await page.getByRole("button", { name: "Show the tested version", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "This is the workflow as it was tested." })).toBeVisible();
     await executionControls.scrollIntoViewIfNeeded();
     await capture(page, info, "collection-snapshot-mode");
     await showVariables();
     await expect(firstItem).toHaveValue("first,second");
     await expect(firstItem).toBeDisabled();
-    await expect(row("Dates").getByLabel("Variable default value item 1", { exact: true })).toBeDisabled();
     await capture(page, info, "collection-read-only");
-    if (await expandInspector.isVisible()) await expandInspector.click();
-    await executionControls.getByRole("button", { name: "Return to editing", exact: true }).click();
-    await showVariables();
+    await page.getByRole("button", { name: "Return to editing", exact: true }).click();
     await expect(firstItem).toHaveValue("new draft value");
     await expect(firstItem).toBeEnabled();
   } finally {

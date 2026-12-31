@@ -1,0 +1,6 @@
+#nullable enable
+Elsa.AI.AssistantFeature
+Elsa.AI.AssistantFeature.AssistantFeature() -> void
+Elsa.AI.AssistantServiceCollectionExtensions
+static Elsa.AI.AssistantServiceCollectionExtensions.AddAssistant(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+virtual Elsa.AI.AssistantFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

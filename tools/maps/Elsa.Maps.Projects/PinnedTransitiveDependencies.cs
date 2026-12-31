@@ -123,18 +123,21 @@ public static class PinnedTransitiveDependencies
         var byPath = graph.ToDictionary(node => node.RelativePath, StringComparer.Ordinal);
         var closure = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var visited = new HashSet<string>(StringComparer.Ordinal);
-        var pending = new Stack<InternalEdge>(project.Edges.OfType<InternalEdge>());
+        var pending = new Stack<InternalEdge>(RestoredEdges(project));
         while (pending.TryPop(out var edge))
         {
             if (!visited.Add(edge.RelativePath))
                 continue;
 
             closure.Add(edge.Id);
-            foreach (var next in byPath.GetValueOrDefault(edge.RelativePath)?.Edges.OfType<InternalEdge>() ?? [])
-                pending.Push(next);
+            if (byPath.TryGetValue(edge.RelativePath, out var node))
+                foreach (var next in RestoredEdges(node))
+                    pending.Push(next);
         }
 
         return closure;
+
+        static IEnumerable<InternalEdge> RestoredEdges(ProjectFacts node) => node.Edges.OfType<InternalEdge>().Where(edge => !edge.IsBuildOnly);
     }
 
     /// <summary>The range restore records for a plain version: <c>[version, )</c>.</summary>

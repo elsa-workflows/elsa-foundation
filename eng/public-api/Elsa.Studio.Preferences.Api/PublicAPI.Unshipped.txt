@@ -1,0 +1,8 @@
+#nullable enable
+Elsa.Studio.Preferences.Api.StudioPreferencesApiFeature
+Elsa.Studio.Preferences.Api.StudioPreferencesApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Studio.Preferences.Api.StudioPreferencesApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Studio.Preferences.Api.StudioPreferencesApiFeature.StudioPreferencesApiFeature() -> void
+Elsa.Studio.Preferences.Core.StudioPreferencesFeature
+Elsa.Studio.Preferences.Core.StudioPreferencesFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Studio.Preferences.Core.StudioPreferencesFeature.StudioPreferencesFeature() -> void

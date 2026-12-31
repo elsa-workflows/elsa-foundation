@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../../../src/Model/Elsa.Workflows.Engine.Model.csproj" />
+  </ItemGroup>
+</Project>

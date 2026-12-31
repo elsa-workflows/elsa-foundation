@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="JsonSchema.Net" />
+    <InternalsVisibleTo Include="Elsa.Agent.Design" />
+    <InternalsVisibleTo Include="Elsa.Agent.Tests" />
+    <ProjectReference Include="../../../../foundation/Primitives/src/Primitives/Elsa.Primitives.csproj" />
+    <ProjectReference Include="../../../../foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj" />
+  </ItemGroup>
+</Project>

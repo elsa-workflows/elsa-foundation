@@ -1,0 +1,311 @@
+#nullable enable
+Elsa.Activities.Design.Api.ActivitiesDesignApiFeature
+Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.ActivitiesDesignApiFeature() -> void
+Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.ActivityAvailability.get -> Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions!
+Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.ActivityAvailability.set -> void
+Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.DependencyCursorSigningKey.get -> string?
+Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.DependencyCursorSigningKey.set -> void
+Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.DependencyDefaultPageSize.get -> int
+Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.DependencyDefaultPageSize.set -> void
+Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.DependencyMaximumPageSize.get -> int
+Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.DependencyMaximumPageSize.set -> void
+Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.ForkReservationLifetime.get -> System.TimeSpan
+Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.ForkReservationLifetime.set -> void
+Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.ForkReservationRetention.get -> System.TimeSpan
+Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.ForkReservationRetention.set -> void
+Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource
+Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.<Clone>$() -> Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource!
+Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.ActivityProviderAuthorizationResource(string! ProviderKey, string? TenantId) -> void
+Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.Deconstruct(out string! ProviderKey, out string? TenantId) -> void
+Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.Equals(Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource? other) -> bool
+Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.ProviderKey.get -> string!
+Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.ProviderKey.init -> void
+Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.TenantId.get -> string?
+Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.TenantId.init -> void
+Elsa.Activities.Design.Api.Contracts.IActivityAuthoringCatalogReader
+Elsa.Activities.Design.Api.Contracts.IActivityAuthoringCatalogReader.ListAsync(Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView!>!
+Elsa.Activities.Design.Api.Contracts.IActivityAuthoringContextAsync
+Elsa.Activities.Design.Api.Contracts.IActivityAuthoringContextAsync.ActorId.get -> string!
+Elsa.Activities.Design.Api.Contracts.IActivityAuthoringContextAsync.CanAuthorProviderAsync(string! providerKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Activities.Design.Api.Contracts.IActivityAuthoringContextAsync.CanManageActivityDefinitionsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Activities.Design.Api.Contracts.IActivityAuthoringContextAsync.CanReadProviderPayloadAsync(string! providerKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Activities.Design.Api.Contracts.IActivityAuthoringContextAsync.GetAuthorizationProfileAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
+Elsa.Activities.Design.Api.Contracts.IActivityAuthoringContextAsync.TenantId.get -> string?
+Elsa.Activities.Design.Api.Contracts.IActivityDependencyContextAsync
+Elsa.Activities.Design.Api.Contracts.IActivityDependencyContextAsync.CanReadAsync(Elsa.Activities.Design.Core.Models.ActivityDefinitionReference! reference, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Activities.Design.Api.Contracts.IActivityDependencyContextAsync.GetAuthorizationProfileAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
+Elsa.Activities.Design.Api.Contracts.IActivityDependencyContextAsync.TenantId.get -> string?
+Elsa.Activities.Design.Api.Contracts.IActivityFeatureAttributionResolver
+Elsa.Activities.Design.Api.Contracts.IActivityFeatureAttributionResolver.ResolveProvidingFeatureAsync(System.Type! provider, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
+Elsa.Activities.Design.Api.Contracts.IBuiltInAuthoringDescriptorProvider
+Elsa.Activities.Design.Api.Contracts.IBuiltInAuthoringDescriptorProvider.GetDescriptors() -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView!>!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView
+Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView.<Clone>$() -> Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView.Activities.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView!>!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView.Activities.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView.ActivityAuthoringCatalogView(System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView!>! Activities) -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView.Deconstruct(out System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView!>! Activities) -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView.Equals(Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView? other) -> bool
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.<Clone>$() -> Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.AccessesUndeclaredVariables.get -> bool
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.AccessesUndeclaredVariables.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.ActivityAuthoringDescriptorView(string! ActivityVersionId, string! ActivityTypeKey, string! Version, string! DisplayName, string? Category, string? Description, string! ExecutionType, bool Available, string? AvailabilityReason, System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView!>! Inputs, System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView!>! Outputs, System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView!>! Ports, System.Text.Json.JsonElement? ContainerStructure, Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView! AuthoringTemplate, Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView? Intrinsic = null, Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView? Provenance = null, string? IconName = null) -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.ActivityTypeKey.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.ActivityTypeKey.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.ActivityVersionId.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.ActivityVersionId.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.AuthoringTemplate.get -> Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.AuthoringTemplate.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.AvailabilityReason.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.AvailabilityReason.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Available.get -> bool
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Available.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Category.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Category.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.ContainerStructure.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.ContainerStructure.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Deconstruct(out string! ActivityVersionId, out string! ActivityTypeKey, out string! Version, out string! DisplayName, out string? Category, out string? Description, out string! ExecutionType, out bool Available, out string? AvailabilityReason, out System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView!>! Inputs, out System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView!>! Outputs, out System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView!>! Ports, out System.Text.Json.JsonElement? ContainerStructure, out Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView! AuthoringTemplate, out Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView? Intrinsic, out Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView? Provenance, out string? IconName) -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Description.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Description.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.DesignFacets.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Core.Models.ActivityDesignFacet!>!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.DesignFacets.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.DisplayName.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.DisplayName.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Equals(Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView? other) -> bool
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.ExecutionType.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.ExecutionType.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.IconName.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.IconName.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Inputs.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView!>!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Inputs.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Intrinsic.get -> Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView?
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Intrinsic.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Outputs.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView!>!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Outputs.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.PaletteHints.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.PaletteHints.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Ports.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView!>!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Ports.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Provenance.get -> Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView?
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Provenance.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Result.get -> Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView?
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Result.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Version.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Version.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView
+Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView.<Clone>$() -> Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView.ActivityAuthoringIntrinsicView(string! Kind, string! ValueInputKey, string? VariableInputKey, string? OutputNameInputKey) -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView.Deconstruct(out string! Kind, out string! ValueInputKey, out string? VariableInputKey, out string? OutputNameInputKey) -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView.Equals(Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView? other) -> bool
+Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView.Kind.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView.Kind.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView.OutputNameInputKey.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView.OutputNameInputKey.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView.ValueInputKey.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView.ValueInputKey.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView.VariableInputKey.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView.VariableInputKey.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView
+Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView.<Clone>$() -> Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView.ActivityAuthoringProvenanceView(string! SourceKind, string! SourceId, string? FeatureId) -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView.Deconstruct(out string! SourceKind, out string! SourceId, out string? FeatureId) -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView.Equals(Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView? other) -> bool
+Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView.FeatureId.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView.FeatureId.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView.SourceId.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView.SourceId.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView.SourceKind.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView.SourceKind.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView
+Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView.<Clone>$() -> Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView.ActivityAuthoringStructureView(string! Kind, string! SchemaVersion, System.Text.Json.JsonElement Payload) -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView.Deconstruct(out string! Kind, out string! SchemaVersion, out System.Text.Json.JsonElement Payload) -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView.Equals(Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView? other) -> bool
+Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView.Kind.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView.Kind.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView.Payload.get -> System.Text.Json.JsonElement
+Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView.Payload.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView.SchemaVersion.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView.SchemaVersion.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView
+Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.<Clone>$() -> Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.ActivityAuthoringTemplateView(string! NodeId, string! ActivityVersionId, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Activities.Design.Core.Models.ActivityArgumentValue!>! Inputs, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Activities.Design.Core.Models.ActivityArgumentValue!>! Outputs, Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView? Structure) -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.ActivityVersionId.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.ActivityVersionId.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.Deconstruct(out string! NodeId, out string! ActivityVersionId, out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Activities.Design.Core.Models.ActivityArgumentValue!>! Inputs, out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Activities.Design.Core.Models.ActivityArgumentValue!>! Outputs, out Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView? Structure) -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.Equals(Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView? other) -> bool
+Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.Inputs.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Activities.Design.Core.Models.ActivityArgumentValue!>!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.Inputs.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.NodeId.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.NodeId.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.Outputs.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Activities.Design.Core.Models.ActivityArgumentValue!>!
+Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.Outputs.init -> void
+Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.Structure.get -> Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView?
+Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.Structure.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.<Clone>$() -> Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView!
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.ActivityInputDescriptorView(string! ReferenceKey, string! Name, string! Type, Elsa.Primitives.Models.CollectionKind CollectionKind, string? DisplayName, string? Description, float Order, string? Category, bool IsBrowsable, bool IsRequired, bool IsNullable, string? UiHint, System.Text.Json.JsonElement? DefaultValue, string? DefaultSyntax, System.Text.Json.JsonElement? UiSpecifications, bool IsSensitive, bool IsCredential, string? Tier = null, string? ConnectionType = null, string? VariableAccess = null) -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.Category.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.Category.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.CollectionKind.get -> Elsa.Primitives.Models.CollectionKind
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.CollectionKind.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.ConnectionType.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.ConnectionType.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.Deconstruct(out string! ReferenceKey, out string! Name, out string! Type, out Elsa.Primitives.Models.CollectionKind CollectionKind, out string? DisplayName, out string? Description, out float Order, out string? Category, out bool IsBrowsable, out bool IsRequired, out bool IsNullable, out string? UiHint, out System.Text.Json.JsonElement? DefaultValue, out string? DefaultSyntax, out System.Text.Json.JsonElement? UiSpecifications, out bool IsSensitive, out bool IsCredential, out string? Tier, out string? ConnectionType, out string? VariableAccess) -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.DefaultSyntax.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.DefaultSyntax.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.DefaultValue.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.DefaultValue.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.Description.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.Description.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.DisplayName.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.DisplayName.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.Equals(Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView? other) -> bool
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.IsBrowsable.get -> bool
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.IsBrowsable.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.IsCredential.get -> bool
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.IsCredential.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.IsNullable.get -> bool
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.IsNullable.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.IsRequired.get -> bool
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.IsRequired.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.IsSensitive.get -> bool
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.IsSensitive.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.Name.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.Name.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.Order.get -> float
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.Order.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.ReferenceKey.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.ReferenceKey.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.Tier.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.Tier.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.Type.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.Type.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.UiHint.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.UiHint.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.UiSpecifications.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.UiSpecifications.init -> void
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.VariableAccess.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.VariableAccess.init -> void
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.<Clone>$() -> Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView!
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.ActivityOutputDescriptorView(string! Name, string! Type, Elsa.Primitives.Models.CollectionKind CollectionKind, string? DisplayName, string? Description, string? Category, bool IsBrowsable) -> void
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.Category.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.Category.init -> void
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.CollectionKind.get -> Elsa.Primitives.Models.CollectionKind
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.CollectionKind.init -> void
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.Deconstruct(out string! Name, out string! Type, out Elsa.Primitives.Models.CollectionKind CollectionKind, out string? DisplayName, out string? Description, out string? Category, out bool IsBrowsable) -> void
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.Description.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.Description.init -> void
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.DisplayName.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.DisplayName.init -> void
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.Equals(Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView? other) -> bool
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.IsBrowsable.get -> bool
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.IsBrowsable.init -> void
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.Name.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.Name.init -> void
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.ReferenceKey.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.ReferenceKey.init -> void
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.Type.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.Type.init -> void
+Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView
+Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.<Clone>$() -> Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView!
+Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.ActivityPortDescriptorView(string! Name, string? DisplayName, string? Type, bool IsBrowsable, string? ReferenceKey = null) -> void
+Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.Deconstruct(out string! Name, out string? DisplayName, out string? Type, out bool IsBrowsable, out string? ReferenceKey) -> void
+Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.DisplayName.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.DisplayName.init -> void
+Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.Equals(Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView? other) -> bool
+Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.IsBrowsable.get -> bool
+Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.IsBrowsable.init -> void
+Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.Name.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.Name.init -> void
+Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.ReferenceKey.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.ReferenceKey.init -> void
+Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.Type.get -> string?
+Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.Type.init -> void
+Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView
+Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView.<Clone>$() -> Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView!
+Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView.ActivityTypeReferenceView(string! Alias, string! CollectionKind) -> void
+Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView.Alias.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView.Alias.init -> void
+Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView.CollectionKind.get -> string!
+Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView.CollectionKind.init -> void
+Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView.Deconstruct(out string! Alias, out string! CollectionKind) -> void
+Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView.Equals(Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView? other) -> bool
+Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView.SupportsNull.get -> bool?
+Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView.SupportsNull.init -> void
+Elsa.Activities.Design.Api.Requests.ActivityCatalogAvailability
+Elsa.Activities.Design.Api.Requests.ActivityCatalogAvailability.Addable = 0 -> Elsa.Activities.Design.Api.Requests.ActivityCatalogAvailability
+Elsa.Activities.Design.Api.Requests.ActivityCatalogAvailability.All = 1 -> Elsa.Activities.Design.Api.Requests.ActivityCatalogAvailability
+Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog
+Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog.<Clone>$() -> Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog!
+Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog.Availability.get -> Elsa.Activities.Design.Api.Requests.ActivityCatalogAvailability
+Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog.Availability.init -> void
+Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog.Deconstruct(out Elsa.Activities.Design.Api.Requests.ActivityCatalogAvailability Availability) -> void
+Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog.Equals(Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog? other) -> bool
+Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog.ListActivityAuthoringCatalog(Elsa.Activities.Design.Api.Requests.ActivityCatalogAvailability Availability = Elsa.Activities.Design.Api.Requests.ActivityCatalogAvailability.Addable) -> void
+MinimalEndpoints.Generated.ElsaActivitiesDesignApiEndpoints
+override Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.GetHashCode() -> int
+override Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.ToString() -> string!
+override Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView.GetHashCode() -> int
+override Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView.ToString() -> string!
+override Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.GetHashCode() -> int
+override Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.ToString() -> string!
+override Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView.GetHashCode() -> int
+override Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView.ToString() -> string!
+override Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView.GetHashCode() -> int
+override Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView.ToString() -> string!
+override Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView.GetHashCode() -> int
+override Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView.ToString() -> string!
+override Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.GetHashCode() -> int
+override Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.ToString() -> string!
+override Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.GetHashCode() -> int
+override Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.ToString() -> string!
+override Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.GetHashCode() -> int
+override Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.ToString() -> string!
+override Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.GetHashCode() -> int
+override Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.ToString() -> string!
+override Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView.GetHashCode() -> int
+override Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView.ToString() -> string!
+override Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog.GetHashCode() -> int
+override Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog.ToString() -> string!
+static Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.operator !=(Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource? left, Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource? right) -> bool
+static Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.operator ==(Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource? left, Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView.operator !=(Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView? left, Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView.operator ==(Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView? left, Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.operator !=(Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView? left, Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.operator ==(Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView? left, Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView.operator !=(Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView? left, Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView.operator ==(Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView? left, Elsa.Activities.Design.Api.Models.ActivityAuthoringIntrinsicView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView.operator !=(Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView? left, Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView.operator ==(Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView? left, Elsa.Activities.Design.Api.Models.ActivityAuthoringProvenanceView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView.operator !=(Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView? left, Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView.operator ==(Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView? left, Elsa.Activities.Design.Api.Models.ActivityAuthoringStructureView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.operator !=(Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView? left, Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView.operator ==(Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView? left, Elsa.Activities.Design.Api.Models.ActivityAuthoringTemplateView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.operator !=(Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView? left, Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView.operator ==(Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView? left, Elsa.Activities.Design.Api.Models.ActivityInputDescriptorView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.operator !=(Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView? left, Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView.operator ==(Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView? left, Elsa.Activities.Design.Api.Models.ActivityOutputDescriptorView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.operator !=(Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView? left, Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView.operator ==(Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView? left, Elsa.Activities.Design.Api.Models.ActivityPortDescriptorView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView.operator !=(Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView? left, Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView? right) -> bool
+static Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView.operator ==(Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView? left, Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView? right) -> bool
+static Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog.operator !=(Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog? left, Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog? right) -> bool
+static Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog.operator ==(Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog? left, Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog? right) -> bool
+static MinimalEndpoints.Generated.ElsaActivitiesDesignApiEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!
+virtual Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+virtual Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void

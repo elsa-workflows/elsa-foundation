@@ -23,23 +23,20 @@ Three ways to run, fastest first:
 
 ## Quick start — published images (no clone or build)
 
-CI publishes two images to Docker Hub — **`elsaworkflows/elsa-workbench`** and
-**`elsaworkflows/elsa-studio`**. Every push to `main` publishes three tags: `latest`,
-`4.0.0-preview.<n>` (`<n>` is the CI run number, so it increments but is not contiguous), and
-`sha-<short-commit>`. There are no `4` / `4.0` / `4.0.0` release tags yet — Elsa 4 is pre-release.
-Run the whole stack straight from these images.
+This stack runs the `latest` tags of **`elsaworkflows/elsa-workbench`** and **`elsaworkflows/elsa-studio`** on
+Docker Hub. The Workbench image is no longer published, so its `latest` tag stays at the build of 17 December 2026.
+For a current version, [try a preview](../../docs/try-a-preview.md).
 
 > `elsaworkflows/elsa-studio` runs the Studio Essentials profile, which pairs with `elsaworkflows/elsa-essentials-host`.
-> Against Workbench it shows the screens of the curated modules. The Studio app with every module compiled in publishes as
-> `elsaworkflows/elsa-studio-workbench`, and the bare shell publishes as `elsaworkflows/elsa-studio-foundation`.
+> Against Workbench it shows the screens of the curated modules. The bare shell publishes as `elsaworkflows/elsa-studio-foundation`.
 > See [Studio Docker](../../studio/docs/docker.md).
 
 For a pinned, isolated check that Studio can create and run a workflow against Workbench, see
 [Verify the published Studio–Workbench pair](../../docs/contributing/published-image-pair.md).
 
-> The image stack keeps the Actor database, the shared Elsa platform database, and the Data
+> The image stack keeps the engine database, the shared Elsa platform database, and the Data
 > Protection key ring on the `elsa-data` volume. Keep the volume across container recreations
-> so Actor state and its publication material survive together. Separately configured SQLite
+> so engine state and its publication material survive together. Separately configured SQLite
 > files, such as diagnostics and Studio dashboards, stay in the container.
 > See [Data Protection keys](../../docs/docker.md#data-protection-keys).
 >
@@ -83,8 +80,8 @@ Use the [optional Elsa 3 import override](docker-compose.elsa3-import.yml) with 
 Compose file. It selects the Studio Workbench image and enables the import modules on the Workbench
 server. The Workbench release must include the import modules, and Studio must support saving the
 import as drafts. Use the image digests from the [verified candidate manifest](https://github.com/elsa-workflows/elsa-foundation/issues/2085#issuecomment-7241857355).
-The default `:latest` tags can
-resolve to an earlier pair.
+Neither Workbench
+image is published anymore, so the default `:latest` tags stay at an earlier pair.
 
 Download both files:
 
@@ -107,8 +104,8 @@ modules use the same Workbench database. Keep its named data volume when replaci
 Existing Elsa 3 instances continue on Elsa 3. This process imports definitions and the supported
 dependencies they need.
 
-Use both Compose files for `down` as well. The standalone [Elsa 3 import image](../profiles/README.md#use-a-released-profile)
-serves the import API. Use the Workbench override for the authenticated Studio journey.
+Use both Compose files for `down` as well. To convert a whole export with a command-line tool and run the result on the
+Essentials image instead, see [Run converted Elsa 3 workflows](../profiles/essentials/converted-workflows.md).
 
 ### With the Docker CLI
 
@@ -118,7 +115,7 @@ and `14000` are unused. Start the server, then Studio pointed at it:
 
 ```bash
 # Elsa.Workbench uses SQLite. elsa-workbench-packages holds the Nuplane feed.
-# elsa-data holds the Actor and platform databases and the Data Protection key ring.
+# elsa-data holds the engine and platform databases and the Data Protection key ring.
 # DEMO ONLY: Migrate__Policy=AutoMigrate applies the migrations as the container starts, as the compose file does.
 # Real production keeps the image's default Validate policy and applies them first (see below the example).
 # The demo supplies the retained Runtime recovery signing key, Secrets key, admin password,
@@ -159,8 +156,15 @@ runnable against an empty volume. Real production leaves it out, so the image's 
 `Validate` policy, and applies the migrations out of process before the container starts, as a deployment pipeline does:
 `dotnet elsa persistence apply --host "<host directory>" --modules DataProtection.Keys --provider Sqlite --connection-env ELSA_EF_CONNECTION`,
 where `ELSA_EF_CONNECTION` reaches the same database file. Under `Validate`, a container on an empty `elsa-data` volume
-exits as it starts with `EfPendingMigrationsException: EF module 'DataProtection.Keys' has pending migrations`, naming
+is not ready, and its log says `EF module 'DataProtection.Keys' has pending migrations`, naming
 that command (see [`docs/docker.md`](../../docs/docker.md#data-protection-keys)).
+
+A Workbench image built from the current source also needs a run for the workflow engine, which keeps its tables in its
+own database (`WorkflowsRuntimeHosting:SqlitePath`):
+`dotnet elsa persistence apply --host "<host directory>" --modules Engine --provider Sqlite --connection-env ELSA_ENGINE_CONNECTION`,
+where `ELSA_ENGINE_CONNECTION` reaches that file. The store for sign-in tokens needs the same with `--modules Identity.OpenIddict`,
+for the database in `FoundationIdentityOpenIddict:ConnectionString`.
+`--all` and `--from-host` leave the engine out and say so. Without these steps such a host doesn't get ready.
 
 ### Pointing Studio at the server backend
 
@@ -173,10 +177,8 @@ Four environment variables wire the two containers together (double-underscore =
 | `Elsa__ModuleManagement__ApiKey` | Server | `elsa-docker-demo-key` | The Elsa host management key the server accepts. |
 | `Cors__AllowedOrigins__0` | Server | `http://localhost:14000` | Lets the browser (served from Studio's origin) call the server cross-origin. |
 
-To pin instead of tracking `latest`, use a preview or commit tag —
-`elsaworkflows/elsa-workbench:4.0.0-preview.471` or `:sha-2e7dbf0`. The two images are versioned
-independently (they are built by separate pipelines), so their run numbers do not line up; pick each
-one from its own [Docker Hub tag list](https://hub.docker.com/r/elsaworkflows/elsa-workbench/tags).
+To pin instead of using `latest`, use a preview tag such as `elsaworkflows/elsa-workbench:4.0.0-preview.471`.
+The preview numbers of the two images do not line up; pick each one from its own [Docker Hub tag list](https://hub.docker.com/r/elsaworkflows/elsa-workbench/tags).
 Demo credentials and the demo-only warning are the same as the [table in section 4](#4-services-ports-and-demo-credentials).
 
 > ⚠️ `elsa-docker-demo-key`, the `admin` password, the signing keys committed in the compose files, and
@@ -215,13 +217,11 @@ docker compose up --build
 ```
 
 This builds the `elsa-workbench:local` image from the repo root. Compose waits for PostgreSQL,
-creates the dedicated `elsa_actors` database through `actor-database`, and then starts `elsa-workbench`.
+creates the dedicated `elsa_engine` database through `engine-database`, and then starts `elsa-workbench`.
 
-The stock local and Compose shells enable Actor HTTP Connections. Published workflow jobs can
+The stock local and Compose shells enable the HTTP Connections feature. Published workflow jobs can
 use a tenant-owned HTTP connection with Basic, Bearer, or API key authentication, as can a direct Test
-Run of the shell (spec 1261). Connections that refresh credentials are unsupported on this path. See the
-[Workbench compatibility notes](../../docs/docker.md#workbench-mixed-preview-compatibility)
-if you are replacing an earlier mixed-preview container.
+Run of the shell (spec 1261). Connections that refresh credentials are unsupported on this path.
 
 Once the server reports healthy, hit its root endpoint:
 
@@ -314,17 +314,17 @@ For the rest of the identity settings, see
 ## 5. Verify Postgres persistence
 
 The source stack stores design, publishing, identity, and retained Runtime metadata in the `elsa`
-database. The `actor-database` init service creates `elsa_actors` on the same PostgreSQL server
-before Workbench starts. Actor Foundation owns that database and installs its tables on shell
-activation. The image-only stack stores its Actor database under the Workbench data volume.
+database. The `engine-database` init service creates `elsa_engine` on the same PostgreSQL server
+before Workbench starts. The workflow engine owns that database and installs its tables on shell
+activation. The image-only stack stores its engine database under the Workbench data volume.
 
 ```bash
 docker compose exec postgres psql -U elsa -d elsa -c '\dt'
-docker compose exec postgres psql -U elsa -d elsa_actors -c '\dt'
+docker compose exec postgres psql -U elsa -d elsa_engine -c '\dt'
 ```
 
 The metadata database contains each installed module's tables and its
-`__EFMigrationsHistory_<module>` history table. The Actor database contains the workflow execution
+`__EFMigrationsHistory_<module>` history table. The engine database contains the workflow execution
 state, inbox, and journal.
 
 To confirm a workflow you designed actually landed:

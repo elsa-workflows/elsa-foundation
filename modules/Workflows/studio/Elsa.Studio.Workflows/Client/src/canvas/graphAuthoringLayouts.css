@@ -1,0 +1,82 @@
+/*
+ * Graph-authoring arrangement: the palette-less and the phone workbench.
+ *
+ * Imported by GraphAuthoringWorkbench, so it ships in the deferred designer chunk rather than the shared
+ * stylesheet on the landing paths (scripts/check-bundle-size.mjs budgets those). The workbench is the only
+ * surface these rules can apply to, so nothing outside the designer needs them.
+ */
+
+/*
+ * A resource with no left panel, such as an executable, gives the palette's columns to the canvas.
+ */
+.wf-editor-body.palette-absent:where(:not(.inspector-maximized)) {
+  grid-template-columns: 0 0 minmax(0, 1fr) 10px var(--wf-inspector-width, 320px);
+}
+
+/* Paint inspector content above opacity-created canvas stacking contexts without trapping canvas dialogs. */
+.wf-editor-body > .wf-inspector { isolation: isolate; }
+
+/*
+ * An open code editor popup (completion, documentation, hover) can extend over the canvas. While one is open, lift the
+ * inspector above the canvas chrome (node actions, Add step, edge actions: z-index 10 at most), below pickers and dialogs.
+ */
+.wf-editor-body > .wf-inspector:has(.cm-tooltip) {
+  z-index: 11;
+}
+
+/* A stale "palette maximized" preference must not hide the canvas when there is no palette. */
+.wf-editor-body.palette-absent.palette-maximized .wf-canvas-shell {
+  display: flex;
+}
+
+.wf-editor-body.palette-absent.palette-maximized .wf-inspector {
+  display: flex;
+  grid-column: 5;
+}
+
+/*
+ * Phone- and 768px-tablet-width workbench (#4695). An open inspector takes the whole workbench as a
+ * sheet, and its header offers the way back to the canvas: side by side, the canvas would be left a
+ * sliver too narrow to read or select. The class comes from useSidePanelLayout, which measures the
+ * workbench rather than the viewport, so wider workbenches keep their docked panels.
+ */
+.wf-editor-body.phone-layout.inspector-sheet {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.wf-editor-body.phone-layout.inspector-sheet > .wf-inspector {
+  grid-column: 1;
+  border-left: 0;
+}
+
+.wf-editor-body.phone-layout.inspector-sheet > :is(.wf-palette, .wf-canvas-shell, .wf-side-resize-handle, .wf-side-resize-spacer) {
+  display: none;
+}
+
+.wf-panel-back-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  min-height: var(--studio-control-height);
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--wf-border);
+  border-radius: var(--wf-radius-sm);
+  background: var(--wf-panel);
+  color: var(--wf-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: var(--wf-label-weight, 600);
+  padding: 0 10px 0 8px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.wf-panel-back-button:hover {
+  background: var(--wf-panel-muted);
+}
+
+.wf-panel-back-button:focus-visible {
+  outline: 2px solid var(--studio-focus);
+  outline-offset: 2px;
+}

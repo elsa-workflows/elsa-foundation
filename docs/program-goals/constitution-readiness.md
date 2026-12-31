@@ -39,10 +39,10 @@ The constitutions remain the quality-gate layer. This bucket exists to keep rema
 
 - [Framework constitution](../../.specify/memory/constitution-framework.md)
 - [Elsa constitution](../../.specify/memory/constitution.md)
-- [Constitution draft history](../reports/archive/constitution-draft-history.md)
+- [Constitution draft history](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/archive/constitution-draft-history.md)
 - Constitution amendment index — retired 2026-09-10 (`git log --all -- docs/reports/constitution-amendment-index.md`)
-- [Knowledge inventory](../reports/knowledge-inventory.md)
-- [Unfinished work](../reports/unfinished-work.md)
+- [Knowledge inventory](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/knowledge-inventory.md)
+- [Unfinished work](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md)
 - [Skills catalog](../skills/catalog.md)
 
 ## Current Roadmap Notes

@@ -26,17 +26,17 @@ describe("studio auth mounting", () => {
     const view = await renderApp();
     try {
       await vi.waitFor(() => expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith("/capabilities"))).toBe(true));
-      expect(view.container.querySelector(".backend-form")).toBeNull();
+      expect(document.querySelector("[role=dialog] input")).toBeNull();
       expect(view.container.querySelector('[aria-label="Connecting to backend"]')).not.toBeNull();
       release(new Response(JSON.stringify(failure ? { message: "Unavailable" } : { capabilities: [] }), { status: failure ? 503 : 200, headers: { "content-type": "application/json" } }));
-      await vi.waitFor(() => expect(view.container.querySelector(".backend-form")).not.toBeNull());
-      const name = view.container.querySelector<HTMLInputElement>(".backend-form input")!;
+      await vi.waitFor(() => expect(document.querySelector("[role=dialog] input")).not.toBeNull());
+      const name = document.querySelector<HTMLInputElement>("[role=dialog] input")!;
       flushSync(() => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Retained profile draft");
         name.dispatchEvent(new Event("input", { bubbles: true }));
       });
       await flushPromises(); await flushPromises();
-      expect(view.container.querySelector<HTMLInputElement>(".backend-form input")?.value).toBe("Retained profile draft");
+      expect(document.querySelector<HTMLInputElement>("[role=dialog] input")?.value).toBe("Retained profile draft");
     } finally {
       release(new Response(JSON.stringify({ capabilities: [] }), { status: 200 }));
       await flushPromises(); await view.unmount(); init.mockRestore(); window.history.replaceState({}, "", initialPath);
@@ -190,6 +190,69 @@ describe("studio auth mounting", () => {
     expect(container.textContent).toContain("Dashboard");
 
     await unmount();
+  });
+
+  it("offers to sign in again, and keeps the screen, when the session ends while Studio is open", async () => {
+    let session: AuthSession = { status: "authenticated", subject: "alice", roles: [], permissions: [] };
+    let notify = () => {};
+    const manager = stubManager(() => session);
+    manager.subscribe = listener => { notify = listener; return () => undefined; };
+    const { container, flush, unmount } = renderBoundary(manager);
+    await flush();
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+
+    session = { status: "anonymous", roles: [], permissions: [] };
+    flushSync(() => notify());
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Your session has ended.");
+    expect(container.textContent).toContain("Dashboard");
+    expect(manager.login).not.toHaveBeenCalled();
+
+    flushSync(() => container.querySelector("button")!.click());
+    await flush();
+    expect(manager.login).toHaveBeenCalledTimes(1);
+    // The browser can still ask about unsaved changes, and the user can stay.
+    expect(container.textContent).toContain("Dashboard");
+
+    await unmount();
+  });
+
+  it("says so, and keeps the button, when signing in again fails", async () => {
+    let session: AuthSession = { status: "authenticated", subject: "alice", roles: [], permissions: [] };
+    const manager = stubManager(() => session);
+    manager.login = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { container, flush, unmount } = renderBoundary(manager);
+    session = { status: "anonymous", roles: [], permissions: [] };
+    await flush();
+
+    flushSync(() => container.querySelector("button")!.click());
+    await flush();
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Unable to sign in.");
+    expect(container.querySelector("button")?.textContent).toBe("Sign in");
+
+    await unmount();
+  });
+
+  it("names the backend when the session of its own sign-in ends", async () => {
+    stubShellFetch();
+    const {StudioBackendConnection}=await import("../sdk");
+    let session: AuthSession = { status: "authenticated", subject: "alice", roles: [], permissions: [] };
+    let notify: (() => void) | undefined;
+    const manager = stubManager(() => session);
+    manager.initialize = async () => session;
+    manager.subscribe = listener => { notify = listener; return () => undefined; };
+    const active = new StudioBackendConnection({id:"acme",name:"Acme",baseUrl:"http://backend.example/",environment:"Development",source:"configuration"},manager,session);
+    const snapshot = {active,loading:false,error:null};
+    const initialize = vi.spyOn(moduleLoader,"initializeStudioModules").mockImplementation(async (_manifests,context) => ({instances:[{manifest:{id:"acme",displayName:"Acme",entry:"",styles:[],version:"1",requiredHostVersion:"*",requiredSdkVersion:"*",capabilities:[]},instance:{register:vi.fn(),connection:{hostContext:context.host,hostIdentity:context.identity,subscribe:()=>()=>{},getSnapshot:()=>snapshot,initialize:async()=>{},qualifyPath:path=>path}}}],diagnostics:[]}));
+    const view = await renderApp();
+    try {
+      await vi.waitFor(() => expect(notify).toBeDefined());
+      session = { status: "anonymous", roles: [], permissions: [] };
+      flushSync(() => notify!());
+      expect(view.container.querySelector('[role="alert"]')?.textContent).toContain("Your session on Acme has ended.");
+    } finally { await view.unmount(); initialize.mockRestore(); }
   });
 
   it("shows a retryable error when the authentication backend is unavailable", async () => {
@@ -391,6 +454,7 @@ function emptyModules(): StudioModulesResponse {
 function stubManager(getSession: () => AuthSession): AuthProviderManager {
   return {
     getSession: vi.fn(getSession),
+    subscribe: () => () => undefined,
     getCapabilities: vi.fn<AuthProviderManager["getCapabilities"]>(async () => ({ ownershipMode: "foundation-owned", providers: [] })),
     initialize: vi.fn(async () => getSession()),
     login: vi.fn(async () => undefined),

@@ -1,0 +1,11 @@
+#nullable enable
+Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableInputValidator
+Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableInputValidator.Validate(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableInputContract! contract, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, System.Text.Json.JsonElement>>! inputs) -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableInputValidation!
+Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableInputValidator.ValidateKnownInputs(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableInputContract! contract, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, System.Text.Json.JsonElement>>! inputs) -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableInputValidation!
+Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableInputValidator.WorkflowExecutableInputValidator(Elsa.Serialization.Core.IWellKnownTypeRegistry? wellKnownTypeRegistry = null) -> void
+Elsa.Workflows.Runtime.Services.Recovery.HmacRuntimeRecoveryContinuationCodec
+Elsa.Workflows.Runtime.Services.Recovery.HmacRuntimeRecoveryContinuationCodec.Decode(string! purpose, string! token) -> byte[]!
+Elsa.Workflows.Runtime.Services.Recovery.HmacRuntimeRecoveryContinuationCodec.DecodeJson(string! purpose, string! token) -> byte[]!
+Elsa.Workflows.Runtime.Services.Recovery.HmacRuntimeRecoveryContinuationCodec.Encode(string! purpose, System.ReadOnlySpan<byte> payload) -> string!
+Elsa.Workflows.Runtime.Services.Recovery.HmacRuntimeRecoveryContinuationCodec.EncodeJson(string! purpose, System.ReadOnlySpan<byte> payload) -> string!
+Elsa.Workflows.Runtime.Services.Recovery.HmacRuntimeRecoveryContinuationCodec.HmacRuntimeRecoveryContinuationCodec(Microsoft.Extensions.Options.IOptions<Elsa.Workflows.Runtime.Core.Models.RuntimeRecoveryContinuationOptions!>! options) -> void

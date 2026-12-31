@@ -44,6 +44,18 @@ public sealed class FoundationStudioHostBootTests(FoundationStudioHostBootTests.
         Assert.DoesNotContain("Elsa.Studio.Dashboard", modules);
     }
 
+    /// <summary>A frontend can be rebuilt while a built app runs, so only a published app sends its compressed copies.</summary>
+    [Fact]
+    public async Task The_built_foundation_studio_sends_its_files_as_they_are_on_disk()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/studio/assets/index.js");
+        request.Headers.AcceptEncoding.ParseAdd("gzip");
+        using var response = await host.Client.SendAsync(request);
+
+        Assert.True(response.IsSuccessStatusCode, $"/studio/assets/index.js answered {response.StatusCode}{host.OutputSection}");
+        Assert.Empty(response.Content.Headers.ContentEncoding);
+    }
+
     /// <summary>
     /// <c>/modules</c> uploads add-on packages to the feed; <c>/features</c> (FeatureManagement) enables their features. These are
     /// client routes the SPA fallback serves; the API test below proves the administration endpoints behind them are mapped.
@@ -96,5 +108,10 @@ public sealed class FoundationStudioHostBootTests(FoundationStudioHostBootTests.
     }
 
     /// <summary>The Foundation Studio app, started once for the class from its committed Development configuration.</summary>
-    public sealed class Host() : StudioAppProcess("Elsa.Studio.Foundation.Host");
+    public sealed class Host() : StudioAppProcess("Elsa.Studio.Foundation.Host", new Dictionary<string, string>
+    {
+        // The first host to run under a user account creates the account's data protection key and warns that it is stored
+        // unencrypted. Which host is first depends on the machine and the order of the tests, not on the shell.
+        ["Logging__LogLevel__Microsoft.AspNetCore.DataProtection.KeyManagement.XmlKeyManager"] = "Error"
+    });
 }

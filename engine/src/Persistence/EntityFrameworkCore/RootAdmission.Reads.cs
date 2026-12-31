@@ -1,0 +1,20 @@
+using Elsa.Workflows.Engine.Actors;
+using Elsa.Workflows.Engine.Durable;
+
+namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
+
+internal sealed partial class RootAdmission
+{
+    internal IReadStore Reads { get; } = new ReadStore(create);
+
+    /// <summary>The time of the database, in Unix milliseconds. It bounds how long callers wait for an answer.</summary>
+    internal async ValueTask<long> ReadTimeAsync(CancellationToken token)
+    {
+        await using var db = create();
+        return await db.TimeAsync(token);
+    }
+
+    /// <summary>What seals the selections and the pages that readers of the store get.</summary>
+    internal Task<FoundationReadCursor> OpenJournalCursorAsync(CancellationToken token) =>
+        Store.RunAsync((store, _) => Task.FromResult(store.Issuer.CreateReadCursor()), token, readOnly: true);
+}

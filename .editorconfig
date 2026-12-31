@@ -81,7 +81,7 @@ dotnet_style_object_initializer = true:suggestion
 dotnet_style_collection_initializer = true:suggestion
 dotnet_style_prefer_collection_expression = when_types_loosely_match:suggestion
 # Measured at suggestion, not warning: several persisted-state records
-# (DurableValueState, SchedulerState, ActivityTransition) hand-expand their
+# (DurableValueState, ActivityTransition) hand-expand their
 # backing fields deliberately, so this has a real tail.
 dotnet_style_prefer_auto_properties = true:suggestion
 dotnet_style_prefer_conditional_expression_over_assignment = true:silent
@@ -183,12 +183,20 @@ dotnet_naming_rule.constants_are_pascal_case.severity = suggestion
 dotnet_naming_symbols.constant_symbol.applicable_kinds = field
 dotnet_naming_symbols.constant_symbol.required_modifiers = const
 
-dotnet_naming_rule.private_fields_are_camel_case.symbols = private_field_symbol
-dotnet_naming_rule.private_fields_are_camel_case.style = camel_case_style
-dotnet_naming_rule.private_fields_are_camel_case.severity = suggestion
+dotnet_naming_rule.private_static_readonly_fields_are_pascal_case.symbols = private_static_readonly_field_symbol
+dotnet_naming_rule.private_static_readonly_fields_are_pascal_case.style = pascal_case_style
+dotnet_naming_rule.private_static_readonly_fields_are_pascal_case.severity = suggestion
+dotnet_naming_symbols.private_static_readonly_field_symbol.applicable_kinds = field
+dotnet_naming_symbols.private_static_readonly_field_symbol.applicable_accessibilities = private
+dotnet_naming_symbols.private_static_readonly_field_symbol.required_modifiers = static, readonly
+
+dotnet_naming_rule.private_fields_are_underscore_camel_case.symbols = private_field_symbol
+dotnet_naming_rule.private_fields_are_underscore_camel_case.style = underscore_camel_case_style
+dotnet_naming_rule.private_fields_are_underscore_camel_case.severity = suggestion
 dotnet_naming_symbols.private_field_symbol.applicable_kinds = field
 dotnet_naming_symbols.private_field_symbol.applicable_accessibilities = private
-dotnet_naming_style.camel_case_style.capitalization = camel_case
+dotnet_naming_style.underscore_camel_case_style.required_prefix = _
+dotnet_naming_style.underscore_camel_case_style.capitalization = camel_case
 
 #### Analyzer rules deliberately turned down ####
 
@@ -207,16 +215,19 @@ dotnet_diagnostic.CA1848.severity = none
 dotnet_diagnostic.CA1727.severity = none
 
 # CA1515: this repo ships ~148 NuGet packages, so public types are frequently
-# intentional. Narrowing the surface is tracked as its own work unit
-# (docs/reports/simplification-review-2026-07.md finding A1) rather than being
+# intentional. Narrowing the surface is tracked as its own work unit rather than being
 # driven by an analyzer that cannot tell a contract from an implementation.
 dotnet_diagnostic.CA1515.severity = none
+
+# Private members nothing uses are dead code: delete them.
+dotnet_diagnostic.IDE0051.severity = error
+dotnet_diagnostic.IDE0052.severity = error
 
 #### Retired terms (Elsa.Architecture.Analyzers) ####
 #
 # Each domain's internal-by-default change bans its retired terms by adding a section for its folder, for example:
 #
-#   [essentials/src/Tasks/**.cs]
+#   [foundation/Tasks/src/**.cs]
 #   elsa_naming.retired_terms = Pump|Pumps=Worker
 #
 # The value is a comma-separated list of entries; an entry lists a term's spellings separated by "|", then "=" and
@@ -224,19 +235,16 @@ dotnet_diagnostic.CA1515.severity = none
 
 # Tasks: Pump is retired here first. The Workflows.Runtime *PumpTask workers keep their names until their own domain's
 # change, which extends the ban to its folder.
-[essentials/src/Tasks/**.cs]
-elsa_naming.retired_terms = Pump|Pumps=Worker
-
-[extensions/Tasks/src/**.cs]
+[foundation/Tasks/src/**.cs]
 elsa_naming.retired_terms = Pump|Pumps=Worker
 
 # Agents: Specialist was the earlier name for a user-defined agent and is retired (#4027, docs/reference/package-renames.md).
-[extensions/Agent/src/**.cs]
+[modules/Agent/src/**.cs]
 elsa_naming.retired_terms = Specialist|Specialists=Agent
 
-# Weaver: its own types and namespaces no longer say Agent, so Agent in code always means a user-defined agent (#4027).
-[extensions/Weaver/src/**.cs]
-elsa_naming.retired_terms = Agent|Agents=Weaver
+# Assistant: its own types and namespaces no longer say Agent, so Agent in code always means a user-defined agent (#4027).
+[modules/AI/src/**.cs]
+elsa_naming.retired_terms = Agent|Agents=Assistant
 
 #### Generated code ####
 

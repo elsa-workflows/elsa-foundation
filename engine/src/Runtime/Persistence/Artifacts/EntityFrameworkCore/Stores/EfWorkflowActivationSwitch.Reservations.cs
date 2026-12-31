@@ -1,0 +1,79 @@
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
+using Elsa.Workflows.Runtime.Services.Triggers;
+using Microsoft.EntityFrameworkCore;
+
+namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
+
+public sealed partial class EfWorkflowActivationSwitch
+{
+    private readonly IReadOnlyDictionary<string, IIngressReservationPolicy> _reservationPolicies;
+    internal IReadOnlyDictionary<string, IIngressReservationPolicy> ReservationPolicies => _reservationPolicies;
+    internal RuntimeDbContext ReservationContext => _context;
+
+    private async ValueTask<Func<CancellationToken, Task>?> StageReservationsAsync(WorkflowActivationSlot slot, CancellationToken ct)
+    {
+        var persistence = _accessContextAccessor.Current.RequireScope();
+        var store = new EfIngressReservationStore(_context, _accessContextAccessor);
+        TriggerScope scope;
+        IReadOnlyList<RuntimeIngressReservation> claims;
+        RuntimeScheduleControl[] desired = [];
+        WorkflowExecutableSourceReference? source = null;
+        WorkflowTriggerBinding[] eventEntries = [];
+        var inheritEventTenant = false;
+        if (slot.ActiveActivationId is { } activation)
+        {
+            source = await _references.FindAsync(WorkflowActivationReferenceIdentity.Create(activation), ct)
+                ?? throw new InvalidDataException("The publication reservation requires its exact source reference.");
+            if (source.ActivationId != activation || source.SlotId != slot.SlotId)
+                throw new InvalidDataException("The publication reservation does not name the selected logical slot.");
+            scope = new(persistence, source.TenantId);
+            var bindings = await _bindings.ListByActivationAsync(activation, ct);
+            var descriptors = bindings.Where(binding => binding.Cardinality == TriggerCardinality.ReservationOnly)
+                .GroupBy(binding => (binding.StimulusType, binding.StimulusHash)).Select(group =>
+                    new RuntimeIngressReservationDescriptor(group.Key.StimulusType, group.Key.StimulusHash, group.First().Metadata)).ToArray();
+            claims = RuntimeIngressReservationRules.Prepare(scope, RuntimeIngressReservation.PublicationSlotOwner, slot.SlotId, slot.Revision, slot.Revision, descriptors);
+            desired = EfRuntimeScheduleControlStore.Describe(scope, slot, source, bindings);
+            eventEntries = bindings.Where(binding => binding.StimulusType == RuntimeEventPublication.ReservationType).ToArray();
+        }
+        else
+        {
+            var scopeHash = EfRuntimeOperationalStoreSupport.Hash(persistence.Value); var ownerHash = EfRuntimeOperationalStoreSupport.Hash(slot.SlotId);
+            var existing = await _context.IngressReservations.AsNoTracking().Where(row => row.ScopeHash == scopeHash &&
+                row.OwnerKind == RuntimeIngressReservation.PublicationSlotOwner && row.OwnerHash == ownerHash).ToArrayAsync(ct);
+            var tenants = existing.Select(row => EfIngressReservationStore.Read(row, persistence).Scope.TenantId).Distinct(StringComparer.Ordinal).ToArray();
+            if (tenants.Length > 1) throw new InvalidDataException("A logical slot has conflicting reservation tenants.");
+            scope = new(persistence, tenants.SingleOrDefault()); claims = [];
+            inheritEventTenant = tenants.Length == 0;
+        }
+        var previous = await store.StageOwnerAsync(scope, RuntimeIngressReservation.PublicationSlotOwner, slot.SlotId,
+            claims, ct, _reservationPolicies);
+        await new EfRuntimeEventPublicationStore(_context, _accessContextAccessor)
+            .StageAsync(scope, slot, source, eventEntries, inheritEventTenant, ct);
+        var controls = new EfRuntimeScheduleControlStore(_context, _accessContextAccessor);
+        if (desired.Length == 0)
+        {
+            if (previous.Any(claim => claim.StimulusType == RuntimeScheduleOccurrence.ReservationType))
+                await controls.StageAsync(persistence, slot.SlotId, [], ct);
+            return null;
+        }
+
+        // The first SaveChanges claims or moves the physical slot. Sample the Foundation clock with that claim held,
+        // inside the transaction that will publish the sampled instant with its controls.
+        return async token =>
+        {
+            await controls.StageAsync(persistence, slot.SlotId, desired, token, ReadCutoverAsync);
+            if (!_context.ChangeTracker.HasChanges()) return;
+            var assignOrdinals = EfRuntimeScheduleControlStore.AssignOrdinalsAfterSave(_context, persistence.Value);
+            await _context.SaveChangesAsync(token);
+            if (assignOrdinals is not null) await assignOrdinals(token);
+        };
+
+        async ValueTask<DateTimeOffset> ReadCutoverAsync(CancellationToken token)
+        {
+            var clock = _scheduleCutoverClock ?? throw new InvalidOperationException("Managed schedule publication requires the bound workflow engine clock.");
+            return await clock.ReadAsync(persistence, token);
+        }
+    }
+}

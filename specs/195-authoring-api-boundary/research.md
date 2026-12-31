@@ -60,7 +60,7 @@ Rationale: completed #1991 proved a protected combined route and three context b
 
 Alternatives: add another EF suite/matrix/cadence (unnecessary); repeat completed discovery (no new question); rewrite old catalog bytes (breaks pins); claim release from a handwritten fixture (wrong producer-consumer boundary).
 
-Source: [historical proof](../../docs/reports/runtime-composition/authoring-host-proof.md), [existing CShell host fixture](https://github.com/elsa-workflows/elsa-foundation/blob/0e7e7f4b23ba9c55bdb6d9062348f12cf25e4101/tests/essentials/Workflows/Publishing/Persistence/EntityFrameworkCore/Tests/AuthoringCompositionHostEvidenceTests.cs#L58), [Workbench baseline](https://github.com/elsa-workflows/elsa-foundation/blob/0e7e7f4b23ba9c55bdb6d9062348f12cf25e4101/src/apps/Elsa.Workbench/shells.baseline.json#L39).
+Source: [historical proof](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/authoring-host-proof.md), [existing CShell host fixture](https://github.com/elsa-workflows/elsa-foundation/blob/0e7e7f4b23ba9c55bdb6d9062348f12cf25e4101/tests/essentials/Workflows/Publishing/Persistence/EntityFrameworkCore/Tests/AuthoringCompositionHostEvidenceTests.cs#L58), [Workbench baseline](https://github.com/elsa-workflows/elsa-foundation/blob/0e7e7f4b23ba9c55bdb6d9062348f12cf25e4101/src/apps/Elsa.Workbench/shells.baseline.json#L39).
 
 ## Remaining work, not unresolved product policy
 

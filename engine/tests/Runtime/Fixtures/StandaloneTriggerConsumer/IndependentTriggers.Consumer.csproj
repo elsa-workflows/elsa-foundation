@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- An external module: no Runtime implementation reference and no friend assembly access. -->
+    <ProjectReference Include="..\..\..\..\src\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,8 +1,10 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { signIn } from "./support/journey";
-import type { ActivityDefinitionDraftView } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityDefinitionTypes";
-import type { ActivityNode } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import type { ActivityDefinitionDraftView } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionTypes";
+import type { ActivityNode } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import { activityEditorViews, expectSaved, reviewPublication } from "../workflowEditor";
+import { chooseVariable, variableField } from "../workflowData";
 
 test.skip(process.env.VARIABLE_OUTPUT_VALIDATION !== "owned", "Requires an explicitly owned separate validation store.");
 const backend = process.env.ELSA_WORKBENCH_URL!;
@@ -17,7 +19,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
 
 test("direct graph Variable source survives Studio publication and returns the final nested child value", async ({ page }, info) => {
   test.setTimeout(180_000); page.setDefaultTimeout(15_000);
-  await page.addInitScript(() => { localStorage.setItem("elsa-studio-theme-mode", "light"); localStorage.setItem("elsa-studio-workspace-style", "linen"); });
+  await page.addInitScript(() => { localStorage.setItem("elsa-studio-theme-mode", "light"); });
   await signIn(page); const errors: string[] = []; page.on("pageerror", e => errors.push(e.message));
   async function api<T>(path: string, method = "GET", data?: unknown): Promise<T> {
     const r = await page.request.fetch(backend + path, { method, data }); const text = await r.text();
@@ -43,7 +45,7 @@ test("direct graph Variable source survives Studio publication and returns the f
   const innerVersion = await api<{ outcome: { definitionVersionId: string } }>(`/design/activities/drafts/${innerDraft.draftId}/publish`, "POST", { expectedDraftRevision: innerDraft.revision, expectedDefinitionHeadVersionId: null, version: review.minimumVersion, reviewToken: review.reviewToken, idempotencyKey: crypto.randomUUID() });
   const outer = await graph("private capture", [{ nodeId: "nested-producer", activityVersionId: innerVersion.outcome.definitionVersionId, inputs: ["a", "b"].map(referenceKey => ({ referenceKey, value: { expressionType: "Input", value: { referenceKey } } })), outputs: [{ referenceKey: "sum", value: { expressionType: "Variable", value: reference } }] }], [{ referenceKey: reference.referenceKey, name: "RunningTotal", type, storageDriverKey: "elsa.json", initialValue: { syntax: "Literal", value: 9 } }]);
   await page.goto(outer.route);
-  const views = page.getByRole("tablist", { name: "Activity Definition authoring views", exact: true });
+  const views = activityEditorViews(page);
   await views.getByRole("tab", { name: /^Outputs/ }).click();
   const source = page.getByRole("region", { name: "Value source for Sum", exact: true });
   await expect(source.getByRole("button", { name: "Choose value", exact: true })).toBeEnabled(); await capture(page, info, "variable-source-unassigned");
@@ -51,16 +53,15 @@ test("direct graph Variable source survives Studio publication and returns the f
   await source.getByRole("button", { name: "Change value source", exact: true }).click();
   const syntax = source.getByRole("combobox", { name: "Expression type", exact: true });
   await syntax.focus(); await syntax.press("v"); await syntax.press("Enter"); await expect(syntax).toHaveValue("Variable");
-  const picker = source.getByRole("combobox", { name: "Variable reference", exact: true });
-  await expect(picker.locator('option[value="workflow::running-total"]')).toBeEnabled();
-  await picker.focus(); await picker.press("r"); await picker.press("Enter"); await expect(picker).toHaveValue("workflow::running-total");
-  await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved"); await capture(page, info, "variable-source-selected-light");
+  const picker = variableField(source, "Sum");
+  await chooseVariable(page, picker, "RunningTotal");
+  await expectSaved(page); await capture(page, info, "variable-source-selected-light");
   const saved = await api<ActivityDefinitionDraftView>(`/design/activities/drafts/${outer.draft.draftId}`);
   expect((saved.provider.payload as { outputMappings: unknown[] }).outputMappings).toEqual([{ outputReferenceKey: "sum", source: { syntax: "Variable", value: reference } }]);
-  await page.reload(); await views.getByRole("tab", { name: /^Outputs/ }).click(); await expect(picker).toHaveValue("workflow::running-total");
+  await page.reload(); await views.getByRole("tab", { name: /^Outputs/ }).click(); await expect(picker).toContainText("RunningTotal");
   await page.getByRole("radio", { name: "Dark", exact: true }).check(); await page.setViewportSize({ width: 360, height: 1000 }); await source.scrollIntoViewIfNeeded(); await capture(page, info, "variable-source-reopened-dark-narrow");
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+  await reviewPublication(page);
   const dialog = page.getByRole("dialog", { name: "Review & publish", exact: true }); const publish = dialog.getByRole("button", { name: /^Publish 1\./ }); await expect(publish).toBeEnabled();
   await capture(page, info, "variable-source-ready-to-publish");
   const publishedResponse = page.waitForResponse(r => r.url().endsWith(`/drafts/${outer.draft.draftId}/publish`) && r.request().method() === "POST"); await publish.click();
@@ -73,8 +74,8 @@ test("direct graph Variable source survives Studio publication and returns the f
   const caller = await api<{ definition: { id: string }; draft: { id: string } }>("/design/workflows/definitions", "POST", { name: `Variable output caller ${Date.now()}`, initialState: { variables: ["first", "second", "running-total"].map(referenceKey => ({ referenceKey, name: referenceKey === "running-total" ? "RunningTotal" : referenceKey, type, storageDriverType: "elsa.json", isNullable: false, default: { expressionType: "Literal", value: 999 } })), inputs: [], outputs: ["CallerSum", "OtherSum"].map(name => ({ referenceKey: name, name, type, isNullable: false })), rootActivity: sequenceNode("caller-root", [call("first-call", 19.25, 23.25, "first"), call("second-call", 1.5, 2.75, "second"), expose("first-output", "CallerSum", "first"), expose("second-output", "OtherSum", "second")]) }, layout: [], activityPresentation: [] });
   const promoted = await api<{ id: string }>(`/design/workflows/drafts/${caller.draft.id}/promote`, "POST", { operationKey: crypto.randomUUID() }); const executable = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${promoted.id}/publish`, "POST", {});
   const started = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${executable.artifactId}/execute`, "POST", { sourceReferenceId: executable.sourceReferenceId });
-  type Run = { instance: { status: string; blockingIncidentCount: number }; outputs: Record<string, { value: { value: number } }> }; let completed!: Run;
-  for (const deadline = Date.now() + 30_000;;) { completed = await api<Run>(`/runtime/workflows/instances/${started.workflowExecutionId}`); writeFileSync(info.outputPath("variable-runtime-observation.json"), JSON.stringify(completed, null, 2)); expect(completed.instance.blockingIncidentCount, JSON.stringify(completed)).toBe(0); if (completed.instance.status === "Completed") break; expect(Date.now()).toBeLessThan(deadline); await page.waitForTimeout(250); }
+  type Run = { instance: { status: string; needsAttention: boolean }; outputs: Record<string, { value: { value: number } }> }; let completed!: Run;
+  for (const deadline = Date.now() + 30_000;;) { completed = await api<Run>(`/runtime/workflows/instances/${started.workflowExecutionId}`); writeFileSync(info.outputPath("variable-runtime-observation.json"), JSON.stringify(completed, null, 2)); expect(completed.instance.needsAttention, JSON.stringify(completed)).toBe(false); if (completed.instance.status === "Completed") break; expect(Date.now()).toBeLessThan(deadline); await page.waitForTimeout(250); }
   expect(Object.keys(completed.outputs).sort()).toEqual(["CallerSum", "OtherSum"]); expect(completed.outputs.CallerSum.value.value).toBe(42.5); expect(completed.outputs.OtherSum.value.value).toBe(4.25);
   await page.goto(`/workflows/instances/${started.workflowExecutionId}`); await expect(page.getByRole("region", { name: "Workflow run canvas", exact: true })).toBeVisible(); await page.getByRole("tab", { name: "Details", exact: true }).click();
   const result = page.getByRole("region", { name: "Workflow outputs", exact: true }); await expect(result).toContainText("42.5"); await expect(result).toContainText("4.25"); await result.scrollIntoViewIfNeeded(); await capture(page, info, "variable-caller-final-values"); expect(errors).toEqual([]);

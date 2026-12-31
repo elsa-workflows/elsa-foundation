@@ -1,0 +1,62 @@
+[
+  {
+    "version": "1.0.0",
+    "activityTypeKey": "Elsa.Examples.Migrated.Greeting",
+    "displayName": "Migrated greeting",
+    "category": "Examples",
+    "description": "A reusable activity that writes the text it is given.",
+    "providerKey": "elsa.activity-graph",
+    "providerSchemaVersion": "1",
+    "consumerKey": "elsa.graph-activity",
+    "consumerSchemaVersion": "1",
+    "descriptor": {
+      "rootActivity": {
+        "nodeId": "write-line",
+        "activityVersionId": "Elsa.WriteLine@4.0.0-0",
+        "inputs": [
+          {
+            "referenceKey": "text",
+            "value": {
+              "value": {
+                "referenceKey": "text"
+              },
+              "expressionType": "Input"
+            }
+          }
+        ],
+        "outputs": []
+      },
+      "variables": [],
+      "outputMappings": [],
+      "outcomeMappings": []
+    },
+    "inputs": [
+      {
+        "referenceKey": "text",
+        "name": "Text",
+        "type": {
+          "alias": "String"
+        },
+        "isNullable": false,
+        "isRequired": true,
+        "displayName": "Text"
+      }
+    ],
+    "outputs": [],
+    "designFacets": [
+      {
+        "kind": "elsa.outcomes",
+        "schemaVersion": "1",
+        "payload": {
+          "ports": [
+            {
+              "referenceKey": "done",
+              "name": "Done",
+              "type": "outcome"
+            }
+          ]
+        }
+      }
+    ]
+  }
+]

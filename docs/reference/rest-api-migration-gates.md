@@ -1,6 +1,6 @@
 # REST API migration gates
 
-Issue [#1346](https://github.com/elsa-workflows/elsa-foundation/issues/1346) established reusable evidence for the First-party REST API Consolidation program. The gates protect externally visible behavior while endpoint authoring moves from FastEndpoints to ASP.NET Core Minimal APIs.
+Issue [#1346](https://github.com/elsa-workflows/elsa-foundation/issues/1346) established reusable evidence for moving the first-party REST APIs to Minimal APIs. The gates protect externally visible behavior while endpoint authoring moves from FastEndpoints to ASP.NET Core Minimal APIs.
 
 ## Endpoint metadata
 
@@ -31,8 +31,8 @@ The collectible harness compiles an isolated endpoint type with Roslyn, loads it
 ## Verification
 
 ```bash
-dotnet test essentials/tests/Api/Compatibility/Tests/Elsa.Api.Compatibility.Testing.Tests.csproj --no-restore
-dotnet test essentials/tests/Architecture/Tests/Elsa.Architecture.Tests.csproj --no-restore
+dotnet test foundation/Api/tests/Compatibility/Tests/Elsa.Api.Compatibility.Testing.Tests.csproj --no-restore
+dotnet test tests/Architecture/Tests/Elsa.Architecture.Tests.csproj --no-restore
 dotnet run --project tools/maps/Elsa.Maps.Generator -- check   # committed solution filters
 ```
 

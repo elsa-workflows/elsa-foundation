@@ -1,0 +1,4 @@
+#nullable enable
+Elsa.Decisions.DecisionsFeature
+Elsa.Decisions.DecisionsFeature.DecisionsFeature() -> void
+Elsa.Decisions.DecisionsFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

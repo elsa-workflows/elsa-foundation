@@ -6,13 +6,10 @@ Claude-specific instructions in this repository are intentionally thin.
 
 Read [AGENTS.md](AGENTS.md). It is the provider-neutral source of truth for how to work in this workspace.
 
-## Claude/Speckit adapters
+## Claude skills
 
-- Speckit skills installed for Claude live in `.claude/skills/`.
-- Speckit integration manifests live in `.specify/integrations/`.
-- Speckit workflow and git extension files live under `.specify/workflows/` and `.specify/extensions/`.
-
-These files are adapters and execution surfaces. They are not canonical architecture documentation.
+The Elsa wrappers in `.claude/skills/` point to the [skills catalog](docs/skills/catalog.md).
+Follow the [feature development path](docs/contributing/task-paths.md#feature-development).
 
 ## Optional sibling context
 

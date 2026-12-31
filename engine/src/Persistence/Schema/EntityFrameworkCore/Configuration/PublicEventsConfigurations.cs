@@ -1,0 +1,104 @@
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Configuration;
+
+internal sealed class PublicEventHostConfiguration : IEntityTypeConfiguration<PublicEventHostEntity>
+{
+    public void Configure(EntityTypeBuilder<PublicEventHostEntity> b)
+    {
+        b.ToTable("elsa_engine_public_event_host", t =>
+        {
+            t.HasCheckConstraint("CK_elsa_engine_public_event_host_Singleton", "\"Singleton\" = true");
+        });
+        b.HasKey(x => x.Singleton);
+    }
+}
+
+internal sealed class EventPublicationConfiguration : IEntityTypeConfiguration<EventPublicationEntity>
+{
+    public void Configure(EntityTypeBuilder<EventPublicationEntity> b)
+    {
+        b.ToTable("elsa_engine_event_publication", t =>
+        {
+            t.HasCheckConstraint("CK_elsa_engine_event_publication_Payload", "NOT \"PayloadEscaped\" OR \"Payload\" IS NOT NULL");
+        });
+        b.HasKey(x => x.Ordinal);
+        b.Property(x => x.Ordinal).ValueGeneratedOnAdd();
+        b.HasAlternateKey(x => x.Occurrence);
+        b.HasIndex(x => new { x.Tenant, x.Key, x.Operation, x.Incarnation }, "IX_elsa_engine_event_publication_Operation").IsUnique();
+        b.HasIndex(x => new { x.Tenant, x.Key, x.Operation }, "IX_elsa_engine_event_publication_Replay").IsUnique()
+            .HasFilter("\"ReceiptUntil\" IS NOT NULL");
+        b.HasIndex(x => new { x.Tenant, x.Key, x.Ordinal }, "IX_elsa_engine_event_publication_Retained");
+        b.HasIndex(x => new { x.CleanupAt, x.Ordinal }, "IX_elsa_engine_event_publication_Cleanup");
+    }
+}
+
+internal sealed class EventDispatchConfiguration : IEntityTypeConfiguration<EventDispatchEntity>
+{
+    public void Configure(EntityTypeBuilder<EventDispatchEntity> b)
+    {
+        b.ToTable("elsa_engine_event_dispatch", t =>
+        {
+            t.HasCheckConstraint("CK_elsa_engine_event_dispatch_LiveThrough", "(\"LiveThroughActor\" IS NULL) = (\"LiveThroughWait\" IS NULL)");
+            t.HasCheckConstraint("CK_elsa_engine_event_dispatch_Partition", "\"Partition\" >= 0");
+            t.HasCheckConstraint("CK_elsa_engine_event_dispatch_Status", "\"Status\" IN (0, 1, 2)");
+        });
+        b.HasKey(x => x.Occurrence);
+        b.HasIndex(x => x.Ticket).IsUnique();
+    }
+}
+
+internal sealed class EventLiveReceiptConfiguration : IEntityTypeConfiguration<EventLiveReceiptEntity>
+{
+    public void Configure(EntityTypeBuilder<EventLiveReceiptEntity> b)
+    {
+        b.ToTable("elsa_engine_event_live_receipt");
+        b.HasKey(x => new { x.Occurrence, x.Delivery });
+    }
+}
+
+internal sealed class EventHorizonConfiguration : IEntityTypeConfiguration<EventHorizonEntity>
+{
+    public void Configure(EntityTypeBuilder<EventHorizonEntity> b)
+    {
+        b.ToTable("elsa_engine_event_horizon", t =>
+        {
+            t.HasCheckConstraint("CK_elsa_engine_event_horizon_Through", "\"Through\" >= 0");
+        });
+        b.HasKey(x => x.Tenant);
+    }
+}
+
+internal sealed class AuthoredEventHostConfiguration : IEntityTypeConfiguration<AuthoredEventHostEntity>
+{
+    public void Configure(EntityTypeBuilder<AuthoredEventHostEntity> b)
+    {
+        b.ToTable("elsa_engine_authored_event_host", t =>
+        {
+            t.HasCheckConstraint("CK_elsa_engine_authored_event_host_Singleton", "\"Singleton\" = true");
+            t.HasCheckConstraint("CK_elsa_engine_authored_event_host_Tenant", "length(\"Tenant\") BETWEEN 1 AND 64");
+        });
+        b.HasKey(x => x.Singleton);
+    }
+}
+
+internal sealed class AuthoredEventTransferConfiguration : IEntityTypeConfiguration<AuthoredEventTransferEntity>
+{
+    public void Configure(EntityTypeBuilder<AuthoredEventTransferEntity> b)
+    {
+        b.ToTable("elsa_engine_authored_event_transfer", t =>
+        {
+            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_CommittedAt", "\"CommittedAt\" > 0");
+            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_EventName", "octet_length(\"EventName\") BETWEEN 1 AND 256");
+            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_Fingerprint", "length(\"Fingerprint\") = 64");
+            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_Occurrence", "length(\"Occurrence\") = 64");
+            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_Partition", "\"Partition\" >= 0");
+            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_Payload", "octet_length(\"Payload\") <= 16621568");
+            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_PayloadEscaped", "\"PayloadEscaped\" IN (false, true) AND (NOT \"PayloadEscaped\" OR \"Payload\" IS NOT NULL)");
+        });
+        b.HasKey(x => x.Occurrence);
+        b.HasIndex(x => new { x.CommittedAt, x.Occurrence }, "IX_elsa_engine_authored_event_transfer_Page");
+    }
+}

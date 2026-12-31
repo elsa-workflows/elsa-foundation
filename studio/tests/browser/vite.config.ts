@@ -57,20 +57,26 @@ export default defineConfig({
       });
     }
   }],
-  // A first-use optimizer reload discards in-flight mocked authoring sessions.
-  optimizeDeps: { include: ["lucide-react/dynamicIconImports", "@microsoft/signalr"] },
+  optimizeDeps: {
+    // A first-use optimizer reload discards in-flight mocked authoring sessions.
+    include: ["@microsoft/signalr"],
+    // Optimized together with lucide-react, it splits that package into a file per icon, and every page loads all 1,500.
+    exclude: ["lucide-react/dynamicIconImports"]
+  },
   resolve: {
     alias: {
       "@elsa-workflows/studio-sdk": resolve(__dirname, "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk/index.ts"),
-      "@elsa-workflows/studio-ui": resolve(__dirname, "../../src/essentials/Elsa.Studio.Hosting/StudioUi/src/index.ts"),
+      "@elsa-workflows/studio-ui/styles.css": resolve(__dirname, "../../ui/src/styles.css"),
+      "@elsa-workflows/studio-ui/internal/useNoticeTimer": resolve(__dirname, "../../ui/src/feedback/useNoticeTimer.ts"),
+      "@elsa-workflows/studio-ui": resolve(__dirname, "../../ui/src/index.ts"),
       "@elsa-workflows/studio-code-editor": resolve(__dirname, "../../src/essentials/Elsa.Studio.CodeEditor/Client/src/index.ts"),
-      "@microsoft/signalr": resolve(__dirname, "../../../extensions/ConsoleStream/studio/Elsa.Studio.ConsoleStream/Client/node_modules/@microsoft/signalr"),
-      "@xyflow/react": resolve(__dirname, "../../src/essentials/Elsa.Studio.Workflows/Client/node_modules/@xyflow/react")
+      "@microsoft/signalr": resolve(__dirname, "../../../modules/ConsoleStream/studio/Elsa.Studio.ConsoleStream/Client/node_modules/@microsoft/signalr"),
+      "@xyflow/react": resolve(__dirname, "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/node_modules/@xyflow/react")
     }
   },
   server: {
     fs: {
-      allow: [searchForWorkspaceRoot(__dirname), resolve(__dirname, "../../../extensions")]
+      allow: [searchForWorkspaceRoot(__dirname), resolve(__dirname, "../../../modules")]
     },
     host: "127.0.0.1",
     port: Number(process.env.STUDIO_BROWSER_PORT ?? 4179),

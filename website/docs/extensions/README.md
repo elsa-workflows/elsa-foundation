@@ -1,18 +1,22 @@
 # Optional modules
 
-Optional modules add capabilities to an Elsa server, for example the JavaScript and Liquid expression editors, structured logs, OpenTelemetry diagnostics, the dashboard and the Extension Builder. They live in the `extensions/` folder of the Foundation repository. The JavaScript engine itself lives in `essentials/src/Expressions`.
+Optional modules add capabilities to an Elsa server, for example the JavaScript and Liquid expression editors, structured logs, OpenTelemetry diagnostics, and the dashboard. They live in the `modules/` folder of the Foundation repository. The JavaScript engine itself lives in `foundation/Expressions/src`.
 
 A host only gets a module when its composition includes it: a module being in the repository does not mean every host enables it.
 
-- [Extension module overview](https://github.com/elsa-workflows/elsa-foundation/blob/main/extensions/README.md): the current source layout and module boundary rules.
+- [Extension module overview](https://github.com/elsa-workflows/elsa-foundation/blob/main/modules/README.md): the current source layout and module boundary rules.
 - [Extension-point index](https://github.com/elsa-workflows/elsa-foundation/blob/main/EXTENSION_POINTS.md): the documented places where you can replace a default or contribute your own implementation.
 - [Elsa glossary](https://github.com/elsa-workflows/elsa-foundation/blob/main/docs/glossary/elsa.md): framework terminology.
 
 > *Good to know:* these links describe the current development branch. Check your Elsa version and your host's composition before relying on a module or extension point.
 
+## Write an activity
+
+An activity is a C# class that derives from `Activity<TResult>`. Its public properties with a public setter are its inputs, and it needs no attributes. You can also make many activities from data, such as an API description, with an `IActivitySource`. The [guide for .NET apps](https://github.com/elsa-workflows/elsa-foundation/blob/main/hosts/src/Hosting/Elsa.Hosting/README.md#write-a-workflow) shows both.
+
 ## Find Elsa 4 preview packages for a custom activity
 
-For a standalone activity like `SampleLeaf`, reference the `Elsa.Activities.Contracts` package and add `using Elsa.Activities;`. For the test, also reference the `Elsa.Activities.Testing` package and add `using Elsa.Activities.Testing;`.
+For a standalone activity like `SampleLeaf`, reference the `Elsa.Activities.Core` package and add `using Elsa.Activities;`. For the test, also reference the `Elsa.Activities.Testing` package and add `using Elsa.Activities.Testing;`.
 
 For `dotnet restore`, add the [Foundation preview feed](https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json) to your NuGet sources and keep NuGet.org enabled. If your project uses NuGet package source mapping, map both packages and their Elsa dependencies to the preview feed.
 

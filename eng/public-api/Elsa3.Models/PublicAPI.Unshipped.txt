@@ -1,0 +1,318 @@
+#nullable enable
+Elsa3.Models.Elsa3Activity
+Elsa3.Models.Elsa3Activity.Activities.get -> System.Collections.Generic.IList<Elsa3.Models.Elsa3Activity!>?
+Elsa3.Models.Elsa3Activity.Activities.set -> void
+Elsa3.Models.Elsa3Activity.AdditionalProperties.get -> System.Collections.Generic.IDictionary<string!, System.Text.Json.JsonElement>!
+Elsa3.Models.Elsa3Activity.AdditionalProperties.set -> void
+Elsa3.Models.Elsa3Activity.Connections.get -> System.Collections.Generic.IList<Elsa3.Models.Elsa3Connection!>?
+Elsa3.Models.Elsa3Activity.Connections.set -> void
+Elsa3.Models.Elsa3Activity.CustomProperties.get -> Elsa3.Models.Elsa3ActivityCustomProperties?
+Elsa3.Models.Elsa3Activity.CustomProperties.set -> void
+Elsa3.Models.Elsa3Activity.Elsa3Activity() -> void
+Elsa3.Models.Elsa3Activity.Id.get -> string!
+Elsa3.Models.Elsa3Activity.Id.set -> void
+Elsa3.Models.Elsa3Activity.Metadata.get -> Elsa3.Models.Elsa3ActivityMetadata?
+Elsa3.Models.Elsa3Activity.Metadata.set -> void
+Elsa3.Models.Elsa3Activity.Name.get -> string!
+Elsa3.Models.Elsa3Activity.Name.set -> void
+Elsa3.Models.Elsa3Activity.NodeId.get -> string!
+Elsa3.Models.Elsa3Activity.NodeId.set -> void
+Elsa3.Models.Elsa3Activity.Type.get -> string!
+Elsa3.Models.Elsa3Activity.Type.set -> void
+Elsa3.Models.Elsa3Activity.Version.get -> int?
+Elsa3.Models.Elsa3Activity.Version.set -> void
+Elsa3.Models.Elsa3ActivityCustomProperties
+Elsa3.Models.Elsa3ActivityCustomProperties.CanStartWorkflow.get -> bool
+Elsa3.Models.Elsa3ActivityCustomProperties.CanStartWorkflow.set -> void
+Elsa3.Models.Elsa3ActivityCustomProperties.CommitStrategyName.get -> string?
+Elsa3.Models.Elsa3ActivityCustomProperties.CommitStrategyName.set -> void
+Elsa3.Models.Elsa3ActivityCustomProperties.Elsa3ActivityCustomProperties() -> void
+Elsa3.Models.Elsa3ActivityCustomProperties.LogPersistenceConfig.get -> System.Text.Json.JsonElement?
+Elsa3.Models.Elsa3ActivityCustomProperties.LogPersistenceConfig.set -> void
+Elsa3.Models.Elsa3ActivityCustomProperties.LogPersistenceMode.get -> System.Text.Json.JsonElement?
+Elsa3.Models.Elsa3ActivityCustomProperties.LogPersistenceMode.set -> void
+Elsa3.Models.Elsa3ActivityCustomProperties.RunAsynchronously.get -> bool
+Elsa3.Models.Elsa3ActivityCustomProperties.RunAsynchronously.set -> void
+Elsa3.Models.Elsa3ActivityDiagnosticCodes
+Elsa3.Models.Elsa3ActivityMetadata
+Elsa3.Models.Elsa3ActivityMetadata.AdditionalProperties.get -> System.Collections.Generic.IDictionary<string!, System.Text.Json.JsonElement>?
+Elsa3.Models.Elsa3ActivityMetadata.AdditionalProperties.set -> void
+Elsa3.Models.Elsa3ActivityMetadata.Designer.get -> Elsa3.Models.Elsa3DesignerMetadata!
+Elsa3.Models.Elsa3ActivityMetadata.Designer.set -> void
+Elsa3.Models.Elsa3ActivityMetadata.DisplayText.get -> string?
+Elsa3.Models.Elsa3ActivityMetadata.DisplayText.set -> void
+Elsa3.Models.Elsa3ActivityMetadata.Elsa3ActivityMetadata() -> void
+Elsa3.Models.Elsa3ActivityTree
+Elsa3.Models.Elsa3Connection
+Elsa3.Models.Elsa3Connection.Elsa3Connection() -> void
+Elsa3.Models.Elsa3Connection.Source.get -> Elsa3.Models.Elsa3Endpoint!
+Elsa3.Models.Elsa3Connection.Source.set -> void
+Elsa3.Models.Elsa3Connection.Target.get -> Elsa3.Models.Elsa3Endpoint!
+Elsa3.Models.Elsa3Connection.Target.set -> void
+Elsa3.Models.Elsa3ConvertedNodePosition
+Elsa3.Models.Elsa3ConvertedNodePosition.<Clone>$() -> Elsa3.Models.Elsa3ConvertedNodePosition!
+Elsa3.Models.Elsa3ConvertedNodePosition.Deconstruct(out string! NodeId, out double X, out double Y) -> void
+Elsa3.Models.Elsa3ConvertedNodePosition.Elsa3ConvertedNodePosition(string! NodeId, double X, double Y) -> void
+Elsa3.Models.Elsa3ConvertedNodePosition.Equals(Elsa3.Models.Elsa3ConvertedNodePosition? other) -> bool
+Elsa3.Models.Elsa3ConvertedNodePosition.NodeId.get -> string!
+Elsa3.Models.Elsa3ConvertedNodePosition.NodeId.init -> void
+Elsa3.Models.Elsa3ConvertedNodePosition.X.get -> double
+Elsa3.Models.Elsa3ConvertedNodePosition.X.init -> void
+Elsa3.Models.Elsa3ConvertedNodePosition.Y.get -> double
+Elsa3.Models.Elsa3ConvertedNodePosition.Y.init -> void
+Elsa3.Models.Elsa3DesignerMetadata
+Elsa3.Models.Elsa3DesignerMetadata.Elsa3DesignerMetadata() -> void
+Elsa3.Models.Elsa3DesignerMetadata.Position.get -> Elsa3.Models.Elsa3Position?
+Elsa3.Models.Elsa3DesignerMetadata.Position.set -> void
+Elsa3.Models.Elsa3DesignerMetadata.Size.get -> Elsa3.Models.Elsa3Size!
+Elsa3.Models.Elsa3DesignerMetadata.Size.set -> void
+Elsa3.Models.Elsa3Endpoint
+Elsa3.Models.Elsa3Endpoint.Activity.get -> string!
+Elsa3.Models.Elsa3Endpoint.Activity.set -> void
+Elsa3.Models.Elsa3Endpoint.Elsa3Endpoint() -> void
+Elsa3.Models.Elsa3Endpoint.Port.get -> string!
+Elsa3.Models.Elsa3Endpoint.Port.set -> void
+Elsa3.Models.Elsa3Expression
+Elsa3.Models.Elsa3Expression.Elsa3Expression() -> void
+Elsa3.Models.Elsa3Expression.Type.get -> string!
+Elsa3.Models.Elsa3Expression.Type.set -> void
+Elsa3.Models.Elsa3Expression.Value.get -> string!
+Elsa3.Models.Elsa3Expression.Value.set -> void
+Elsa3.Models.Elsa3MigrationCompatibility
+Elsa3.Models.Elsa3MigrationDiagnostic
+Elsa3.Models.Elsa3MigrationDiagnostic.Code.get -> string!
+Elsa3.Models.Elsa3MigrationDiagnostic.Cycle.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa3.Models.Elsa3MigrationDiagnostic.Elsa3MigrationDiagnostic(Elsa3.Models.Elsa3MigrationDiagnosticSeverity severity, string! code, string! message, string? path = null, string? guidance = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata = null, System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationPathSegment!>? pathSegments = null, System.Collections.Generic.IReadOnlyList<string!>? cycle = null) -> void
+Elsa3.Models.Elsa3MigrationDiagnostic.Guidance.get -> string?
+Elsa3.Models.Elsa3MigrationDiagnostic.IsError.get -> bool
+Elsa3.Models.Elsa3MigrationDiagnostic.Message.get -> string!
+Elsa3.Models.Elsa3MigrationDiagnostic.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa3.Models.Elsa3MigrationDiagnostic.Path.get -> string?
+Elsa3.Models.Elsa3MigrationDiagnostic.PathSegments.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationPathSegment!>!
+Elsa3.Models.Elsa3MigrationDiagnostic.Severity.get -> Elsa3.Models.Elsa3MigrationDiagnosticSeverity
+Elsa3.Models.Elsa3MigrationDiagnosticCodes
+Elsa3.Models.Elsa3MigrationDiagnosticMetadataKeys
+Elsa3.Models.Elsa3MigrationDiagnosticSeverity
+Elsa3.Models.Elsa3MigrationDiagnosticSeverity.Error = 2 -> Elsa3.Models.Elsa3MigrationDiagnosticSeverity
+Elsa3.Models.Elsa3MigrationDiagnosticSeverity.Info = 0 -> Elsa3.Models.Elsa3MigrationDiagnosticSeverity
+Elsa3.Models.Elsa3MigrationDiagnosticSeverity.Warning = 1 -> Elsa3.Models.Elsa3MigrationDiagnosticSeverity
+Elsa3.Models.Elsa3MigrationInputKind
+Elsa3.Models.Elsa3MigrationInputKind.WorkflowDefinitionExportJson = 0 -> Elsa3.Models.Elsa3MigrationInputKind
+Elsa3.Models.Elsa3MigrationInputKind.WorkflowDefinitionOriginalSource = 1 -> Elsa3.Models.Elsa3MigrationInputKind
+Elsa3.Models.Elsa3MigrationInputKind.WorkflowDefinitionStringDataRoot = 2 -> Elsa3.Models.Elsa3MigrationInputKind
+Elsa3.Models.Elsa3MigrationInputKind.WorkflowInstanceState = 3 -> Elsa3.Models.Elsa3MigrationInputKind
+Elsa3.Models.Elsa3MigrationPathSegment
+Elsa3.Models.Elsa3MigrationPathSegment.<Clone>$() -> Elsa3.Models.Elsa3MigrationPathSegment!
+Elsa3.Models.Elsa3MigrationPathSegment.Deconstruct(out Elsa3.Models.Elsa3MigrationPathSegmentKind Kind, out string! Identity, out string? Location) -> void
+Elsa3.Models.Elsa3MigrationPathSegment.Elsa3MigrationPathSegment(Elsa3.Models.Elsa3MigrationPathSegmentKind Kind, string! Identity, string? Location = null) -> void
+Elsa3.Models.Elsa3MigrationPathSegment.Equals(Elsa3.Models.Elsa3MigrationPathSegment? other) -> bool
+Elsa3.Models.Elsa3MigrationPathSegment.Identity.get -> string!
+Elsa3.Models.Elsa3MigrationPathSegment.Identity.init -> void
+Elsa3.Models.Elsa3MigrationPathSegment.Kind.get -> Elsa3.Models.Elsa3MigrationPathSegmentKind
+Elsa3.Models.Elsa3MigrationPathSegment.Kind.init -> void
+Elsa3.Models.Elsa3MigrationPathSegment.Location.get -> string?
+Elsa3.Models.Elsa3MigrationPathSegment.Location.init -> void
+Elsa3.Models.Elsa3MigrationPathSegmentKind
+Elsa3.Models.Elsa3MigrationPathSegmentKind.DependencySourceDefinition = 2 -> Elsa3.Models.Elsa3MigrationPathSegmentKind
+Elsa3.Models.Elsa3MigrationPathSegmentKind.DependencySourceVersion = 3 -> Elsa3.Models.Elsa3MigrationPathSegmentKind
+Elsa3.Models.Elsa3MigrationPathSegmentKind.Node = 1 -> Elsa3.Models.Elsa3MigrationPathSegmentKind
+Elsa3.Models.Elsa3MigrationPathSegmentKind.SourceVersion = 0 -> Elsa3.Models.Elsa3MigrationPathSegmentKind
+Elsa3.Models.Elsa3MigrationResult<T>
+Elsa3.Models.Elsa3MigrationResult<T>.Diagnostics.get -> System.Collections.Generic.IReadOnlyCollection<Elsa3.Models.Elsa3MigrationDiagnostic!>!
+Elsa3.Models.Elsa3MigrationResult<T>.Succeeded.get -> bool
+Elsa3.Models.Elsa3MigrationResult<T>.Value.get -> T?
+Elsa3.Models.Elsa3Position
+Elsa3.Models.Elsa3Position.Elsa3Position() -> void
+Elsa3.Models.Elsa3Position.X.get -> double
+Elsa3.Models.Elsa3Position.X.set -> void
+Elsa3.Models.Elsa3Position.Y.get -> double
+Elsa3.Models.Elsa3Position.Y.set -> void
+Elsa3.Models.Elsa3Size
+Elsa3.Models.Elsa3Size.Elsa3Size() -> void
+Elsa3.Models.Elsa3Size.Height.get -> double
+Elsa3.Models.Elsa3Size.Height.set -> void
+Elsa3.Models.Elsa3Size.Width.get -> double
+Elsa3.Models.Elsa3Size.Width.set -> void
+Elsa3.Models.Elsa3Variable
+Elsa3.Models.Elsa3Variable.Elsa3Variable() -> void
+Elsa3.Models.Elsa3Variable.Id.get -> string!
+Elsa3.Models.Elsa3Variable.Id.set -> void
+Elsa3.Models.Elsa3Variable.IsArray.get -> bool
+Elsa3.Models.Elsa3Variable.IsArray.set -> void
+Elsa3.Models.Elsa3Variable.Name.get -> string!
+Elsa3.Models.Elsa3Variable.Name.set -> void
+Elsa3.Models.Elsa3Variable.StorageDriverTypeName.get -> string?
+Elsa3.Models.Elsa3Variable.StorageDriverTypeName.set -> void
+Elsa3.Models.Elsa3Variable.TypeName.get -> string!
+Elsa3.Models.Elsa3Variable.TypeName.set -> void
+Elsa3.Models.Elsa3Variable.Value.get -> string?
+Elsa3.Models.Elsa3Variable.Value.set -> void
+Elsa3.Models.Elsa3WorkflowArgumentDefinition
+Elsa3.Models.Elsa3WorkflowArgumentDefinition.Category.get -> string?
+Elsa3.Models.Elsa3WorkflowArgumentDefinition.Category.set -> void
+Elsa3.Models.Elsa3WorkflowArgumentDefinition.Description.get -> string?
+Elsa3.Models.Elsa3WorkflowArgumentDefinition.Description.set -> void
+Elsa3.Models.Elsa3WorkflowArgumentDefinition.DisplayName.get -> string?
+Elsa3.Models.Elsa3WorkflowArgumentDefinition.DisplayName.set -> void
+Elsa3.Models.Elsa3WorkflowArgumentDefinition.Elsa3WorkflowArgumentDefinition() -> void
+Elsa3.Models.Elsa3WorkflowArgumentDefinition.Name.get -> string!
+Elsa3.Models.Elsa3WorkflowArgumentDefinition.Name.set -> void
+Elsa3.Models.Elsa3WorkflowArgumentDefinition.StorageDriverType.get -> string?
+Elsa3.Models.Elsa3WorkflowArgumentDefinition.StorageDriverType.set -> void
+Elsa3.Models.Elsa3WorkflowArgumentDefinition.Type.get -> string!
+Elsa3.Models.Elsa3WorkflowArgumentDefinition.Type.set -> void
+Elsa3.Models.Elsa3WorkflowArgumentDefinition.UiHint.get -> string?
+Elsa3.Models.Elsa3WorkflowArgumentDefinition.UiHint.set -> void
+Elsa3.Models.Elsa3WorkflowDefinition
+Elsa3.Models.Elsa3WorkflowDefinition.CreatedAt.get -> System.DateTimeOffset
+Elsa3.Models.Elsa3WorkflowDefinition.CreatedAt.set -> void
+Elsa3.Models.Elsa3WorkflowDefinition.CustomProperties.get -> System.Collections.Generic.IDictionary<string!, System.Text.Json.JsonElement>!
+Elsa3.Models.Elsa3WorkflowDefinition.CustomProperties.set -> void
+Elsa3.Models.Elsa3WorkflowDefinition.DefinitionId.get -> string!
+Elsa3.Models.Elsa3WorkflowDefinition.DefinitionId.set -> void
+Elsa3.Models.Elsa3WorkflowDefinition.Description.get -> string!
+Elsa3.Models.Elsa3WorkflowDefinition.Description.set -> void
+Elsa3.Models.Elsa3WorkflowDefinition.Elsa3WorkflowDefinition() -> void
+Elsa3.Models.Elsa3WorkflowDefinition.Id.get -> string!
+Elsa3.Models.Elsa3WorkflowDefinition.Id.set -> void
+Elsa3.Models.Elsa3WorkflowDefinition.Inputs.get -> System.Collections.Generic.IList<Elsa3.Models.Elsa3WorkflowArgumentDefinition!>!
+Elsa3.Models.Elsa3WorkflowDefinition.Inputs.set -> void
+Elsa3.Models.Elsa3WorkflowDefinition.IsLatest.get -> bool
+Elsa3.Models.Elsa3WorkflowDefinition.IsLatest.set -> void
+Elsa3.Models.Elsa3WorkflowDefinition.IsPublished.get -> bool
+Elsa3.Models.Elsa3WorkflowDefinition.IsPublished.set -> void
+Elsa3.Models.Elsa3WorkflowDefinition.IsReadonly.get -> bool
+Elsa3.Models.Elsa3WorkflowDefinition.IsReadonly.set -> void
+Elsa3.Models.Elsa3WorkflowDefinition.IsSystem.get -> bool
+Elsa3.Models.Elsa3WorkflowDefinition.IsSystem.set -> void
+Elsa3.Models.Elsa3WorkflowDefinition.Name.get -> string!
+Elsa3.Models.Elsa3WorkflowDefinition.Name.set -> void
+Elsa3.Models.Elsa3WorkflowDefinition.Options.get -> Elsa3.Models.Elsa3WorkflowOptions!
+Elsa3.Models.Elsa3WorkflowDefinition.Options.set -> void
+Elsa3.Models.Elsa3WorkflowDefinition.Outcomes.get -> System.Collections.Generic.IList<string!>!
+Elsa3.Models.Elsa3WorkflowDefinition.Outcomes.set -> void
+Elsa3.Models.Elsa3WorkflowDefinition.Outputs.get -> System.Collections.Generic.IList<Elsa3.Models.Elsa3WorkflowArgumentDefinition!>!
+Elsa3.Models.Elsa3WorkflowDefinition.Outputs.set -> void
+Elsa3.Models.Elsa3WorkflowDefinition.Root.get -> Elsa3.Models.Elsa3Activity!
+Elsa3.Models.Elsa3WorkflowDefinition.Root.set -> void
+Elsa3.Models.Elsa3WorkflowDefinition.ToolVersion.get -> string!
+Elsa3.Models.Elsa3WorkflowDefinition.ToolVersion.set -> void
+Elsa3.Models.Elsa3WorkflowDefinition.Variables.get -> System.Collections.Generic.IList<Elsa3.Models.Elsa3Variable!>!
+Elsa3.Models.Elsa3WorkflowDefinition.Variables.set -> void
+Elsa3.Models.Elsa3WorkflowDefinition.Version.get -> int
+Elsa3.Models.Elsa3WorkflowDefinition.Version.set -> void
+Elsa3.Models.Elsa3WorkflowDefinitionImportInput
+Elsa3.Models.Elsa3WorkflowDefinitionImportInput.Definition.get -> Elsa3.Models.Elsa3WorkflowDefinition!
+Elsa3.Models.Elsa3WorkflowDefinitionImportInput.Elsa3WorkflowDefinitionImportInput(Elsa3.Models.Elsa3MigrationInputKind inputKind, Elsa3.Models.Elsa3WorkflowDefinition! definition, string? sourceName = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata = null) -> void
+Elsa3.Models.Elsa3WorkflowDefinitionImportInput.InputKind.get -> Elsa3.Models.Elsa3MigrationInputKind
+Elsa3.Models.Elsa3WorkflowDefinitionImportInput.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa3.Models.Elsa3WorkflowDefinitionImportInput.SourceName.get -> string?
+Elsa3.Models.Elsa3WorkflowOptions
+Elsa3.Models.Elsa3WorkflowOptions.ActivationStrategyType.get -> string?
+Elsa3.Models.Elsa3WorkflowOptions.ActivationStrategyType.set -> void
+Elsa3.Models.Elsa3WorkflowOptions.ActivityCategory.get -> string?
+Elsa3.Models.Elsa3WorkflowOptions.ActivityCategory.set -> void
+Elsa3.Models.Elsa3WorkflowOptions.AutoUpdateConsumingWorkflows.get -> bool?
+Elsa3.Models.Elsa3WorkflowOptions.AutoUpdateConsumingWorkflows.set -> void
+Elsa3.Models.Elsa3WorkflowOptions.CommitStrategyName.get -> string?
+Elsa3.Models.Elsa3WorkflowOptions.CommitStrategyName.set -> void
+Elsa3.Models.Elsa3WorkflowOptions.Elsa3WorkflowOptions() -> void
+Elsa3.Models.Elsa3WorkflowOptions.IncidentStrategyType.get -> string?
+Elsa3.Models.Elsa3WorkflowOptions.IncidentStrategyType.set -> void
+Elsa3.Models.Elsa3WorkflowOptions.UsableAsActivity.get -> bool?
+Elsa3.Models.Elsa3WorkflowOptions.UsableAsActivity.set -> void
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.ActivationStrategyLimitsDiffer = "ELS3-BEHAVIOUR-ACTIVATION-STRATEGY-LIMITS-DIFFER" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.AmbiguousAlias = "ELS3-ACTIVITY-AMBIGUOUS-ALIAS" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.BreakStopsAtParallel = "ELS3-BEHAVIOUR-BREAK-STOPS-AT-PARALLEL" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.BulkDispatchCapped = "ELS3-BEHAVIOUR-BULK-DISPATCH-CAPPED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.BulkDispatchChildResultRead = "ELS3-ACTIVITY-BULK-DISPATCH-CHILD-RESULT-READ" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.BulkDispatchItemInputs = "ELS3-BEHAVIOUR-BULK-DISPATCH-ITEM-INPUTS" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.BulkDispatchOutcomeRoute = "ELS3-ACTIVITY-BULK-DISPATCH-OUTCOME-ROUTE" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.BulkDispatchOuterWrite = "ELS3-BEHAVIOUR-BULK-DISPATCH-OUTER-WRITE" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.BulkDispatchTargetComputed = "ELS3-BEHAVIOUR-BULK-DISPATCH-TARGET-COMPUTED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.BulkDispatchTargetUnknown = "ELS3-ACTIVITY-BULK-DISPATCH-TARGET-UNKNOWN" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried = "ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.ComputedOutcomeUndeclared = "ELS3-BEHAVIOUR-COMPUTED-OUTCOME-UNDECLARED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.ConsumersPinned = "ELS3-BEHAVIOUR-CONSUMERS-PINNED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved = "ELS3-BEHAVIOUR-DEAD-CONNECTION-REMOVED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.DispatchInputNames = "ELS3-BEHAVIOUR-DISPATCH-INPUT-NAMES" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.DispatchInputUndeclared = "ELS3-ACTIVITY-DISPATCH-INPUT-UNDECLARED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.DispatchTargetComputed = "ELS3-BEHAVIOUR-DISPATCH-TARGET-COMPUTED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.DuplicateInputBinding = "ELS3-ACTIVITY-DUPLICATE-INPUT-BINDING" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable = "ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.ForZeroStepFaults = "ELS3-BEHAVIOUR-FOR-ZERO-STEP-FAULTS" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.ForkWaitAnyCancellation = "ELS3-BEHAVIOUR-FORK-WAIT-ANY-CANCELLATION" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.FormPostNotParsed = "ELS3-BEHAVIOUR-FORM-POST-NOT-PARSED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.GraphConnectionInvalid = "ELS3-ACTIVITY-GRAPH-CONNECTION-INVALID" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.GraphConversionPending = "ELS3-ACTIVITY-GRAPH-CONVERSION-PENDING" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.GraphDuplicateNodeId = "ELS3-ACTIVITY-GRAPH-DUPLICATE-NODE-ID" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.GraphJoinUnsupported = "ELS3-ACTIVITY-GRAPH-JOIN-UNSUPPORTED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.GraphLoopUnsupported = "ELS3-ACTIVITY-GRAPH-LOOP-UNSUPPORTED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped = "ELS3-ACTIVITY-GRAPH-OUTCOME-UNMAPPED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.GraphStartAmbiguous = "ELS3-ACTIVITY-GRAPH-START-AMBIGUOUS" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.GraphStartTriggerMisplaced = "ELS3-ACTIVITY-GRAPH-START-TRIGGER-MISPLACED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.HttpAuthorizationLiteral = "ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.HttpContentTextOnly = "ELS3-BEHAVIOUR-HTTP-CONTENT-TEXT-ONLY" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.HttpParsedContentJson = "ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.HttpParsedContentText = "ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-TEXT" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.HttpResponseJsonVariant = "ELS3-BEHAVIOUR-HTTP-RESPONSE-JSON-VARIANT" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.HttpTimeoutUnknown = "ELS3-ACTIVITY-HTTP-TIMEOUT-UNKNOWN" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.LiteralDateInterpreted = "ELS3-LITERAL-DATE-INTERPRETED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.LiteralDateOffsetMissing = "ELS3-LITERAL-DATE-OFFSET-MISSING" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.LiteralDateWallClock = "ELS3-LITERAL-DATE-WALL-CLOCK" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.LiteralKeyAmbiguous = "ELS3-LITERAL-KEY-AMBIGUOUS" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.LiteralKeyRewritten = "ELS3-LITERAL-KEY-REWRITTEN" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.LogArgumentsByName = "ELS3-BEHAVIOUR-LOG-ARGUMENTS-BY-NAME" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.LogDestination = "ELS3-BEHAVIOUR-LOG-DESTINATION" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.LogPersistenceNotCarried = "ELS3-BEHAVIOUR-LOG-PERSISTENCE-NOT-CARRIED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.MemberSemanticsChanged = "ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.NestingTooDeep = "ELS3-ACTIVITY-NESTING-TOO-DEEP" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.NoCounterpart = "ELS3-ACTIVITY-NO-COUNTERPART" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.NullPolicies = "ELS3-NULL-POLICIES" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.NullTakesElsa4Default = "ELS3-BEHAVIOUR-NULL-TAKES-ELSA4-DEFAULT" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.NullUnconvertible = "ELS3-ACTIVITY-NULL-UNCONVERTIBLE" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.OutcomeUndeclared = "ELS3-BEHAVIOUR-OUTCOME-UNDECLARED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.OutcomeUnreached = "ELS3-BEHAVIOUR-OUTCOME-UNREACHED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.OutputNotRepresentable = "ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.ParallelForEachBounded = "ELS3-BEHAVIOUR-PARALLEL-FOREACH-BOUNDED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.ParallelForEachNoBody = "ELS3-BEHAVIOUR-PARALLEL-FOREACH-NO-BODY" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.RemovedInputBound = "ELS3-ACTIVITY-REMOVED-INPUT-BOUND" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.RequestSizeNoOutcome = "ELS3-BEHAVIOUR-REQUEST-SIZE-NO-OUTCOME" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.RequiredInputUnbound = "ELS3-ACTIVITY-REQUIRED-INPUT-UNBOUND" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.ReusableFinishUnsupported = "ELS3-ACTIVITY-REUSABLE-FINISH-UNSUPPORTED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.ReusableUndeclaredOutput = "ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.RunAsynchronouslyNotCarried = "ELS3-BEHAVIOUR-RUN-ASYNCHRONOUSLY-NOT-CARRIED" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.StructureUnreadable = "ELS3-ACTIVITY-STRUCTURE-UNREADABLE" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.SwitchModeAtRunTime = "ELS3-BEHAVIOUR-SWITCH-MODE-AT-RUN-TIME" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.UnknownMember = "ELS3-ACTIVITY-UNKNOWN-MEMBER" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.UnmappedType = "ELS3-ACTIVITY-UNMAPPED-TYPE" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.UnsupportedMode = "ELS3-ACTIVITY-UNSUPPORTED-MODE" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.UploadAboveInline = "ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.ValueOutsideContract = "ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.VariableValueUnconvertible = "ELS3-ACTIVITY-VARIABLE-VALUE-UNCONVERTIBLE" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.VersionUnavailable = "ELS3-ACTIVITY-VERSION-UNAVAILABLE" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.WaitedChildCancelledWithParent = "ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.WhilePersistedCondition = "ELS3-BEHAVIOUR-WHILE-PERSISTED-CONDITION" -> string!
+const Elsa3.Models.Elsa3ActivityDiagnosticCodes.WorkflowOptionUnsupported = "ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED" -> string!
+const Elsa3.Models.Elsa3MigrationDiagnosticCodes.DefinitionMappingFailed = "ELS3-MIGRATION-DEFINITION-MAPPING-FAILED" -> string!
+const Elsa3.Models.Elsa3MigrationDiagnosticCodes.LiveInstanceResumeUnsupported = "ELS3-MIGRATION-LIVE-INSTANCE-UNSUPPORTED" -> string!
+const Elsa3.Models.Elsa3MigrationDiagnosticCodes.UnsupportedInputKind = "ELS3-MIGRATION-UNSUPPORTED-INPUT" -> string!
+const Elsa3.Models.Elsa3MigrationDiagnosticMetadataKeys.ComponentName = "ComponentName" -> string!
+override Elsa3.Models.Elsa3ConvertedNodePosition.Equals(object? obj) -> bool
+override Elsa3.Models.Elsa3ConvertedNodePosition.GetHashCode() -> int
+override Elsa3.Models.Elsa3ConvertedNodePosition.ToString() -> string!
+override Elsa3.Models.Elsa3MigrationPathSegment.Equals(object? obj) -> bool
+override Elsa3.Models.Elsa3MigrationPathSegment.GetHashCode() -> int
+override Elsa3.Models.Elsa3MigrationPathSegment.ToString() -> string!
+static Elsa3.Models.Elsa3ActivityTree.Enumerate(Elsa3.Models.Elsa3Activity? root, System.Text.Json.JsonSerializerOptions! options) -> System.Collections.Generic.IEnumerable<(Elsa3.Models.Elsa3Activity! Activity, string! Path, bool IsRoot)>!
+static Elsa3.Models.Elsa3ConvertedNodePosition.operator !=(Elsa3.Models.Elsa3ConvertedNodePosition? left, Elsa3.Models.Elsa3ConvertedNodePosition? right) -> bool
+static Elsa3.Models.Elsa3ConvertedNodePosition.operator ==(Elsa3.Models.Elsa3ConvertedNodePosition? left, Elsa3.Models.Elsa3ConvertedNodePosition? right) -> bool
+static Elsa3.Models.Elsa3MigrationCompatibility.IsAuthoredDefinitionInput(Elsa3.Models.Elsa3MigrationInputKind inputKind) -> bool
+static Elsa3.Models.Elsa3MigrationCompatibility.IsLiveInstanceStateInput(Elsa3.Models.Elsa3MigrationInputKind inputKind) -> bool
+static Elsa3.Models.Elsa3MigrationCompatibility.RejectLiveInstanceResume<T>(string? sourceName = null) -> Elsa3.Models.Elsa3MigrationResult<T!>!
+static Elsa3.Models.Elsa3MigrationCompatibility.RejectUnsupportedInputKind<T>(Elsa3.Models.Elsa3MigrationInputKind inputKind, string? sourceName = null) -> Elsa3.Models.Elsa3MigrationResult<T!>!
+static Elsa3.Models.Elsa3MigrationPathSegment.operator !=(Elsa3.Models.Elsa3MigrationPathSegment? left, Elsa3.Models.Elsa3MigrationPathSegment? right) -> bool
+static Elsa3.Models.Elsa3MigrationPathSegment.operator ==(Elsa3.Models.Elsa3MigrationPathSegment? left, Elsa3.Models.Elsa3MigrationPathSegment? right) -> bool
+static Elsa3.Models.Elsa3MigrationResult<T>.Failure(System.Collections.Generic.IEnumerable<Elsa3.Models.Elsa3MigrationDiagnostic!>! diagnostics) -> Elsa3.Models.Elsa3MigrationResult<T!>!
+static Elsa3.Models.Elsa3MigrationResult<T>.Failure(params Elsa3.Models.Elsa3MigrationDiagnostic![]! diagnostics) -> Elsa3.Models.Elsa3MigrationResult<T!>!
+static Elsa3.Models.Elsa3MigrationResult<T>.Success(T! value, System.Collections.Generic.IEnumerable<Elsa3.Models.Elsa3MigrationDiagnostic!>? diagnostics = null) -> Elsa3.Models.Elsa3MigrationResult<T!>!

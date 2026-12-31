@@ -1,0 +1,27 @@
+#nullable enable
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.<Clone>$() -> Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Deconstruct(out string! Workflow, out string! Definition, out bool Suspended, out string? SubStatus, out System.DateTimeOffset? StartedAt) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Definition.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Definition.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Ephemeral.get -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Ephemeral.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Equals(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader? other) -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.History.get -> Elsa.Actors.Core.History
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.History.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Model.get -> string?
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Model.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.StartedAt.get -> System.DateTimeOffset?
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.StartedAt.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.SubStatus.get -> string?
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.SubStatus.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Suspended.get -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Suspended.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Workflow.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Workflow.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.WorkflowRunHeader(string! Workflow, string! Definition, bool Suspended, string? SubStatus, System.DateTimeOffset? StartedAt) -> void
+override Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.ToString() -> string!
+static Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.operator !=(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader? left, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader? right) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.operator ==(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader? left, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader? right) -> bool

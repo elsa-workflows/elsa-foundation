@@ -1,13 +1,11 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
-import { activityDataSupport, attachActivityDataJson, wireIdentity, type Binding, type Capture, type Created, type State } from "./activityDataJourneySupport";
+import { activityDataSupport, attachActivityDataJson, wireIdentity, type Binding, type Capture, type Created } from "./activityDataJourneySupport";
+import { chooseFieldAction } from "../fieldMenu";
+import { expectSaved } from "../workflowEditor";
 
 type Parameter = { kind: string; [key: string]: unknown };
 type Definition = { language: string; source: string; resultType: { alias: string; collectionKind?: string }; parameters: Record<string, Parameter>;
   options: unknown; capabilityProfile: string; metadata?: unknown; [field: string]: unknown };
-type Context = { request: { definitionId: string; nodeId: string; inputKey: string; documentRevision: string; expectedSnapshotHash?: string; snapshot: State;
-  query?: { expressionType?: string; parameterSource?: Parameter; memberPath?: string[] } };
-  response: { state: string; documentRevision: string; snapshotHash: string; analysis?: { expressionParametersEnabled?: boolean; expressionType?: string; memberReadsEnabled?: boolean;
-    sources: { parameterSource?: Parameter; parameterPath?: string[] }[] } } };
 
 /** Actual installed adapters → portable carrier → save/Code Apply → publish → committed consumer input. */
 export async function activityExpressionInsertionJourney(page: Page, info: TestInfo, capture: Capture,
@@ -19,15 +17,9 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   // Owner decision (17 Nov): with member reads off, expression insertion offers whole values only, as the
   // native chooser does. The author writes the same member access by hand, so the expression and its result match normal.
   const wholeOnly = composition === "member-reads-off";
-  const contexts: Context[] = [], pending: Promise<void>[] = [], insertions: unknown[] = [];
-  page.on("response", response => {
-    if (response.ok() && response.url().includes("/design/workflows/activity-data/context"))
-      pending.push((async () => { contexts.push({ request: response.request().postDataJSON(), response: await response.json() }); })());
-  });
-  registerCleanup(async () => {
-    await Promise.all(pending);
-    await attachActivityDataJson(info, "expression-data-proof.json", { sourceSha: process.env.UX_SOURCE_SHA, syntax, composition, contexts, insertions });
-  });
+  const { contexts, settleContext } = s;
+  const insertions: unknown[] = [];
+  registerCleanup(() => attachActivityDataJson(info, "expression-data-proof.json", { sourceSha: process.env.UX_SOURCE_SHA, syntax, composition, contexts, insertions }));
   const producerVersion = await s.version("Fixture.GetCustomer");
   const declared = { referenceKey: "suffix-key", name: "suffix", displayName: "Suffix", category: null,
     type: { alias: "String", collectionKind: "Single" }, storageDriverType: null, isNullable: false, isRequired: true };
@@ -38,14 +30,17 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     [declared], [variable], [s.observedOutput]);
   expect(await s.stored(created), "The expression starts as an unfinished draft").toEqual({ expressionType: syntax, value: "" });
   const button = () => page.getByRole("button", { name: "Insert data", exact: true });
-  const chooser = () => page.getByRole("dialog", { name: "Choose data for Text", exact: true });
+  // The large editor keeps the data beside the code; the compact one opens it from a button.
+  const expanded = page.getByRole("dialog", { name: "Text", exact: true });
+  let large = false;
+  const chooser = () => large ? expanded.getByRole("region", { name: "Data", exact: true }) : page.getByRole("dialog", { name: "Choose data for Text", exact: true });
   const content = () => page.locator(".cm-content");
   // Where the end of an editor's last line sits in its scroller: whether the line overflows it, and whether the end shows.
   const lineEnd = (editor: Locator) => editor.evaluate(element => {
     const scroller = element.closest(".cm-scroller")!, box = scroller.getBoundingClientRect(), range = document.createRange();
     range.selectNodeContents(element.querySelector(".cm-line:last-child")!);
-    const end = range.getBoundingClientRect().right;
-    return { overflows: scroller.scrollWidth > scroller.clientWidth, endVisible: end > box.left && end <= box.right + 0.5 };
+    const end = [...range.getClientRects()].at(-1)!;
+    return { overflows: scroller.scrollWidth > scroller.clientWidth, endVisible: end.right > box.left && end.right <= box.right + 0.5 && end.bottom <= box.bottom + 0.5 };
   });
   // #6387: opened from the compact editor, the chooser sits above or below its source line and never covers it.
   async function chooserClearOfSourceLine() {
@@ -53,19 +48,19 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
       // The popover box is the dialog panel's parent; the panel itself scrolls inside it and can be taller.
       const line = await page.locator(".studio-code-editor-compact:has(.wf-expression-insert-data) .cm-editor").boundingBox(),
         panel = await chooser().locator("xpath=..").boundingBox();
-      return !!line && !!panel && (panel.y + panel.height <= line.y + 0.5 || panel.y >= line.y + line.height - 0.5);
+      return !!line && !!panel && (panel.y + panel.height <= line.y + 0.5 || panel.y >= line.y + line.height - 0.5 || panel.x + panel.width <= line.x + 0.5);
     }, { message: "Choose data leaves the compact source line visible" }).toBe(true);
   }
   const value = async () => (await s.stored(created))?.value as Definition;
   const source = async () => { const stored = (await s.stored(created))?.value; return typeof stored === "string" ? stored : (stored as Definition).source; };
   async function settled(expected: string) {
     await expect.poll(source).toBe(expected);
-    await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+    await expectSaved(page);
   }
   async function openChooser() {
     await button().press("Enter");
     await expect(chooser().getByRole("option").first()).toBeFocused();
-    if (await button().evaluate(element => !!element.closest(".studio-code-editor-compact"))) await chooserClearOfSourceLine();
+    await chooserClearOfSourceLine();
   }
   async function noMemberNavigation() {
     await expect(chooser().getByRole("option").first()).toBeVisible();
@@ -75,14 +70,18 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     await expect(chooser().getByRole("textbox", { name: "Member name", exact: true })).toHaveCount(0);
   }
   async function insert(alias: string, path: string[], action: () => Promise<void>, expectedSource: string) {
-    const before = await s.stored(created), start = contexts.length;
-    await openChooser(); await action();
-    await expect(chooser()).toHaveCount(0); await expect(content()).toBeFocused(); await settled(expectedSource); await Promise.all(pending);
+    const before = await s.stored(created);
+    await settleContext();
+    const start = contexts.length;
+    if (!large) await openChooser();
+    await action();
+    if (!large) await expect(chooser()).toHaveCount(0);
+    await expect(content()).toBeFocused(); await settled(expectedSource); await settleContext();
     const after = await s.stored(created), definition = after!.value as Definition, bound = definition.parameters[alias];
     const admission = contexts.slice(start).find(item => item.request.definitionId === created.definition.id && item.request.nodeId === "consumer" && item.request.inputKey === "text" &&
       item.request.query?.expressionType === syntax && wireIdentity(item.request.query.memberPath ?? []) === wireIdentity(path) &&
       wireIdentity(item.request.query.parameterSource) === wireIdentity(bound) && ["supported", "empty"].includes(item.response.state) &&
-      item.request.documentRevision === item.response.documentRevision && item.request.expectedSnapshotHash === item.response.snapshotHash &&
+      item.request.documentRevision === item.response.documentRevision && !!item.request.expectedSnapshotHash && item.request.expectedSnapshotHash === item.response.snapshotHash &&
       item.response.analysis?.expressionParametersEnabled === true && item.response.analysis.expressionType === syntax &&
       item.response.analysis.sources.some(offer => wireIdentity(offer.parameterSource) === wireIdentity(bound) && wireIdentity(offer.parameterPath) === wireIdentity(path)));
     expect(admission, "Fresh exact canonical parameter/path offer for the pre-insertion snapshot").toBeTruthy();
@@ -102,7 +101,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   let text = wholeOnly ? "args.data" : syntax === "JavaScript" ? 'args.data["customerId"]' : '{{ data["customerId"] }}';
   await insert("data", wholeOnly ? [] : ["customerId"], async () => {
     // Choosing the Customer object inserts it whole when member reads are off; no member view opens.
-    await chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: /› Customer$/ }) }).press("Enter");
+    await chooser().getByRole("option", { name: /^Customer\b/ }).press("Enter");
     if (!wholeOnly) await chooser().getByRole("option", { name: /^customerId/ }).press("Enter");
   }, text);
   expect((await value()).parameters.data).toMatchObject({ kind: "ActivityResult", producerNodeId: "producer", projectionKey: "Customer" });
@@ -113,8 +112,15 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   await s.history(created, before, selected); await capture(page, info, "expression-history");
   // Expanding really unmounts the compact editor. Its parked session owns the cursor/history continuity.
   await page.getByRole("button", { name: "Open expanded Text editor", exact: true }).click();
-  const expanded = page.getByRole("dialog", { name: "Text", exact: true });
+  large = true;
   await expect(expanded.locator(".cm-content")).toBeFocused();
+  // The syntax picker opens above the editor dialog, and Escape closes it before the dialog.
+  const syntaxPicker = expanded.getByRole("button", { name: "Text expression syntax", exact: true }), otherSyntax = page.getByRole("option", { name: "Literal", exact: true });
+  await syntaxPicker.click(); await otherSyntax.click({ trial: true }); await capture(page, info, "expression-expanded-syntax");
+  await page.keyboard.press("Escape"); await expect(otherSyntax).toHaveCount(0); await expect(syntaxPicker).toBeFocused();
+  await expect(button()).toHaveCount(0); await chooser().getByRole("option").first().click({ trial: true }); await capture(page, info, "expression-expanded-sources");
+  // The caret is still where the insertion left it: in Liquid that is before the closing " }}", where a filter goes.
+  await expect(expanded).toBeVisible(); await content().focus();
   if (syntax === "JavaScript") {
     const typed = `${wholeOnly ? '["customerId"]' : ""}.toUpperCase() + "-" + `;
     await page.keyboard.insertText(typed); text += typed;
@@ -125,10 +131,8 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   text += syntax === "JavaScript" ? "args.data2" : "{{ data2 }}";
   await insert("data2", [], async () => {
     if (wholeOnly) await noMemberNavigation();
+    // Text has no parts, so one choice inserts it.
     await chooser().getByRole("group", { name: "Workflow inputs", exact: true }).getByRole("option", { name: /Suffix/ }).press("Enter");
-    if (wholeOnly) return;
-    const whole = chooser().getByRole("button", { name: "Use whole value", exact: true });
-    await expect(whole).toBeEnabled(); await whole.press("Enter");
   }, text);
   expect((await value()).parameters.data2).toEqual({ kind: "WorkflowRequest", memberKey: "suffix", path: null });
   const suffixAfter = await s.stored(created);
@@ -145,6 +149,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     .toMatchObject(page.viewportSize()!.width < 768 ? { overflows: true, endVisible: true } : { endVisible: true });
   await capture(page, info, "expression-expanded");
   await expanded.getByRole("button", { name: "Close Text editor", exact: true }).click();
+  large = false;
   await expect(expanded).toHaveCount(0); await expect(page.getByRole("button", { name: "Open expanded Text editor", exact: true })).toBeFocused();
   const preview = page.locator(".studio-code-editor-preview"); if (await preview.isVisible()) await preview.click();
   await expect(content()).toBeFocused(); await content().press("ControlOrMeta+End");
@@ -169,11 +174,10 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     await chooserClearOfSourceLine(); await capture(page, info, "expression-escaped-member");
     await chooser().getByRole("button", { name: "Use this value", exact: true }).press("Enter");
   }, text);
-  // #4741: the compact line reveals the end of the insertion, Liquid's " }}" after the caret included. It is not clipped
-  // by the scroller or left under the field's syntax and expand buttons. The line must overflow the field, so the check
-  // depends on the scroll and not on a line that fits.
-  await expect.poll(() => lineEnd(content()), { message: "The end of the inserted text is visible in the overflowing compact editor" })
-    .toEqual({ overflows: true, endVisible: true });
+  // #4741: the compact editor shows the end of the insertion, Liquid's " }}" after the caret included. Its text wraps
+  // clear of the syntax picker instead of scrolling sideways.
+  await expect.poll(() => lineEnd(content()), { message: "The end of the inserted text is visible in the compact editor" })
+    .toEqual({ overflows: false, endVisible: true });
   if (wholeOnly) { await page.keyboard.insertText('["a.b"][""]'); text += '["a.b"][""]'; await settled(text); }
   expect((await value()).parameters.escapedPayload).toEqual({ kind: "Variable", declaringScopeNodeId: "workflow", variableKey: "escaped-payload" });
   expect(Object.keys((await value()).parameters)).toEqual(["data", "data2", "escapedPayload"]);
@@ -222,12 +226,12 @@ export async function expressionModulePreservationJourney(page: Page, info: Test
   }
   // Measure the same real source capability/menu/descriptors/graph as the existing basic native mapping control.
   const producer = { nodeId: "producer", activityVersionId: await s.version("Fixture.GetCustomer"), inputs: [], outputs: [] };
-  const native = await s.seed("missing modules native control", s.root([producer, s.line()])); await s.open(native); await s.trigger().click();
+  const native = await s.seed("missing modules native control", s.root([producer, s.line()])); await s.open(native); await chooseFieldAction(page, "Text", "Choose data…");
   await expect(s.chooser().getByRole("option").first()).toBeFocused(); await capture(page, info, "missing-native-control");
   // The open chooser covers the syntax menu that assertComposition opens in minimal composition. Close it first.
-  await page.keyboard.press("Escape"); await expect(s.chooser()).toHaveCount(0); await expect(s.trigger()).toBeFocused();
+  await page.keyboard.press("Escape"); await expect(s.chooser()).toHaveCount(0); await expect(s.menu()).toBeFocused();
   await s.assertComposition("Activity output…");
-  const viewport = page.viewportSize()!; await page.setViewportSize({ width: 320, height: 900 }); await s.open(native); await s.trigger().click();
+  const viewport = page.viewportSize()!; await page.setViewportSize({ width: 320, height: 900 }); await s.open(native); await chooseFieldAction(page, "Text", "Choose data…");
   await expect(s.chooser().getByRole("option").first()).toBeFocused(); await capture(page, info, "missing-320");
-  await page.keyboard.press("Escape"); await expect(s.trigger()).toBeFocused(); await page.setViewportSize(viewport);
+  await page.keyboard.press("Escape"); await expect(s.menu()).toBeFocused(); await page.setViewportSize(viewport);
 }

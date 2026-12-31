@@ -1,0 +1,7 @@
+#nullable enable
+Elsa.Agent.Api.AgentApiFeature
+Elsa.Agent.Api.AgentApiFeature.AgentApiFeature() -> void
+MinimalEndpoints.Generated.ElsaAgentApiEndpoints
+static MinimalEndpoints.Generated.ElsaAgentApiEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!
+virtual Elsa.Agent.Api.AgentApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+virtual Elsa.Agent.Api.AgentApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void

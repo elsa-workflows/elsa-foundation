@@ -1,7 +1,9 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { writeFileSync } from "node:fs";
+import { chooseFieldAction, fieldMenu } from "../fieldMenu";
 import { studioBackendLink } from "./studioBackendLink";
 import { executeWorkflow } from "./executeWorkflow.mjs";
+import { activityEditorViews, closeSidePanels, expectSaved, issuesToggle, openContractMember, openInspector, openIssues, reviewPublication } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[]; intrinsic?: unknown; structure?: { kind: string; schemaVersion: string; payload: { activities: Node[]; variables: unknown[] } } };
@@ -39,18 +41,16 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   const route = studioBackendLink(page, `/workflows/activity-definitions?definition=${created.definition.definitionId}&section=editor&draft=${created.draft.draftId}`);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(route);
-  const views = page.getByRole("tablist", { name: "Activity Definition authoring views" });
+  const views = activityEditorViews(page);
   const row = () => page.locator('.wf-sequence-step[data-id="set-sum"]');
   const target = () => page.getByRole("combobox", { name: "Output Name", exact: true });
   // Author a real reusable input default, then deliberately omit this input in the caller.
   await views.getByRole("tab", { name: /^Inputs/ }).click();
-  await page.getByRole("button", { name: "Edit input A", exact: true }).click();
-  const input = page.locator("section[data-contract-kind='input'][data-contract-reference-key='a']");
-  await input.getByRole("checkbox", { name: "A required", exact: true }).uncheck();
+  const { row: inputRow, details: input } = await openContractMember(page, "input", "A");
+  await inputRow.getByRole("checkbox", { name: "A required", exact: true }).uncheck();
   await input.getByRole("combobox", { name: "Default", exact: true }).selectOption("literal");
-  await input.getByRole("textbox", { name: "Value", exact: true }).fill("19.25");
-  await input.getByRole("button", { name: "Apply default", exact: true }).click();
-  await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+  await input.getByRole("textbox", { name: "Default value", exact: true }).fill("19.25");
+  await expectSaved(page);
   await capture(page, info, "set-output-input-default");
   const inputSaved = await api<{ contract: { inputs: unknown[] } }>(`/design/activities/drafts/${created.draft.draftId}`);
   expect(inputSaved.contract.inputs).toContainEqual(expect.objectContaining({ referenceKey: "a", isRequired: false, default: expect.objectContaining({ syntax: "Literal", value: 19.25 }) }));
@@ -69,7 +69,7 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   await outputName.fill("Sum"); await outputName.press("Enter");
   await page.getByRole("combobox", { name: "Type", exact: true }).selectOption("Double");
   await page.getByRole("checkbox", { name: "Sum required", exact: true }).check();
-  await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+  await expectSaved(page);
   await capture(page, info, "set-output-declaration");
   await views.getByRole("tab", { name: "Designer", exact: true }).click();
   await row().click();
@@ -79,31 +79,35 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   await target().press("s"); await target().press("Enter");
   await expect(target()).toHaveValue("Sum");
   const value = page.getByRole("group", { name: "Value property", exact: true });
-  const conversion = value.getByRole("button", { name: /^Value conversion:.*→ Double\)$/ });
-  await expect(conversion).toBeVisible();
+  const expectConversionToDouble = async () => {
+    await fieldMenu(page, "Value").click();
+    await expect(page.getByRole("menuitem", { name: "Show conversion", exact: true })).toContainText("→ Double");
+    await page.keyboard.press("Escape");
+  };
+  await expectConversionToDouble();
   await value.getByRole("button", { name: /^Value expression syntax:/ }).click();
   await page.getByRole("listbox", { name: "Value expression syntax" }).getByRole("option", { name: "JavaScript", exact: true }).click();
   const expression = page.getByRole("textbox", { name: "JavaScript expression", exact: true });
   await expect(expression).toBeFocused();
   await expression.fill("args.A + args.B");
-  await value.getByRole("button", { name: "Activity input bindings", exact: true }).click();
+  await chooseFieldAction(page, "Value", "Show activity input bindings");
   const inputBindings = value.getByRole("combobox", { name: "Bind as JavaScript argument", exact: true });
   await inputBindings.selectOption("A"); await inputBindings.selectOption("B");
   await expect(value.getByRole("list", { name: "Bound activity inputs", exact: true })).toContainText("args.A");
   await expect(value.getByRole("list", { name: "Bound activity inputs", exact: true })).toContainText("args.B");
-  await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+  await expectSaved(page);
   await capture(page, info, "set-output-expression");
   await page.reload(); await row().click();
   await expect(target()).toHaveValue("Sum");
   await page.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true }).click();
   await expect(expression).toHaveText("args.A + args.B");
-  await expect(conversion).toBeVisible();
+  await expectConversionToDouble();
   await views.getByRole("tab", { name: /^Outputs/ }).click();
   const outputTechnicalName = page.locator("tr[data-contract-row-kind='output'] input[data-contract-field='name']");
   await outputTechnicalName.fill("RenamedSum");
   await expect(outputTechnicalName).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+  await expectSaved(page);
   await views.getByRole("tab", { name: "Designer", exact: true }).click(); await row().click();
   await expect(target()).toHaveAttribute("aria-invalid", "true");
   await capture(page, info, "set-output-removed-target");
@@ -111,16 +115,14 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   await outputTechnicalName.fill("Sum");
   await expect(outputTechnicalName).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+  await expectSaved(page);
   await views.getByRole("tab", { name: "Designer", exact: true }).click(); await row().click();
   await expect(target()).toHaveAttribute("aria-invalid", "false");
   await page.setViewportSize(viewport);
-  if (viewport.width < 600) await page.getByRole("button", { name: "Expand inspector panel", exact: true }).press("Enter");
+  await openInspector(page);
   await target().scrollIntoViewIfNeeded();
   await capture(page, info, "set-output-reopened");
-  // At phone width the inspector is an intentional full-workbench sheet. Use its Back to
-  // canvas action before selecting the authoring tabs, rather than clicking hidden controls.
-  if (viewport.width < 600) await page.getByRole("button", { name: "Back to canvas", exact: true }).click();
+  if (viewport.width < 600) await closeSidePanels(page);
   const valueSource = page.getByRole("region", { name: "Value source for Sum", exact: true });
   const revealOutputSource = async () => {
     if (!await valueSource.isVisible())
@@ -145,23 +147,20 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   await page.reload(); await views.getByRole("tab", { name: /^Outputs/ }).click();
   await revealOutputSource();
   await expect(page.getByText("This output also has a Set Output assignment. Remove this connection or the assignment before publishing.", { exact: true })).toBeVisible();
-  await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
-  const rejectedReview = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/publication-preflight"));
-  await page.getByRole("button", { name: "Review & publish", exact: true }).click();
-  const rejected = await (await rejectedReview).json();
-  expect(rejected.isPublishable).toBe(false);
-  expect(rejected.diagnostics.some((item: { code: string }) => item.code === "activity.graph.set-output-mapping-conflict")).toBe(true);
-  proof.rejectedConflict = rejected;
-  const review = page.getByRole("dialog", { name: "Review & publish", exact: true });
-  await expect(review.getByRole("button", { name: /^Publish / })).toBeDisabled();
-  await expect(review).toContainText("Set Output");
-  await expect(review).toContainText(/Remove|remove/);
-  await capture(page, info, "set-output-conflict-review");
-  await review.getByRole("button", { name: "Return to editor", exact: true }).click();
+  await expectSaved(page);
+  // The error keeps the activity from being published and leads to its place.
+  const issues = await openIssues(page);
+  await expect(issues).toContainText("Set Output");
+  await expect(issues).toContainText(/Remove|remove/);
+  await reviewPublication(page);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(issues.getByRole("button").first()).toBeFocused();
+  await capture(page, info, "set-output-conflict");
+  await issuesToggle(page).click();
   await revealOutputSource();
   await valueSource.getByRole("button", { name: "Remove connection", exact: true }).click();
   await expect(page.getByText("Assigned by Set Output in the designer.", { exact: true })).toBeVisible();
-  await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+  await expectSaved(page);
   await valueSource.scrollIntoViewIfNeeded();
   await capture(page, info, "set-output-conflict-repaired");
   const saved = await api<Draft>(`/design/activities/drafts/${created.draft.draftId}`);
@@ -177,9 +176,9 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   expect(preflight.isPublishable, JSON.stringify(preflight.diagnostics)).toBe(true);
   const publication = await api<{ outcome: { definitionVersionId: string } }>(`/design/activities/drafts/${saved.draftId}/publish`, "POST", { expectedDraftRevision: saved.revision, expectedDefinitionHeadVersionId: preflight.definitionHeadVersionId, version: preflight.minimumVersion, reviewToken: preflight.reviewToken, idempotencyKey: crypto.randomUUID() });
   await page.goto(route); await row().click();
-  if (viewport.width < 600) await page.getByRole("button", { name: "Expand inspector panel", exact: true }).press("Enter");
-  await expect(target()).toHaveValue("Sum"); await expect(target()).toBeDisabled();
-  await target().scrollIntoViewIfNeeded(); await capture(page, info, "set-output-readonly");
+  await openInspector(page);
+  await expect(target()).toHaveValue("Sum");
+  await target().scrollIntoViewIfNeeded(); await capture(page, info, "set-output-published");
   const variable = { referenceKey: "captured", declaringScopeId: "workflow" };
   const caller = await api<{ definition: { id: string }; draft: { id: string } }>("/design/workflows/definitions", "POST", {
     name: `Caller ${info.project.name} ${Date.now()}`,
@@ -196,7 +195,7 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   type CallerRun = {
     instance: {
       status: string;
-      blockingIncidentCount?: number;
+      needsAttention: boolean;
       workflowExecutionId: string;
       artifactId: string;
       definitionId: string;
@@ -211,11 +210,11 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   try {
     for (;;) {
       const response = await page.request.get(backend + runtimeRoute);
-      // An accepted Actor start may still be waiting for its first durable commit.
+      // An accepted engine start may still be waiting for its first durable commit.
       if (response.status() !== 404) {
         expect(response.status(), `GET ${runtimeRoute}`).toBe(200);
         completed = await response.json() as CallerRun;
-        expect(completed.instance.blockingIncidentCount ?? 0, JSON.stringify(completed.incidents)).toBe(0);
+        expect(completed.instance.needsAttention, JSON.stringify(completed.incidents)).toBe(false);
         if (completed.instance.status === "Completed") break;
       }
       expect(Date.now(), `Caller did not complete: ${JSON.stringify(completed)}`).toBeLessThan(deadline);

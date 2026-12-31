@@ -1,0 +1,50 @@
+.activity-availability-filters, .activity-availability-sets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--studio-space-2) var(--studio-space-4);
+}
+.activity-availability-filters { align-items: center; }
+
+.activity-availability-missing .studio-list-row-title { overflow-wrap: anywhere; white-space: normal; }
+
+.activity-availability-group > header {
+  padding-block: var(--studio-space-2);
+  font-weight: 600;
+}
+
+.activity-availability-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--studio-space-1) var(--studio-space-2);
+  padding-block: var(--studio-space-2);
+  border-block-start: 1px solid var(--studio-border);
+}
+.activity-availability-row > .studio-choice-field { align-items: center; overflow-wrap: anywhere; }
+.activity-availability-row > .studio-choice-field > input { align-self: center; margin-block-start: 0; }
+.activity-availability-row > .studio-choice-field > span { display: flex; align-items: center; gap: var(--studio-space-2); min-width: 0; }
+.activity-availability-row > .studio-icon-button { grid-column: 3; }
+.activity-availability-row > :is(p, div) {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.activity-availability-row > p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+}
+/* A reason always shows in full, a description once its details are open. */
+.activity-availability-row > p:is([data-blocked], :has(+ div)) { -webkit-line-clamp: none; }
+.activity-availability-row > p:empty { display: none; }
+.activity-availability-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--studio-space-2); }
+.activity-availability-row pre { overflow-x: auto; }
+
+@media (width <= 30rem) {
+  .activity-availability-row > .studio-status-chip { grid-row: 2; grid-column: 1 / -1; justify-self: start; }
+  .activity-availability-row > .studio-icon-button { grid-row: 1; }
+}

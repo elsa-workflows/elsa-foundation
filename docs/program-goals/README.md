@@ -38,11 +38,9 @@ Do not invent a named program-goal bucket just because one is missing. Propose c
 | [Standalone triggers and workflow subscriptions](https://github.com/elsa-workflows/elsa-foundation/issues/3582) | Active; end-to-end owner authorization, 5 November (recorded 9 November) | Independently managed triggers, subscriptions pinned to serving publications, resource-owned invocation authority | Sipke | Feature #3582, spec 1217; PR #3912 to be resubmitted in reviewable slices |
 | [Durable messaging](https://github.com/elsa-workflows/elsa-foundation/issues/3583) | Active; end-to-end owner authorization, 5 November (recorded 9 November) | Durable message inbox with business correlation and per-definition delivery | Sipke | Feature #3583, spec 1216; PR #3904 to be resubmitted in reviewable slices |
 | [Standalone background jobs](https://github.com/elsa-workflows/elsa-foundation/issues/3586) | Active; end-to-end owner authorization, 5 November; scoped `Elsa.Jobs` domain adoption 6 November (recorded 9 November) | Durable job runner with standalone hosting, workflow integration and scoped pause | Sipke | Program #3586, spec 1218, ADR 0096; PR #3909 to be resubmitted in reviewable slices |
-| [Workflow releases and environment promotion](workflow-release-promotion.md) | Active; end-to-end owner authorization, 5 November (recorded 9 November) | Immutable releases and promotion through Studio and CI, preserving ADR 0043 start authority | Sipke | Program #3590, spec 1225; reviewed foundation slices landing; concrete owners and complete promotion milestones remain open |
 | [Optional bpmn-js editor](bpmn-engine.md#active-objectives) | Active; end-to-end owner authorization, 5 November (recorded 9 November) | Optional bpmn-js canvas in Studio with seamless editor switching | Sipke | Feature #3597; spec1224 resumes the closed PR #3950 as reviewable slices; production acceptance pending |
-| [AI-authored dashboards](https://github.com/elsa-workflows/elsa-foundation/issues/3604) | Completed; implementation and resulting-main qualification, 13 November | Personal and shared dashboards with saved queries and configurable visuals, one model-agnostic authoring implementation over Weaver | Sipke | Feature #3604; [delivery evidence](../../specs/1217-ai-dashboards/evidence/2026-11-13/README.md), finishing [PR #4444](https://github.com/elsa-workflows/elsa-foundation/pull/4444) |
-| [Timeline workspace and run history](https://github.com/elsa-workflows/elsa-foundation/issues/3849) | Active; end-to-end owner authorization, 5 November (recorded 9 November) | Timeline run view in Studio and durable semantic run history in the runtime | Sipke | Feature #3849, spec 1211; PR #3850 to be resubmitted in reviewable slices |
-| [Elsa 4 StateMachine](state-machine.md) | Active; owner authorization, 4 November; design first | Generic root/nested hierarchical and parallel state machines, Studio and durable execution | Sipke | Program #3815; establishment #3826, then M0 contract #3820 before production implementation |
+| [AI-authored dashboards](https://github.com/elsa-workflows/elsa-foundation/issues/3604) | Completed; implementation and resulting-main qualification, 13 November | Personal and shared dashboards with saved queries and configurable visuals, one model-agnostic authoring implementation over Weaver | Sipke | Feature #3604; [delivery evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1217-ai-dashboards/evidence/2026-11-13/README.md), finishing [PR #4444](https://github.com/elsa-workflows/elsa-foundation/pull/4444) |
+| [Elsa 4 StateMachine](state-machine.md) | Deferred until after 4.0 (owner, 24 November 2026) | Generic root/nested hierarchical and parallel state machines, Studio and durable execution | Sipke | Features #3821 to #3824 |
 | [Activity Data Selection](activity-data-selection.md) | Active; Foundation first, one implementation worker | Eligible activity-input data selection and causal result bindings | Sipke | Program #3882; research #3884 and production agreement #3885 closed; Foundation #3922 / PR #3948 (T004–T010 integration, qualification and review); reuse #3094 afterward |
 | [Entity-aware Integrations](entity-aware-integrations.md) | Active; owner authorization, 6 November; research/design first | Optional source metadata, record references, operations/events and authoring | Sipke | Canonical #3608; service connections first; source proof before production design agreement; record backend explicitly follows in #3916 |
 | [Clean-slate execution kernel](clean-slate-kernel.md) | Active; owner goal, 12 November; recorded 17 November | The execution core: actor runtime, durable actors, execution models, storage providers, the API read path and Studio's run views | Sipke | Program #4229, ADR 0099 (accepted with conditions: gate 2 design approval, 18 November, at `addffea7c850063d1ebe710b07866ff1640a93cb`, [verdict](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-6990560103), [conditions](clean-slate-kernel.md#gate-2-conditions)); next, release 1 from K1 |
@@ -62,31 +60,12 @@ superseded.
 | [Elsa 4 Contributor Experience](workspace-launch-readiness.md) | Parked |
 | [Elsa Foundation Operating Model](elsa-foundation-operating-model.md) | Parked |
 | [Runtime Execution Seam](runtime-execution-seam.md) | Historical objectives parked; its #2892 continuation closed 14 November, superseded by the [clean-slate kernel](clean-slate-kernel.md) |
-| [Unified Execution](unified-execution.md) | Closed; Program #2892 closed 14 November, superseded by the [clean-slate kernel](clean-slate-kernel.md) #4229 |
-| [Runtime Efficiency](runtime-efficiency.md) | Completed; Program #2531 closed 16 November; old-core objectives superseded by the kernel, M5 handed to #4229 |
-| [Runtime Database Access](runtime-db-access.md) | Merged into Runtime Efficiency |
-| [Runtime Throughput](runtime-throughput.md) | Merged into Runtime Efficiency |
-| [Runtime Execution Evidence](runtime-execution-evidence.md) | Parked |
-| [Workflow Incident Troubleshooting](incident-troubleshooting.md) | Delivered |
-| [Native Compensation and Saga Recovery](native-compensation.md) | Delivered; Program #3035 closed 9 November, qualification a710adf26 |
-| [Named Embedded Blocks](named-embedded-blocks.md) | Delivered; Program #3610 closed 16 November, [resulting-main acceptance](https://github.com/elsa-workflows/elsa-foundation/pull/4697#issuecomment-6930258874) |
 | [Runtime Alterations](runtime-alterations.md) | Parked |
-| [Groundwork Persistence Readiness](groundwork-persistence-readiness.md) | Completed |
-| [EF Core Persistence](ef-core-persistence.md) | Completed |
-| [Studio Hosting and Package Reuse](studio-hosting-package-reuse.md) | Completed; Program #3340 / final delivery receipt |
-| [Workflow Library Organization](workflow-library-organization.md) | Completed; Program #3499 / delivery #3503 |
-| [User Tasks](user-tasks.md) | Completed; Program #3688 / implementation #3691 / closeout #3706 |
-| [Unified Workflow Authoring and Execution](unified-workflow-workspace.md) | Delivered; Program #3392 / final qualification #3399 |
-| [Zero-EF Persistence](zero-ef-persistence.md) | Superseded |
 | [Constitution Readiness](constitution-readiness.md) | Parked |
-| [Code Reality And Test Maturity](code-reality-and-test-maturity.md) | Folded into Elsa 4 Simplification |
 | [Modular Hosting Upstream Delivery](modular-hosting-upstream-delivery.md) | Parked |
 | [Runtime Composition & Configuration](feature-composition-readiness.md) | Parked |
-| [First-party REST API Consolidation](first-party-rest-api-consolidation.md) | Parked |
 | [Workspace Split Readiness](workspace-split-readiness.md) | Parked |
 | [Diagnostics Observability Readiness](diagnostics-observability-readiness.md) | Parked |
-| [Elsa 4 Architecture Review Remediation](elsa-4-review-remediation.md) | Folded into Elsa 4 Simplification |
-| [First-Request / Cold-Start Readiness](first-request-cold-start-readiness.md) | Superseded |
 
 ## Goal File Rules
 
@@ -97,7 +76,7 @@ superseded.
 - Link to reports, specs, maps, branches, and PRs instead of copying their content.
 - If a goal becomes a ratified gate, move the gate to the constitution and leave a link here.
 - If a goal becomes a repeatable workflow, move the workflow to `docs/skills/catalog.md` and leave a link here.
-- If a goal is completed, paused, or superseded, update its status rather than deleting history immediately.
+- If a goal is paused, update its status. Once it is completed or superseded, move any lasting fact to its normal home and delete the file; git history keeps it.
 
 ## Suggested Goal File Shape
 

@@ -1,0 +1,84 @@
+name: Studio browser tests
+
+# Every spec in studio/tests/browser, on fixture pages in Chromium: on a ready pull request that changes the Studio
+# frontend, and every night from nightly.yml. The journeys on a real host are nightly.yml's `studio-ux`.
+#
+# Marking a draft ready starts these tests, but not CI, so CI's `Build & test` can't wait for them on the pull request.
+# The merge queue refuses a pull request whose newest run here did not pass.
+
+on:
+  workflow_call:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches:
+      - main
+    paths:
+      - studio/ui/**
+      - studio/src/**/Client/**
+      - studio/tests/browser/**
+      # Helpers the specs share with the composed-host journeys.
+      - studio/tests/*.ts
+      - studio/tests/acceptance/rangePosition.ts
+      - studio/tests/acceptance/runRow.ts
+      - studio/tests/acceptance/toastPlacementControl.ts
+      - studio/playwright.config.ts
+      - studio/package.json
+      - studio/pnpm-lock.yaml
+      - studio/pnpm-workspace.yaml
+      - studio/tsconfig.base.json
+      - modules/*/studio/**/Client/**
+      - .github/workflows/studio-browser.yml
+      - .github/actions/setup-studio/**
+      - .github/actions/install-chromium/**
+      - tools/ci/install_playwright_chromium.py
+
+permissions:
+  contents: read
+
+# A push replaces the run of the pull request's previous head.
+concurrency:
+  group: studio-browser-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  chromium:
+    name: Chromium ${{ matrix.shard }}/${{ strategy.job-total }}
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Studio dependencies
+        uses: ./.github/actions/setup-studio
+
+      - name: Install Chromium
+        uses: ./.github/actions/install-chromium
+        with:
+          working-directory: studio
+
+      - name: Run browser tests
+        id: browser-tests
+        run: pnpm test:browser --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        working-directory: studio
+
+      # Playwright retains a trace and error context only for failed cases; specs also write their own screenshots there.
+      # Scoped to the test step so setup failures upload nothing, and including the cancelled outcome so a shard that
+      # hits the job timeout still surfaces what failed first.
+      - name: Upload failed browser traces
+        if: ${{ always() && (steps.browser-tests.outcome == 'failure' || steps.browser-tests.outcome == 'cancelled') }}
+        timeout-minutes: 5
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-failures-${{ matrix.shard }}
+          path: studio/test-results/**
+          if-no-files-found: ignore
+          retention-days: 7

@@ -36,9 +36,7 @@ SECRETS_CONNECTION = "ELSA_SECRETS_EF_POSTGRESQL_TEST_CONNECTION_STRING"
 
 
 def runs_of(entry: dict) -> list[dict]:
-    filters = entry.get("wholeTestFilters", {})
-    runs = [{"project": project, "group": "", "filter": filters.get(project, "")}
-            for project in entry.get("whole", [])]
+    runs = [{"project": project, "group": "", "filter": ""} for project in entry.get("whole", [])]
     runs += [dict(run) for run in entry.get("split", [])]
     for suite in entry.get("suites", []):
         retry_on_failure = suite.get("retryOnFailure", True)

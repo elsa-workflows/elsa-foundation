@@ -1,0 +1,111 @@
+/* Overlay and content are direct Dialog.Portal children so React 19 Activity can
+   hide them with display:none when a workspace tab is backgrounded. Each carries
+   its own stacking context (isolation + z-index) so page empty-states cannot paint
+   through. 1200 is the shared Studio modal layer used by .modules-dialog-backdrop
+   and .wf-property-editor-backdrop; content is 1201 so it paints above this overlay.
+   Sibling 1200 backdrops share that layer by DOM order. */
+.studio-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  isolation: isolate;
+  background: var(--studio-scrim);
+  backdrop-filter: blur(2px);
+}
+
+.studio-dialog-overlay[data-state="open"] {
+  animation: studio-dialog-overlay-in var(--studio-disclosure-duration) ease;
+}
+
+.studio-dialog {
+  position: fixed;
+  /* Centred without a transform, which would clip and misplace the menus inside. */
+  inset: 0;
+  height: fit-content;
+  margin: auto;
+  z-index: 1201;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  box-sizing: border-box;
+  width: min(32rem, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius-lg);
+  background: var(--studio-surface-raised);
+  color: var(--studio-text);
+  box-shadow: var(--studio-shadow-lg);
+  padding: 20px;
+}
+
+.studio-dialog[data-size="wide"] { width: min(52rem, calc(100vw - 32px)); }
+
+.studio-dialog:focus-visible {
+  outline: none;
+}
+
+.studio-dialog[data-state="open"] {
+  animation: studio-dialog-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.studio-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--studio-space-3);
+  margin: -20px -20px 2px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--studio-border);
+}
+
+.studio-dialog-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--studio-font-display);
+  font-size: var(--studio-section-title-size);
+  font-weight: var(--studio-title-weight);
+  line-height: 1.3;
+}
+
+.studio-dialog > .studio-dialog-close {
+  position: absolute;
+  inset-block-start: var(--studio-space-3);
+  inset-inline-end: var(--studio-space-3);
+}
+
+.studio-dialog-header > .studio-dialog-close {
+  flex: none;
+  margin-inline-end: -4px;
+}
+
+.studio-dialog-message {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--studio-text-muted);
+  font-size: var(--studio-body-size);
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.studio-dialog-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-dialog-overlay[data-state="open"],
+  .studio-dialog[data-state="open"] {
+    animation: none;
+  }
+}

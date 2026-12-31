@@ -1,7 +1,8 @@
 import { chromium, expect, type Locator, type Page, type Request, type TestInfo } from "@playwright/test";
+import { closeOtherTabs, expectTabCount, openPage, readActiveTab, switchToTab } from "../areaNavigation";
 import { expectedStudioDate, selectStudioTimeZone } from "./studioDateAssertions";
-import type { QueryResult } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
-import { attachDashboardJson, dashboardBackend, registerDashboardCleanup, observeNativeWeaverBoundary, openQuerySection, previewQuestion, questionAction, questionBuild, questionProperties, questionTab, seedDashboardRuns, signInDashboardReader, tag, type Capture, type Resource, type Result } from "./dashboardJourneySupport";
+import type { QueryResult } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
+import { attachDashboardJson, dashboardBackend, registerDashboardCleanup, observeNativeAssistantBoundary, openQuerySection, previewQuestion, questionAction, questionBuild, questionProperties, questionTab, seedDashboardRuns, signInDashboardReader, tag, type Capture, type Resource, type Result } from "./dashboardJourneySupport";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 
@@ -19,15 +20,14 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
   const readerBrowser = await chromium.launch();
   try {
     const readerContext = await readerBrowser.newContext({ baseURL: process.env.ELSA_STUDIO_URL, viewport: page.viewportSize() ?? undefined, colorScheme: info.project.use.colorScheme });
-    await readerContext.addInitScript(mode => { localStorage.removeItem("elsa-studio-theme"); localStorage.setItem("elsa-studio-workspace-style", "linen"); localStorage.setItem("elsa-studio-theme-mode", mode); }, info.project.use.colorScheme ?? "light");
     // A separate browser context provides a real independent password identity and cookie/token scope.
     const reader = await readerContext.newPage();
     // Set up the independent reader before creating records; setup failure leaves the store clean.
     const seeded = await seedDashboardRuns(backend, suffix);
     const resources: { kind: string; id: string }[] = [];
-    const boundary = observeNativeWeaverBoundary(page);
+    const boundary = observeNativeAssistantBoundary(page);
     const readerErrors: string[] = []; reader.on("pageerror", error => readerErrors.push(error.message));
-    const readerBoundary = observeNativeWeaverBoundary(reader);
+    const readerBoundary = observeNativeAssistantBoundary(reader);
     let questionId = ""; let dashboardId = "";
     async function profile(name: "dashboard-native-reader" | "dashboard-native-no-source") {
       const authority = await backend.api<{ revision: string }>("/__qualification/principals/0/authority");
@@ -76,9 +76,18 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
     try {
       await page.goto("/questions");
       await page.getByRole("searchbox", { name: "Search questions", exact: true }).fill(suffix);
-      await page.getByRole("button", { name: "Search", exact: true }).click();
-      await expect(page.getByRole("heading", { name: "No matching definitions", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "No questions match your search", exact: true })).toBeVisible();
       await capture(page, info, "questions-empty");
+      const launcher = page.getByRole("button", { name: "Assistant", exact: true });
+      await launcher.press("Enter");
+      const assistant = page.getByRole("region", { name: "Assistant", exact: true });
+      await expect(assistant.getByRole("heading", { name: "The assistant is unavailable", exact: true })).toBeVisible();
+      await expect(assistant).toBeInViewport({ ratio: 1 });
+      await expect(assistant).toBeFocused();
+      await capture(page, info, "assistant-unavailable");
+      await assistant.getByRole("button", { name: "Close assistant", exact: true }).press("Enter");
+      await expect(assistant).toBeHidden();
+      await expect(launcher).toBeFocused();
       await page.getByRole("button", { name: "New question", exact: true }).first().press("Enter");
       await page.getByLabel("Name", { exact: true }).fill(`Started run quality ${suffix}`);
       await page.getByRole("textbox", { name: "Description", exact: true }).fill("A native question over this journey's three actual published workflow runs.");
@@ -122,15 +131,15 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await page.getByRole("combobox", { name: "Horizontal axis", exact: true }).selectOption("status");
       await page.getByRole("listbox", { name: "Value columns", exact: true }).selectOption(["started", "failed", "rate"]);
       await questionBuild(page);
-      const weaverDisclosure = page.locator("details.named-weaver-disclosure");
-      if (!await weaverDisclosure.evaluate(element => (element as HTMLDetailsElement).open)) await weaverDisclosure.locator("summary").click();
-      // With Weaver's provider disabled, Ask Weaver explains that ordinary editing remains and offers no question to send.
-      const askWeaver = page.getByRole("region", { name: "Ask Weaver", exact: true });
-      await expect(askWeaver.getByRole("status")).toHaveText("Weaver's provider is unavailable. Ordinary editing, saving and refresh remain available.");
-      await expect(askWeaver.getByLabel("Your question", { exact: true })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Ask Weaver", exact: true })).toHaveCount(0);
-      await askWeaver.scrollIntoViewIfNeeded();
-      await expect(askWeaver).toBeInViewport();
+      const assistantDisclosure = page.locator("details.named-assistant-disclosure");
+      if (!await assistantDisclosure.evaluate(element => (element as HTMLDetailsElement).open)) await assistantDisclosure.locator("summary").click();
+      // With the AI provider disabled, this section explains that ordinary editing remains and offers no question to send.
+      const askAssistant = page.getByRole("region", { name: "Ask the assistant", exact: true });
+      await expect(askAssistant.getByRole("status")).toHaveText("The assistant's provider is unavailable. Ordinary editing, saving and refresh remain available.");
+      await expect(askAssistant.getByLabel("Your question", { exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Ask the assistant", exact: true })).toHaveCount(0);
+      await askAssistant.scrollIntoViewIfNeeded();
+      await expect(askAssistant).toBeInViewport();
       await capture(page, info, "question-optional-provider-unavailable");
       // Ordinary editing remains: the presentation controls in Properties stay usable.
       const editablePresentation = (await questionProperties(page)).getByRole("combobox", { name: "Visualization", exact: true });
@@ -169,6 +178,12 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       for (const id of seeded.executionIds) await expect(drill.getByRole("cell", { name: id, exact: true })).toBeVisible();
       await capture(page, info, "question-drill");
       await captureReadableDrillValues(page, info, capture, "question-drill-values", drill);
+      // A menu opens above the dialog of its button, and Escape closes the menu before the dialog.
+      const exportTable = drill.getByRole("button", { name: "Export table", exact: true }), exportItem = page.getByRole("menuitem", { name: "Download CSV", exact: true });
+      await exportTable.click(); await exportItem.click({ trial: true });
+      await capture(page, info, "question-drill-export");
+      await page.keyboard.press("Escape");
+      await expect(exportItem).toHaveCount(0); await expect(drill).toBeVisible(); await expect(exportTable).toBeFocused();
       await drill.getByRole("button", { name: "Close Matching source records", exact: true }).press("Escape");
       const savedResponse = page.waitForResponse(response => response.request().method() === "POST" && /\/_elsa\/studio\/questions$/.test(response.url()));
       await page.getByRole("button", { name: "Save question", exact: true }).click();
@@ -308,31 +323,22 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await expect(visibleDateCell).toBeVisible();
       await capture(page, info, "question-records-time-zone-utc");
       await selectStudioTimeZone(page, "Europe/Amsterdam");
-      const dashboardNavigation = page.getByRole("navigation", { name: "Operate", exact: true }).getByRole("link", { name: "Dashboards", exact: true });
-      async function revealDashboardNavigation() {
-        if (!await dashboardNavigation.isVisible()) await page.getByRole("button", { name: "Operate", exact: true }).click();
-        await expect(dashboardNavigation).toBeVisible();
-      }
-      await revealDashboardNavigation();
-      await dashboardNavigation.click();
+      await openPage(page, "Operate", "Dashboards");
       await page.getByRole("dialog", { name: "Discard unsaved changes" }).getByRole("button", { name: "Cancel", exact: true }).click();
       await expectResourceLocation("questions", copied.id); await questionBuild(page); await expect(page.getByRole("combobox", { name: "Query form", exact: true })).toHaveValue("records");
       await capture(page, info, "question-navigation-cancelled");
-      const tabs = page.getByRole("tablist", { name: "Open screens", exact: true });
-      const questionTabId = await tabs.getByRole("tab", { selected: true }).getAttribute("data-tab-id"); expect(questionTabId).toBeTruthy();
-      await revealDashboardNavigation();
-      await dashboardNavigation.click({ modifiers: ["Alt"] }); await expect(page.getByRole("heading", { name: "Dashboards", level: 2, exact: true })).toBeVisible();
-      const dashboardTabId = await tabs.getByRole("tab", { selected: true }).getAttribute("data-tab-id"); expect(dashboardTabId).not.toBe(questionTabId);
-      await tabs.locator(`[data-tab-id="${questionTabId}"]`).click(); await questionBuild(page);
+      const questionTabLabel = await readActiveTab(page);
+      await openPage(page, "Operate", "Dashboards", { modifiers: ["Alt"] }); await expect(page.getByRole("heading", { name: "Dashboards", level: 2, exact: true })).toBeVisible();
+      await expectTabCount(page, 3);
+      await switchToTab(page, questionTabLabel); await questionBuild(page);
       await expect(page.getByRole("combobox", { name: "Query form", exact: true })).toHaveValue("records");
       await expect(page.getByRole("group", { name: "Columns", exact: true }).getByLabel("Run", { exact: true })).toBeChecked();
       await capture(page, info, "question-retained-tab");
-      // Close the clean parked collection so the next ordinary sidebar navigation replaces
+      // Close the clean parked collection so the next ordinary navigation replaces
       // the dirty editor and must ask its guard, rather than switching to an existing tab.
-      await tabs.locator(`[data-tab-id="${dashboardTabId}"]`).press("Delete");
-      await expect(tabs.locator(`[data-tab-id="${dashboardTabId}"]`)).toHaveCount(0);
-      await revealDashboardNavigation();
-      await dashboardNavigation.click();
+      await closeOtherTabs(page);
+      await expectTabCount(page, 1);
+      await openPage(page, "Operate", "Dashboards");
       await page.getByRole("dialog", { name: "Discard unsaved changes" }).getByRole("button", { name: "Discard changes", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Dashboards", level: 2, exact: true })).toBeVisible(); await capture(page, info, "question-navigation-confirmed");
       await page.getByRole("button", { name: "New dashboard", exact: true }).first().click();
@@ -436,7 +442,7 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       try {
         await network.send("Network.enable");
         await network.send("Network.emulateNetworkConditions", { offline: false, latency: 1500, downloadThroughput: -1, uploadThroughput: -1 });
-        await page.getByRole("button", { name: "Refresh all", exact: true }).click();
+        await page.getByRole("button", { name: "Refresh dashboard", exact: true }).click();
         await firstTile.getByRole("button", { name: "Cancel refresh for question 1", exact: true }).click();
         await expect(firstTile.getByText("Refresh cancelled. No saved definition was changed.", { exact: true })).toBeVisible();
         await expect(firstTile.locator(".named-result")).toHaveCount(0);
@@ -495,8 +501,13 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       expect((await backend.api<{ items: unknown[] }>(`/_elsa/studio/dashboards/${dashboardCopy.id}/audience`)).items).toEqual([]);
       await expectResourceLocation("dashboards", dashboardCopy.id); await capture(page, info, "dashboard-copy");
       await page.goto("/dashboards");
+      // The list searches shortly after typing. A deletion that starts before that is dropped, because the list then changed.
+      const copySearch = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === "/_elsa/studio/dashboards" && url.searchParams.get("search") === dashboardCopy.name;
+      });
       await page.getByRole("searchbox", { name: "Search dashboards", exact: true }).fill(dashboardCopy.name);
-      await page.getByRole("button", { name: "Search", exact: true }).click();
+      expect((await copySearch).ok()).toBe(true);
       await expect(page.getByRole("link", { name: dashboardCopy.name, exact: true })).toBeVisible();
       const rowActions = page.getByRole("button", { name: `Actions for ${dashboardCopy.name}`, exact: true });
       const deleteCopy = page.getByRole("menuitem", { name: "Delete", exact: true });
@@ -514,15 +525,14 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       const deleted = await deleteResponse;
       expect(deleted.ok()).toBe(true);
       expect(deleted.request().headers()["if-match"]).toBe(`"${dashboardCopy.revision}"`);
-      await expect(page.getByRole("heading", { name: "No matching definitions", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "No dashboards match your search", exact: true })).toBeVisible();
       expect((await backend.response(`/_elsa/studio/dashboards/${dashboardCopy.id}`)).status()).toBe(404);
       expect((await backend.api<Resource>(`/_elsa/studio/dashboards/${dashboard.id}`)).id).toBe(dashboard.id);
       await capture(page, info, "dashboard-copy-deleted");
       await share("questions", questionId); await share("dashboards", dashboardId);
       await signInDashboardReader(reader, info);
       await reader.getByRole("searchbox", { name: "Search questions", exact: true }).fill(suffix);
-      await reader.getByRole("button", { name: "Search", exact: true }).click();
-      await expect(reader.getByRole("heading", { name: "No matching definitions", exact: true })).toBeVisible();
+      await expect(reader.getByRole("heading", { name: "No questions match your search", exact: true })).toBeVisible();
       const sharedSearch = reader.waitForResponse(response => {
         const url = new URL(response.url());
         return url.pathname.endsWith("/_elsa/studio/questions") && url.searchParams.get("ownership") === "shared";
@@ -668,7 +678,7 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       expect(listLayout.tiles.map(tile => tile.questionId)).toEqual([saved.id, saved.id, saved.id, saved.id]);
       await page.reload(); await expect(page.locator(".named-tile .named-result")).toHaveCount(4);
       const listRefreshResponse = page.waitForResponse(response => response.url().endsWith(`/dashboards/${dashboardId}/tiles/${listLayout.tiles[2].id}/execute`));
-      await page.getByRole("button", { name: "Refresh all", exact: true }).click();
+      await page.getByRole("button", { name: "Refresh dashboard", exact: true }).click();
       const listRefreshReply = await listRefreshResponse; expect(listRefreshReply.ok()).toBe(true); const listResult = await listRefreshReply.json() as Result;
       expect(listResult.rows[0].values.started.value).toBe("4");
       const listTile = page.locator(".named-tile").nth(2);
@@ -716,7 +726,7 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       resources.push({ kind: "dashboards", id: metricDashboard.id }); expect(metricDashboard.tiles).toHaveLength(1); expect(metricDashboard.tiles[0].questionId).toBe(metricQuestion.id);
       await page.reload(); await expect(page.locator(".named-tile .named-metric strong")).toHaveText("4");
       const metricTileRefresh = page.waitForResponse(response => response.url().endsWith(`/dashboards/${metricDashboard.id}/tiles/${metricDashboard.tiles[0].id}/execute`));
-      await page.getByRole("button", { name: "Refresh all", exact: true }).click();
+      await page.getByRole("button", { name: "Refresh dashboard", exact: true }).click();
       const metricTileReply = await metricTileRefresh; expect(metricTileReply.ok()).toBe(true); const metricResult = await metricTileReply.json() as Result;
       expect(metricResult.rows).toHaveLength(1); expect(metricResult.rows[0].values.started.value).toBe("4");
       await expect(page.locator(".named-tile .named-metric strong")).toHaveText("4");
@@ -788,71 +798,24 @@ async function captureNativeResultSections(page: Page, info: TestInfo, capture: 
   if (compact) await details.getByRole("button", { name: "Result details" }).click();
 }
 
-type DashboardAppearance = { style: string; mode: string; navigation: string; layout: string };
-const dashboardAppearanceStyles: Record<string, string> = { linen: "Linen", minimal: "Minimal", quiet: "Quiet Studio", focus: "Focus Canvas", open: "Open Studio", theme: "Theme default" };
-const dashboardAppearanceModes: Record<string, string> = { light: "Light", dark: "Dark", dim: "Dim", "high-contrast": "High contrast" };
-const dashboardAppearanceNavigation: Record<string, string> = { theme: "Theme default", left: "Left", top: "Top" };
+const systemPreferences = {
+  light: { colorScheme: "light", contrast: "no-preference" },
+  dark: { colorScheme: "dark", contrast: "no-preference" },
+  "high-contrast": { colorScheme: "dark", contrast: "more" }
+} as const;
 
-/** Supplement the full Linen light/dark journeys with every public workspace style, four modes
- * and both navigation arrangements at desktop and 320px. This changes live supported UI state;
- * it never substitutes CSS, html attributes, responses or another host for the composed app. */
+/** Shows a mounted surface in the two modes its journey doesn't run in, by changing the OS preferences Studio follows. */
 export async function captureDashboardAppearances(page: Page, info: TestInfo, capture: Capture, surface: string, observe?: (name: string) => Promise<void>) {
-  const original = await page.evaluate(() => ({
-    style: localStorage.getItem("elsa-studio-workspace-style"), mode: localStorage.getItem("elsa-studio-theme-mode"), navigation: localStorage.getItem("elsa-studio-nav-mode"),
-    attributes: { style: document.documentElement.getAttribute("data-workspace-style"), mode: document.documentElement.getAttribute("data-theme-appearance"), navigation: document.documentElement.getAttribute("data-nav-mode"), layout: document.documentElement.getAttribute("data-theme-layout") }
-  }));
-  const profiles: DashboardAppearance[] = info.project.use.colorScheme === "dark"
-    ? [{ style: "quiet", mode: "high-contrast", navigation: "left", layout: "classic" }, { style: "open", mode: "light", navigation: "top", layout: "editorial" }]
-    : [{ style: "minimal", mode: "dim", navigation: "left", layout: "classic" }, { style: "focus", mode: "dark", navigation: "top", layout: "floating" }];
-  const observed: (DashboardAppearance & { capturePrefix: string })[] = [];
-  let completed = false; let restored = false;
-  async function choose(group: string, label: string) {
-    const trigger = page.getByRole("button", { name: "Select theme", exact: true });
-    await trigger.focus(); await trigger.press("Enter");
-    const menu = page.locator(".theme-dropdown"); await expect(menu).toBeVisible();
-    const choice = menu.getByRole("group", { name: group, exact: true }).getByRole("menuitemradio", { name: label, exact: true });
-    await expect(choice).toBeEnabled(); await choice.press("Enter");
-    await page.keyboard.press("Escape"); await expect(menu).toBeHidden();
-    await expect(page.getByRole("button", { name: "Select theme", exact: true })).toBeFocused();
-  }
-  async function apply(style: string, mode: string, navigation: string) {
-    if (!dashboardAppearanceStyles[style] || !dashboardAppearanceNavigation[navigation] || mode !== "system" && !dashboardAppearanceModes[mode]) throw new Error("Unsupported Dashboard appearance preference");
-    await choose("Workspace style", dashboardAppearanceStyles[style]);
-    if (mode === "system") {
-      await page.getByRole("button", { name: "Select theme", exact: true }).click();
-      await page.locator(".theme-dropdown").getByRole("menuitem", { name: "Follow system appearance", exact: true }).click();
-      await page.keyboard.press("Escape");
-    } else await choose("Appearance", dashboardAppearanceModes[mode]);
-    await choose("Navigation", dashboardAppearanceNavigation[navigation]);
-  }
+  const own = info.project.use.colorScheme === "dark" ? "dark" : "light";
+  const others = own === "dark" ? ["high-contrast", "light"] as const : ["dark", "high-contrast"] as const;
   try {
-    for (const [index, profile] of profiles.entries()) {
-      await apply(profile.style, profile.mode, profile.navigation);
-      await expect(page.locator("html")).toHaveAttribute("data-workspace-style", profile.style);
-      await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", profile.mode);
-      await expect(page.locator("html")).toHaveAttribute("data-theme-layout", profile.layout);
-      await expect(page.locator("html")).toHaveAttribute("data-nav-mode", profile.navigation);
+    for (const [index, mode] of others.entries()) {
+      await page.emulateMedia(systemPreferences[mode]);
+      await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", mode);
       const name = `${surface}-appearance-${index + 1}`;
       if (observe) await observe(name); else await capture(page, info, name);
-      // Record a profile only after its product assertions and every required screenshot complete.
-      observed.push({ ...profile, capturePrefix: name });
     }
-    completed = true;
   } finally {
-    try {
-      await apply(original.style ?? "theme", original.mode ?? original.attributes.mode ?? "system", original.navigation ?? "theme");
-      for (const [attribute, expected] of [["data-workspace-style", original.attributes.style], ["data-theme-appearance", original.attributes.mode], ["data-nav-mode", original.attributes.navigation], ["data-theme-layout", original.attributes.layout]] as const) {
-        if (expected === null) await expect(page.locator("html")).not.toHaveAttribute(attribute); else await expect(page.locator("html")).toHaveAttribute(attribute, expected);
-      }
-      // Preserve the exact original storage representation after restoring its live UI state.
-      await page.evaluate(values => {
-        for (const [key, value] of [["elsa-studio-workspace-style", values.style], ["elsa-studio-theme-mode", values.mode], ["elsa-studio-nav-mode", values.navigation]]) {
-          if (value === null) localStorage.removeItem(key!); else localStorage.setItem(key!, value!);
-        }
-      }, original);
-      restored = true;
-    } finally {
-      await attachDashboardJson(info, `${surface}-appearance-matrix.json`, { surface, source: process.env.UX_SOURCE_SHA ?? "unknown", viewport: page.viewportSize(), baseline: original.attributes, requested: profiles, observed, completed, originalPreferencesRestored: restored, mechanism: "Supported Select theme menu, keyboard-operated workspace/mode/navigation choices", exclusions: [], independentVisualAcceptance: "Not implied by assertions; inspect attached screenshots" });
-    }
+    await page.emulateMedia(systemPreferences[own]);
   }
 }

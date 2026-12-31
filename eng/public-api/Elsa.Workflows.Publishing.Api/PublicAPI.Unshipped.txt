@@ -1,0 +1,346 @@
+#nullable enable
+Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision
+Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision.<Clone>$() -> Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision!
+Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision.ActivityDraftTestRunCancellationDecision(bool CapabilityAdvertised, bool IsAllowed, string? Reason) -> void
+Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision.CapabilityAdvertised.get -> bool
+Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision.CapabilityAdvertised.init -> void
+Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision.Deconstruct(out bool CapabilityAdvertised, out bool IsAllowed, out string? Reason) -> void
+Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision.Equals(Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision? other) -> bool
+Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision.IsAllowed.get -> bool
+Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision.IsAllowed.init -> void
+Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision.Reason.get -> string?
+Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision.Reason.init -> void
+Elsa.Workflows.Publishing.Api.Contracts.IActivityDraftTestRunCancellationPolicy
+Elsa.Workflows.Publishing.Api.Contracts.IActivityDraftTestRunCancellationPolicy.EvaluateAsync(Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceipt! receipt, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState? execution, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision!>
+Elsa.Workflows.Publishing.Api.Contracts.IActivityPublishingAuthorizationContext
+Elsa.Workflows.Publishing.Api.Contracts.IActivityPublishingAuthorizationContext.CanAccessTenant(string? tenantId) -> bool
+Elsa.Workflows.Publishing.Api.Contracts.IActivityPublishingAuthorizationContext.TenantId.get -> string?
+Elsa.Workflows.Publishing.Api.Handlers.IWorkflowTestRunStarter
+Elsa.Workflows.Publishing.Api.Handlers.IWorkflowTestRunStarter.GetAsync(string! testRunId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView?>!
+Elsa.Workflows.Publishing.Api.Handlers.IWorkflowTestRunStarter.GetDraftOptionsAsync(Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView!>!
+Elsa.Workflows.Publishing.Api.Handlers.IWorkflowTestRunStarter.StartAsync(Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView!>!
+Elsa.Workflows.Publishing.Api.Handlers.IWorkflowTestRunStarter.StartDraftAsync(Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView!>!
+Elsa.Workflows.Publishing.Api.Handlers.IWorkflowTestRunStarter.StopAsync(string! testRunId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView?>!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.<Clone>$() -> Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.ActivityPublicationCapabilityReadinessView(string! Kind, string! Key, string? SchemaVersion, string! Status, System.Collections.Generic.IReadOnlyList<string!>! SupportedSchemaVersions) -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.Deconstruct(out string! Kind, out string! Key, out string? SchemaVersion, out string! Status, out System.Collections.Generic.IReadOnlyList<string!>! SupportedSchemaVersions) -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.Equals(Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView? other) -> bool
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.Key.get -> string!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.Key.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.Kind.get -> string!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.Kind.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.SchemaVersion.get -> string?
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.SchemaVersion.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.Status.get -> string!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.Status.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.SupportedSchemaVersions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.SupportedSchemaVersions.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.<Clone>$() -> Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.ActivityPublicationDependencyEvidenceView(string! DefinitionId, string! VersionId, string! Version, string! TemplateHash, string! OccurrenceId) -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.Deconstruct(out string! DefinitionId, out string! VersionId, out string! Version, out string! TemplateHash, out string! OccurrenceId) -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.DefinitionId.get -> string!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.DefinitionId.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.Equals(Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView? other) -> bool
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.OccurrenceId.get -> string!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.OccurrenceId.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.TemplateHash.get -> string!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.TemplateHash.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.Version.get -> string!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.Version.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.VersionId.get -> string!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.VersionId.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.<Clone>$() -> Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.ActivityPublicationPreflightView(string! DraftId, long DraftRevision, string! DefinitionId, string? DefinitionHeadVersionId, bool HasBaseline, string! ReviewToken, bool IsPublishable, string! MinimumVersion, System.Collections.Generic.IReadOnlyList<string!>! ValidVersions, Elsa.Activities.Design.Core.Models.ActivityVersionDiff? Diff, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityVersionChange!>! ImpactFirstChanges, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView!>! Dependencies, Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView! Provider, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView!>! Storage, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView!>! Runtime, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>! Diagnostics) -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.Deconstruct(out string! DraftId, out long DraftRevision, out string! DefinitionId, out string? DefinitionHeadVersionId, out bool HasBaseline, out string! ReviewToken, out bool IsPublishable, out string! MinimumVersion, out System.Collections.Generic.IReadOnlyList<string!>! ValidVersions, out Elsa.Activities.Design.Core.Models.ActivityVersionDiff? Diff, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityVersionChange!>! ImpactFirstChanges, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView!>! Dependencies, out Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView! Provider, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView!>! Storage, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView!>! Runtime, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>! Diagnostics) -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.DefinitionHeadVersionId.get -> string?
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.DefinitionHeadVersionId.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.DefinitionId.get -> string!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.DefinitionId.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.Dependencies.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView!>!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.Dependencies.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.Diagnostics.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.Diff.get -> Elsa.Activities.Design.Core.Models.ActivityVersionDiff?
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.Diff.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.DraftId.get -> string!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.DraftId.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.DraftRevision.get -> long
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.DraftRevision.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.Equals(Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView? other) -> bool
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.HasBaseline.get -> bool
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.HasBaseline.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.ImpactFirstChanges.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityVersionChange!>!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.ImpactFirstChanges.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.IsPublishable.get -> bool
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.IsPublishable.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.MinimumVersion.get -> string!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.MinimumVersion.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.Provider.get -> Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.Provider.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.ReservedVersion.get -> string?
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.ReservedVersion.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.ReviewToken.get -> string!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.ReviewToken.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.ReviewedVersion.get -> string!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.ReviewedVersion.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.Runtime.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView!>!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.Runtime.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.Storage.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView!>!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.Storage.init -> void
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.ValidVersions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.ValidVersions.init -> void
+Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView
+Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView.<Clone>$() -> Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView!
+Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView.ArtifactHash.get -> string!
+Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView.ArtifactHash.init -> void
+Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView.Deconstruct(out string! ArtifactHash, out Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableInputContract? InputContract, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView!>! Options, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic!>! Diagnostics) -> void
+Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView.Diagnostics.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic!>!
+Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView.Diagnostics.init -> void
+Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView.DraftTestRunOptionsView(string! ArtifactHash, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableInputContract? InputContract, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView!>! Options, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic!>! Diagnostics) -> void
+Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView.Equals(Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView? other) -> bool
+Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView.InputContract.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableInputContract?
+Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView.InputContract.init -> void
+Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView.Options.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView!>!
+Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView.Options.init -> void
+Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic
+Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic.<Clone>$() -> Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic!
+Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic.Code.get -> string!
+Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic.Code.init -> void
+Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic.Deconstruct(out string! Code, out string! Message, out string? NodeId) -> void
+Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic.Equals(Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic? other) -> bool
+Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic.Message.get -> string!
+Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic.Message.init -> void
+Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic.NodeId.get -> string?
+Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic.NodeId.init -> void
+Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic.TestRunOptionsDiagnostic(string! Code, string! Message, string? NodeId = null) -> void
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.<Clone>$() -> Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView!
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.Configuration.get -> System.Text.Json.JsonElement?
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.Configuration.init -> void
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.Deconstruct(out string! OptionId, out string? DriverId, out string! NodeId, out string! Label, out bool IsAvailable, out string? Reason, out System.Text.Json.JsonElement? Configuration, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.TestRunTriggerMode!>! Modes) -> void
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.DriverId.get -> string?
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.DriverId.init -> void
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.Equals(Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView? other) -> bool
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.IsAvailable.get -> bool
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.IsAvailable.init -> void
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.Label.get -> string!
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.Label.init -> void
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.Modes.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.TestRunTriggerMode!>!
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.Modes.init -> void
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.NodeId.get -> string!
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.NodeId.init -> void
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.OptionId.get -> string!
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.OptionId.init -> void
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.Reason.get -> string?
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.Reason.init -> void
+Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.TestRunTriggerOptionView(string! OptionId, string? DriverId, string! NodeId, string! Label, bool IsAvailable, string? Reason, System.Text.Json.JsonElement? Configuration, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.TestRunTriggerMode!>! Modes) -> void
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.<Clone>$() -> Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView!
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.ArtifactId.get -> string?
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.ArtifactId.init -> void
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.CommandDispatchStatus.get -> string?
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.CommandDispatchStatus.init -> void
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.Deconstruct(out string! TestRunId, out string! DefinitionId, out string! DefinitionVersionId, out string? ArtifactId, out string? WorkflowExecutionId, out string! Status, out string? CommandDispatchStatus, out string? Reason, out System.DateTimeOffset? ExpiresAt, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata, out Elsa.Workflows.Runtime.Core.Models.TestRunDriverAction? DriverAction, out System.Text.Json.JsonElement? DriverDetails) -> void
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.DefinitionId.get -> string!
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.DefinitionId.init -> void
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.DefinitionVersionId.get -> string!
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.DefinitionVersionId.init -> void
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.DriverAction.get -> Elsa.Workflows.Runtime.Core.Models.TestRunDriverAction?
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.DriverAction.init -> void
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.DriverDetails.get -> System.Text.Json.JsonElement?
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.DriverDetails.init -> void
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.Equals(Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView? other) -> bool
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.ExpiresAt.get -> System.DateTimeOffset?
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.ExpiresAt.init -> void
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.Metadata.init -> void
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.Reason.get -> string?
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.Reason.init -> void
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.Status.get -> string!
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.Status.init -> void
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.TestRunId.get -> string!
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.TestRunId.init -> void
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.WorkflowExecutionId.get -> string?
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.WorkflowExecutionId.init -> void
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.WorkflowTestRunView(string! TestRunId, string! DefinitionId, string! DefinitionVersionId, string? ArtifactId, string? WorkflowExecutionId, string! Status, string? CommandDispatchStatus, string? Reason, System.DateTimeOffset? ExpiresAt) -> void
+Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.WorkflowTestRunView(string! TestRunId, string! DefinitionId, string! DefinitionVersionId, string? ArtifactId, string? WorkflowExecutionId, string! Status, string? CommandDispatchStatus, string? Reason, System.DateTimeOffset? ExpiresAt, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata, Elsa.Workflows.Runtime.Core.Models.TestRunDriverAction? DriverAction = null, System.Text.Json.JsonElement? DriverDetails = null) -> void
+Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest
+Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest.<Clone>$() -> Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest!
+Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest.ActivityPresentation.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>!
+Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest.ArtifactVersion.get -> string?
+Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest.DefinitionId.get -> string!
+Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest.DraftTestRunOptionsRequest(string! definitionId, string! snapshotId, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, string? artifactVersion = null, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>? activityPresentation = null) -> void
+Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest.Equals(Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest? other) -> bool
+Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest.SnapshotId.get -> string!
+Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest.State.get -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.<Clone>$() -> Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun!
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.AcknowledgeUnavailableExpressionValidation.get -> bool
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.AcknowledgeUnavailableExpressionValidation.init -> void
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.ActivityPresentation.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>!
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.ActivityPresentation.init -> void
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.ArtifactVersion.get -> string?
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.ArtifactVersion.init -> void
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.DefinitionId.get -> string!
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.DefinitionId.init -> void
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.Equals(Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun? other) -> bool
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.Inputs.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>?
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.Inputs.init -> void
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.Layout.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableLayoutRecord!>!
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.Layout.init -> void
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.SnapshotId.get -> string!
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.SnapshotId.init -> void
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.Start.get -> Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection?
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.Start.init -> void
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.StartWorkflowDraftTestRun(string! DefinitionId, string! SnapshotId, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! State, string? ArtifactVersion = null, System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>? Inputs = null, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>? ActivityPresentation = null, bool AcknowledgeUnavailableExpressionValidation = false, Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection? Start = null, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableLayoutRecord!>? Layout = null) -> void
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.State.get -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.State.init -> void
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun.<Clone>$() -> Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun!
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun.AcknowledgeUnavailableExpressionValidation.get -> bool
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun.AcknowledgeUnavailableExpressionValidation.init -> void
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun.Deconstruct(out string! VersionId, out System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>? Inputs, out bool AcknowledgeUnavailableExpressionValidation) -> void
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun.Equals(Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun? other) -> bool
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun.Inputs.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>?
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun.Inputs.init -> void
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun.StartWorkflowTestRun(string! VersionId, System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>? Inputs = null, bool AcknowledgeUnavailableExpressionValidation = false) -> void
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun.VersionId.get -> string!
+Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun.VersionId.init -> void
+Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection
+Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.<Clone>$() -> Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection!
+Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.Data.get -> System.Text.Json.JsonElement?
+Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.Data.init -> void
+Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.Deconstruct(out string! Kind, out string? OptionId, out string? ModeId, out System.Text.Json.JsonElement? Data) -> void
+Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.Equals(Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection? other) -> bool
+Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.Kind.get -> string!
+Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.Kind.init -> void
+Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.ModeId.get -> string?
+Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.ModeId.init -> void
+Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.OptionId.get -> string?
+Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.OptionId.init -> void
+Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.WorkflowTestRunStartSelection(string! Kind, string? OptionId = null, string? ModeId = null, System.Text.Json.JsonElement? Data = null) -> void
+Elsa.Workflows.Publishing.Api.Services.ActivityPublicationRejectedException
+Elsa.Workflows.Publishing.Api.Services.ActivityPublicationRejectedException.ActivityPublicationRejectedException(string! errorCode, string! message, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>! diagnostics, bool isConflict = false, System.Exception? innerException = null) -> void
+Elsa.Workflows.Publishing.Api.Services.ActivityPublicationRejectedException.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>!
+Elsa.Workflows.Publishing.Api.Services.ActivityPublicationRejectedException.ErrorCode.get -> string!
+Elsa.Workflows.Publishing.Api.Services.ActivityPublicationRejectedException.IsConflict.get -> bool
+Elsa.Workflows.Publishing.Api.Services.IActivityDefinitionPublisher
+Elsa.Workflows.Publishing.Api.Services.IActivityDefinitionPublisher.GetReceiptAsync(string! idempotencyKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.ActivityPublicationReceipt!>
+Elsa.Workflows.Publishing.Api.Services.IActivityDefinitionPublisher.PreflightAsync(Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView!>!
+Elsa.Workflows.Publishing.Api.Services.IActivityDefinitionPublisher.PublishReviewedAsync(Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Publishing.Core.Models.ActivityPublicationReceipt!>!
+Elsa.Workflows.Publishing.Api.Services.IActivityDraftPublicationIdentity
+Elsa.Workflows.Publishing.Api.Services.IActivityDraftPublicationIdentity.FindPrecedingReservationAsync(Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft! draft, string! version, string? publishedHeadVersion, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<(string! DraftId, string! Version)?>
+Elsa.Workflows.Publishing.Api.Services.IActivityDraftPublicationIdentity.FindReservedVersionAsync(string! draftId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
+Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest
+Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest.<Clone>$() -> Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest!
+Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest.Deconstruct(out string! DraftId, out long ExpectedDraftRevision, out string? ExpectedDefinitionHeadVersionId) -> void
+Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest.DraftId.get -> string!
+Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest.DraftId.init -> void
+Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest.Equals(Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest? other) -> bool
+Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest.ExpectedDefinitionHeadVersionId.get -> string?
+Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest.ExpectedDefinitionHeadVersionId.init -> void
+Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest.ExpectedDraftRevision.get -> long
+Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest.ExpectedDraftRevision.init -> void
+Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest.PreflightActivityDefinitionPublicationRequest(string! DraftId, long ExpectedDraftRevision, string? ExpectedDefinitionHeadVersionId) -> void
+Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest.Version.get -> string?
+Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest.Version.init -> void
+Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest
+Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.<Clone>$() -> Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest!
+Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.Deconstruct(out string! DraftId, out long ExpectedDraftRevision, out string? ExpectedDefinitionHeadVersionId, out string! Version, out string! ReviewToken, out string! IdempotencyKey) -> void
+Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.DraftId.get -> string!
+Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.DraftId.init -> void
+Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.Equals(Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest? other) -> bool
+Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.ExpectedDefinitionHeadVersionId.get -> string?
+Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.ExpectedDefinitionHeadVersionId.init -> void
+Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.ExpectedDraftRevision.get -> long
+Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.ExpectedDraftRevision.init -> void
+Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.IdempotencyKey.get -> string!
+Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.IdempotencyKey.init -> void
+Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.PublishActivityDefinitionRequest(string! DraftId, long ExpectedDraftRevision, string? ExpectedDefinitionHeadVersionId, string! Version, string! ReviewToken = "", string! IdempotencyKey = "") -> void
+Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.ReviewToken.get -> string!
+Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.ReviewToken.init -> void
+Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.Version.get -> string!
+Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.Version.init -> void
+Elsa.Workflows.Publishing.Api.WorkflowsPublishingApiFeature
+Elsa.Workflows.Publishing.Api.WorkflowsPublishingApiFeature.PostConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Publishing.Api.WorkflowsPublishingApiFeature.WorkflowsPublishingApiFeature() -> void
+MinimalEndpoints.Generated.ElsaWorkflowsPublishingApiEndpoints
+const Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.Direct = "direct" -> string!
+const Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.Trigger = "trigger" -> string!
+override Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision.Equals(object? obj) -> bool
+override Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision.GetHashCode() -> int
+override Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision.ToString() -> string!
+override Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.Equals(object? obj) -> bool
+override Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.GetHashCode() -> int
+override Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.ToString() -> string!
+override Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.Equals(object? obj) -> bool
+override Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.GetHashCode() -> int
+override Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.ToString() -> string!
+override Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.Equals(object? obj) -> bool
+override Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.GetHashCode() -> int
+override Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.ToString() -> string!
+override Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView.Equals(object? obj) -> bool
+override Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView.GetHashCode() -> int
+override Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView.ToString() -> string!
+override Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic.Equals(object? obj) -> bool
+override Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic.GetHashCode() -> int
+override Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic.ToString() -> string!
+override Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.Equals(object? obj) -> bool
+override Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.GetHashCode() -> int
+override Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.ToString() -> string!
+override Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.Equals(object? obj) -> bool
+override Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.GetHashCode() -> int
+override Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.ToString() -> string!
+override Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest.Equals(object? obj) -> bool
+override Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest.GetHashCode() -> int
+override Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest.ToString() -> string!
+override Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.Equals(object? obj) -> bool
+override Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.GetHashCode() -> int
+override Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.ToString() -> string!
+override Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun.Equals(object? obj) -> bool
+override Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun.GetHashCode() -> int
+override Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun.ToString() -> string!
+override Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.Equals(object? obj) -> bool
+override Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.GetHashCode() -> int
+override Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.ToString() -> string!
+override Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest.Equals(object? obj) -> bool
+override Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest.GetHashCode() -> int
+override Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest.ToString() -> string!
+override Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.Equals(object? obj) -> bool
+override Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.GetHashCode() -> int
+override Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.ToString() -> string!
+static Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision.operator !=(Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision? left, Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision? right) -> bool
+static Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision.operator ==(Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision? left, Elsa.Workflows.Publishing.Api.Contracts.ActivityDraftTestRunCancellationDecision? right) -> bool
+static Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.operator !=(Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView? left, Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView? right) -> bool
+static Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView.operator ==(Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView? left, Elsa.Workflows.Publishing.Api.Models.ActivityPublicationCapabilityReadinessView? right) -> bool
+static Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.operator !=(Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView? left, Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView? right) -> bool
+static Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView.operator ==(Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView? left, Elsa.Workflows.Publishing.Api.Models.ActivityPublicationDependencyEvidenceView? right) -> bool
+static Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.operator !=(Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView? left, Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView? right) -> bool
+static Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView.operator ==(Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView? left, Elsa.Workflows.Publishing.Api.Models.ActivityPublicationPreflightView? right) -> bool
+static Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView.operator !=(Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView? left, Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView? right) -> bool
+static Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView.operator ==(Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView? left, Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView? right) -> bool
+static Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic.operator !=(Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic? left, Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic? right) -> bool
+static Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic.operator ==(Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic? left, Elsa.Workflows.Publishing.Api.Models.TestRunOptionsDiagnostic? right) -> bool
+static Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.operator !=(Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView? left, Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView? right) -> bool
+static Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView.operator ==(Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView? left, Elsa.Workflows.Publishing.Api.Models.TestRunTriggerOptionView? right) -> bool
+static Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.From(Elsa.Workflows.Publishing.Core.Models.WorkflowTestRun! testRun, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchStatus? commandDispatchStatus = null) -> Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView!
+static Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.operator !=(Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView? left, Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView? right) -> bool
+static Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView.operator ==(Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView? left, Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView? right) -> bool
+static Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest.operator !=(Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest? left, Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest? right) -> bool
+static Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest.operator ==(Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest? left, Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest? right) -> bool
+static Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.operator !=(Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun? left, Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun? right) -> bool
+static Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun.operator ==(Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun? left, Elsa.Workflows.Publishing.Api.Requests.StartWorkflowDraftTestRun? right) -> bool
+static Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun.operator !=(Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun? left, Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun? right) -> bool
+static Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun.operator ==(Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun? left, Elsa.Workflows.Publishing.Api.Requests.StartWorkflowTestRun? right) -> bool
+static Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.operator !=(Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection? left, Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection? right) -> bool
+static Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection.operator ==(Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection? left, Elsa.Workflows.Publishing.Api.Requests.WorkflowTestRunStartSelection? right) -> bool
+static Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest.operator !=(Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest? left, Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest? right) -> bool
+static Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest.operator ==(Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest? left, Elsa.Workflows.Publishing.Api.Services.PreflightActivityDefinitionPublicationRequest? right) -> bool
+static Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.operator !=(Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest? left, Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest? right) -> bool
+static Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest.operator ==(Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest? left, Elsa.Workflows.Publishing.Api.Services.PublishActivityDefinitionRequest? right) -> bool
+static MinimalEndpoints.Generated.ElsaWorkflowsPublishingApiEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!
+virtual Elsa.Workflows.Publishing.Api.WorkflowsPublishingApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+virtual Elsa.Workflows.Publishing.Api.WorkflowsPublishingApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void

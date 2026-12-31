@@ -1,0 +1,23 @@
+#nullable enable
+Elsa.Secrets.Attention.SecretsAttentionFeature
+Elsa.Secrets.Attention.SecretsAttentionFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Secrets.Attention.SecretsAttentionFeature.SecretsAttentionFeature() -> void
+Elsa.Secrets.SecretsApiFeature
+Elsa.Secrets.SecretsApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Secrets.SecretsApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Secrets.SecretsApiFeature.SecretsApiFeature() -> void
+Elsa.Secrets.SecretsFeature
+Elsa.Secrets.SecretsFeature.ActiveKeyId.get -> string?
+Elsa.Secrets.SecretsFeature.ActiveKeyId.set -> void
+Elsa.Secrets.SecretsFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Secrets.SecretsFeature.DefaultWritableStoreName.get -> string?
+Elsa.Secrets.SecretsFeature.DefaultWritableStoreName.set -> void
+Elsa.Secrets.SecretsFeature.EncryptionKey.get -> string?
+Elsa.Secrets.SecretsFeature.EncryptionKey.set -> void
+Elsa.Secrets.SecretsFeature.Keys.get -> System.Collections.Generic.IDictionary<string!, string!>?
+Elsa.Secrets.SecretsFeature.Keys.set -> void
+Elsa.Secrets.SecretsFeature.SecretsFeature() -> void
+Elsa.Secrets.SecretsServiceCollectionExtensions
+MinimalEndpoints.Generated.ElsaSecretsEndpoints
+static Elsa.Secrets.SecretsServiceCollectionExtensions.AddSecrets(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration? configuration = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static MinimalEndpoints.Generated.ElsaSecretsEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!

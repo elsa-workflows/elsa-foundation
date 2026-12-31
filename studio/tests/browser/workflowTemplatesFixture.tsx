@@ -1,26 +1,31 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
+import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
+import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../src/essentials/Elsa.Studio.Workflows/Client/src/styles.css";
-import { createNotificationController, type StudioWeaverRegistry, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { WorkflowTemplatesPage } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowTemplatesPage";
+import "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
+import { createNotificationController, reviewStudioNavigation, settleStudioNavigationReview, type StudioAssistantRegistry, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { WorkflowTemplatesPage } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/templates/WorkflowTemplatesPage";
 import { builtInPropertyEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
-import { setDialogs } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/dialogs";
-import { setNotifications } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/notifications";
-import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/feedback/ToastHost";
+import { setDialogs } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
+import { setNotifications } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/notifications";
+import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
+import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
+import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/ToastHost";
 import { createEditorContext } from "./activityDuplicateEditorFixture";
-import type { WorkflowTemplate } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTemplates";
+import type { WorkflowTemplate } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/templates/workflowTemplates";
+import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
-const WorkflowEditor = lazy(() => import("../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
+startAppearance();
+
+const WorkflowEditor = lazy(() => import("../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const storage = "workflow-template-fixture";
 const read = () => JSON.parse(localStorage.getItem(storage) ?? "[]") as WorkflowTemplate[];
 const navigation = getStudioNavigation([
-  { id: "home", label: "Home", path: "/dashboard", placement: "main", order: 10 },
-  { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "main", order: 20 }
-], { includeThemeBuilder: false });
+  { id: "home", label: "Home", path: "/dashboard", placement: "home", order: 10 },
+  { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "build", order: 20 }
+]);
 const panels = new URLSearchParams(location.search).has("bottom-panel") ? [
   { id: "console", title: "Console", component: () => <p>Console stream connected.</p> },
   { id: "structured-logs", title: "Structured Logs", component: () => <p>Structured log stream connected.</p> },
@@ -79,22 +84,25 @@ export function WorkflowTemplatesFixture() {
     const controller = createNotificationController(); controller.setScope("template-fixture");
     setNotifications(controller.api); return controller;
   });
-  const ai = useMemo(() => ({ promptActions: { list: () => [] }, providerAvailability: { get: () => false, subscribe: () => () => undefined }, dispatchPrompt: () => undefined } as unknown as StudioWeaverRegistry), []);
-  setDialogs({ confirm: async () => true, alert: async () => undefined, prompt: async () => null });
+  const ai = useMemo(() => ({ promptActions: { list: () => [] }, providerAvailability: { get: () => false, subscribe: () => () => undefined }, dispatchPrompt: () => undefined } as unknown as StudioAssistantRegistry), []);
+  setDialogs(dialogs);
   const props = { context: backend, ai, propertyEditors: builtInPropertyEditors, expressionEditors: [], runInputEditors: [], testStimulusEditors: [], workflowDesignerPanels: [] };
   const navigate = (path: string) => {
     if (path.startsWith("/workflows/definitions")) { setCreated(true); return; }
     const url = new URL(path, window.location.origin); url.pathname = "/"; url.searchParams.set("mode", "workflow-templates");
     url.searchParams.set("theme", document.documentElement.dataset.themeMode ?? "light");
     if (new URLSearchParams(window.location.search).has("bottom-panel")) url.searchParams.set("bottom-panel", "");
-    window.history.pushState({}, "", url); window.dispatchEvent(new PopStateEvent("popstate"));
+    settleStudioNavigationReview(reviewStudioNavigation(window.location.href, url.href), allowed => {
+      if (allowed) { window.history.pushState({}, "", url); window.dispatchEvent(new PopStateEvent("popstate")); }
+    });
   };
-  return <ThemeProvider><ShellFrame navigation={navigation} panels={panels} path="/workflows/templates" title="Workflow templates" backendBaseUrl="https://backend.example/" onNavigate={() => undefined}>
+  return <ShellFrame navigation={navigation} panels={panels} path="/workflows/templates" title="Workflow templates" onNavigate={() => undefined}>
     <QueryClientProvider client={queryClient}>
       {created ? <><h1>Workflow created</h1><output data-testid="created-document">{localStorage.getItem("created-template-workflow")}</output></> :
         new URLSearchParams(window.location.search).has("source-workflow") ? <Suspense fallback={<p role="status">Loading workflow designer…</p>}><WorkflowEditor {...props} definitionId="definition-1" autosaveEnabledByDefault={false} onBack={() => navigate("/workflows/templates")} /></Suspense> :
           <WorkflowTemplatesPage {...props} navigate={navigate} />}
     </QueryClientProvider>
+    <DialogHost />
     <ToastHost controller={notifications} navigate={navigate} />
-  </ShellFrame></ThemeProvider>;
+  </ShellFrame>;
 }

@@ -1,0 +1,177 @@
+#nullable enable
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.ConnectionName.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.ConnectionName.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.ConnectionString.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.ConnectionString.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.IdentityIamEntityFrameworkCoreOptions() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.Pooling.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.Pooling.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.Provider.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.Provider.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.Schema.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.Schema.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreRegistration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.ConnectionName.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.ConnectionName.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.ConnectionString.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.ConnectionString.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.IdentityProviderConfigurationEntityFrameworkCoreOptions() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.Pooling.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.Pooling.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.Provider.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.Provider.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.Schema.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.Schema.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreRegistration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Exceptions.IdentityEntityFrameworkPersistenceException
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Exceptions.IdentityEntityFrameworkPersistenceException.IdentityEntityFrameworkPersistenceException(string! message, System.Exception! innerException) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Exceptions.IdentityEntityFrameworkUncertainCommitException
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Exceptions.IdentityEntityFrameworkUncertainCommitException.IdentityEntityFrameworkUncertainCommitException(string! message, System.Exception! innerException) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.EnsureProviderBinding() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.IdentityIamDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.ConnectionName.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.ConnectionName.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.ConnectionString.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.ConnectionString.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.IdentityIamEntityFrameworkCoreFeature() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.Pooling.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.Pooling.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.Provider.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.Provider.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.Schema.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.Schema.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamMySqlDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamMySqlDbContext.IdentityIamMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamMySqlDbContext!>! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamPostgreSqlDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamPostgreSqlDbContext.IdentityIamPostgreSqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamPostgreSqlDbContext!>! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamSqlServerDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamSqlServerDbContext.IdentityIamSqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamSqlServerDbContext!>! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamSqliteDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamSqliteDbContext.IdentityIamSqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamSqliteDbContext!>! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationDbContext.EnsureProviderBinding() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationDbContext.IdentityProviderConfigurationDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.ConnectionName.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.ConnectionName.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.ConnectionString.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.ConnectionString.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.IdentityProviderConfigurationEntityFrameworkCoreFeature() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.Pooling.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.Pooling.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.Provider.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.Provider.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.Schema.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.Schema.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationMySqlDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationMySqlDbContext.IdentityProviderConfigurationMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationMySqlDbContext!>! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationPostgreSqlDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationPostgreSqlDbContext.IdentityProviderConfigurationPostgreSqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationPostgreSqlDbContext!>! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationSqlServerDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationSqlServerDbContext.IdentityProviderConfigurationSqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationSqlServerDbContext!>! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationSqliteDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationSqliteDbContext.IdentityProviderConfigurationSqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationSqliteDbContext!>! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.MySql.Initial
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.MySql.Initial.Initial() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.PostgreSql.Initial
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.PostgreSql.Initial.Initial() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.SqlServer.Initial
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.SqlServer.Initial.Initial() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.Sqlite.Initial
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.Sqlite.Initial.Initial() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.MySql.Initial
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.MySql.Initial.Initial() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.PostgreSql.Initial
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.PostgreSql.Initial.Initial() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.SqlServer.Initial
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.SqlServer.Initial.Initial() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.Sqlite.Initial
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.Sqlite.Initial.Initial() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict.Email = 2 -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict.None = 0 -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict.RoleName = 3 -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict.UserName = 1 -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict
+abstract Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+abstract Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.ExpectedProviderNameValue.get -> string!
+abstract Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+abstract Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationDbContext.ExpectedProviderNameValue.get -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.ApplicationTableName = "identity_applications" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.ClaimMappingTableName = "identity_claim_mappings" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.CredentialTableName = "identity_credentials" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.DefaultConnectionName = "Elsa" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.DefaultSqliteConnectionString = "Data Source=elsa.db" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.EmailReservationTableName = "identity_email_reservations" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.ExternalIdentityTableName = "identity_external_logins" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.HistoryModuleName = "ElsaIdentityIam" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.MutationReceiptTableName = "identity_mutation_receipts" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.RoleClaimTableName = "identity_role_claims" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.RoleNameReservationTableName = "identity_role_name_reservations" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.RoleTableName = "identity_roles" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.SchemaFamily = "IdentityIam" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.TenantMembershipTableName = "identity_tenant_memberships" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.UserClaimTableName = "identity_user_claims" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.UserNameReservationTableName = "identity_user_name_reservations" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.UserRoleTableName = "identity_user_roles" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.UserTableName = "identity_users" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.UserTokenTableName = "identity_user_tokens" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamMySqlDbContext.CharacterSet = "utf8mb4" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamPostgreSqlDbContext.ExpectedProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamSqlServerDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.SqlServer" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamSqliteDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.Sqlite" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule.DefaultConnectionName = "Elsa" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule.DefaultSqliteConnectionString = "Data Source=elsa.db" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule.GlobalTableName = "identity_global_provider_configurations" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule.HistoryModuleName = "ElsaIdentityProviderConfiguration" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule.SchemaFamily = "IdentityProviderConfiguration" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule.TenantTableName = "identity_provider_configurations" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationMySqlDbContext.CharacterSet = "utf8mb4" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationPostgreSqlDbContext.ExpectedProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationSqlServerDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.SqlServer" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationSqliteDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.Sqlite" -> string!
+override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreRegistration.AddIdentityIamEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreRegistration.AddIdentityProviderConfigurationEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.ApplyOrdinalCollation(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! providerName) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.HistoryTableName.get -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationDbContext.ApplyOrdinalCollation(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! providerName) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule.HistoryTableName.get -> string!
+static readonly Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
+static readonly Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
+virtual Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+virtual Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

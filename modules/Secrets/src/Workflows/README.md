@@ -1,0 +1,62 @@
+# Elsa.Secrets.Workflows
+
+The Secrets adapter resolves an installed activity's credential input that is bound to a `Secret` reference, through the
+Secrets module's `ISecretValueResolver`, each time the activity runs. The tenant is the shell's, and only for a run of
+that tenant or its Test Run namespace; [definitions on the engine](../../../../docs/architecture/definitions-on-the-engine.md)
+describes the refusals. The design is [spec 188](https://github.com/elsa-workflows/elsa-foundation/tree/2e994579112fb01293ac4055591416990131a8bb/specs/188-workflow-secret-safety), research R1
+and R4, and [the resolution contract](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/188-workflow-secret-safety/contracts/runtime-secret-resolution.md).
+
+## What it registers
+
+`SecretsWorkflows` depends on `Secrets` and `ActivitiesRuntimeHosting`. Stock Workbench
+and its Compose reference shell select this bridge. Its `AddSecretsWorkflows` registration adds
+`SecretValueRuntimeResolver` as the scoped `IRuntimeSecretResolver`.
+
+Independent HTTP connector hosts can still use the `AddConnectionsWorkflows()` SDK registration.
+
+`IRuntimeSecretResolver` is a replacement contract with at most one implementation per container, and the runtime
+registers none. `AddSecretsWorkflows` refuses to register beside another one, as an early diagnostic: when a different
+`IRuntimeSecretResolver` is already registered it throws an `InvalidOperationException` naming both. Calling it again
+where it already registered the bridge adds nothing. A resolver registered after the bridge is not seen by that
+registration; the activities runtime's startup check refuses it instead: shell activation fails with
+`MultipleRuntimeSecretResolversException`, naming both. A host supplying its own resolver omits `SecretsWorkflows`.
+
+Without a resolver or a secret mask, the step faults with `hosted.secret-unavailable`.
+
+## What a resolution does
+
+- **Passes through.** The tenant is the one the runtime hands over, and the
+  reference's name, type name and scope reach `ISecretValueResolver` unchanged. The bridge chooses no tenant and no
+  default.
+- **Classifies.** A success returns the value. A failure returns the Secrets failure code by name, one mapping arm per
+  member, retryable only for `StoreUnavailable`; every other code is permanent. The default resolver reports
+  `StoreUnavailable` only for an outage of the payload store or the secret record store (a timeout, I/O or socket
+  failure; a database failure the provider calls transient, in SQLSTATE class `08`, or carrying a timeout, I/O or
+  operating system error; SQLite's busy or locked database), and
+  `CorruptState` for what will not clear on its own: a store that returns no payload, any other database failure, a row it cannot serve, a store the
+  host does not register, a payload that does not decrypt. A name the name validator refuses is `NotFound`, without a
+  record store read. The full table is in spec 188's `contracts/runtime-secret-resolution.md`. A failed result without a
+  code or with a value that has no arm (undefined, or a member added later), a success without a value, and no result
+  at all are reported as `CorruptState`, permanent. The engine puts the code's name in the fault. The compiler
+  does not catch a member added later, the mapping test does.
+- **Never the store's text.** `ResolvedSecret.Error` is dropped. The default resolver reports a fixed error for a failed
+  read, but a replacement `ISecretValueResolver` can put a store's message there, which can name a connection target or
+  a credential. What `ISecretValueResolver` throws is not caught; the engine drops it and faults the activity with
+  `ResolverFailed`.
+
+## Cross-domain contributions
+
+This feature implements a replacement contract from another domain:
+
+- **`IRuntimeSecretResolver`** *(Core, `Elsa.Workflows.Runtime.Core`)*: `SecretValueRuntimeResolver` resolves a
+  workflow activity's secret reference over the Secrets module's `ISecretValueResolver`. Called by the engine's
+  `RegisteredLeafInvocation`.
+  - Known impl: `SecretValueRuntimeResolver`.
+  - Catalog: [Runtime secret resolver contract](../../../../engine/src/Runtime/Core/Contracts/IRuntimeSecretResolver.cs)
+
+## Why a separate project
+
+It is a cross-domain contribution seam, well under a hundred lines. Folding it into either side would create the
+dependency it exists to avoid: the runtime would reference the Secrets module, or the Secrets module would reference the
+workflow runtime. It references `Elsa.Secrets.Core` and `Elsa.Workflows.Runtime.Core` only, as
+`Elsa.Secrets.Nuplane` references `Elsa.Secrets.Core` and Nuplane.

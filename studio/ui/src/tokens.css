@@ -1,0 +1,254 @@
+/*
+ * Studio design tokens: the one vocabulary every screen and module styles against.
+ *
+ * Light is the default; `html[data-theme-mode="dark"]` and
+ * `html[data-theme-appearance="high-contrast"]` (which is also dark) replace the colors.
+ * A host brands Studio by setting `--studio-brand` and `data-studio-brand` on <html>: the accent
+ * then takes its hue, at a lightness that stays legible in each mode. Primary buttons keep a bright
+ * brand color and put dark text on it; a darker one is adjusted until white text is legible.
+ */
+:root,
+[data-studio-theme-preview="light"] {
+  accent-color: var(--studio-action-primary-mark);
+  color-scheme: light;
+
+  /* Surfaces and text (4-step elevation: canvas → surface → surface-raised, plus surface-sunken) */
+  --studio-canvas: #f6f8fa;
+  --studio-bg: #ffffff;
+  --studio-surface: #ffffff;
+  --studio-surface-sunken: #f1f4f8;
+  --studio-surface-muted: #f6f7f9;
+  --studio-surface-raised: #ffffff;
+  --studio-text: #17202b;
+  --studio-text-muted: #596473;
+  --studio-text-subtle: #636e7d;
+  --studio-border: #dee2e8;
+  --studio-edge-subtle: var(--studio-border);
+  --studio-edge-control: #c3cad3;
+  --studio-panel: var(--studio-surface);
+  --studio-workspace-frame-bg: var(--studio-bg);
+  --studio-workspace-panel-background: var(--studio-panel);
+
+  /* Accent & primary action surfaces */
+  --studio-accent: #0b5cb8;
+  --studio-accent-text: #ffffff;
+  --studio-accent-soft: #e6f0fb;
+  --studio-focus: var(--studio-accent);
+  --studio-focus-ring: 0 0 0 3px color-mix(in srgb, var(--studio-focus) 24%, transparent);
+  --studio-control-highlight: inset 0 1px 0 rgb(255 255 255 / 0.22);
+  --studio-action-primary-bg: var(--studio-accent);
+  --studio-action-primary-bg-hover: color-mix(in srgb, var(--studio-action-primary-bg) 86%, #000000);
+  --studio-action-primary-fg: #ffffff;
+  --studio-action-primary-mark: var(--studio-action-primary-bg);
+  --studio-selection-mark: var(--studio-accent);
+  --studio-row-hover: #f8fafc;
+  --studio-row-selected: var(--studio-accent-soft);
+
+  /* Status: the fill, the text on that fill, and `-fg` for text on a tint or a plain surface. */
+  --studio-success: #1f7a43;
+  --studio-success-text: #ffffff;
+  --studio-success-fg: #1b6b3a;
+  --studio-warning: #e0a02e;
+  --studio-warning-text: #2b1c00;
+  --studio-warning-fg: #8a5300;
+  --studio-danger: #b3261e;
+  --studio-danger-text: #ffffff;
+  --studio-danger-fg: #b3261e;
+  --studio-info: #0b5cb8;
+  --studio-info-text: #ffffff;
+  --studio-info-fg: #0b5cb8;
+
+  /* Categorical series */
+  --studio-chart-1: #0b5cb8;
+  --studio-chart-2: #1f7a43;
+  --studio-chart-3: #a86400;
+  --studio-chart-4: #7a4bc2;
+  --studio-chart-5: #b3365b;
+
+  /* Main navigation: dark in this look, in every mode */
+  --studio-nav-bg: #10202f;
+  --studio-nav-text: #dce4ec;
+  --studio-nav-muted: #b4c1ce;
+  --studio-nav-active: #25405a;
+  --studio-nav-active-text: #ffffff;
+
+  /* Type */
+  --studio-font-ui: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --studio-font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --studio-font-display: var(--studio-font-ui);
+  --studio-font-label: var(--studio-font-ui);
+  --studio-title-weight: 600;
+  --studio-page-title-size: 20px;
+  --studio-section-title-size: 15px;
+  --studio-body-size: 13px;
+  --studio-label-size: 12px;
+
+  /* Spacing and density */
+  --studio-space-1: 4px;
+  --studio-space-2: 8px;
+  --studio-space-3: 12px;
+  --studio-space-4: 16px;
+  --studio-space-6: 24px;
+  --studio-page-gap: var(--studio-space-6);
+  --studio-control-height-sm: 28px;
+  --studio-control-height: 34px;
+  --studio-control-height-lg: 40px;
+  --studio-row-height: 36px;
+  --studio-table-header-height: 34px;
+  --studio-row-boundary-style: solid;
+  --studio-section-boundary-style: solid;
+
+  /* Shape and elevation */
+  --studio-radius-sm: 6px;
+  --studio-radius: 7px;
+  --studio-radius-control: var(--studio-radius);
+  --studio-radius-md: 10px;
+  --studio-radius-lg: 12px;
+  --studio-radius-pill: 999px;
+  --studio-shadow-sm: 0 1px 2px rgb(16 32 47 / 0.06);
+  --studio-shadow-md: 0 4px 12px rgb(16 32 47 / 0.1);
+  --studio-shadow-lg: 0 12px 32px rgb(16 32 47 / 0.16);
+  --studio-shadow-xl: 0 20px 48px rgb(16 32 47 / 0.2);
+  /* Behind a modal dialog. It darkens the page in every theme, so the dialog stays the lightest part. */
+  --studio-scrim: rgb(16 32 47 / 0.4);
+
+  /* Motion */
+  --studio-transition: 0.15s ease;
+  --studio-disclosure-duration: 150ms;
+}
+
+html[data-theme-mode="dark"],
+[data-studio-theme][data-studio-theme-preview="dark"] {
+  color-scheme: dark;
+
+  --studio-canvas: #0c1016;
+  --studio-bg: #12171d;
+  --studio-surface: #1b222b;
+  --studio-surface-sunken: #141a21;
+  --studio-surface-muted: #181e26;
+  --studio-surface-raised: #232c38;
+  --studio-text: #e8ecf1;
+  --studio-text-muted: #a0abb8;
+  --studio-text-subtle: #8b98a8;
+  --studio-border: #2b343f;
+  --studio-edge-control: #46535f;
+
+  --studio-accent: #6cb1fa;
+  --studio-accent-text: #0b1016;
+  --studio-accent-soft: #17304a;
+  --studio-focus-ring: 0 0 0 3px color-mix(in srgb, var(--studio-focus) 30%, transparent);
+  --studio-control-highlight: inset 0 1px 0 rgb(255 255 255 / 0.16);
+  --studio-action-primary-bg: #2563eb;
+  --studio-action-primary-bg-hover: #1d4ed8;
+  --studio-action-primary-fg: #ffffff;
+  --studio-row-hover: #212935;
+
+  --studio-success: #4fb97c;
+  --studio-success-text: #0b1016;
+  --studio-success-fg: #7fd6a0;
+  --studio-warning: #e0a64b;
+  --studio-warning-text: #0b1016;
+  --studio-warning-fg: #f2c879;
+  --studio-danger: #f0776d;
+  --studio-danger-text: #0b1016;
+  --studio-danger-fg: #ff9c94;
+  --studio-info: #6cb1fa;
+  --studio-info-text: #0b1016;
+  --studio-info-fg: #6cb1fa;
+
+  --studio-chart-1: #6cb1fa;
+  --studio-chart-2: #7fd6a0;
+  --studio-chart-3: #f2c879;
+  --studio-chart-4: #bb9cf0;
+  --studio-chart-5: #f295b1;
+
+  --studio-nav-bg: #0b1016;
+
+  --studio-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+  --studio-shadow-md: 0 4px 12px rgb(0 0 0 / 0.4);
+  --studio-shadow-lg: 0 12px 32px rgb(0 0 0 / 0.5);
+  --studio-shadow-xl: 0 20px 48px rgb(0 0 0 / 0.55);
+  --studio-scrim: rgb(0 0 0 / 0.6);
+}
+
+/*
+ * 1 for a bright brand color and 0 for any other, for use inside `oklch(from var(--studio-brand) …)`.
+ * It rounds to 1 from a lightness of 0.67, where dark text has a contrast of at least 4.5 on every hue.
+ * A bright button gets lighter on hover, away from its text, and a pale one stays visible on white.
+ */
+[data-studio-brand] {
+  --studio-brand-bright: round(l - 0.17, 1);
+}
+
+html[data-studio-brand],
+[data-studio-theme][data-studio-theme-preview="light"][data-studio-brand] {
+  --studio-accent: oklch(from var(--studio-brand) 0.47 c h);
+  --studio-accent-soft: oklch(from var(--studio-brand) 0.95 min(c, 0.03 + 0.04 * var(--studio-brand-bright)) h);
+  --studio-action-primary-bg: oklch(from var(--studio-brand) calc(0.47 + var(--studio-brand-bright) * (min(l, 0.88) - 0.47)) min(c, 0.18 + var(--studio-brand-bright)) h);
+  --studio-action-primary-bg-hover: oklch(from var(--studio-brand) calc(0.41 + var(--studio-brand-bright) * (min(l + 0.05, 0.93) - 0.41)) min(c, 0.18 + var(--studio-brand-bright)) h);
+  --studio-action-primary-fg: oklch(from var(--studio-brand) calc(1 - 0.76 * var(--studio-brand-bright)) 0 h);
+  --studio-action-primary-mark: var(--studio-accent);
+}
+
+html[data-studio-brand][data-theme-mode="dark"],
+[data-studio-theme][data-studio-theme-preview="dark"][data-studio-brand] {
+  --studio-accent: oklch(from var(--studio-brand) 0.76 min(c, 0.13) h);
+  --studio-accent-soft: oklch(from var(--studio-brand) 0.3 min(c, 0.06) h);
+  --studio-action-primary-bg: oklch(from var(--studio-brand) calc(0.52 + var(--studio-brand-bright) * (min(l, 0.88) - 0.52)) min(c, 0.18 + var(--studio-brand-bright)) h);
+  --studio-action-primary-bg-hover: oklch(from var(--studio-brand) calc(0.46 + var(--studio-brand-bright) * (min(l + 0.05, 0.93) - 0.46)) min(c, 0.18 + var(--studio-brand-bright)) h);
+  --studio-action-primary-fg: oklch(from var(--studio-brand) calc(1 - 0.76 * var(--studio-brand-bright)) 0 h);
+}
+
+/* High contrast: borders carry the depth, never a shadow. Zero-size shadows keep composed lists valid. */
+html[data-theme-mode][data-theme-appearance="high-contrast"],
+[data-studio-theme-preview="high-contrast"] {
+  --studio-canvas: #000000;
+  --studio-bg: #000000;
+  --studio-surface: #000000;
+  --studio-surface-sunken: #0a0a0a;
+  --studio-surface-muted: #121212;
+  --studio-surface-raised: #000000;
+  --studio-text: #ffffff;
+  --studio-text-muted: #dedede;
+  --studio-text-subtle: #dedede;
+  --studio-border: #ffffff;
+  --studio-edge-control: #ffffff;
+
+  --studio-accent: #7cc4ff;
+  --studio-accent-text: #000000;
+  --studio-accent-soft: #06345a;
+  --studio-action-primary-bg: var(--studio-accent);
+  --studio-action-primary-bg-hover: color-mix(in srgb, var(--studio-accent) 82%, #ffffff);
+  --studio-action-primary-fg: var(--studio-accent-text);
+  --studio-row-hover: #1a1a1a;
+
+  --studio-success: #5fe08f;
+  --studio-success-text: #000000;
+  --studio-success-fg: #7df0a7;
+  --studio-warning: #ffd23f;
+  --studio-warning-text: #000000;
+  --studio-warning-fg: #ffe27a;
+  --studio-danger: #ff8a80;
+  --studio-danger-text: #000000;
+  --studio-danger-fg: #ffb3ac;
+  --studio-info: #7cc4ff;
+  --studio-info-text: #000000;
+  --studio-info-fg: #7cc4ff;
+
+  --studio-nav-bg: #000000;
+  --studio-nav-text: #ffffff;
+  --studio-nav-muted: #ffffff;
+  --studio-nav-active: var(--studio-accent);
+  --studio-nav-active-text: #000000;
+
+  --studio-control-highlight: 0 0 0 0 transparent;
+  --studio-focus-ring: 0 0 0 0 transparent;
+  --studio-shadow-sm: 0 0 0 0 transparent;
+  --studio-shadow-md: 0 0 0 0 transparent;
+  --studio-shadow-lg: 0 0 0 0 transparent;
+  --studio-shadow-xl: 0 0 0 0 transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --studio-disclosure-duration: 0ms; }
+}

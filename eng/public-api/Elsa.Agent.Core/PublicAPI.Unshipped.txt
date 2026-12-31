@@ -1,0 +1,343 @@
+#nullable enable
+Elsa.Agent.Core.AgentModelReference
+Elsa.Agent.Core.AgentModelReference.<Clone>$() -> Elsa.Agent.Core.AgentModelReference!
+Elsa.Agent.Core.AgentModelReference.AgentModelReference(string! ProviderKey, string! ConnectionName, string! ModelId) -> void
+Elsa.Agent.Core.AgentModelReference.ConnectionName.get -> string!
+Elsa.Agent.Core.AgentModelReference.ConnectionName.init -> void
+Elsa.Agent.Core.AgentModelReference.Deconstruct(out string! ProviderKey, out string! ConnectionName, out string! ModelId) -> void
+Elsa.Agent.Core.AgentModelReference.Equals(Elsa.Agent.Core.AgentModelReference? other) -> bool
+Elsa.Agent.Core.AgentModelReference.ModelId.get -> string!
+Elsa.Agent.Core.AgentModelReference.ModelId.init -> void
+Elsa.Agent.Core.AgentModelReference.ProviderKey.get -> string!
+Elsa.Agent.Core.AgentModelReference.ProviderKey.init -> void
+Elsa.Agent.Core.AgentRuntimeDescriptor
+Elsa.Agent.Core.AgentRuntimeDescriptor.<Clone>$() -> Elsa.Agent.Core.AgentRuntimeDescriptor!
+Elsa.Agent.Core.AgentRuntimeDescriptor.AgentRuntimeDescriptor(string! Instructions, Elsa.Agent.Core.AgentModelReference! Model, System.Text.Json.JsonElement Settings, System.Text.Json.JsonElement InputSchema, System.Text.Json.JsonElement ResultSchema, string! CapabilitiesFingerprint, string! SchemaProfile, Elsa.Agent.Core.AgentTurnLimits! Limits, bool AllowContinuity, string? DefinitionId = null, string? DefinitionVersionId = null, string? Version = null, string? TemplateHash = null, string? SourceReferenceId = null) -> void
+Elsa.Agent.Core.AgentRuntimeDescriptor.AllowContinuity.get -> bool
+Elsa.Agent.Core.AgentRuntimeDescriptor.AllowContinuity.init -> void
+Elsa.Agent.Core.AgentRuntimeDescriptor.CapabilitiesFingerprint.get -> string!
+Elsa.Agent.Core.AgentRuntimeDescriptor.CapabilitiesFingerprint.init -> void
+Elsa.Agent.Core.AgentRuntimeDescriptor.Deconstruct(out string! Instructions, out Elsa.Agent.Core.AgentModelReference! Model, out System.Text.Json.JsonElement Settings, out System.Text.Json.JsonElement InputSchema, out System.Text.Json.JsonElement ResultSchema, out string! CapabilitiesFingerprint, out string! SchemaProfile, out Elsa.Agent.Core.AgentTurnLimits! Limits, out bool AllowContinuity, out string? DefinitionId, out string? DefinitionVersionId, out string? Version, out string? TemplateHash, out string? SourceReferenceId) -> void
+Elsa.Agent.Core.AgentRuntimeDescriptor.DefinitionId.get -> string?
+Elsa.Agent.Core.AgentRuntimeDescriptor.DefinitionId.init -> void
+Elsa.Agent.Core.AgentRuntimeDescriptor.DefinitionVersionId.get -> string?
+Elsa.Agent.Core.AgentRuntimeDescriptor.DefinitionVersionId.init -> void
+Elsa.Agent.Core.AgentRuntimeDescriptor.Equals(Elsa.Agent.Core.AgentRuntimeDescriptor? other) -> bool
+Elsa.Agent.Core.AgentRuntimeDescriptor.InputSchema.get -> System.Text.Json.JsonElement
+Elsa.Agent.Core.AgentRuntimeDescriptor.InputSchema.init -> void
+Elsa.Agent.Core.AgentRuntimeDescriptor.Instructions.get -> string!
+Elsa.Agent.Core.AgentRuntimeDescriptor.Instructions.init -> void
+Elsa.Agent.Core.AgentRuntimeDescriptor.InvocationControlsProfile.get -> string?
+Elsa.Agent.Core.AgentRuntimeDescriptor.InvocationControlsProfile.init -> void
+Elsa.Agent.Core.AgentRuntimeDescriptor.Limits.get -> Elsa.Agent.Core.AgentTurnLimits!
+Elsa.Agent.Core.AgentRuntimeDescriptor.Limits.init -> void
+Elsa.Agent.Core.AgentRuntimeDescriptor.Model.get -> Elsa.Agent.Core.AgentModelReference!
+Elsa.Agent.Core.AgentRuntimeDescriptor.Model.init -> void
+Elsa.Agent.Core.AgentRuntimeDescriptor.ResultSchema.get -> System.Text.Json.JsonElement
+Elsa.Agent.Core.AgentRuntimeDescriptor.ResultSchema.init -> void
+Elsa.Agent.Core.AgentRuntimeDescriptor.SchemaProfile.get -> string!
+Elsa.Agent.Core.AgentRuntimeDescriptor.SchemaProfile.init -> void
+Elsa.Agent.Core.AgentRuntimeDescriptor.Settings.get -> System.Text.Json.JsonElement
+Elsa.Agent.Core.AgentRuntimeDescriptor.Settings.init -> void
+Elsa.Agent.Core.AgentRuntimeDescriptor.SourceReferenceId.get -> string?
+Elsa.Agent.Core.AgentRuntimeDescriptor.SourceReferenceId.init -> void
+Elsa.Agent.Core.AgentRuntimeDescriptor.TemplateHash.get -> string?
+Elsa.Agent.Core.AgentRuntimeDescriptor.TemplateHash.init -> void
+Elsa.Agent.Core.AgentRuntimeDescriptor.Version.get -> string?
+Elsa.Agent.Core.AgentRuntimeDescriptor.Version.init -> void
+Elsa.Agent.Core.AgentTurnLimits
+Elsa.Agent.Core.AgentTurnLimits.<Clone>$() -> Elsa.Agent.Core.AgentTurnLimits!
+Elsa.Agent.Core.AgentTurnLimits.AgentTurnLimits(int MaximumModelCalls = 8, int TimeoutMilliseconds = 300000, int? MaximumOutputTokens = null) -> void
+Elsa.Agent.Core.AgentTurnLimits.Deconstruct(out int MaximumModelCalls, out int TimeoutMilliseconds, out int? MaximumOutputTokens) -> void
+Elsa.Agent.Core.AgentTurnLimits.Equals(Elsa.Agent.Core.AgentTurnLimits? other) -> bool
+Elsa.Agent.Core.AgentTurnLimits.MaximumModelCalls.get -> int
+Elsa.Agent.Core.AgentTurnLimits.MaximumModelCalls.init -> void
+Elsa.Agent.Core.AgentTurnLimits.MaximumOutputTokens.get -> int?
+Elsa.Agent.Core.AgentTurnLimits.MaximumOutputTokens.init -> void
+Elsa.Agent.Core.AgentTurnLimits.TimeoutMilliseconds.get -> int
+Elsa.Agent.Core.AgentTurnLimits.TimeoutMilliseconds.init -> void
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.<Clone>$() -> Elsa.Agent.Core.ModelClients.AgentInvocationIdentity!
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.ActivityExecutionId.get -> string!
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.ActivityExecutionId.init -> void
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.AgentInvocationIdentity(string? TenantId, string! PersistencePartition, string! WorkflowExecutionId, string! ActivityExecutionId, string! OperationKey, string! ArtifactId, string! ArtifactHash, string! DefinitionVersionId, string! TemplateHash) -> void
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.ArtifactHash.get -> string!
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.ArtifactHash.init -> void
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.ArtifactId.get -> string!
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.ArtifactId.init -> void
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.Deconstruct(out string? TenantId, out string! PersistencePartition, out string! WorkflowExecutionId, out string! ActivityExecutionId, out string! OperationKey, out string! ArtifactId, out string! ArtifactHash, out string! DefinitionVersionId, out string! TemplateHash) -> void
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.DefinitionVersionId.get -> string!
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.DefinitionVersionId.init -> void
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.Equals(Elsa.Agent.Core.ModelClients.AgentInvocationIdentity? other) -> bool
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.OperationKey.get -> string!
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.OperationKey.init -> void
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.PersistencePartition.get -> string!
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.PersistencePartition.init -> void
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.TemplateHash.get -> string!
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.TemplateHash.init -> void
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.TenantId.get -> string?
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.TenantId.init -> void
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.WorkflowExecutionId.get -> string!
+Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.WorkflowExecutionId.init -> void
+Elsa.Agent.Core.ModelClients.AgentModelCapabilities
+Elsa.Agent.Core.ModelClients.AgentModelCapabilities.<Clone>$() -> Elsa.Agent.Core.ModelClients.AgentModelCapabilities!
+Elsa.Agent.Core.ModelClients.AgentModelCapabilities.AgentModelCapabilities(string! Fingerprint, System.Text.Json.JsonElement SettingsSchema, bool SupportsJsonSchema, int MaximumOutputTokens) -> void
+Elsa.Agent.Core.ModelClients.AgentModelCapabilities.Deconstruct(out string! Fingerprint, out System.Text.Json.JsonElement SettingsSchema, out bool SupportsJsonSchema, out int MaximumOutputTokens) -> void
+Elsa.Agent.Core.ModelClients.AgentModelCapabilities.Equals(Elsa.Agent.Core.ModelClients.AgentModelCapabilities? other) -> bool
+Elsa.Agent.Core.ModelClients.AgentModelCapabilities.Fingerprint.get -> string!
+Elsa.Agent.Core.ModelClients.AgentModelCapabilities.Fingerprint.init -> void
+Elsa.Agent.Core.ModelClients.AgentModelCapabilities.MaximumOutputTokens.get -> int
+Elsa.Agent.Core.ModelClients.AgentModelCapabilities.MaximumOutputTokens.init -> void
+Elsa.Agent.Core.ModelClients.AgentModelCapabilities.SettingsSchema.get -> System.Text.Json.JsonElement
+Elsa.Agent.Core.ModelClients.AgentModelCapabilities.SettingsSchema.init -> void
+Elsa.Agent.Core.ModelClients.AgentModelCapabilities.SupportsJsonSchema.get -> bool
+Elsa.Agent.Core.ModelClients.AgentModelCapabilities.SupportsJsonSchema.init -> void
+Elsa.Agent.Core.ModelClients.AgentModelClientLease
+Elsa.Agent.Core.ModelClients.AgentModelClientLease.AgentModelClientLease(Microsoft.Extensions.AI.IChatClient! client, Microsoft.Extensions.AI.ChatOptions! options, string! capabilitiesFingerprint, int connectionVersion, System.IAsyncDisposable? ownedScope = null) -> void
+Elsa.Agent.Core.ModelClients.AgentModelClientLease.CapabilitiesFingerprint.get -> string!
+Elsa.Agent.Core.ModelClients.AgentModelClientLease.Client.get -> Microsoft.Extensions.AI.IChatClient!
+Elsa.Agent.Core.ModelClients.AgentModelClientLease.ConnectionVersion.get -> int
+Elsa.Agent.Core.ModelClients.AgentModelClientLease.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Elsa.Agent.Core.ModelClients.AgentModelClientLease.EnforcesDispatchAuthority.get -> bool
+Elsa.Agent.Core.ModelClients.AgentModelClientLease.EnforcesDispatchAuthority.init -> void
+Elsa.Agent.Core.ModelClients.AgentModelClientLease.Options.get -> Microsoft.Extensions.AI.ChatOptions!
+Elsa.Agent.Core.ModelClients.AgentModelClientLease.SupportsStreaming.get -> bool
+Elsa.Agent.Core.ModelClients.AgentModelClientLease.SupportsStreaming.init -> void
+Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation
+Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.<Clone>$() -> Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation!
+Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.AgentModelDispatchObservation(string! ProviderKey, string! ConfiguredModelId, string! ConnectionIncarnation, int ConnectionVersion, string! CapabilitiesFingerprint, string! ProtocolProfile) -> void
+Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.CapabilitiesFingerprint.get -> string!
+Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.CapabilitiesFingerprint.init -> void
+Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.ConfiguredModelId.get -> string!
+Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.ConfiguredModelId.init -> void
+Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.ConnectionIncarnation.get -> string!
+Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.ConnectionIncarnation.init -> void
+Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.ConnectionVersion.get -> int
+Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.ConnectionVersion.init -> void
+Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.Deconstruct(out string! ProviderKey, out string! ConfiguredModelId, out string! ConnectionIncarnation, out int ConnectionVersion, out string! CapabilitiesFingerprint, out string! ProtocolProfile) -> void
+Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.Equals(Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation? other) -> bool
+Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.ProtocolProfile.get -> string!
+Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.ProtocolProfile.init -> void
+Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.ProviderKey.get -> string!
+Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.ProviderKey.init -> void
+Elsa.Agent.Core.ModelClients.AgentModelOpenRequest
+Elsa.Agent.Core.ModelClients.AgentModelOpenRequest.<Clone>$() -> Elsa.Agent.Core.ModelClients.AgentModelOpenRequest!
+Elsa.Agent.Core.ModelClients.AgentModelOpenRequest.AgentModelOpenRequest(Elsa.Agent.Core.AgentRuntimeDescriptor! Descriptor, Elsa.Agent.Core.ModelClients.AgentInvocationIdentity! Invocation) -> void
+Elsa.Agent.Core.ModelClients.AgentModelOpenRequest.Deconstruct(out Elsa.Agent.Core.AgentRuntimeDescriptor! Descriptor, out Elsa.Agent.Core.ModelClients.AgentInvocationIdentity! Invocation) -> void
+Elsa.Agent.Core.ModelClients.AgentModelOpenRequest.Descriptor.get -> Elsa.Agent.Core.AgentRuntimeDescriptor!
+Elsa.Agent.Core.ModelClients.AgentModelOpenRequest.Descriptor.init -> void
+Elsa.Agent.Core.ModelClients.AgentModelOpenRequest.DispatchAuthority.get -> Elsa.Agent.Core.ModelClients.IAgentModelDispatchAuthority?
+Elsa.Agent.Core.ModelClients.AgentModelOpenRequest.DispatchAuthority.init -> void
+Elsa.Agent.Core.ModelClients.AgentModelOpenRequest.Equals(Elsa.Agent.Core.ModelClients.AgentModelOpenRequest? other) -> bool
+Elsa.Agent.Core.ModelClients.AgentModelOpenRequest.Invocation.get -> Elsa.Agent.Core.ModelClients.AgentInvocationIdentity!
+Elsa.Agent.Core.ModelClients.AgentModelOpenRequest.Invocation.init -> void
+Elsa.Agent.Core.ModelClients.IAgentModelCapabilitiesSource
+Elsa.Agent.Core.ModelClients.IAgentModelCapabilitiesSource.GetCapabilitiesAsync(Elsa.Agent.Core.AgentModelReference! model, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Agent.Core.ModelClients.AgentModelCapabilities!>
+Elsa.Agent.Core.ModelClients.IAgentModelCapabilitiesSource.ProviderKey.get -> string!
+Elsa.Agent.Core.ModelClients.IAgentModelCapabilitiesSource.SupportsResultSchemaAsync(Elsa.Agent.Core.AgentModelReference! model, System.Text.Json.JsonElement schema, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Agent.Core.ModelClients.IAgentModelClientFactory
+Elsa.Agent.Core.ModelClients.IAgentModelClientFactory.OpenAsync(Elsa.Agent.Core.ModelClients.AgentModelOpenRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Agent.Core.ModelClients.AgentModelClientLease!>
+Elsa.Agent.Core.ModelClients.IAgentModelClientFactory.ProviderKey.get -> string!
+Elsa.Agent.Core.ModelClients.IAgentModelDispatchAuthority
+Elsa.Agent.Core.ModelClients.IAgentModelDispatchAuthority.BeforeSendAsync(Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation! observation, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Elsa.Agent.Core.Sources.AgentDefinitionPage
+Elsa.Agent.Core.Sources.AgentDefinitionPage.<Clone>$() -> Elsa.Agent.Core.Sources.AgentDefinitionPage!
+Elsa.Agent.Core.Sources.AgentDefinitionPage.AgentDefinitionPage(int Total, System.Collections.Generic.IReadOnlyList<Elsa.Agent.Core.Sources.AgentDefinitionView!>! Items) -> void
+Elsa.Agent.Core.Sources.AgentDefinitionPage.Deconstruct(out int Total, out System.Collections.Generic.IReadOnlyList<Elsa.Agent.Core.Sources.AgentDefinitionView!>! Items) -> void
+Elsa.Agent.Core.Sources.AgentDefinitionPage.Equals(Elsa.Agent.Core.Sources.AgentDefinitionPage? other) -> bool
+Elsa.Agent.Core.Sources.AgentDefinitionPage.Items.get -> System.Collections.Generic.IReadOnlyList<Elsa.Agent.Core.Sources.AgentDefinitionView!>!
+Elsa.Agent.Core.Sources.AgentDefinitionPage.Items.init -> void
+Elsa.Agent.Core.Sources.AgentDefinitionPage.Total.get -> int
+Elsa.Agent.Core.Sources.AgentDefinitionPage.Total.init -> void
+Elsa.Agent.Core.Sources.AgentDefinitionView
+Elsa.Agent.Core.Sources.AgentDefinitionView.<Clone>$() -> Elsa.Agent.Core.Sources.AgentDefinitionView!
+Elsa.Agent.Core.Sources.AgentDefinitionView.AgentDefinitionView(string! AgentId, string! Name, string! SourceCopyId, string? DraftId, long? Revision) -> void
+Elsa.Agent.Core.Sources.AgentDefinitionView.AgentId.get -> string!
+Elsa.Agent.Core.Sources.AgentDefinitionView.AgentId.init -> void
+Elsa.Agent.Core.Sources.AgentDefinitionView.Deconstruct(out string! AgentId, out string! Name, out string! SourceCopyId, out string? DraftId, out long? Revision) -> void
+Elsa.Agent.Core.Sources.AgentDefinitionView.DraftId.get -> string?
+Elsa.Agent.Core.Sources.AgentDefinitionView.DraftId.init -> void
+Elsa.Agent.Core.Sources.AgentDefinitionView.Equals(Elsa.Agent.Core.Sources.AgentDefinitionView? other) -> bool
+Elsa.Agent.Core.Sources.AgentDefinitionView.Name.get -> string!
+Elsa.Agent.Core.Sources.AgentDefinitionView.Name.init -> void
+Elsa.Agent.Core.Sources.AgentDefinitionView.Revision.get -> long?
+Elsa.Agent.Core.Sources.AgentDefinitionView.Revision.init -> void
+Elsa.Agent.Core.Sources.AgentDefinitionView.SourceCopyId.get -> string!
+Elsa.Agent.Core.Sources.AgentDefinitionView.SourceCopyId.init -> void
+Elsa.Agent.Core.Sources.AgentRevisionPage
+Elsa.Agent.Core.Sources.AgentRevisionPage.<Clone>$() -> Elsa.Agent.Core.Sources.AgentRevisionPage!
+Elsa.Agent.Core.Sources.AgentRevisionPage.AgentRevisionPage(int Total, System.Collections.Generic.IReadOnlyList<Elsa.Agent.Core.Sources.AgentSourceRevision!>! Items) -> void
+Elsa.Agent.Core.Sources.AgentRevisionPage.Deconstruct(out int Total, out System.Collections.Generic.IReadOnlyList<Elsa.Agent.Core.Sources.AgentSourceRevision!>! Items) -> void
+Elsa.Agent.Core.Sources.AgentRevisionPage.Equals(Elsa.Agent.Core.Sources.AgentRevisionPage? other) -> bool
+Elsa.Agent.Core.Sources.AgentRevisionPage.Items.get -> System.Collections.Generic.IReadOnlyList<Elsa.Agent.Core.Sources.AgentSourceRevision!>!
+Elsa.Agent.Core.Sources.AgentRevisionPage.Items.init -> void
+Elsa.Agent.Core.Sources.AgentRevisionPage.Total.get -> int
+Elsa.Agent.Core.Sources.AgentRevisionPage.Total.init -> void
+Elsa.Agent.Core.Sources.AgentSourceContent
+Elsa.Agent.Core.Sources.AgentSourceContent.<Clone>$() -> Elsa.Agent.Core.Sources.AgentSourceContent!
+Elsa.Agent.Core.Sources.AgentSourceContent.AgentSourceContent(string! Instructions, Elsa.Agent.Core.AgentModelReference! Model, System.Collections.Generic.IReadOnlyList<Elsa.Agent.Core.Sources.AgentSourceMember!>! Inputs, System.Collections.Generic.IReadOnlyList<Elsa.Agent.Core.Sources.AgentSourceMember!>! Results, System.Text.Json.JsonElement Settings, Elsa.Agent.Core.AgentTurnLimits! Limits, bool AllowContinuity = false) -> void
+Elsa.Agent.Core.Sources.AgentSourceContent.AllowContinuity.get -> bool
+Elsa.Agent.Core.Sources.AgentSourceContent.AllowContinuity.init -> void
+Elsa.Agent.Core.Sources.AgentSourceContent.Deconstruct(out string! Instructions, out Elsa.Agent.Core.AgentModelReference! Model, out System.Collections.Generic.IReadOnlyList<Elsa.Agent.Core.Sources.AgentSourceMember!>! Inputs, out System.Collections.Generic.IReadOnlyList<Elsa.Agent.Core.Sources.AgentSourceMember!>! Results, out System.Text.Json.JsonElement Settings, out Elsa.Agent.Core.AgentTurnLimits! Limits, out bool AllowContinuity) -> void
+Elsa.Agent.Core.Sources.AgentSourceContent.Equals(Elsa.Agent.Core.Sources.AgentSourceContent? other) -> bool
+Elsa.Agent.Core.Sources.AgentSourceContent.Inputs.get -> System.Collections.Generic.IReadOnlyList<Elsa.Agent.Core.Sources.AgentSourceMember!>!
+Elsa.Agent.Core.Sources.AgentSourceContent.Inputs.init -> void
+Elsa.Agent.Core.Sources.AgentSourceContent.Instructions.get -> string!
+Elsa.Agent.Core.Sources.AgentSourceContent.Instructions.init -> void
+Elsa.Agent.Core.Sources.AgentSourceContent.Limits.get -> Elsa.Agent.Core.AgentTurnLimits!
+Elsa.Agent.Core.Sources.AgentSourceContent.Limits.init -> void
+Elsa.Agent.Core.Sources.AgentSourceContent.Model.get -> Elsa.Agent.Core.AgentModelReference!
+Elsa.Agent.Core.Sources.AgentSourceContent.Model.init -> void
+Elsa.Agent.Core.Sources.AgentSourceContent.Results.get -> System.Collections.Generic.IReadOnlyList<Elsa.Agent.Core.Sources.AgentSourceMember!>!
+Elsa.Agent.Core.Sources.AgentSourceContent.Results.init -> void
+Elsa.Agent.Core.Sources.AgentSourceContent.Settings.get -> System.Text.Json.JsonElement
+Elsa.Agent.Core.Sources.AgentSourceContent.Settings.init -> void
+Elsa.Agent.Core.Sources.AgentSourceDraft
+Elsa.Agent.Core.Sources.AgentSourceDraft.<Clone>$() -> Elsa.Agent.Core.Sources.AgentSourceDraft!
+Elsa.Agent.Core.Sources.AgentSourceDraft.AgentId.get -> string!
+Elsa.Agent.Core.Sources.AgentSourceDraft.AgentId.init -> void
+Elsa.Agent.Core.Sources.AgentSourceDraft.AgentSourceDraft(string! AgentId, string! DraftId, string! Name, long Revision, Elsa.Agent.Core.Sources.AgentSourceContent! Content) -> void
+Elsa.Agent.Core.Sources.AgentSourceDraft.Content.get -> Elsa.Agent.Core.Sources.AgentSourceContent!
+Elsa.Agent.Core.Sources.AgentSourceDraft.Content.init -> void
+Elsa.Agent.Core.Sources.AgentSourceDraft.Deconstruct(out string! AgentId, out string! DraftId, out string! Name, out long Revision, out Elsa.Agent.Core.Sources.AgentSourceContent! Content) -> void
+Elsa.Agent.Core.Sources.AgentSourceDraft.DraftId.get -> string!
+Elsa.Agent.Core.Sources.AgentSourceDraft.DraftId.init -> void
+Elsa.Agent.Core.Sources.AgentSourceDraft.Equals(Elsa.Agent.Core.Sources.AgentSourceDraft? other) -> bool
+Elsa.Agent.Core.Sources.AgentSourceDraft.Name.get -> string!
+Elsa.Agent.Core.Sources.AgentSourceDraft.Name.init -> void
+Elsa.Agent.Core.Sources.AgentSourceDraft.Revision.get -> long
+Elsa.Agent.Core.Sources.AgentSourceDraft.Revision.init -> void
+Elsa.Agent.Core.Sources.AgentSourceMember
+Elsa.Agent.Core.Sources.AgentSourceMember.<Clone>$() -> Elsa.Agent.Core.Sources.AgentSourceMember!
+Elsa.Agent.Core.Sources.AgentSourceMember.AgentSourceMember(string! Key, string! Name, Elsa.Primitives.Models.TypeReference! Type, bool Required = false, bool AllowNull = false, System.Text.Json.JsonElement? Default = null, System.Text.Json.JsonElement? Constraints = null) -> void
+Elsa.Agent.Core.Sources.AgentSourceMember.AllowNull.get -> bool
+Elsa.Agent.Core.Sources.AgentSourceMember.AllowNull.init -> void
+Elsa.Agent.Core.Sources.AgentSourceMember.Constraints.get -> System.Text.Json.JsonElement?
+Elsa.Agent.Core.Sources.AgentSourceMember.Constraints.init -> void
+Elsa.Agent.Core.Sources.AgentSourceMember.Deconstruct(out string! Key, out string! Name, out Elsa.Primitives.Models.TypeReference! Type, out bool Required, out bool AllowNull, out System.Text.Json.JsonElement? Default, out System.Text.Json.JsonElement? Constraints) -> void
+Elsa.Agent.Core.Sources.AgentSourceMember.Default.get -> System.Text.Json.JsonElement?
+Elsa.Agent.Core.Sources.AgentSourceMember.Default.init -> void
+Elsa.Agent.Core.Sources.AgentSourceMember.Equals(Elsa.Agent.Core.Sources.AgentSourceMember? other) -> bool
+Elsa.Agent.Core.Sources.AgentSourceMember.Key.get -> string!
+Elsa.Agent.Core.Sources.AgentSourceMember.Key.init -> void
+Elsa.Agent.Core.Sources.AgentSourceMember.Name.get -> string!
+Elsa.Agent.Core.Sources.AgentSourceMember.Name.init -> void
+Elsa.Agent.Core.Sources.AgentSourceMember.Required.get -> bool
+Elsa.Agent.Core.Sources.AgentSourceMember.Required.init -> void
+Elsa.Agent.Core.Sources.AgentSourceMember.Type.get -> Elsa.Primitives.Models.TypeReference!
+Elsa.Agent.Core.Sources.AgentSourceMember.Type.init -> void
+Elsa.Agent.Core.Sources.AgentSourcePage
+Elsa.Agent.Core.Sources.AgentSourcePage.<Clone>$() -> Elsa.Agent.Core.Sources.AgentSourcePage!
+Elsa.Agent.Core.Sources.AgentSourcePage.AgentSourcePage(int Total, System.Collections.Generic.IReadOnlyList<Elsa.Agent.Core.Sources.AgentSourceDraft!>! Items) -> void
+Elsa.Agent.Core.Sources.AgentSourcePage.Deconstruct(out int Total, out System.Collections.Generic.IReadOnlyList<Elsa.Agent.Core.Sources.AgentSourceDraft!>! Items) -> void
+Elsa.Agent.Core.Sources.AgentSourcePage.Equals(Elsa.Agent.Core.Sources.AgentSourcePage? other) -> bool
+Elsa.Agent.Core.Sources.AgentSourcePage.Items.get -> System.Collections.Generic.IReadOnlyList<Elsa.Agent.Core.Sources.AgentSourceDraft!>!
+Elsa.Agent.Core.Sources.AgentSourcePage.Items.init -> void
+Elsa.Agent.Core.Sources.AgentSourcePage.Total.get -> int
+Elsa.Agent.Core.Sources.AgentSourcePage.Total.init -> void
+Elsa.Agent.Core.Sources.AgentSourceRevision
+Elsa.Agent.Core.Sources.AgentSourceRevision.<Clone>$() -> Elsa.Agent.Core.Sources.AgentSourceRevision!
+Elsa.Agent.Core.Sources.AgentSourceRevision.AgentSourceRevision(string! Id, string! OperationId, long Revision, string! Fingerprint, Elsa.Agent.Core.Sources.AgentSourceContent! Content) -> void
+Elsa.Agent.Core.Sources.AgentSourceRevision.Content.get -> Elsa.Agent.Core.Sources.AgentSourceContent!
+Elsa.Agent.Core.Sources.AgentSourceRevision.Content.init -> void
+Elsa.Agent.Core.Sources.AgentSourceRevision.Deconstruct(out string! Id, out string! OperationId, out long Revision, out string! Fingerprint, out Elsa.Agent.Core.Sources.AgentSourceContent! Content) -> void
+Elsa.Agent.Core.Sources.AgentSourceRevision.Equals(Elsa.Agent.Core.Sources.AgentSourceRevision? other) -> bool
+Elsa.Agent.Core.Sources.AgentSourceRevision.Fingerprint.get -> string!
+Elsa.Agent.Core.Sources.AgentSourceRevision.Fingerprint.init -> void
+Elsa.Agent.Core.Sources.AgentSourceRevision.Id.get -> string!
+Elsa.Agent.Core.Sources.AgentSourceRevision.Id.init -> void
+Elsa.Agent.Core.Sources.AgentSourceRevision.OperationId.get -> string!
+Elsa.Agent.Core.Sources.AgentSourceRevision.OperationId.init -> void
+Elsa.Agent.Core.Sources.AgentSourceRevision.Revision.get -> long
+Elsa.Agent.Core.Sources.AgentSourceRevision.Revision.init -> void
+Elsa.Agent.Core.Sources.AgentSourceRevision.SourceCopyId.get -> string!
+Elsa.Agent.Core.Sources.AgentSourceRevision.SourceCopyId.init -> void
+Elsa.Agent.Core.Sources.IAgentSourceReader
+Elsa.Agent.Core.Sources.IAgentSourceReader.FindAsync(string! agentId, string! draftId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Agent.Core.Sources.AgentSourceDraft?>!
+Elsa.Agent.Core.Sources.IAgentSourceReader.FindRevisionAsync(string! agentId, string! draftId, string! snapshotId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Agent.Core.Sources.AgentSourceRevision?>!
+Elsa.Agent.Core.Sources.IAgentSourceReader.FindSourceRevisionAsync(string! agentId, string! snapshotId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Agent.Core.Sources.AgentSourceRevision?>!
+Elsa.Agent.Core.Sources.IAgentSourceReader.HistoryAsync(string! agentId, string! draftId, int skip = 0, int take = 100, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Agent.Core.Sources.AgentSourceRevision!>!>!
+Elsa.Agent.Core.Sources.IAgentSourceReader.ListAsync(string? search, int skip, int take, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Agent.Core.Sources.AgentSourcePage!>!
+Elsa.Agent.Core.Sources.IAgentSourceReader.ListDefinitionsAsync(string? search, int skip, int take, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Agent.Core.Sources.AgentDefinitionPage!>!
+Elsa.Agent.Core.Sources.IAgentSourceReader.SourceHistoryAsync(string! agentId, int skip = 0, int take = 50, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Agent.Core.Sources.AgentRevisionPage!>!
+Elsa.Agent.Core.Sources.IAgentSourceWriter
+Elsa.Agent.Core.Sources.IAgentSourceWriter.CaptureAsync(string! agentId, string! draftId, long expectedRevision, string! operationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Agent.Core.Sources.AgentSourceRevision!>!
+Elsa.Agent.Core.Sources.IAgentSourceWriter.CreateAsync(string! agentId, string! draftId, string! name, Elsa.Agent.Core.Sources.AgentSourceContent! content, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Agent.Core.Sources.AgentSourceDraft!>!
+Elsa.Agent.Core.Sources.IAgentSourceWriter.DiscardAsync(string! agentId, string! draftId, long expectedRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Agent.Core.Sources.IAgentSourceWriter.ForkAsync(string! agentId, string! draftId, string! snapshotId, string! newAgentId, string! newDraftId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Agent.Core.Sources.AgentSourceDraft!>!
+Elsa.Agent.Core.Sources.IAgentSourceWriter.SaveAsync(string! agentId, string! draftId, long expectedRevision, string! name, Elsa.Agent.Core.Sources.AgentSourceContent! content, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Agent.Core.Sources.AgentSourceDraft!>!
+override Elsa.Agent.Core.AgentModelReference.Equals(object? obj) -> bool
+override Elsa.Agent.Core.AgentModelReference.GetHashCode() -> int
+override Elsa.Agent.Core.AgentModelReference.ToString() -> string!
+override Elsa.Agent.Core.AgentRuntimeDescriptor.Equals(object? obj) -> bool
+override Elsa.Agent.Core.AgentRuntimeDescriptor.GetHashCode() -> int
+override Elsa.Agent.Core.AgentRuntimeDescriptor.ToString() -> string!
+override Elsa.Agent.Core.AgentTurnLimits.Equals(object? obj) -> bool
+override Elsa.Agent.Core.AgentTurnLimits.GetHashCode() -> int
+override Elsa.Agent.Core.AgentTurnLimits.ToString() -> string!
+override Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.Equals(object? obj) -> bool
+override Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.GetHashCode() -> int
+override Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.ToString() -> string!
+override Elsa.Agent.Core.ModelClients.AgentModelCapabilities.Equals(object? obj) -> bool
+override Elsa.Agent.Core.ModelClients.AgentModelCapabilities.GetHashCode() -> int
+override Elsa.Agent.Core.ModelClients.AgentModelCapabilities.ToString() -> string!
+override Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.Equals(object? obj) -> bool
+override Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.GetHashCode() -> int
+override Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.ToString() -> string!
+override Elsa.Agent.Core.ModelClients.AgentModelOpenRequest.Equals(object? obj) -> bool
+override Elsa.Agent.Core.ModelClients.AgentModelOpenRequest.GetHashCode() -> int
+override Elsa.Agent.Core.ModelClients.AgentModelOpenRequest.ToString() -> string!
+override Elsa.Agent.Core.Sources.AgentDefinitionPage.Equals(object? obj) -> bool
+override Elsa.Agent.Core.Sources.AgentDefinitionPage.GetHashCode() -> int
+override Elsa.Agent.Core.Sources.AgentDefinitionPage.ToString() -> string!
+override Elsa.Agent.Core.Sources.AgentDefinitionView.Equals(object? obj) -> bool
+override Elsa.Agent.Core.Sources.AgentDefinitionView.GetHashCode() -> int
+override Elsa.Agent.Core.Sources.AgentDefinitionView.ToString() -> string!
+override Elsa.Agent.Core.Sources.AgentRevisionPage.Equals(object? obj) -> bool
+override Elsa.Agent.Core.Sources.AgentRevisionPage.GetHashCode() -> int
+override Elsa.Agent.Core.Sources.AgentRevisionPage.ToString() -> string!
+override Elsa.Agent.Core.Sources.AgentSourceContent.Equals(object? obj) -> bool
+override Elsa.Agent.Core.Sources.AgentSourceContent.GetHashCode() -> int
+override Elsa.Agent.Core.Sources.AgentSourceContent.ToString() -> string!
+override Elsa.Agent.Core.Sources.AgentSourceDraft.Equals(object? obj) -> bool
+override Elsa.Agent.Core.Sources.AgentSourceDraft.GetHashCode() -> int
+override Elsa.Agent.Core.Sources.AgentSourceDraft.ToString() -> string!
+override Elsa.Agent.Core.Sources.AgentSourceMember.Equals(object? obj) -> bool
+override Elsa.Agent.Core.Sources.AgentSourceMember.GetHashCode() -> int
+override Elsa.Agent.Core.Sources.AgentSourceMember.ToString() -> string!
+override Elsa.Agent.Core.Sources.AgentSourcePage.Equals(object? obj) -> bool
+override Elsa.Agent.Core.Sources.AgentSourcePage.GetHashCode() -> int
+override Elsa.Agent.Core.Sources.AgentSourcePage.ToString() -> string!
+override Elsa.Agent.Core.Sources.AgentSourceRevision.Equals(object? obj) -> bool
+override Elsa.Agent.Core.Sources.AgentSourceRevision.GetHashCode() -> int
+override Elsa.Agent.Core.Sources.AgentSourceRevision.ToString() -> string!
+static Elsa.Agent.Core.AgentModelReference.operator !=(Elsa.Agent.Core.AgentModelReference? left, Elsa.Agent.Core.AgentModelReference? right) -> bool
+static Elsa.Agent.Core.AgentModelReference.operator ==(Elsa.Agent.Core.AgentModelReference? left, Elsa.Agent.Core.AgentModelReference? right) -> bool
+static Elsa.Agent.Core.AgentRuntimeDescriptor.operator !=(Elsa.Agent.Core.AgentRuntimeDescriptor? left, Elsa.Agent.Core.AgentRuntimeDescriptor? right) -> bool
+static Elsa.Agent.Core.AgentRuntimeDescriptor.operator ==(Elsa.Agent.Core.AgentRuntimeDescriptor? left, Elsa.Agent.Core.AgentRuntimeDescriptor? right) -> bool
+static Elsa.Agent.Core.AgentTurnLimits.operator !=(Elsa.Agent.Core.AgentTurnLimits? left, Elsa.Agent.Core.AgentTurnLimits? right) -> bool
+static Elsa.Agent.Core.AgentTurnLimits.operator ==(Elsa.Agent.Core.AgentTurnLimits? left, Elsa.Agent.Core.AgentTurnLimits? right) -> bool
+static Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.operator !=(Elsa.Agent.Core.ModelClients.AgentInvocationIdentity? left, Elsa.Agent.Core.ModelClients.AgentInvocationIdentity? right) -> bool
+static Elsa.Agent.Core.ModelClients.AgentInvocationIdentity.operator ==(Elsa.Agent.Core.ModelClients.AgentInvocationIdentity? left, Elsa.Agent.Core.ModelClients.AgentInvocationIdentity? right) -> bool
+static Elsa.Agent.Core.ModelClients.AgentModelCapabilities.operator !=(Elsa.Agent.Core.ModelClients.AgentModelCapabilities? left, Elsa.Agent.Core.ModelClients.AgentModelCapabilities? right) -> bool
+static Elsa.Agent.Core.ModelClients.AgentModelCapabilities.operator ==(Elsa.Agent.Core.ModelClients.AgentModelCapabilities? left, Elsa.Agent.Core.ModelClients.AgentModelCapabilities? right) -> bool
+static Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.operator !=(Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation? left, Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation? right) -> bool
+static Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation.operator ==(Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation? left, Elsa.Agent.Core.ModelClients.AgentModelDispatchObservation? right) -> bool
+static Elsa.Agent.Core.ModelClients.AgentModelOpenRequest.operator !=(Elsa.Agent.Core.ModelClients.AgentModelOpenRequest? left, Elsa.Agent.Core.ModelClients.AgentModelOpenRequest? right) -> bool
+static Elsa.Agent.Core.ModelClients.AgentModelOpenRequest.operator ==(Elsa.Agent.Core.ModelClients.AgentModelOpenRequest? left, Elsa.Agent.Core.ModelClients.AgentModelOpenRequest? right) -> bool
+static Elsa.Agent.Core.Sources.AgentDefinitionPage.operator !=(Elsa.Agent.Core.Sources.AgentDefinitionPage? left, Elsa.Agent.Core.Sources.AgentDefinitionPage? right) -> bool
+static Elsa.Agent.Core.Sources.AgentDefinitionPage.operator ==(Elsa.Agent.Core.Sources.AgentDefinitionPage? left, Elsa.Agent.Core.Sources.AgentDefinitionPage? right) -> bool
+static Elsa.Agent.Core.Sources.AgentDefinitionView.operator !=(Elsa.Agent.Core.Sources.AgentDefinitionView? left, Elsa.Agent.Core.Sources.AgentDefinitionView? right) -> bool
+static Elsa.Agent.Core.Sources.AgentDefinitionView.operator ==(Elsa.Agent.Core.Sources.AgentDefinitionView? left, Elsa.Agent.Core.Sources.AgentDefinitionView? right) -> bool
+static Elsa.Agent.Core.Sources.AgentRevisionPage.operator !=(Elsa.Agent.Core.Sources.AgentRevisionPage? left, Elsa.Agent.Core.Sources.AgentRevisionPage? right) -> bool
+static Elsa.Agent.Core.Sources.AgentRevisionPage.operator ==(Elsa.Agent.Core.Sources.AgentRevisionPage? left, Elsa.Agent.Core.Sources.AgentRevisionPage? right) -> bool
+static Elsa.Agent.Core.Sources.AgentSourceContent.operator !=(Elsa.Agent.Core.Sources.AgentSourceContent? left, Elsa.Agent.Core.Sources.AgentSourceContent? right) -> bool
+static Elsa.Agent.Core.Sources.AgentSourceContent.operator ==(Elsa.Agent.Core.Sources.AgentSourceContent? left, Elsa.Agent.Core.Sources.AgentSourceContent? right) -> bool
+static Elsa.Agent.Core.Sources.AgentSourceDraft.operator !=(Elsa.Agent.Core.Sources.AgentSourceDraft? left, Elsa.Agent.Core.Sources.AgentSourceDraft? right) -> bool
+static Elsa.Agent.Core.Sources.AgentSourceDraft.operator ==(Elsa.Agent.Core.Sources.AgentSourceDraft? left, Elsa.Agent.Core.Sources.AgentSourceDraft? right) -> bool
+static Elsa.Agent.Core.Sources.AgentSourceMember.operator !=(Elsa.Agent.Core.Sources.AgentSourceMember? left, Elsa.Agent.Core.Sources.AgentSourceMember? right) -> bool
+static Elsa.Agent.Core.Sources.AgentSourceMember.operator ==(Elsa.Agent.Core.Sources.AgentSourceMember? left, Elsa.Agent.Core.Sources.AgentSourceMember? right) -> bool
+static Elsa.Agent.Core.Sources.AgentSourcePage.operator !=(Elsa.Agent.Core.Sources.AgentSourcePage? left, Elsa.Agent.Core.Sources.AgentSourcePage? right) -> bool
+static Elsa.Agent.Core.Sources.AgentSourcePage.operator ==(Elsa.Agent.Core.Sources.AgentSourcePage? left, Elsa.Agent.Core.Sources.AgentSourcePage? right) -> bool
+static Elsa.Agent.Core.Sources.AgentSourceRevision.operator !=(Elsa.Agent.Core.Sources.AgentSourceRevision? left, Elsa.Agent.Core.Sources.AgentSourceRevision? right) -> bool
+static Elsa.Agent.Core.Sources.AgentSourceRevision.operator ==(Elsa.Agent.Core.Sources.AgentSourceRevision? left, Elsa.Agent.Core.Sources.AgentSourceRevision? right) -> bool

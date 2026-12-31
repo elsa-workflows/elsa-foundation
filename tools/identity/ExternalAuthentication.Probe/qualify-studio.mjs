@@ -46,7 +46,7 @@ writeFileSync(join(content, "appsettings.json"), JSON.stringify({
       Profiles: [{ Id: "owned", Name: "Owned authentication backend", BaseUrl: backend, Environment: "Test" }] } }
 }));
 writeFileSync(join(content, "shells.json"), JSON.stringify({ CShells: { Shells: { Default: {
-  Features: { StudioApi: {}, ExternalAuthenticationStudio: {}, BackendsStudio: {}, ThemeManagement: {}, ThemePicker: {}, ThemeStoreCore: {} },
+  Features: { StudioApi: {}, ExternalAuthenticationStudio: {}, BackendsStudio: {} },
   Configuration: { WebRouting: { Path: "" } }
 } } } }));
 writeFileSync(join(content, "nuplane-management.json"), JSON.stringify({ Nuplane: {
@@ -80,12 +80,12 @@ try {
   let code;
   try {
     const entry = profile ? "tools/identity/ExternalAuthentication.Probe/ui-modes-browser.mjs"
-      : "extensions/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/Client/scripts/browser.mjs";
+      : "modules/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/Client/scripts/browser.mjs";
     const child = spawn(process.execPath, [join(repo, entry)],
       { cwd: repo, env: { ...environment, ELSA_EXTERNAL_AUTH_PROBE_ROOT: root }, stdio: ["ignore", browserLog, browserLog] });
     code = await new Promise((done, reject) => { child.once("error", reject); child.once("exit", done); });
   } finally { closeSync(browserLog); }
-  if (code !== 0) throw new Error(`Owned full Studio browser journey failed (${code}); inspect ${join(root, "browser.log")}.`);
+  if (code !== 0) throw new Error(`Owned full Studio browser journey failed (${code}):\n${readFileSync(join(root, "browser.log"), "utf8")}`);
   stage = "source-bound-receipt";
   if (git("rev-parse", "HEAD") !== sourceSha || git("status", "--porcelain")) throw new Error("Source changed during Studio qualification; rerun the committed revision.");
   await verifyUiBuild(); await verifyServedModule(studioUrl, buildProvenance);

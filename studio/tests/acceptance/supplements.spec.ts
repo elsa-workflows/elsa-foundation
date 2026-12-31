@@ -1,8 +1,11 @@
 import { writeFileSync } from "node:fs";
 import { expect, test, type Browser, type Locator, type Page, type Route, type TestInfo } from "@playwright/test";
+import { areaEntry, areaNavigation, expectCurrentPage, openPage, searchPage, showAreaPages, type Area } from "../areaNavigation";
 import { isReadOnlyConsoleNegotiation } from "./consoleNegotiation.mjs";
+import { executeWorkflow } from "./executeWorkflow.mjs";
+import { runRow } from "./runRow";
 
-// Supplementary composed journeys for grouped navigation (#3863). Each runs once in its own project
+// Supplementary composed journeys for area navigation (#3863). Each runs once in its own project
 // (playwright.config.ts) against hosts and disposable stores tools/ux-acceptance/run.py owns.
 
 interface PointerRecord { pointerType: string; x: number; y: number; target: string }
@@ -42,21 +45,18 @@ async function capture(page: Page, info: TestInfo, name: string) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const touch = Boolean(info.project.use.hasTouch);
   const width = page.viewportSize()?.width ?? 0;
-  if (touch || width <= 1024) {
-    // Touch: no two navigation targets may overlap in either axis. An open top-navigation panel or search result
-    // surface is an overlay, so its targets are compared with each other rather than with the strip underneath.
-    // Fine-pointer narrow layouts keep the ordinary journeys' horizontal-strip rule.
-    const overlaps = await page.locator(".sidebar .nav-section a, .sidebar .nav-group-toggle").evaluateAll((nodes, coarse) => {
-      const top = document.documentElement.dataset.navMode === "top";
-      const targets = nodes.map(node => {
-        const overlay = top ? node.closest(".nav-group-panel, .nav-search-results") : null;
-        return { text: node.textContent?.trim() ?? "", layer: overlay ? overlay.id || overlay.className : "sidebar", box: node.getBoundingClientRect() };
-      }).filter(item => item.box.width > 0 && item.box.height > 0);
+  if (touch || width <= 640) {
+    // Touch: no two navigation targets may overlap in either axis.
+    // A fine pointer on a phone keeps the ordinary journeys' rule for the area bar.
+    const overlaps = await page.locator(".shell-area-button").evaluateAll((nodes, coarse) => {
+      const targets = nodes
+        .map(node => ({ text: node.textContent?.trim() ?? "", box: node.getBoundingClientRect() }))
+        .filter(item => item.box.width > 0 && item.box.height > 0);
       if (!coarse) {
         const strip = targets.sort((a, b) => a.box.left - b.box.left);
         return strip.slice(1).flatMap((item, index) => item.box.left < strip[index].box.right - 1 ? [`${strip[index].text} overlaps ${item.text}`] : []);
       }
-      return targets.flatMap((a, index) => targets.slice(index + 1).filter(b => a.layer === b.layer &&
+      return targets.flatMap((a, index) => targets.slice(index + 1).filter(b =>
         Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left) > 1 &&
         Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) > 1).map(b => `${a.text} overlaps ${b.text}`));
     }, touch);
@@ -79,7 +79,7 @@ async function signIn(page: Page, path: string, username: string, password: stri
   if (touch) await submit.tap();
   else await submit.click();
   await expect(ready).toBeVisible({ timeout: 60_000 });
-  await expect(page.locator(".sidebar")).toBeVisible();
+  await expect(areaNavigation(page)).toBeVisible();
 }
 
 async function keyboardTo(page: Page, target: Locator, limit = 150) {
@@ -91,32 +91,15 @@ async function keyboardTo(page: Page, target: Locator, limit = 150) {
   await expect(target).toBeFocused();
 }
 
-// Settings uses links on desktop and a native section selector on compact layouts.
-// Keyboard journeys reach the real control with Tab; no direct route or scripted focus substitutes for it.
-async function activateSettingsSection(page: Page, label: "Appearance" | "Activity availability", touch?: (target: Locator, label: string, changed?: boolean) => Promise<void>) {
-  const select = page.getByRole("combobox", { name: "Settings section", exact: true });
-  if ((page.viewportSize()?.width ?? 0) <= 800) {
-    await expect(select).toBeVisible();
-    if (touch) {
-      await touch(select, "Settings section selector", false);
-      await page.keyboard.press("Escape");
-    }
-    await keyboardTo(page, select);
-    // The touch journey returns to the first option from Activity availability after tapping the native selector.
-    // Keyboard callers use type-ahead because Home on a closed native select behaves differently across platforms.
-    if (touch && label === "Appearance") await select.press("Home");
-    else await select.pressSequentially(label.split(" ")[0]);
-    await select.press("Enter");
-    await expect(select.locator("option:checked")).toHaveText(label);
-  } else {
-    const link = page.getByRole("navigation", { name: "Settings sections", exact: true }).getByRole("link", { name: label, exact: true });
-    if (touch) await touch(link, `${label} section`, false);
-    else {
-      await keyboardTo(page, link);
-      await page.keyboard.press("Enter");
-    }
-    await expect(link).toHaveAttribute("aria-current", "page");
+/** Reaches a settings page with Tab and Enter, without a direct address or scripted focus. */
+async function openSettingsPageFromKeyboard(page: Page, label: string) {
+  const settings = page.getByRole("navigation", { name: "Settings", exact: true });
+  if (!await settings.isVisible()) {
+    await keyboardTo(page, areaEntry(page, "Settings"));
+    await page.keyboard.press("Enter");
   }
+  await keyboardTo(page, settings.getByRole("link", { name: label, exact: true }));
+  await page.keyboard.press("Enter");
   await expect(page.locator(".settings-pane").getByRole("heading", { name: label, exact: true })).toBeVisible();
 }
 
@@ -135,17 +118,14 @@ function relation(document: Awaited<ReturnType<typeof capabilities>>["body"], id
 }
 
 test.beforeEach(async ({ page }, info) => {
-  await page.addInitScript(({ mode }) => {
-    localStorage.removeItem("elsa-studio-theme");
-    localStorage.setItem("elsa-studio-workspace-style", "linen");
-    localStorage.setItem("elsa-studio-theme-mode", mode);
+  await page.addInitScript(() => {
     const log: PointerRecord[] = [];
     Object.defineProperty(window, "__uxPointer", { value: log, configurable: false });
     addEventListener("pointerdown", event => log.push({
       pointerType: event.pointerType, x: Math.round(event.clientX), y: Math.round(event.clientY),
       target: event.target instanceof Element ? event.target.tagName : ""
     }), true);
-  }, { mode: info.project.use.colorScheme ?? "light" });
+  });
   const errors: string[] = [];
   pageErrors.set(page, errors);
   page.on("pageerror", error => errors.push(error.message));
@@ -156,12 +136,9 @@ test.afterEach(async ({ page }) => {
   expect(pageErrors.get(page), "Uncaught browser errors").toEqual([]);
 });
 
-test("coarse pointer grouped navigation", async ({ page }, info) => {
+test("coarse pointer area navigation", async ({ page }, info) => {
   const evidence: { targets: unknown[]; taps: unknown[]; dismissal?: unknown } = { targets: [], taps: [] };
-  const sidebar = page.locator(".sidebar");
-  const group = (name: string) => sidebar.getByRole("button", { name, exact: true });
-  const link = (name: string) => sidebar.getByRole("link", { name, exact: true });
-  const search = sidebar.getByRole("searchbox", { name: "Search Studio", exact: true });
+  const search = page.getByRole("button", { name: "Search or jump to a page", exact: true });
   const compact = (info.project.use.viewport?.width ?? 0) <= 1024;
   const measure = async (target: Locator, label: string, minimum = true) => {
     // At a compact viewport, edge-aligned scrolling can leave a fraction of a CSS pixel clipped.
@@ -202,134 +179,41 @@ test("coarse pointer grouped navigation", async ({ page }, info) => {
   expect(device).toMatchObject({ coarse: true, fine: false, touchEvents: true, innerWidth: info.project.use.viewport!.width });
   expect(device.maxTouchPoints).toBeGreaterThan(0);
 
-  // Changed controls: group disclosures, primary destinations and search meet the 44px coarse target.
-  for (const name of ["Build", "Operate", "Integrations"]) {
-    await expect(group(name)).toHaveAttribute("aria-expanded", "true");
-    await measure(group(name), `${name} group`);
-  }
-  await measure(link("Home"), "Home");
-  await measure(link("Settings"), "Settings");
-  await measure(sidebar.locator("label.sidebar-search"), "Search Studio field");
-  await capture(page, info, "touch-groups-open");
+  const areas: Area[] = ["Home", "Build", "Operate", "Library", "Settings"];
+  for (const area of areas) await measure(areaEntry(page, area), area);
+  await measure(search, "Search");
+  const tapPage = async (area: Area, name: string) => {
+    const pages = page.getByRole("navigation", { name: area, exact: true });
+    if (!await pages.isVisible()) await tap(areaEntry(page, area), area);
+    await tap(pages.getByRole("link", { name, exact: true }), name);
+  };
 
-  await tap(group("Build"), "Build collapse");
-  await expect(group("Build")).toHaveAttribute("aria-expanded", "false");
-  await expect(link("Workflows")).toBeHidden();
-  await capture(page, info, "touch-group-collapsed");
-  await tap(group("Build"), "Build expand");
-  await expect(group("Build")).toHaveAttribute("aria-expanded", "true");
-  await tap(link("Workflows"), "Workflows");
-  // Workflows lists its destinations as sidebar child links (childDisplay "links"); the parent marks the active child.
-  await tap(link("Definitions"), "Definitions view");
-  await tap(link("Executables"), "Executables view");
+  await tapPage("Build", "Executables");
   await expect(page).toHaveURL(/\/workflows\/executables(?:\?|$)/);
-  await expect(link("Executables")).toHaveAttribute("aria-current", "page");
-  await expect(link("Workflows")).toHaveClass(/(^|\s)has-active-child(\s|$)/);
   await expect(page.getByRole("main").getByRole("heading", { name: "Executables", level: 2, exact: true })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Workflow executables", exact: true })
-    .or(page.getByRole("heading", { name: "No workflow executables", exact: true }))).toBeVisible();
-  await capture(page, info, "touch-local-views");
+  await expect(page.getByRole("table", { name: "Executables", exact: true })
+    .or(page.getByRole("heading", { name: "No executables yet", exact: true }))).toBeVisible();
+  await expectCurrentPage(page, "Build", "Executables");
+  await capture(page, info, "touch-page");
+  await showAreaPages(page, "Operate");
+  await capture(page, info, "touch-area-pages");
 
-  await tap(link("Settings"), "Settings entry");
-  // Settings controls are tapped and recorded, outside the changed shell targets' 44px rule. The stock host offers no
-  // Runtime diagnostics section (its runtime API omits that relation, #4704), so a Workflow authoring section stands in.
-  await activateSettingsSection(page, "Activity availability", tap);
+  await tapPage("Settings", "Activity availability");
   await expect(page.locator(".settings-pane").getByRole("heading", { name: "Activity availability", exact: true })).toBeVisible();
-  await expect(link("Settings")).toHaveAttribute("aria-current", "page");
-  await capture(page, info, "touch-settings-section");
+  await capture(page, info, "touch-settings-page");
 
-  await activateSettingsSection(page, "Appearance", tap);
-  await tap(page.getByRole("radiogroup", { name: "Navigation", exact: true }).getByRole("radio", { name: "Top", exact: true }), "Top navigation choice", false);
-  await expect(page.locator("html")).toHaveAttribute("data-nav-mode", "top");
-  await tap(group("Build"), "Top Build open");
-  await expect(group("Build")).toHaveAttribute("aria-expanded", "true");
-  const buildMenu = sidebar.getByRole("navigation", { name: "Build", exact: true });
-  await measure(buildMenu.getByRole("link", { name: "Workflows", exact: true }), "Top Build Workflows destination");
-  await capture(page, info, "touch-top-group-open");
-  await tap(group("Build"), "Top Build close");
-  await expect(group("Build")).toHaveAttribute("aria-expanded", "false");
-
-  await measure(sidebar.locator("label.sidebar-search"), "Top search field");
-  await tap(search, "Search Studio input", false);
-  await search.fill("templates");
-  const results = page.getByRole("navigation", { name: "Search results", exact: true });
-  const templates = results.getByRole("link", { name: "Templates", exact: true });
-  await measure(templates, "Templates search result");
-  await capture(page, info, "touch-top-search");
-  await tap(templates, "Templates search result");
-  await expect(page).toHaveURL(/\/workflows\/templates(?:\?|$)/);
-  // Top navigation keeps Build as a closed menu, so the page header shows where the result led.
-  await expect(page.getByRole("banner").getByRole("heading", { name: "Templates", level: 1, exact: true })).toBeVisible();
-
-  await tap(search, "Search Studio input again", false);
-  const stripHeight = await sidebar.evaluate(node => node.getBoundingClientRect().height);
-  const absent = "no-such-navigation-coarse-pointer";
-  await search.fill(absent);
-  const noMatch = results.getByRole("status");
-  await expect(noMatch).toHaveText(`No destinations match "${absent}".`);
-  await expect(noMatch).toBeInViewport({ ratio: 1 });
-  expect(await noMatch.evaluate(node => {
-    const range = document.createRange(); range.selectNodeContents(node);
-    const surface = node.closest(".nav-search-results")!.getBoundingClientRect();
-    return Array.from(range.getClientRects()).every(rect => rect.left >= 0 && rect.right <= innerWidth &&
-      rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= surface.left && rect.right <= surface.right &&
-      rect.top >= surface.top && rect.bottom <= surface.bottom &&
-      node.contains(document.elementFromPoint((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2))) &&
-      node.scrollWidth <= node.clientWidth + 1;
-  }), "The complete no-match message must wrap inside the visible search surface").toBe(true);
-  expect(Math.abs(await sidebar.evaluate(node => node.getBoundingClientRect().height) - stripHeight), "No-match feedback must not resize the strip").toBeLessThanOrEqual(1);
+  await tap(search, "Search");
+  const query = page.getByRole("combobox", { name: "Page", exact: true });
+  await query.fill("no-such-page");
+  await expect(page.getByRole("dialog").getByRole("status")).toHaveText('No page matches "no-such-page".');
   await capture(page, info, "touch-search-no-match");
+  await query.fill("templates");
+  await capture(page, info, "touch-search");
+  await tap(page.getByRole("option").first(), "Templates search result");
+  await expect(page).toHaveURL(/\/workflows\/templates(?:\?|$)/);
 
-  // A tap on inert page content outside the search surface dismisses results and keeps the query.
-  const outside = await page.evaluate(() => {
-    const main = document.querySelector("main, [role=main]");
-    const surface = document.querySelector(".nav-search-results");
-    if (!main) return null;
-    const box = main.getBoundingClientRect();
-    const interactive = "a, button, input, select, textarea, label, summary, [role=button], [role=link], [role=tab], [tabindex]:not([tabindex='-1'])";
-    for (let y = Math.max(box.top, 0) + 8; y < Math.min(box.bottom, innerHeight) - 4; y += 12) {
-      for (let x = Math.max(box.left, 0) + 8; x < Math.min(box.right, innerWidth) - 4; x += 12) {
-        const hit = document.elementFromPoint(x, y);
-        if (!hit || !main.contains(hit) || surface?.contains(hit) || hit.closest(interactive)) continue;
-        return { x, y, target: hit.tagName };
-      }
-    }
-    return null;
-  });
-  expect(outside, "An inert point outside the search surface").not.toBeNull();
-  const beforeOutside = await page.evaluate(() => window.__uxPointer!.length);
-  await page.touchscreen.tap(outside!.x, outside!.y);
-  const outsideEvents = await page.evaluate(from => window.__uxPointer!.slice(from), beforeOutside);
-  evidence.dismissal = { point: outside, events: outsideEvents };
-  expect(outsideEvents.some(event => event.pointerType === "touch")).toBe(true);
-  await expect(results).toBeHidden();
-  await expect(search).toHaveValue(absent);
-  await capture(page, info, "touch-search-outside-dismissed");
-
-  // Keyboard operation recovers after touch use: results, the top menu and its return focus.
-  await search.fill("templates");
-  await expect(templates).toBeVisible();
-  await search.press("Tab");
-  await expect(templates).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(results).toBeHidden();
-  await expect(search).toBeFocused();
-  await expect(search).toHaveValue("templates");
-  await search.fill("");
-  await keyboardTo(page, group("Build"));
-  await page.keyboard.press("Enter");
-  await expect(group("Build")).toHaveAttribute("aria-expanded", "true");
-  await keyboardTo(page, buildMenu.getByRole("link", { name: "Workflows", exact: true }));
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/workflows\/definitions(?:\?|$)/);
-  await expect(page.getByRole("heading", { name: "Workflow definitions", exact: true })).toBeVisible();
-  await expect(group("Build")).toHaveAttribute("aria-expanded", "false");
-  await keyboardTo(page, group("Build"));
-  await page.keyboard.press("Enter");
-  await expect(group("Build")).toHaveAttribute("aria-expanded", "true");
-  await page.keyboard.press("Escape");
-  await expect(group("Build")).toHaveAttribute("aria-expanded", "false");
-  await expect(group("Build")).toBeFocused();
+  // The keyboard still works after touch use.
+  await openSettingsPageFromKeyboard(page, "Appearance");
   await capture(page, info, "touch-keyboard-recovery");
   await attachJson(info, "touch-evidence.json", { ...evidence, finalMedia: await pointerMedia(page) });
 });
@@ -372,7 +256,7 @@ test("restricted principal settings access", async ({ page }, info) => {
   await attachJson(info, "restricted-session.json", { status: sessionResponse.status(), body: session });
   expect(sessionResponse.status()).toBe(200);
   expect(session).toMatchObject({ status: "authenticated", subject });
-  expect([...session.permissions].sort()).toEqual(["api-capabilities:read", "workflows/execution-evidence:read", "workflows/runtime:read"]);
+  expect([...session.permissions].sort()).toEqual(["api-capabilities:read", "workflows/runtime:read"]);
   expect(session.roles).toEqual([]);
   // Studio's own bearer for this principal; the token value is never retained in evidence.
   await expect.poll(() => bearer, { message: "Studio called the backend with a bearer token", timeout: 30_000 }).toBeTruthy();
@@ -385,36 +269,26 @@ test("restricted principal settings access", async ({ page }, info) => {
   await attachJson(info, "identity-capabilities.json", { url: catalogUrl, method: "GET", status: catalog.status(), body: await catalog.text(),
     expectation: "identity/providers:read is absent from the actual session, so the protected provider catalog denies it" });
   expect(catalog.status(), "The identity-provider catalog denies the authenticated reader").toBe(403);
-  // The kernel host serves no runtime diagnostics settings yet; value capture settings belong to #5647. Studio offers a
-  // section only when the host advertises it. When this relation appears, restore the read-only Runtime diagnostics checks
-  // (disabled level controls and Save, "Current user can view settings but cannot change them.").
-  const runtime = discovered.body.capabilities.find(item => item.id === "elsa.api.runtime" && !item.status);
-  expect(runtime, "elsa.api.runtime is available in the actual capability document").toBeTruthy();
-  expect(runtime!.links.filter(link => link.rel === "runtime-diagnostics"),
-    "The kernel host advertises no runtime diagnostics; restore the read-only settings checks once it does (#5647)").toEqual([]);
 
-  const sectionSelect = page.getByRole("combobox", { name: "Settings section", exact: true });
-  await expect(sectionSelect).toBeVisible();
-  await expect(sectionSelect.locator("option:checked")).toHaveText("Appearance");
-  await expect(sectionSelect.locator('option[value="feature-management"]')).toHaveCount(0);
-  await expect(sectionSelect.locator('optgroup[label="Administration"]')).toHaveCount(0);
+  const expectNoAdministration = async () => {
+    const settings = await showAreaPages(page, "Settings");
+    await expect(settings.getByRole("link", { name: "Appearance", exact: true })).toBeVisible();
+    await expect(settings).not.toContainText("Administration");
+    await settings.press("Escape");
+  };
+  await expectNoAdministration();
   await capture(page, info, "restricted-appearance");
   const denials: Record<string, string> = {};
   for (const [bookmark, name] of [["/settings/feature-management", "restricted-features-settings-denied"], ["/features", "restricted-features-bookmark-denied"]]) {
     await page.goto(bookmark);
     const denied = pane.locator(".empty-state[role=status]").filter({ visible: true });
     await expect(denied).toHaveText("You don't have access to this section.");
-    await expect(sectionSelect.locator('option[value="feature-management"]')).toHaveCount(0);
+    await expectNoAdministration();
     denials[bookmark] = (await denied.textContent()) ?? "";
     await capture(page, info, name);
-    await activateSettingsSection(page, "Appearance");
-    await expect(pane.getByRole("heading", { name: "Appearance", exact: true })).toBeVisible();
+    await openSettingsPageFromKeyboard(page, "Appearance");
   }
-  // A host without runtime diagnostics gets no section for it.
-  await expect(sectionSelect.locator("option", { hasText: "Runtime diagnostics" })).toHaveCount(0);
-  await capture(page, info, "restricted-no-runtime-diagnostics");
-  await activateSettingsSection(page, "Appearance");
-  await expect(sectionSelect.locator("option:checked")).toHaveText("Appearance");
+  await expectCurrentPage(page, "Settings", "Appearance");
   await capture(page, info, "restricted-keyboard-recovery");
   page.off("request", record);
   await attachJson(info, "restricted-network.json", { signInPosts, observedRequestsAfterSignIn: observed, transportNegotiations, writes, denials, expectedWritesAfterSignIn: [] });
@@ -459,7 +333,8 @@ test("run actions follow the caller's manage permission", async ({ page, browser
     }
   });
   const publication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${version.id}/publish`, {});
-  const { workflowExecutionId: run } = await api<{ workflowExecutionId: string }>(
+  const { workflowExecutionId: run } = await executeWorkflow<{ workflowExecutionId: string }>(
+    (path, data) => page.request.post(backend + path, { data }),
     `/runtime/workflows/executables/${publication.artifactId}/execute`, { sourceReferenceId: publication.sourceReferenceId });
   const details = `/runtime/workflows/instances/${run}`;
   await expect.poll(async () => {
@@ -467,12 +342,12 @@ test("run actions follow the caller's manage permission", async ({ page, browser
     return response.ok() ? (await response.json()).instance.status as string : String(response.status());
   }, { timeout: 30_000 }).toMatch(/^(Running|Suspended)$/);
 
-  const rowAction = (view: Page) => view.getByRole("button", { name: `Actions for workflow run ${run}`, exact: true });
-  const row = (view: Page) => view.getByRole("row", { name: new RegExp(`^Inspect workflow run ${run} ·`) });
+  const row = (view: Page) => runRow(view, run);
+  const rowAction = (view: Page) => row(view).getByRole("button", { name: /^Actions for / });
   const detailActions = (view: Page) => view.getByRole("button", { name: "More run actions", exact: true });
   const cancel = (view: Page) => view.getByRole("menuitem", { name: "Cancel run", exact: true });
   async function openDetails(view: Page) {
-    await row(view).getByRole("button", { name: /^Inspect workflow run / }).click();
+    await row(view).getByRole("link").click();
     await expect(view).toHaveURL(new RegExp(`/workflows/instances/${run}(?:\\?|$)`));
     await expect(view.locator(".wf-detail-header__identity")).toContainText(/Running|Suspended/);
   }
@@ -496,8 +371,10 @@ test("run actions follow the caller's manage permission", async ({ page, browser
     expect(await session.json()).toMatchObject({ status: "authenticated", subject: "history-qa-reader",
       permissions: expect.arrayContaining(["workflows/runtime:read", "workflows/activity-executions:inspect"]) });
     await expect(row(reader)).toBeVisible();
-    await expect(rowAction(reader)).toHaveCount(0);
-    await expect(reader.getByRole("checkbox", { name: `Select workflow run ${run}`, exact: true })).toHaveCount(0);
+    await expect(row(reader).getByRole("checkbox")).toHaveCount(0);
+    await rowAction(reader).click();
+    await expect(reader.getByRole("menuitem")).toHaveText(["Open executable"]);
+    await reader.keyboard.press("Escape");
     await capture(reader, info, "reader-run-list");
 
     await openDetails(reader);
@@ -530,8 +407,8 @@ test("activity availability load failures and recovery", async ({ page }, info) 
     new URL(response.url()).origin === origin && new URL(response.url()).pathname === path && response.request().method() === "GET" && response.status() === status)));
   const everyPath = (bucket: Record<string, number>, count: number) => paths.every(path => bucket[path] === count);
   const alert = pane.getByRole("alert");
-  const loading = pane.getByText("Loading availability…", { exact: true });
-  const retry = pane.getByRole("button", { name: "Retry", exact: true });
+  const loading = pane.getByRole("status", { name: "Loading activity availability", exact: true });
+  const retry = pane.getByRole("button", { name: "Try again", exact: true });
   const heading = pane.getByRole("heading", { name: "Activity availability", exact: true });
 
   // 1. Real GETs held in flight show the loading state, then settle to the real 200 responses.
@@ -559,10 +436,10 @@ test("activity availability load failures and recovery", async ({ page }, info) 
     await expect(heading).toBeVisible();
     await capture(page, info, "availability-settled");
 
-    // 2. A transport abort: both automatic attempts fail, and a keyboard Retry recovers to real 200 responses.
+    // 2. A transport abort: both automatic attempts fail, and a keyboard Try again recovers to real 200 responses.
     phase = "aborted";
     await page.reload();
-    await expect(alert).toContainText("Activity availability could not be loaded.");
+    await expect(alert).toContainText("The activity availability could not be loaded");
     await expect.poll(() => everyPath(counts.aborted, 2), { timeout: 30_000 }).toBe(true);
     await expect(retry).toBeEnabled();
     await capture(page, info, "availability-abort-error");
@@ -582,7 +459,7 @@ test("activity availability load failures and recovery", async ({ page }, info) 
   }
 
   // 3. An explicit HTTP 500, fulfilled by the client (page.route) rather than a backend fault, then a keyboard
-  // Retry that reaches the real server and receives 200.
+  // Try again that reaches the real server and receives 200.
   phase = "client500";
   const fulfil = async (route: Route) => {
     expect(route.request().method()).toBe("GET");
@@ -595,7 +472,7 @@ test("activity availability load failures and recovery", async ({ page }, info) 
     const failed = settled(500);
     await page.reload();
     await failed;
-    await expect(alert).toContainText("Activity availability could not be loaded.");
+    await expect(alert).toContainText("The activity availability could not be loaded");
     await expect.poll(() => everyPath(counts.client500, 2), { timeout: 30_000 }).toBe(true);
     await expect(retry).toBeEnabled();
     await capture(page, info, "availability-client-500-error");
@@ -621,13 +498,14 @@ test("activity availability load failures and recovery", async ({ page }, info) 
 async function subsetJourney(page: Page, browser: Browser, info: TestInfo, plane: "design" | "runtime") {
   const backend = required(`UX_${plane.toUpperCase()}_BACKEND_URL`);
   const design = plane === "design";
-  const screens = page.getByRole("tablist", { name: "Open screens", exact: true });
   const available = design
     ? { path: "/workflows/definitions", view: "Definitions", heading: page.getByRole("heading", { name: "Workflow definitions", exact: true }) }
     : { path: "/workflows/executables", view: "Executables", heading: page.getByRole("main").getByRole("heading", { name: "Executables", level: 2, exact: true }) };
   const absent = design
-    ? { path: "/workflows/executables", view: "Executables", capability: "elsa.api.runtime", settings: "/settings/workflows-runtime-diagnostics", section: "Runtime diagnostics", settingsCapability: "elsa.api.runtime" }
-    : { path: "/workflows/definitions", view: "Definitions", capability: "elsa.api.workflow-design", settings: "/settings/workflows-activity-availability", section: "Activity availability", settingsCapability: "elsa.api.activity-design" };
+    ? { path: "/workflows/executables", view: "Executables", capability: "elsa.api.runtime" }
+    : { path: "/workflows/definitions", view: "Definitions", capability: "elsa.api.workflow-design" };
+  // The runtime plane owns no settings section, so only the runtime-only composition has one to miss.
+  const absentSettings = design ? null : { path: "/settings/workflows-activity-availability", section: "Activity availability", capability: "elsa.api.activity-design" };
   await signIn(page, available.path, admin.username, admin.password, available.heading);
   const discovered = await capabilities(page, backend);
   await attachJson(info, "subset-capabilities.json", discovered);
@@ -639,15 +517,15 @@ async function subsetJourney(page: Page, browser: Browser, info: TestInfo, plane
   for (const id of mustAdvertise) expect(availableIds, `${id} is available in this composition`).toContain(id);
   for (const id of mustNotAdvertise) expect(ids, `${id} is absent from this composition`).not.toContain(id);
 
-  const sidebar = page.locator(".sidebar");
-  const workflows = sidebar.getByRole("link", { name: "Workflows", exact: true });
+  const build = await showAreaPages(page, "Build");
+  const workflows = build.getByRole("link", { name: "Workflows", exact: true });
   await workflows.click();
   await expect(page).toHaveURL(url => url.pathname === available.path);
-  await expect(screens.getByRole("tab", { name: available.view, exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(sidebar.getByRole("link", { name: absent.view, exact: true })).toHaveCount(0);
+  await expectCurrentPage(page, "Build", available.view);
+  await expect(build.getByRole("link", { name: absent.view, exact: true })).toHaveCount(0);
   await expect(available.heading).toBeVisible();
-  if (!design) await expect(page.getByRole("table", { name: "Workflow executables", exact: true })
-    .or(page.getByRole("heading", { name: "No workflow executables", exact: true }))).toBeVisible();
+  if (!design) await expect(page.getByRole("table", { name: "Executables", exact: true })
+    .or(page.getByRole("heading", { name: "No executables yet", exact: true }))).toBeVisible();
   await capture(page, info, `${plane}-workflows-default`);
 
   // A bookmark into the absent plane explains the composition instead of failing.
@@ -663,35 +541,35 @@ async function subsetJourney(page: Page, browser: Browser, info: TestInfo, plane
   await unavailable.getByRole("button", { name: "Technical details", exact: true }).click();
   await expect(unavailable.getByText(`This backend does not support ${absent.capability}.`, { exact: true })).toBeVisible();
   await capture(page, info, `${plane}-${design ? "runtime" : "design"}-view-unavailable`);
-  await page.goto(absent.settings);
-  const sections = page.getByRole("navigation", { name: "Settings sections", exact: true });
-  await expect(sections.getByRole("link", { name: "Appearance", exact: true })).toBeVisible();
-  await expect(sections.getByRole("link", { name: absent.section, exact: true })).toHaveCount(0);
-  const settingsNotice = page.locator(".settings-pane .empty-state[role=status]").filter({ visible: true });
-  await expect(settingsNotice).toHaveText(new RegExp(`^(You don't have access to this section\\.|This backend does not support ${absent.settingsCapability.replace(/\./g, "\\.")}\\.)$`));
-  const settingsPresentation = (await settingsNotice.textContent()) ?? "";
-  await capture(page, info, `${plane}-${design ? "runtime" : "design"}-settings-unavailable`);
+  let settingsPresentation: string | undefined;
+  if (absentSettings) {
+    await page.goto(absentSettings.path);
+    const sections = await showAreaPages(page, "Settings");
+    await expect(sections.getByRole("link", { name: "Appearance", exact: true })).toBeVisible();
+    await expect(sections.getByRole("link", { name: absentSettings.section, exact: true })).toHaveCount(0);
+    const settingsNotice = page.locator(".settings-pane .empty-state[role=status]").filter({ visible: true });
+    await expect(settingsNotice).toHaveText(new RegExp(`^(You don't have access to this section\\.|This backend does not support ${absentSettings.capability.replace(/\./g, "\\.")}\\.)$`));
+    settingsPresentation = (await settingsNotice.textContent()) ?? "";
+    await capture(page, info, `${plane}-design-settings-unavailable`);
+  }
   // Keyboard recovery returns to the plane this composition does serve.
+  await showAreaPages(page, "Build");
   await keyboardTo(page, workflows);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(url => url.pathname === available.path);
   await expect(available.heading).toBeVisible();
   if (design) await capture(page, info, "design-recovery");
   const observation: Record<string, unknown> = { plane, availableCapabilityIds: availableIds, defaultView: available.path, absentView: absent.path,
-    absentViewPresentation: viewPresentation, settingsBookmark: absent.settings, settingsPresentation, realBackendComposition: true };
+    absentViewPresentation: viewPresentation, settingsBookmark: absentSettings?.path, settingsPresentation, realBackendComposition: true };
   if (!design) {
-    await expect(sidebar.getByRole("button", { name: "Integrations", exact: true })).toHaveCount(0);
-    await capture(page, info, "runtime-integrations-absent");
-    // Return to the combined composition in a fresh browser context: Integrations comes back with its destinations.
+    await expect(await searchPage(page, "Connections")).toHaveCount(0);
+    await expect(page.getByRole("dialog").getByRole("status")).toHaveText('No page matches "Connections".');
+    await capture(page, info, "runtime-connections-absent");
+    // Return to the combined composition in a fresh browser context: Connections comes back.
     const combinedStudio = required("ELSA_STUDIO_URL");
     const combinedBackend = required("ELSA_WORKBENCH_URL");
     const context = await browser.newContext({ baseURL: combinedStudio, viewport: info.project.use.viewport, colorScheme: info.project.use.colorScheme });
     try {
-      await context.addInitScript(() => {
-        localStorage.removeItem("elsa-studio-theme");
-        localStorage.setItem("elsa-studio-workspace-style", "linen");
-        localStorage.setItem("elsa-studio-theme-mode", "light");
-      });
       const combined = await context.newPage();
       const combinedErrors: string[] = [];
       combined.on("pageerror", error => combinedErrors.push(error.message));
@@ -701,17 +579,14 @@ async function subsetJourney(page: Page, browser: Browser, info: TestInfo, plane
       expect(restored.status).toBe(200);
       const restoredIds = restored.body.capabilities.filter(item => !item.status).map(item => item.id);
       for (const id of ["elsa.api.connections", "elsa.api.secrets", "elsa.api.workflow-design", "elsa.api.runtime"]) expect(restoredIds).toContain(id);
-      const combinedSidebar = combined.locator(".sidebar");
-      const integrations = combinedSidebar.getByRole("button", { name: "Integrations", exact: true });
-      await expect(integrations).toBeVisible();
-      await combinedSidebar.getByRole("navigation", { name: "Integrations", exact: true }).getByRole("link", { name: "Connections", exact: true }).click();
-      const connections = combined.getByRole("region", { name: "Connections management", exact: true });
+      await openPage(combined, "Library", "Connections");
+      const connections = combined.getByRole("region", { name: "Connections", exact: true });
       const readyTable = connections.getByRole("table", { name: "Connections", exact: true })
         .and(connections.locator('table:not([aria-busy="true"])'));
       const empty = connections.getByRole("heading", { name: "No connections yet", exact: true });
       await expect(readyTable.or(empty)).toBeVisible();
-      await capture(combined, info, "combined-integrations-return");
-      observation.combinedReturn = { studio: combinedStudio, integrationsVisible: true, pageErrors: combinedErrors };
+      await capture(combined, info, "combined-connections-return");
+      observation.combinedReturn = { studio: combinedStudio, connectionsVisible: true, pageErrors: combinedErrors };
       expect(combinedErrors, "Uncaught browser errors on the combined return").toEqual([]);
     } finally {
       await context.close();

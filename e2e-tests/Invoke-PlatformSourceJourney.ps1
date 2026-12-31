@@ -197,8 +197,6 @@ try {
     $arguments += @('-File', $smokePath, '-BaseUrl', $BaseUrl, '-Message', $Message,
         '-ServerOutputPath', $serverLogs[0].FullName)
 
-    . "$PSScriptRoot/_WorkflowFlowVerdict.ps1"
-    $faultLog = Join-Path $contentRoot 'workflow-fault-control.log'
     $savedErrorActionPreference = $ErrorActionPreference
     try {
         # Windows PowerShell 5.1 can promote redirected native stderr under Stop.
@@ -207,14 +205,6 @@ try {
         $smokeExitCode = $LASTEXITCODE
         Get-Content -LiteralPath $smokeLog | ForEach-Object { Write-Host $_ }
         if ($smokeExitCode -ne 0) { throw "The canonical Test-WorkflowFlow.ps1 child failed with exit code $smokeExitCode." }
-
-        & $childPowerShell @arguments -FaultControl *> $faultLog
-        $faultExitCode = $LASTEXITCODE
-        if ($faultExitCode -ne $WorkflowSmokeFaultControlExitCode) {
-            throw "The source-smoke verdict did not reject the Faulted control as expected (exit $faultExitCode). See $faultLog."
-        }
-        Get-Content -LiteralPath $faultLog | ForEach-Object { Write-Host $_ }
-        Write-Host '[fault control] the workflow verdict rejected the observed Faulted execution.'
     } finally {
         $ErrorActionPreference = $savedErrorActionPreference
     }

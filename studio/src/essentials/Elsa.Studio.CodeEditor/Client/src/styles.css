@@ -75,6 +75,11 @@
   outline-offset: 2px;
 }
 
+/* The header stands right above the code: keep the ring off it. */
+.studio-code-editor-expanded .studio-code-editor-rich .cm-editor:focus-within {
+  outline-offset: -2px;
+}
+
 .studio-code-editor-rich .cm-scroller {
   font-family: var(--studio-font-mono);
 }
@@ -87,8 +92,30 @@
 
 .studio-code-editor-compact .studio-code-editor-rich .cm-scroller,
 .studio-code-editor-input-compact {
-  max-block-size: 2.25rem;
-  overflow: hidden;
+  max-block-size: calc(12lh + 1rem);
+  overflow: auto;
+}
+
+/* The preview and the editor that replaces it wrap at the same places, so the text doesn't move when the author clicks it. */
+.studio-code-editor-compact .studio-code-editor-rich .cm-scroller,
+.studio-code-editor-input-compact,
+.studio-code-editor-preview {
+  font-size: var(--studio-label-size);
+  line-height: 1.4;
+}
+
+.studio-code-editor-compact .studio-code-editor-rich .cm-content,
+.studio-code-editor-input-compact,
+.studio-code-editor-preview {
+  padding: 0.5rem;
+}
+
+.studio-code-editor-compact .studio-code-editor-rich .cm-line {
+  padding: 0;
+}
+
+.studio-code-editor-input-compact {
+  field-sizing: content;
 }
 
 .studio-code-editor-preview {
@@ -100,17 +127,20 @@
   cursor: text;
   display: flex;
   font-family: var(--studio-font-mono);
-  gap: 0.5rem;
-  justify-content: space-between;
-  padding: 0.5rem;
   text-align: start;
   inline-size: 100%;
 }
 
 .studio-code-editor-preview code {
+  max-block-size: 12lh;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.studio-code-editor-placeholder {
+  color: var(--studio-text-muted);
+  font-family: var(--studio-font-ui);
 }
 
 .studio-code-editor-signature {

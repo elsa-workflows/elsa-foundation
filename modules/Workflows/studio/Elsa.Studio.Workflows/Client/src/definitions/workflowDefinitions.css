@@ -1,0 +1,10 @@
+.wf-definition-favorite { margin-left: 6px; color: var(--studio-accent); vertical-align: middle; }
+
+.wf-definition-description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.wf-definition-status { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; }

@@ -1,9 +1,10 @@
-import { StudioPageHeader, StudioButton, StudioDialog, StudioField } from "@elsa-workflows/studio-ui";
+import { StudioPageHeader, StudioButton, StudioDialog, StudioSearchInput } from "@elsa-workflows/studio-ui";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { House, Plus, RefreshCw } from "lucide-react";
+import { House, Plus } from "lucide-react";
 import {
   isHomeWidgetFeatureEnabled,
   useAuthSession,
+  useMay,
   usePermissions,
   type ElsaStudioModuleApi,
   type StudioDashboardWidgetContribution
@@ -16,14 +17,24 @@ import {
   type HomeLayoutDocument,
   type HomeWidgetLayoutEntry
 } from "./homeLayout";
+import { NavigationLink } from "../navigation/NavigationLink";
 import { WidgetFrame } from "./WidgetFrame";
 import { clearDashboardWidgetCache, retainDashboardWidgetCache } from "./useHomeWidget";
 import "./home.css";
 
-/** The shell's Home at `/`: module sections above a user-arranged grid of the widgets modules contribute. */
-export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
+const homeRefreshIntervals = [
+  { label: "Off", delay: 0 },
+  { label: "1 minute", delay: 60_000 },
+  { label: "5 minutes", delay: 300_000 },
+  { label: "15 minutes", delay: 900_000 },
+  { label: "30 minutes", delay: 1_800_000 }
+] as const;
+
+/** The shell's Home at `/`: a grid the user arranges, with the widgets that modules contribute. */
+export function HomePage({ api, navigate }: { api: ElsaStudioModuleApi; navigate(path: string): void }) {
   const session = useAuthSession();
   const permissions = usePermissions();
+  const may = useMay();
   const registered = useMemo(() => api.homeWidgets.list(), [api]);
   // Every installed widget, including those the backend, a feature gate or a permission keeps off this Home.
   const contributedCount = useMemo(() => api.homeWidgets.compose({ includeUnavailable: true, includeHidden: true }).length, [api]);
@@ -34,18 +45,11 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
       (!widget.permissions?.length || permissions.hasAll(widget.permissions))),
     [enabledFeatures, permissions, registered]
   );
-  const excludedWidgetIds = useMemo(
-    () => new Set(registered.filter(widget =>
-      !isHomeWidgetFeatureEnabled(widget, enabledFeatures) ||
-      (widget.permissions?.length && !permissions.hasAll(widget.permissions))
-    ).map(widget => widget.id)),
-    [enabledFeatures, permissions, registered]
-  );
   const scope = useMemo(() => createHomeLayoutScope(api, session), [api, session]);
   const cacheScopeKey = useMemo(() => JSON.stringify(scope), [scope]);
   const store = useMemo(() => new HomeLayoutStore(api, scope), [api, scope]);
   const pinnedWidgetIds = useMemo(() => api.runtime.dashboard?.pinnedWidgetIds ?? [], [api]);
-  const canSaveDefault = permissions.has(homeLayoutPermissions.manageDefaults) || permissions.has("*");
+  const canSaveDefault = permissions.has(homeLayoutPermissions.manageDefaults);
   const [document, setDocument] = useState<HomeLayoutDocument | null>(null);
   const [preferenceError, setPreferenceError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -59,8 +63,20 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [refreshIntervalMs, setRefreshIntervalMs] = useState(api.runtime.dashboard?.defaultRefreshIntervalMs ?? 300_000);
   const [active, setActive] = useState(!globalThis.document.hidden);
+  const [loadingWidgets, setLoadingWidgets] = useState(0);
+  const trackWidgetLoading = useCallback(() => { setLoadingWidgets(count => count + 1); return () => setLoadingWidgets(count => count - 1); }, []);
   const [completedWidgetIds, setCompletedWidgetIds] = useState<ReadonlySet<string>>(() => new Set());
   const markComplete = useCallback((id: string) => setCompletedWidgetIds(current => current.has(id) ? current : new Set([...current, id])), []);
+  const [failedWidgetIds, setFailedWidgetIds] = useState<ReadonlySet<string>>(() => new Set());
+  const markFailed = useCallback((id: string, failed: boolean) => setFailedWidgetIds(current => {
+    if (current.has(id) === failed) return current;
+    const next = new Set(current);
+    if (failed) next.add(id); else next.delete(id);
+    return next;
+  }), []);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  // The button that ends editing disappears with it, and would take the keyboard focus along.
+  useEffect(() => editing ? () => editButtonRef.current?.focus() : undefined, [editing]);
   const widgetSettings = useMemo(() => {
     const contributions = new Map(available.map(widget => [widget.id, widget]));
     return new Map((document?.value.widgets ?? []).flatMap(entry => {
@@ -75,10 +91,10 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
     setPreferenceError(null);
     void store.load().then(value => {
       if (!live) return;
-      setDocument({ ...value, value: reconcileHomeLayout(value.value, available, excludedWidgetIds) });
+      setDocument({ ...value, value: reconcileHomeLayout(value.value, available) });
     }).catch(() => { if (live) setPreferenceError("Home layout could not be loaded."); });
     return () => { live = false; };
-  }, [available, excludedWidgetIds, store]);
+  }, [available, store]);
 
   useEffect(() => {
     const changed = () => setActive(!globalThis.document.hidden);
@@ -114,9 +130,8 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
     button?.focus();
   }, [moveFocus]);
 
-  if (!document) return <section className="studio-page dashboard-page home-page">
-    <StudioPageHeader headingLevel={2} title={<>Home</>} description={<>What to know and do next.</>} />
-    <HomeSections api={api} />
+  if (!document) return <section className="studio-page home-page">
+    <StudioPageHeader headingLevel={2} title="Home" />
     <div role="status">Loading Home layout…</div>
   </section>;
 
@@ -128,6 +143,11 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
     void store.save(next).then(saved => setDocument(current => current === next ? saved : current)).catch(() => setPreferenceError("Home layout could not be saved."));
   };
   const visible = document.value.widgets.filter(entry => entry.visible && known.has(entry.id));
+  // An open checklist already says what to do next; one that failed to load does not.
+  const checklistOpen = visible.some(entry => known.get(entry.id)?.isComplete && !completedWidgetIds.has(entry.id) && !failedWidgetIds.has(entry.id));
+  const homeActions = checklistOpen ? [] : api.homeActions.list()
+    .filter(action => isHomeWidgetFeatureEnabled(action, enabledFeatures) && (!action.requiresPermission || may(action.requiresPermission)))
+    .sort((left, right) => (left.order ?? 500) - (right.order ?? 500));
   const hidden = document.value.widgets.filter(entry => !entry.visible && known.has(entry.id));
   const missing = available.filter(widget => !document.value.widgets.some(entry => entry.id === widget.id));
   const patchEntry = (id: string, patch: Partial<HomeWidgetLayoutEntry>) =>
@@ -170,7 +190,7 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
   };
   const reset = () => {
     void store.reset().then(value => {
-      setDocument({ ...value, value: reconcileHomeLayout(value.value, available, excludedWidgetIds) });
+      setDocument({ ...value, value: reconcileHomeLayout(value.value, available) });
       setEditing(false);
     }).catch(() => setPreferenceError("Home layout could not be reset."));
   };
@@ -186,23 +206,35 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
   });
 
   return (
-    <section ref={pageRef} className={`studio-page dashboard-page home-page${editing ? " home-page--editing" : ""}`}>
-      <StudioPageHeader headingLevel={2} title="Home" description={editing ? "Add, remove and reorder widgets. Changes save as you go." : "What to know and do next."} actions={available.length || editing ? <>
-          <StudioField label="Refresh interval"><select value={refreshIntervalMs} onChange={event => setRefreshIntervalMs(Number(event.target.value))}>
-            {([[0, "Off"], [60_000, "1 minute"], [300_000, "5 minutes"], [900_000, "15 minutes"], [1_800_000, "30 minutes"]] as const)
-              .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select></StudioField>
-          <StudioButton type="button" onClick={() => setRefreshVersion(value => value + 1)}><RefreshCw size={15} /> Refresh all</StudioButton>
-          {editing ? (
+    <section ref={pageRef} className={`studio-page home-page${editing ? " home-page--editing" : ""}`}>
+      <StudioPageHeader headingLevel={2} title="Home" description={editing ? "Add, remove and reorder widgets. Changes save as you go." : undefined}
+        refresh={available.length || editing ? {
+          id: "home",
+          label: "Refresh Home",
+          onRefresh: () => setRefreshVersion(value => value + 1),
+          refreshing: loadingWidgets > 0,
+          autoRefresh: true,
+          intervalMs: refreshIntervalMs,
+          onIntervalChange: setRefreshIntervalMs,
+          intervals: homeRefreshIntervals
+        } : undefined}
+        actions={editing ? (
             <>
               <StudioButton type="button" onClick={() => { setPickerOpen(true); setPickerQuery(""); }}><Plus size={15} /> Add widget</StudioButton>
               <StudioButton type="button" onClick={reset}>Reset to default</StudioButton>
               {canSaveDefault && !store.anonymous ? <StudioButton type="button" onClick={saveDefault}>Save as server default</StudioButton> : null}
               <StudioButton type="button" onClick={() => { setEditing(false); closePicker(); }}>Done</StudioButton>
             </>
-          ) : <StudioButton type="button" onClick={() => setEditing(true)}>Edit home</StudioButton>}
-        </> : undefined} />
-      <HomeSections api={api} />
+          ) : (
+            <>
+              {available.length ? <StudioButton ref={editButtonRef} type="button" onClick={() => setEditing(true)}>Edit home</StudioButton> : null}
+              {homeActions.map(action => (
+                <NavigationLink key={action.id} className="studio-button" data-variant="primary" path={action.path} onNavigate={navigate}>
+                  <Plus size={15} aria-hidden="true" /> {action.label}
+                </NavigationLink>
+              ))}
+            </>
+          )} />
       <div className="visually-hidden" aria-live="polite">{liveMessage}</div>
       {preferenceError ? <div role="status">{preferenceError}</div> : null}
       <div className="dashboard-grid">
@@ -212,11 +244,13 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
             <WidgetFrame
               key={entry.id}
               api={api}
+              navigate={navigate}
               widget={widget}
               size={entry.size}
               settings={widgetSettings.get(entry.id)}
               refreshIntervalMs={refreshIntervalMs}
               globalRefreshVersion={refreshVersion}
+              trackLoading={trackWidgetLoading}
               active={active}
               cacheScopeKey={cacheScopeKey}
               pinned={pinnedWidgetIds.includes(entry.id)}
@@ -226,8 +260,9 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
               onSize={size => patchEntry(entry.id, { size })}
               onSettings={settings => patchEntry(entry.id, { options: settings as Record<string, unknown> })}
               onSnapshot={widget.isComplete
-                ? snapshot => { if (widget.isComplete?.(snapshot)) markComplete(widget.id); }
+                ? snapshot => { markFailed(widget.id, false); if (widget.isComplete?.(snapshot)) markComplete(widget.id); }
                 : undefined}
+              onFailed={widget.isComplete ? () => markFailed(widget.id, true) : undefined}
             />
           );
         }) : available.length ? (
@@ -247,7 +282,7 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
       </div>
       {pickerOpen ? (
         <StudioDialog open title="Add widget" onClose={closePicker} dismissOnOutsideClick={false} initialFocusRef={pickerSearchRef}>
-            <StudioField label="Search"><input ref={pickerSearchRef} aria-label="Search widgets" value={pickerQuery} onChange={event => setPickerQuery(event.target.value)} /></StudioField>
+            <StudioSearchInput ref={pickerSearchRef} aria-label="Search widgets" placeholder="Search widgets" value={pickerQuery} onChange={event => setPickerQuery(event.target.value)} />
             <AddWidgetGroup title="Core" widgets={filteredAddable.filter(widget => widget.core)} hidden={hidden} onAdd={addWidget} />
             <AddWidgetGroup title="From modules" widgets={filteredAddable.filter(widget => !widget.core)} hidden={hidden} onAdd={addWidget} />
             {!filteredAddable.length ? <p>No widgets match.</p> : null}
@@ -271,17 +306,6 @@ function HomeUnavailable({ contributedCount, discoveryError }: { contributedCoun
       {contributedCount > 0 && discoveryError ? <span className="home-unavailable-reason">{discoveryError}</span> : null}
     </div>
   );
-}
-
-function HomeSections({ api }: { api: ElsaStudioModuleApi }) {
-  const enabledFeatures = api.runtime.enabledFeatures;
-  const sections = useMemo(
-    () => api.homeSections.list()
-      .filter(section => isHomeWidgetFeatureEnabled(section, enabledFeatures))
-      .sort((left, right) => (left.order ?? 500) - (right.order ?? 500)),
-    [api, enabledFeatures]
-  );
-  return <>{sections.map(({ id, component: Section }) => <Section key={id} />)}</>;
 }
 
 function AddWidgetGroup({
@@ -311,10 +335,11 @@ function AddWidgetGroup({
                 : undefined;
           return (
             <li key={widget.id}>
-              <StudioButton type="button" onClick={() => onAdd(widget)}>
+              <StudioButton type="button" aria-describedby={widget.description ? `${widget.id}-description` : undefined} onClick={() => onAdd(widget)}>
                 {widget.title}
                 {reason ? <span> {reason}</span> : null}
               </StudioButton>
+              {widget.description ? <span id={`${widget.id}-description`}>{widget.description}</span> : null}
             </li>
           );
         })}

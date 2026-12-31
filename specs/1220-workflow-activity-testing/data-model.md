@@ -6,7 +6,7 @@
 
 `Elsa.Workflows.Testing` is an optional production capability, separate from developer test utilities. Its `.Core` owns public case, suite, admission, result and contribution contracts. Feature orchestration, API and persistence adapters belong under `Essentials/src/Workflows/Testing/`. Normal Runtime consumes only generic trusted execution/setup/effect/time contracts in `Workflows.Runtime.Core`; Runtime never references Testing or Design implementations.
 
-The Testing authoring adapter uses the delivered [source revision ports](../../Essentials/src/Persistence/Core/SourceRevisions.cs) and [shared EF engine](../../Essentials/src/Persistence/EntityFramework/EfSourceRevisions.cs). A typed adapter supplies the trusted scope, testing-specific profile and validated serialized content. It owns testing permissions; it does not expose arbitrary source-engine scope or storage rows to API clients. Capture is not workflow publication.
+The Testing authoring adapter uses the delivered [source revision ports](https://github.com/elsa-workflows/elsa-foundation/blob/a400aa581feb430df0136ee7e74a8efd515be5d4/essentials/src/Persistence/Core/SourceRevisions.cs) and [shared EF engine](https://github.com/elsa-workflows/elsa-foundation/blob/a400aa581feb430df0136ee7e74a8efd515be5d4/essentials/src/Persistence/EntityFramework/EfSourceRevisions.cs). A typed adapter supplies the trusted scope, testing-specific profile and validated serialized content. It owns testing permissions; it does not expose arbitrary source-engine scope or storage rows to API clients. Capture is not workflow publication.
 
 | Storage concern | Owner and invariant |
 |---|---|

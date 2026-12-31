@@ -26,39 +26,49 @@ Known host-owned Slot IDs:
 - `studio.navigation`
 - `studio.routes`
 - `studio.dashboard.widgets`
-- `studio.home.sections`
+- `studio.home.actions`
 - `studio.panels`
 - `studio.toolbar.actions`
 - `workflow.activity.editors`
 - `workflow.activity.property-editors`
 - `workflow.expression-editors`
 - `workflow.run-input.editors`
-- `workflow.run.related-links`
-- `workflow.designer.node-renderers`
-- `workflow.designer.toolbox-items`
 - `workflow.designer.panels`
 - `studio.setting-editors`
 - `studio.diagnostics`
 - `studio.diagnostics.widgets`
-- `studio.weaver.context-providers`
-- `studio.weaver.prompt-starters`
-- `studio.weaver.prompt-actions`
-- `studio.weaver.capabilities`
-- `studio.weaver.actions`
-- `studio.weaver.tool-slots`
-- `studio.weaver.tool-contracts`
-- `studio.weaver.result-renderers`
-- `studio.weaver.result-controls`
+- `studio.assistant.context-providers`
+- `studio.assistant.prompt-starters`
+- `studio.assistant.prompt-actions`
+- `studio.assistant.capabilities`
+- `studio.assistant.actions`
+- `studio.assistant.tool-slots`
+- `studio.assistant.tool-contracts`
+- `studio.assistant.result-renderers`
+- `studio.assistant.result-controls`
 
 A result renderer may present another module's results: set `resourceModuleIds` to the resource modules it presents,
 and the host matches the result's resource module against them instead of the renderer's own `moduleId` (unset keeps the
-previous match). A result control (`api.weaver.resultControls`) is the resource-owning module's interactive control for
+previous match). A result control (`api.assistant.resultControls`) is the resource-owning module's interactive control for
 a result type, such as a designer-history Undo of a change it applied; the host renders every matching control after
 the renderer, so a renderer from another package never needs the owning module's internals.
 
-## Related run links
+## Dialogs and screens that load later
 
-Hosts may expose the optional `api.workflowRunRelatedLinks` registry. A `StudioWorkflowRunRelatedLinkContribution` names its native activity types and exact public state-view kind/version, then synchronously returns related Studio routes from that authorized projection. A provider-owned family of user-defined activities, whose type keys are not known in advance, sets `anyActivityType: true` instead; the host then reads the state view of every selected activity, and the view kind alone decides. The native inspector owns the read and scope retirement; the host rejects foreign destinations/backends and the target route authorizes its own reads. Contributions never receive private activity frames. Hosts without this Slot retain ordinary native inspection.
+Keep large dialogs and screens out of `module.js` with `lazyComponent`, and load them before the user opens them:
+
+```tsx
+const OrderDialog = lazyComponent(() => import("./OrderDialog").then(module => ({ default: module.OrderDialog })));
+
+function OrdersPage() {
+  useEffect(() => preloadWhenIdle(OrderDialog), []);
+  // … open && <Suspense fallback={<span className="orders-visually-hidden" role="status">Loading…</span>}><OrderDialog /></Suspense>
+}
+```
+
+Preload one step ahead: `register()` preloads the module's screens, and a screen preloads what can be opened from it.
+Name every component, also when several share a file. With plain `React.lazy` the first opening always shows the
+fallback for at least 300 ms, even when the code is already there.
 
 ## Activity icons
 
@@ -94,18 +104,15 @@ export function register(api: ElsaStudioModuleApi) {
 
 Then declare `[Activity(Icon = "ext:slack")]` on the activity. An unknown, invalid or
 failed value uses the semantic type/category fallback (or placeholder) and never crashes the
-palette or canvas. `Icon` is presentation only: the `elsa.activity-icon` facet is excluded
-from the descriptor hash, so adding or changing it does not throw
-`ActivityVersionHashMismatchException`.
+palette or canvas. `Icon` is presentation only: changing it needs no new
+activity version, and the catalog takes the icon of the newest build when a host starts.
 
-Existing persisted versions retain their icon facets during duplicate reconciliation.
-Changing the attribute alone does not refresh an already stored version's icon metadata;
-a newly contributed version carries the declaration. Older entries without metadata use
+Older entries without metadata use
 the semantic type/category fallback. No workflow or executable identity changes for icons.
 
 ### Module navigation icons
 
-Sidebar navigation uses the module contribution's own component, independently of
+Navigation uses the module contribution's own component, independently of
 activity catalog metadata. Register it with the existing navigation slot:
 
 ```ts
@@ -113,7 +120,7 @@ api.navigation.add({
   id: "acme-slack",
   label: "Slack",
   path: "/acme/slack",
-  placement: "integrations",
+  placement: "library",
   icon: SlackIcon
 });
 ```
@@ -150,12 +157,17 @@ function OrderEditor({ order }: { order: Order }) {
 - `openStudioWorkspaceTab(path)` opens an in-app path in a tab (or focuses the tab that shows it) and
   returns false on hosts without workspace tabs. `isStudioWorkspaceTabClick(event)` is the Alt-click
   gesture; leave Ctrl/Cmd, Shift and middle clicks to the browser.
-- Navigation guards receive `StudioNavigationRequest.intent`: `navigate`, `close`, or `probe`. Cancel
+- `useStudioUnsavedChanges({ dirty, saving, dialogs, subject })` protects a screen with a form. It covers
+  navigation, closing the tab and closing the browser. A screen that saves by itself also passes `save`, so
+  that leaving saves the last edit and asks only when that fails. A screen with other needs handles the event itself:
+  navigation guards receive `StudioNavigationRequest.intent`: `navigate`, `close`, or `probe`. Cancel
   a `probe` when the screen holds unsaved or pending work, but never prompt or change UI for it; the
   host uses it to mark background tabs.
 - Effects mount again when a tab returns. An effect that loads data and seeds editable state (a draft,
-  undo history, a form) must do so once per resource, not on every mount, or returning to the tab
-  replaces unsaved edits with the server copy. Refetching read-only data on return is fine.
+  undo history, a form) uses `useStudioWorkspaceRetainedEffect(effect, deps, onReturn?)`, or returning to
+  the tab replaces unsaved edits with the server copy. It runs once per resource and keeps running in the
+  background, so a save that finishes there still reaches the editor. Refetching read-only data on return
+  is fine, in `onReturn` or in an ordinary effect.
 - React Flow canvases render `RetainFlowViewport` (Workflows) so the viewport survives the return;
   React Flow otherwise rebuilds its pan-zoom from `defaultViewport`.
 - Write history from user actions or effects. Navigation that follows async work (a create that opens
@@ -179,7 +191,7 @@ editing stay in the expression language's owning module.
 Module-owned Slots may use their own stable IDs and point at a parent Slot ID
 when they expose nested extension targets.
 
-## Home widget and section Contributions
+## Home widget and action Contributions
 
 Home belongs to the shell. Every Studio flavor serves it at `/` (and `/dashboard`, `/overview`), whether or not
 the Dashboard module is installed. Modules fill it through two Slots.
@@ -187,7 +199,7 @@ the Dashboard module is installed. Modules fill it through two Slots.
 `api.homeWidgets` (`studio.dashboard.widgets`; `api.dashboardWidgets` is the same registry) accepts zero, one,
 or many contributions from any module; there is no one-widget-per-module rule. Prefer `registerHomeWidget`,
 which accepts S/M/L size aliases. Contribute only a useful operational or decision-making surface. The shell
-owns the title and frame, semantic small/medium/wide/full placement, accessibility controls, loading and
+owns the title and frame, semantic small/medium/wide/full placement (4, 6, 8 or 12 of 12 columns), accessibility controls, loading and
 failure states, timeout, cache/stale timing, refresh, retry, and the saved layout.
 
 A contribution supplies stable identity and module ownership, supported/default
@@ -198,6 +210,11 @@ card frame. Contributions can provide an `isEmpty` predicate and empty-state
 copy so the shell, rather than module bodies, renders the standard empty
 semantics. A checklist widget can provide `isComplete`: when it returns true
 for a loaded snapshot, Home hides the widget once and the user can add it back.
+`link` names the page with everything the widget shows a part of; the shell puts it
+in the widget's header. `description` appears under Add widget only, so a title must
+say enough on its own. A `frameless` widget draws its own heading and surface: Home adds
+a card and controls only while the user edits Home, and a body that renders nothing takes
+no space. Use it for a status that is one line on a quiet day, such as Needs attention.
 Data-backed widgets use independently authorized and tenant-scoped
 backend resources. Loader-less widgets remain valid and do not participate in
 managed refresh. `requiresFeature` hides a widget unless every listed feature is
@@ -206,10 +223,10 @@ enabled (`isHomeWidgetFeatureEnabled`); slugs match `Elsa.Studio.*` module ids o
 Widgets listed in the built-in default layout show on first visit; others appear
 under Add widget until the user adds them.
 
-`api.homeSections` (`studio.home.sections`) holds fixed content the shell renders
-above the widget grid in `order`, such as the workflow task group. Sections are
-not part of the saved layout and users cannot hide or move them, so use them
-sparingly. A section honors `requiresFeature` and `requiresBackend`.
+`api.homeActions` (`studio.home.actions`) holds buttons for Home's header that start
+something new, such as **New workflow**: a label and the path to open, in `order`. An
+action honors `requiresPermission`, `requiresFeature` and `requiresBackend`. Home leaves
+the actions out while a checklist widget is open, because its steps say what to do next.
 
 With no widget contributed, Home shows an empty state that names the next step.
 
@@ -258,14 +275,14 @@ driver ID, and modes. This lets a module own both initial trigger data and later
 logical delivery without adding a workflow-activity switch to Studio. The host
 keeps retry IDs stable when a delivery response is uncertain.
 
-## Weaver Contributions
+## Assistant Contributions
 
-Studio modules can enrich Weaver through `api.weaver` without calling an external
-AI provider from the browser. Weaver is the visible assistant name and the
-name of the SDK surface (`api.weaver`, `StudioWeaver*`, `createWeaverRegistry`,
-`studioSlots.weaver*`) and of the wire names (`weaverScopes`,
-`workflows.weaver.*` ids). The prompt request's `agent` property is the one
-place that says agent: it asks for a named agent other than Weaver. Provider
+Studio modules can enrich the assistant through `api.assistant` without calling an external
+AI provider from the browser. Assistant is the name that users see and the
+name of the SDK surface (`api.assistant`, `StudioAssistant*`, `createAssistantRegistry`,
+`studioSlots.assistant*`) and of the wire names (`assistantScopes`,
+`workflows.assistant.*` ids). The prompt request's `agent` property is the one
+place that says agent: it asks for a named agent other than the assistant. Provider
 access, policy, redaction, approvals, execution, and audit stay in the
 Elsa.Server backend.
 
@@ -276,7 +293,7 @@ Register only declarative, scoped contributions:
 - `capabilities` describe what the module can help with, including risk and
   permission metadata.
 - `actions` describe reviewable proposal shapes for mutating work.
-- `toolSlots` group resource-aware Weaver tools by surface and invocation mode.
+- `toolSlots` group resource-aware assistant tools by surface and invocation mode.
 - `toolContracts` declare input, target, result, risk, permissions,
   availability, invocation modes, and renderer expectations.
 - `resultRenderers` render module-specific tool results inside the host-owned
@@ -290,10 +307,10 @@ Use stable IDs, set `moduleId` when the contribution belongs to a module, scope
 to every authenticated user. Mutating capabilities should use `review-required`,
 `destructive`, or `admin` risk and must be executed through backend proposals.
 
-## Weaver module participation (candidate)
+## Assistant module participation (candidate)
 
 Register context, prompt actions, capabilities, tool contracts, result renderers and, where the host offers them,
-result controls through `api.weaver`. A renderer contributed by one package for another module's results declares that
+result controls through `api.assistant`. A renderer contributed by one package for another module's results declares that
 module in `resourceModuleIds`; a control that only the resource-owning module can perform, such as a designer-history
 Undo of a change it applied, is that module's result control, so neither package needs the other's internals. `api.ai` remains a prompt-dispatch compatibility alias; its old contribution
 registries and `studio.ai.*` Slots have been removed. The SDK package re-exports the canonical
@@ -333,12 +350,3 @@ A failed covering save preserves the hold/undo and stops publication before pref
 ## User Task form renderers
 
 The additive `user-task.form-renderers` slot exposes `api.userTaskForms`. Contribute a unique `id`, the server form `provider` ID and a component accepting `StudioUserTaskFormProps` (`form`, `value`, `readOnly`, `errors`, `onChange`). Treat form values/error keys as opaque case-sensitive data and read only own properties. Respect read-only state and preserve entered values on validation/conflict. Exactly one renderer must match a task's pinned provider; missing/duplicate matches disable completion. Server-side `IUserTaskFormProvider` validation remains authoritative. The optional UserTasksStudio module contributes the basic renderer and owns inbox/forms/editor flows; the SDK defines only the contribution contract.
-
-## Activity implementation admission
-
-`StudioActivityDefinitionImplementationEditorProps.onChange(value): void` remains the legacy
-notification contract, including existing async and concise callbacks. Its return value is not a receipt.
-The optional `tryChange(value, expectedValue): boolean` port admits a controlled change synchronously
-against the editor's exact baseline. Return literal `true` only after canonical admission; return `false`
-without mutation on refusal. Controlled editors update history only after `true` and do not also call
-`onChange`. A Promise, `undefined` or another return value cannot acknowledge controlled work.

@@ -37,7 +37,7 @@ The sibling `StorePruning` project extends the scripted adapter proof for
 [#3353](https://github.com/elsa-workflows/elsa-foundation/issues/3353). It installs real fixture archives,
 enrolls its owned native store, retains old serving scopes, executes public pruning and serves a real
 loopback HTTP Range request overlapping reconciliation. See the
-[decision and limits](../../../docs/reports/studio-package-store-qualification.md).
+[decision and limits](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-package-store-qualification.md).
 
 ```sh
 dotnet restore tools/studio/HostingReuse.Probe/StorePruning/StorePruning.csproj --locked-mode

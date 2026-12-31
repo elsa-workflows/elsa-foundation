@@ -48,8 +48,14 @@ public sealed class StudioRuntimeScriptTests : IAsyncLifetime
                 ["Studio:Branding:ProductName"] = "Northstar",
                 ["Studio:Branding:LogoUrl"] = "/brand.svg",
                 ["Studio:Branding:PrivateKey"] = "must-not-serialize",
-                ["Studio:Appearance:WorkspaceStyle"] = "linen",
-                ["Studio:Appearance:PaletteId"] = "drift",
+                ["Studio:Branding:AccentColor"] = "#7a3e9d",
+                ["Studio:Appearance:Mode"] = "dark",
+                ["Studio:Appearance:Theme"] = "northstar",
+                ["Studio:Appearance:IncludeBuiltInThemes"] = "false",
+                ["Studio:Appearance:Themes:northstar:Name"] = "Northstar theme",
+                ["Studio:Appearance:Themes:northstar:BaseTheme"] = "rose",
+                ["Studio:Appearance:Themes:northstar:StylesheetUrl"] = "/branding/northstar.css",
+                ["Studio:Appearance:Themes:northstar:PrivateKey"] = "must-not-serialize",
                 ["Studio:Dashboard:DefaultRefreshIntervalMinutes"] = "15",
                 ["Studio:Dashboard:WidgetTimeoutSeconds"] = "12",
                 ["Studio:Dashboard:PinnedWidgetIds:0"] = "attention.queue",
@@ -109,8 +115,11 @@ public sealed class StudioRuntimeScriptTests : IAsyncLifetime
     {
         Assert.Contains("\"productName\":\"Northstar\"", _script);
         Assert.Contains("\"logoUrl\":\"/brand.svg\"", _script);
-        Assert.Contains("\"workspaceStyle\":\"linen\"", _script);
-        Assert.Contains("\"paletteId\":\"drift\"", _script);
+        Assert.Contains("\"accentColor\":\"#7a3e9d\"", _script);
+        Assert.Contains("\"mode\":\"dark\"", _script);
+        Assert.Contains("\"theme\":\"northstar\"", _script);
+        Assert.Contains("\"includeBuiltInThemes\":false", _script);
+        Assert.Contains("""{"name":"Northstar theme","baseTheme":"rose","stylesheetUrl":"/branding/northstar.css","id":"northstar"}""", _script);
         Assert.DoesNotContain("must-not-serialize", _script);
         Assert.DoesNotContain("privateKey", _script);
     }

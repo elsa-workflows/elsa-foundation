@@ -1,0 +1,183 @@
+{
+  "version": 1,
+  "owner": "Elsa3ImportRecordCodec collection/receipt content",
+  "freeze": "FR-021: frozen from Elsa 4 first stable; later recipe changes require the agreed compatibility process.",
+  "vectors": [
+    {
+      "name": "collection-writer",
+      "kind": "collection",
+      "writer": true,
+      "material": "{\"collection\":{\"handle\":\"handle <\\u00e9>\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"createdAt\":\"2026-01-15T09:30:00+00:00\",\"expiresAt\":\"2026-01-15T10:30:00+00:00\",\"contentLength\":1,\"collection\":{\"collectionId\":\"source <\\u00e9>\",\"definitions\":[],\"alsoAsWorkflow\":[\"enrich\"]}}}",
+      "canonical": "{\"collection\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collection\":{\"alsoAsWorkflow\":[\"enrich\"],\"collectionId\":\"source \\u003C\\u00E9\\u003E\",\"definitions\":[]},\"contentLength\":1e0,\"createdAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"expiresAt\":\"2026-01-15T10:30:00\\u002B00:00\",\"handle\":\"handle \\u003C\\u00E9\\u003E\"}}",
+      "sha256": "d4b56b41d0bd455f325b38fefa1b545f267fe4448725bc816129f79cd2fa9f4b"
+    },
+    {
+      "name": "collection-spelling-a",
+      "kind": "collection",
+      "writer": false,
+      "material": "{\"collection\":{\"handle\":\"handle <\\u00e9>\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"createdAt\":\"2026-01-15T09:30:00+00:00\",\"expiresAt\":\"2026-01-15T10:30:00+00:00\",\"contentLength\":1,\"collection\":{\"collectionId\":\"source <\\u00e9>\",\"definitions\":[],\"alsoAsWorkflow\":[\"enrich\"]}},\"extra\":{ \"OrderID\":9007199254740993, \"amount\":1.0, \"text\":\"\\u0061\", \"nil\":null }}",
+      "canonical": "{\"collection\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collection\":{\"alsoAsWorkflow\":[\"enrich\"],\"collectionId\":\"source \\u003C\\u00E9\\u003E\",\"definitions\":[]},\"contentLength\":1e0,\"createdAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"expiresAt\":\"2026-01-15T10:30:00\\u002B00:00\",\"handle\":\"handle \\u003C\\u00E9\\u003E\"},\"extra\":{\"OrderID\":9007199254740993e0,\"amount\":1e0,\"nil\":null,\"text\":\"a\"}}",
+      "sha256": "1f6701ddeaa1e35abf15b49de74d17730ed8be6c1ba885327cc4402ab0532b53"
+    },
+    {
+      "name": "collection-spelling-b",
+      "kind": "collection",
+      "writer": false,
+      "material": "{\"collection\":{\"handle\":\"handle <\\u00e9>\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"createdAt\":\"2026-01-15T09:30:00+00:00\",\"expiresAt\":\"2026-01-15T10:30:00+00:00\",\"contentLength\":1,\"collection\":{\"collectionId\":\"source <\\u00e9>\",\"definitions\":[],\"alsoAsWorkflow\":[\"enrich\"]}},\"extra\":{\"nil\":null,\"text\":\"a\",\"amount\":1e0,\"OrderID\":9007199254740993}}",
+      "canonical": "{\"collection\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collection\":{\"alsoAsWorkflow\":[\"enrich\"],\"collectionId\":\"source \\u003C\\u00E9\\u003E\",\"definitions\":[]},\"contentLength\":1e0,\"createdAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"expiresAt\":\"2026-01-15T10:30:00\\u002B00:00\",\"handle\":\"handle \\u003C\\u00E9\\u003E\"},\"extra\":{\"OrderID\":9007199254740993e0,\"amount\":1e0,\"nil\":null,\"text\":\"a\"}}",
+      "sha256": "1f6701ddeaa1e35abf15b49de74d17730ed8be6c1ba885327cc4402ab0532b53"
+    },
+    {
+      "name": "collection-missing",
+      "kind": "collection",
+      "writer": false,
+      "material": "{\"collection\":{\"handle\":\"handle <\\u00e9>\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"createdAt\":\"2026-01-15T09:30:00+00:00\",\"expiresAt\":\"2026-01-15T10:30:00+00:00\",\"contentLength\":1,\"collection\":{\"collectionId\":\"source <\\u00e9>\",\"definitions\":[],\"alsoAsWorkflow\":[\"enrich\"]}},\"extra\":{}}",
+      "canonical": "{\"collection\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collection\":{\"alsoAsWorkflow\":[\"enrich\"],\"collectionId\":\"source \\u003C\\u00E9\\u003E\",\"definitions\":[]},\"contentLength\":1e0,\"createdAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"expiresAt\":\"2026-01-15T10:30:00\\u002B00:00\",\"handle\":\"handle \\u003C\\u00E9\\u003E\"},\"extra\":{}}",
+      "sha256": "cb1050262b126c510ef62ed0a56fd76427b90ea1672e7c806c5c7685bf35445c"
+    },
+    {
+      "name": "collection-null",
+      "kind": "collection",
+      "writer": false,
+      "material": "{\"collection\":{\"handle\":\"handle <\\u00e9>\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"createdAt\":\"2026-01-15T09:30:00+00:00\",\"expiresAt\":\"2026-01-15T10:30:00+00:00\",\"contentLength\":1,\"collection\":{\"collectionId\":\"source <\\u00e9>\",\"definitions\":[],\"alsoAsWorkflow\":[\"enrich\"]}},\"extra\":{\"x\":null}}",
+      "canonical": "{\"collection\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collection\":{\"alsoAsWorkflow\":[\"enrich\"],\"collectionId\":\"source \\u003C\\u00E9\\u003E\",\"definitions\":[]},\"contentLength\":1e0,\"createdAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"expiresAt\":\"2026-01-15T10:30:00\\u002B00:00\",\"handle\":\"handle \\u003C\\u00E9\\u003E\"},\"extra\":{\"x\":null}}",
+      "sha256": "2f6dc5e1c7923a6ec4172132d5b75582efcb7c971dc62ffd2f75d51af6b701d6"
+    },
+    {
+      "name": "collection-forward",
+      "kind": "collection",
+      "writer": false,
+      "material": "{\"collection\":{\"handle\":\"handle <\\u00e9>\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"createdAt\":\"2026-01-15T09:30:00+00:00\",\"expiresAt\":\"2026-01-15T10:30:00+00:00\",\"contentLength\":1,\"collection\":{\"collectionId\":\"source <\\u00e9>\",\"definitions\":[],\"alsoAsWorkflow\":[\"enrich\"]}},\"extra\":[1,2]}",
+      "canonical": "{\"collection\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collection\":{\"alsoAsWorkflow\":[\"enrich\"],\"collectionId\":\"source \\u003C\\u00E9\\u003E\",\"definitions\":[]},\"contentLength\":1e0,\"createdAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"expiresAt\":\"2026-01-15T10:30:00\\u002B00:00\",\"handle\":\"handle \\u003C\\u00E9\\u003E\"},\"extra\":[1e0,2e0]}",
+      "sha256": "4f018bc645ecd7eb0e0d21c4d7a467c1381ad3fbdaac82c0ad46c7049dd21b4b"
+    },
+    {
+      "name": "collection-reverse",
+      "kind": "collection",
+      "writer": false,
+      "material": "{\"collection\":{\"handle\":\"handle <\\u00e9>\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"createdAt\":\"2026-01-15T09:30:00+00:00\",\"expiresAt\":\"2026-01-15T10:30:00+00:00\",\"contentLength\":1,\"collection\":{\"collectionId\":\"source <\\u00e9>\",\"definitions\":[],\"alsoAsWorkflow\":[\"enrich\"]}},\"extra\":[2,1]}",
+      "canonical": "{\"collection\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collection\":{\"alsoAsWorkflow\":[\"enrich\"],\"collectionId\":\"source \\u003C\\u00E9\\u003E\",\"definitions\":[]},\"contentLength\":1e0,\"createdAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"expiresAt\":\"2026-01-15T10:30:00\\u002B00:00\",\"handle\":\"handle \\u003C\\u00E9\\u003E\"},\"extra\":[2e0,1e0]}",
+      "sha256": "2cd23e09b8fa65d66246d9a725f03586bf339b92c019f96190c0a927dffdc9af"
+    },
+    {
+      "name": "collection-large-a",
+      "kind": "collection",
+      "writer": false,
+      "material": "{\"collection\":{\"handle\":\"handle <\\u00e9>\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"createdAt\":\"2026-01-15T09:30:00+00:00\",\"expiresAt\":\"2026-01-15T10:30:00+00:00\",\"contentLength\":1,\"collection\":{\"collectionId\":\"source <\\u00e9>\",\"definitions\":[],\"alsoAsWorkflow\":[\"enrich\"]}},\"extra\":9007199254740993}",
+      "canonical": "{\"collection\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collection\":{\"alsoAsWorkflow\":[\"enrich\"],\"collectionId\":\"source \\u003C\\u00E9\\u003E\",\"definitions\":[]},\"contentLength\":1e0,\"createdAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"expiresAt\":\"2026-01-15T10:30:00\\u002B00:00\",\"handle\":\"handle \\u003C\\u00E9\\u003E\"},\"extra\":9007199254740993e0}",
+      "sha256": "6430987f2f4a7d2f26757c6b2a868d34b4223744da482f13c75598554a405b6e"
+    },
+    {
+      "name": "collection-large-b",
+      "kind": "collection",
+      "writer": false,
+      "material": "{\"collection\":{\"handle\":\"handle <\\u00e9>\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"createdAt\":\"2026-01-15T09:30:00+00:00\",\"expiresAt\":\"2026-01-15T10:30:00+00:00\",\"contentLength\":1,\"collection\":{\"collectionId\":\"source <\\u00e9>\",\"definitions\":[],\"alsoAsWorkflow\":[\"enrich\"]}},\"extra\":9007199254740992}",
+      "canonical": "{\"collection\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collection\":{\"alsoAsWorkflow\":[\"enrich\"],\"collectionId\":\"source \\u003C\\u00E9\\u003E\",\"definitions\":[]},\"contentLength\":1e0,\"createdAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"expiresAt\":\"2026-01-15T10:30:00\\u002B00:00\",\"handle\":\"handle \\u003C\\u00E9\\u003E\"},\"extra\":9007199254740992e0}",
+      "sha256": "4e727eca9cab0e01110caa4f1f514bacc6717b60dff2678dac736523443176a9"
+    },
+    {
+      "name": "collection-text-a",
+      "kind": "collection",
+      "writer": false,
+      "material": "{\"collection\":{\"handle\":\"handle <\\u00e9>\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"createdAt\":\"2026-01-15T09:30:00+00:00\",\"expiresAt\":\"2026-01-15T10:30:00+00:00\",\"contentLength\":1,\"collection\":{\"collectionId\":\"source <\\u00e9>\",\"definitions\":[],\"alsoAsWorkflow\":[\"enrich\"]}},\"extra\":\"{}\"}",
+      "canonical": "{\"collection\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collection\":{\"alsoAsWorkflow\":[\"enrich\"],\"collectionId\":\"source \\u003C\\u00E9\\u003E\",\"definitions\":[]},\"contentLength\":1e0,\"createdAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"expiresAt\":\"2026-01-15T10:30:00\\u002B00:00\",\"handle\":\"handle \\u003C\\u00E9\\u003E\"},\"extra\":\"{}\"}",
+      "sha256": "3f2a067bb32b8795fbeadf2ee32ec3812f3655312e6173f5f38440d06c1d7822"
+    },
+    {
+      "name": "collection-text-b",
+      "kind": "collection",
+      "writer": false,
+      "material": "{\"collection\":{\"handle\":\"handle <\\u00e9>\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"createdAt\":\"2026-01-15T09:30:00+00:00\",\"expiresAt\":\"2026-01-15T10:30:00+00:00\",\"contentLength\":1,\"collection\":{\"collectionId\":\"source <\\u00e9>\",\"definitions\":[],\"alsoAsWorkflow\":[\"enrich\"]}},\"extra\":\" { }\"}",
+      "canonical": "{\"collection\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collection\":{\"alsoAsWorkflow\":[\"enrich\"],\"collectionId\":\"source \\u003C\\u00E9\\u003E\",\"definitions\":[]},\"contentLength\":1e0,\"createdAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"expiresAt\":\"2026-01-15T10:30:00\\u002B00:00\",\"handle\":\"handle \\u003C\\u00E9\\u003E\"},\"extra\":\" { }\"}",
+      "sha256": "68606efee094a912fcd0883dfc27149b6b672556c83deaa2248e761e7a635b98"
+    },
+    {
+      "name": "receipt-writer",
+      "kind": "receipt",
+      "writer": true,
+      "material": "{\"receipt\":{\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"collectionHandle\":\"handle <\\u00e9>\",\"planId\":\"plan\",\"idempotencyKey\":\"key\",\"selectionFingerprint\":\"sha256:selection\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"status\":0,\"completedAt\":\"2026-01-15T09:30:00+00:00\",\"sources\":[]}}",
+      "canonical": "{\"receipt\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collectionHandle\":\"handle \\u003C\\u00E9\\u003E\",\"completedAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"idempotencyKey\":\"key\",\"planId\":\"plan\",\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"selectionFingerprint\":\"sha256:selection\",\"sources\":[],\"status\":0}}",
+      "sha256": "93755f009248a8866c2ca87fe80dd21abc8dba689f20b971fc54ad91a5515c6a"
+    },
+    {
+      "name": "receipt-spelling-a",
+      "kind": "receipt",
+      "writer": false,
+      "material": "{\"receipt\":{\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"collectionHandle\":\"handle <\\u00e9>\",\"planId\":\"plan\",\"idempotencyKey\":\"key\",\"selectionFingerprint\":\"sha256:selection\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"status\":0,\"completedAt\":\"2026-01-15T09:30:00+00:00\",\"sources\":[]},\"extra\":{ \"OrderID\":9007199254740993, \"amount\":1.0, \"text\":\"\\u0061\", \"nil\":null }}",
+      "canonical": "{\"extra\":{\"OrderID\":9007199254740993e0,\"amount\":1e0,\"nil\":null,\"text\":\"a\"},\"receipt\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collectionHandle\":\"handle \\u003C\\u00E9\\u003E\",\"completedAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"idempotencyKey\":\"key\",\"planId\":\"plan\",\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"selectionFingerprint\":\"sha256:selection\",\"sources\":[],\"status\":0}}",
+      "sha256": "5d9ca14920c31f70fff0c50f3b678651b9bd40b2ac1663cd087e101c7bd37555"
+    },
+    {
+      "name": "receipt-spelling-b",
+      "kind": "receipt",
+      "writer": false,
+      "material": "{\"receipt\":{\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"collectionHandle\":\"handle <\\u00e9>\",\"planId\":\"plan\",\"idempotencyKey\":\"key\",\"selectionFingerprint\":\"sha256:selection\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"status\":0,\"completedAt\":\"2026-01-15T09:30:00+00:00\",\"sources\":[]},\"extra\":{\"nil\":null,\"text\":\"a\",\"amount\":1e0,\"OrderID\":9007199254740993}}",
+      "canonical": "{\"extra\":{\"OrderID\":9007199254740993e0,\"amount\":1e0,\"nil\":null,\"text\":\"a\"},\"receipt\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collectionHandle\":\"handle \\u003C\\u00E9\\u003E\",\"completedAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"idempotencyKey\":\"key\",\"planId\":\"plan\",\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"selectionFingerprint\":\"sha256:selection\",\"sources\":[],\"status\":0}}",
+      "sha256": "5d9ca14920c31f70fff0c50f3b678651b9bd40b2ac1663cd087e101c7bd37555"
+    },
+    {
+      "name": "receipt-missing",
+      "kind": "receipt",
+      "writer": false,
+      "material": "{\"receipt\":{\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"collectionHandle\":\"handle <\\u00e9>\",\"planId\":\"plan\",\"idempotencyKey\":\"key\",\"selectionFingerprint\":\"sha256:selection\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"status\":0,\"completedAt\":\"2026-01-15T09:30:00+00:00\",\"sources\":[]},\"extra\":{}}",
+      "canonical": "{\"extra\":{},\"receipt\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collectionHandle\":\"handle \\u003C\\u00E9\\u003E\",\"completedAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"idempotencyKey\":\"key\",\"planId\":\"plan\",\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"selectionFingerprint\":\"sha256:selection\",\"sources\":[],\"status\":0}}",
+      "sha256": "95bd30e7345252d1dcb69711e5a24a7a531b4a0e838e3ccd3f4e6d6bf97d3037"
+    },
+    {
+      "name": "receipt-null",
+      "kind": "receipt",
+      "writer": false,
+      "material": "{\"receipt\":{\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"collectionHandle\":\"handle <\\u00e9>\",\"planId\":\"plan\",\"idempotencyKey\":\"key\",\"selectionFingerprint\":\"sha256:selection\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"status\":0,\"completedAt\":\"2026-01-15T09:30:00+00:00\",\"sources\":[]},\"extra\":{\"x\":null}}",
+      "canonical": "{\"extra\":{\"x\":null},\"receipt\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collectionHandle\":\"handle \\u003C\\u00E9\\u003E\",\"completedAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"idempotencyKey\":\"key\",\"planId\":\"plan\",\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"selectionFingerprint\":\"sha256:selection\",\"sources\":[],\"status\":0}}",
+      "sha256": "e32803d88e145c6c85602087b18e05646773c9584406fd6b25a5a8b3ea6171de"
+    },
+    {
+      "name": "receipt-forward",
+      "kind": "receipt",
+      "writer": false,
+      "material": "{\"receipt\":{\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"collectionHandle\":\"handle <\\u00e9>\",\"planId\":\"plan\",\"idempotencyKey\":\"key\",\"selectionFingerprint\":\"sha256:selection\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"status\":0,\"completedAt\":\"2026-01-15T09:30:00+00:00\",\"sources\":[]},\"extra\":[1,2]}",
+      "canonical": "{\"extra\":[1e0,2e0],\"receipt\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collectionHandle\":\"handle \\u003C\\u00E9\\u003E\",\"completedAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"idempotencyKey\":\"key\",\"planId\":\"plan\",\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"selectionFingerprint\":\"sha256:selection\",\"sources\":[],\"status\":0}}",
+      "sha256": "6f585caf2118c171acea7b0a7aaf5a55d8cb6e91115a31ccf0f132a0d8a85dcf"
+    },
+    {
+      "name": "receipt-reverse",
+      "kind": "receipt",
+      "writer": false,
+      "material": "{\"receipt\":{\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"collectionHandle\":\"handle <\\u00e9>\",\"planId\":\"plan\",\"idempotencyKey\":\"key\",\"selectionFingerprint\":\"sha256:selection\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"status\":0,\"completedAt\":\"2026-01-15T09:30:00+00:00\",\"sources\":[]},\"extra\":[2,1]}",
+      "canonical": "{\"extra\":[2e0,1e0],\"receipt\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collectionHandle\":\"handle \\u003C\\u00E9\\u003E\",\"completedAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"idempotencyKey\":\"key\",\"planId\":\"plan\",\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"selectionFingerprint\":\"sha256:selection\",\"sources\":[],\"status\":0}}",
+      "sha256": "43ebf1c7d6316ac3b88bf66e27a3f8bf087865358e151ff63823f0d9f170a229"
+    },
+    {
+      "name": "receipt-large-a",
+      "kind": "receipt",
+      "writer": false,
+      "material": "{\"receipt\":{\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"collectionHandle\":\"handle <\\u00e9>\",\"planId\":\"plan\",\"idempotencyKey\":\"key\",\"selectionFingerprint\":\"sha256:selection\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"status\":0,\"completedAt\":\"2026-01-15T09:30:00+00:00\",\"sources\":[]},\"extra\":9007199254740993}",
+      "canonical": "{\"extra\":9007199254740993e0,\"receipt\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collectionHandle\":\"handle \\u003C\\u00E9\\u003E\",\"completedAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"idempotencyKey\":\"key\",\"planId\":\"plan\",\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"selectionFingerprint\":\"sha256:selection\",\"sources\":[],\"status\":0}}",
+      "sha256": "e6a606bfbd17c002d3145af8c262b60bac35bb0f71891d5c7bd7649f044d47f4"
+    },
+    {
+      "name": "receipt-large-b",
+      "kind": "receipt",
+      "writer": false,
+      "material": "{\"receipt\":{\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"collectionHandle\":\"handle <\\u00e9>\",\"planId\":\"plan\",\"idempotencyKey\":\"key\",\"selectionFingerprint\":\"sha256:selection\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"status\":0,\"completedAt\":\"2026-01-15T09:30:00+00:00\",\"sources\":[]},\"extra\":9007199254740992}",
+      "canonical": "{\"extra\":9007199254740992e0,\"receipt\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collectionHandle\":\"handle \\u003C\\u00E9\\u003E\",\"completedAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"idempotencyKey\":\"key\",\"planId\":\"plan\",\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"selectionFingerprint\":\"sha256:selection\",\"sources\":[],\"status\":0}}",
+      "sha256": "6ba530a54b0d4d0d6e2921b273b100d455b3f6be78ce835231520d97b566436b"
+    },
+    {
+      "name": "receipt-text-a",
+      "kind": "receipt",
+      "writer": false,
+      "material": "{\"receipt\":{\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"collectionHandle\":\"handle <\\u00e9>\",\"planId\":\"plan\",\"idempotencyKey\":\"key\",\"selectionFingerprint\":\"sha256:selection\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"status\":0,\"completedAt\":\"2026-01-15T09:30:00+00:00\",\"sources\":[]},\"extra\":\"{}\"}",
+      "canonical": "{\"extra\":\"{}\",\"receipt\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collectionHandle\":\"handle \\u003C\\u00E9\\u003E\",\"completedAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"idempotencyKey\":\"key\",\"planId\":\"plan\",\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"selectionFingerprint\":\"sha256:selection\",\"sources\":[],\"status\":0}}",
+      "sha256": "6501158d317c925eef03f71ff4a14524d3039a5b9927f45c34301e786c672d2c"
+    },
+    {
+      "name": "receipt-text-b",
+      "kind": "receipt",
+      "writer": false,
+      "material": "{\"receipt\":{\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"collectionHandle\":\"handle <\\u00e9>\",\"planId\":\"plan\",\"idempotencyKey\":\"key\",\"selectionFingerprint\":\"sha256:selection\",\"accessScope\":{\"tenantId\":\"tenant-a\",\"userId\":\"user-a\",\"tenantScope\":\"tenant:tenant-a\"},\"status\":0,\"completedAt\":\"2026-01-15T09:30:00+00:00\",\"sources\":[]},\"extra\":\" { }\"}",
+      "canonical": "{\"extra\":\" { }\",\"receipt\":{\"accessScope\":{\"tenantId\":\"tenant-a\",\"tenantScope\":\"tenant:tenant-a\",\"userId\":\"user-a\"},\"collectionHandle\":\"handle \\u003C\\u00E9\\u003E\",\"completedAt\":\"2026-01-15T09:30:00\\u002B00:00\",\"idempotencyKey\":\"key\",\"planId\":\"plan\",\"receiptId\":\"elsa3-receipt-447b9dab7841009cce96a57026e8e90fc3a34ed61040fabb621fd2fbf555a49e\",\"selectionFingerprint\":\"sha256:selection\",\"sources\":[],\"status\":0}}",
+      "sha256": "9e8e32f00ff1c329025ae6b7023d3cf4779dc698bd97f7ba05ff4a79083148e7"
+    }
+  ]
+}

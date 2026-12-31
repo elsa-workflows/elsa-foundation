@@ -83,18 +83,37 @@ export function formatStudioDate(value: string | number | Date | null | undefine
   return `${new Intl.DateTimeFormat(undefined, { timeZone: zone, ...options }).format(date)} UTC${offsetText(offsetMinutes(date, zone))}`;
 }
 
-/** The shared timestamp keeps its date/time layout while using the selected zone and a visible offset. */
+/** The shared timestamp keeps its date/time layout while using the selected zone and a visible offset. A list can show the offset once, beside its clock times. */
 export function formatStudioDateParts(date: Date, preference = getStudioTimeZonePreference()) {
   const timeZone = resolveStudioTimeZone(preference);
   const beforeCommonEra = date.getUTCFullYear() <= 1 && wallParts(date, timeZone)[0] <= 0;
   const dateOptions: Intl.DateTimeFormatOptions = beforeCommonEra
     ? { calendar: "gregory", year: "numeric", month: "short", day: "numeric", era: "short" }
     : { dateStyle: "medium" };
+  const clock = new Intl.DateTimeFormat(undefined, { timeZone, timeStyle: "medium" }).format(date);
+  const offset = `UTC${offsetText(offsetMinutes(date, timeZone))}`;
   return {
     date: new Intl.DateTimeFormat(undefined, { timeZone, ...dateOptions }).format(date),
-    time: `${new Intl.DateTimeFormat(undefined, { timeZone, timeStyle: "medium" }).format(date)} UTC${offsetText(offsetMinutes(date, timeZone))}`,
+    clock,
+    offset,
+    time: `${clock} ${offset}`,
     dateTime: formatStudioDate(date, preference)
   };
+}
+
+/** A short date for lists and running text: "today, 8:53 PM", "Dec 28, 12:11 AM", with the year only when it isn't this year. Offer the full date in a tooltip. */
+export function formatStudioShortDate(date: Date, now = new Date(), preference = getStudioTimeZonePreference()): string {
+  const timeZone = resolveStudioTimeZone(preference);
+  const [year, month, day] = wallParts(date, timeZone);
+  const [thisYear, thisMonth, today] = wallParts(now, timeZone);
+  const daysFromToday = (Date.UTC(year, month - 1, day) - Date.UTC(thisYear, thisMonth - 1, today)) / 86_400_000;
+  if (Math.abs(daysFromToday) <= 1) {
+    const dayName = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(daysFromToday, "day");
+    return `${dayName}, ${new Intl.DateTimeFormat(undefined, { timeZone, timeStyle: "short" }).format(date)}`;
+  }
+  return new Intl.DateTimeFormat(undefined, {
+    timeZone, month: "short", day: "numeric", year: year === thisYear ? undefined : "numeric", hour: "numeric", minute: "2-digit"
+  }).format(date);
 }
 
 function wallParts(date: Date, timeZone: string): number[] {

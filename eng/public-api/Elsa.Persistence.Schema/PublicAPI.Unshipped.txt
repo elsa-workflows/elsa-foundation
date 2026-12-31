@@ -1,0 +1,522 @@
+#nullable enable
+Elsa.Persistence.Schema.EfSchemaColumn
+Elsa.Persistence.Schema.EfSchemaColumn.<Clone>$() -> Elsa.Persistence.Schema.EfSchemaColumn!
+Elsa.Persistence.Schema.EfSchemaColumn.Deconstruct(out System.Type! Entity, out string! Name) -> void
+Elsa.Persistence.Schema.EfSchemaColumn.EfSchemaColumn(System.Type! Entity, string! Name) -> void
+Elsa.Persistence.Schema.EfSchemaColumn.Entity.get -> System.Type!
+Elsa.Persistence.Schema.EfSchemaColumn.Entity.init -> void
+Elsa.Persistence.Schema.EfSchemaColumn.Equals(Elsa.Persistence.Schema.EfSchemaColumn? other) -> bool
+Elsa.Persistence.Schema.EfSchemaColumn.Name.get -> string!
+Elsa.Persistence.Schema.EfSchemaColumn.Name.init -> void
+Elsa.Persistence.Schema.EfSchemaFamilyCatalog
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.<Clone>$() -> Elsa.Persistence.Schema.EfSchemaFamilyDescriptor!
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.Assembly.get -> System.Reflection.Assembly!
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.Assembly.init -> void
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.ContentAddressed.get -> System.Collections.Generic.IReadOnlyList<System.Type!>!
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.ContentAddressed.init -> void
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.ContentColumns.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.EfSchemaColumn!>!
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.ContentColumns.init -> void
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.CurrentVersion.get -> string!
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.CurrentVersion.init -> void
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.Deconstruct(out string! Name, out string? Module, out string! CurrentVersion, out System.Reflection.Assembly! Assembly) -> void
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.Defects.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.EfSchemaFamilyDescriptor(string! Name, string? Module, string! CurrentVersion, System.Reflection.Assembly! Assembly) -> void
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.Entities.get -> System.Collections.Generic.IReadOnlyList<System.Type!>!
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.Entities.init -> void
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.Equals(Elsa.Persistence.Schema.EfSchemaFamilyDescriptor? other) -> bool
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.IntegrityColumns.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.EfSchemaIntegrityColumn!>!
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.IntegrityColumns.init -> void
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.Module.get -> string?
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.Module.init -> void
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.Name.get -> string!
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.Name.init -> void
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.ReadableVersions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.Rewriter.get -> System.Type?
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.Rewriter.init -> void
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.Upcasters.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor!>!
+Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.Upcasters.init -> void
+Elsa.Persistence.Schema.EfSchemaIntegrityColumn
+Elsa.Persistence.Schema.EfSchemaIntegrityColumn.<Clone>$() -> Elsa.Persistence.Schema.EfSchemaIntegrityColumn!
+Elsa.Persistence.Schema.EfSchemaIntegrityColumn.Deconstruct(out System.Type! Entity, out string! Name, out string! Reason) -> void
+Elsa.Persistence.Schema.EfSchemaIntegrityColumn.EfSchemaIntegrityColumn(System.Type! Entity, string! Name, string! Reason) -> void
+Elsa.Persistence.Schema.EfSchemaIntegrityColumn.Entity.get -> System.Type!
+Elsa.Persistence.Schema.EfSchemaIntegrityColumn.Entity.init -> void
+Elsa.Persistence.Schema.EfSchemaIntegrityColumn.Equals(Elsa.Persistence.Schema.EfSchemaIntegrityColumn? other) -> bool
+Elsa.Persistence.Schema.EfSchemaIntegrityColumn.Name.get -> string!
+Elsa.Persistence.Schema.EfSchemaIntegrityColumn.Name.init -> void
+Elsa.Persistence.Schema.EfSchemaIntegrityColumn.Reason.get -> string!
+Elsa.Persistence.Schema.EfSchemaIntegrityColumn.Reason.init -> void
+Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor
+Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor.<Clone>$() -> Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor!
+Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor.Deconstruct(out System.Type! Type, out string? From, out string? To, out string? Refusal) -> void
+Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor.EfSchemaUpcasterDescriptor(System.Type! Type, string? From, string? To, string? Refusal = null) -> void
+Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor.Equals(Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor? other) -> bool
+Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor.From.get -> string?
+Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor.From.init -> void
+Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor.IsWellFormed.get -> bool
+Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor.Refusal.get -> string?
+Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor.Refusal.init -> void
+Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor.To.get -> string?
+Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor.To.init -> void
+Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor.Type.get -> System.Type!
+Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor.Type.init -> void
+Elsa.Persistence.Schema.IEfModuleRefusal
+Elsa.Persistence.Schema.IEfModuleRefusal.Code.get -> string!
+Elsa.Persistence.Schema.IEfModuleRefusal.Command.get -> string?
+Elsa.Persistence.Schema.IEfModuleRefusal.Module.get -> string!
+Elsa.Persistence.Schema.IEfModuleRefusal.PendingMigrations.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Persistence.Schema.ISupersededAssemblySource
+Elsa.Persistence.Schema.ISupersededAssemblySource.GetReplacedAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlySet<System.Reflection.Assembly!>!>
+Elsa.Persistence.Schema.ISupersededAssemblySource.GetRetiredAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlySet<System.Reflection.Assembly!>!>
+Elsa.Persistence.Schema.LoadedAssemblies
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker.<Clone>$() -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker.Count.get -> long
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker.Count.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker.Deconstruct(out Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlockerKind Kind, out string? Table, out long Count, out string! Detail) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker.Detail.get -> string!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker.Detail.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker.EfSchemaBackfillBlocker(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlockerKind Kind, string? Table, long Count, string! Detail) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker.Equals(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker? other) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker.Kind.get -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlockerKind
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker.Kind.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker.Table.get -> string?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker.Table.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlockerKind
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlockerKind.ContentAddressed = 2 -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlockerKind
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlockerKind.Corruption = 1 -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlockerKind
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlockerKind.NoFleet = 4 -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlockerKind
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlockerKind.NoRewriter = 3 -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlockerKind
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlockerKind.Skew = 0 -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlockerKind
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillState
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillState.Blocked = 5 -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillState
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillState.ClaimedElsewhere = 6 -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillState
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillState.Complete = 1 -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillState
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillState.Idle = 0 -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillState
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillState.Settling = 3 -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillState
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillState.Upgrading = 2 -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillState
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillState.Verifying = 4 -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillState
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.<Clone>$() -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.BlockedByContentAddressedRows.get -> bool
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.Blockers.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker!>!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.Blockers.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.ClaimedBy.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.ClaimedBy.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.Deconstruct(out string! Family, out Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillState State, out string? TargetVersion, out long RowsRewritten, out System.DateTimeOffset? RunStartedAt, out System.Collections.Generic.IReadOnlyList<string!>! SettleWaitingFor, out System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker!>! Blockers, out Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim? ClaimedBy, out System.DateTimeOffset? LastAuditAt, out string? Detail) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.Detail.get -> string?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.Detail.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.EfSchemaBackfillStatus(string! Family, Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillState State, string? TargetVersion, long RowsRewritten, System.DateTimeOffset? RunStartedAt, System.Collections.Generic.IReadOnlyList<string!>! SettleWaitingFor, System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker!>! Blockers, Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim? ClaimedBy, System.DateTimeOffset? LastAuditAt, string? Detail) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.Equals(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus? other) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.Family.get -> string!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.Family.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.LastAuditAt.get -> System.DateTimeOffset?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.LastAuditAt.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.RowsRewritten.get -> long
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.RowsRewritten.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.RunStartedAt.get -> System.DateTimeOffset?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.RunStartedAt.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.SettleWaitingFor.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.SettleWaitingFor.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.State.get -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillState
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.State.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.TargetVersion.get -> string?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.TargetVersion.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation.<Clone>$() -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation.DatabaseIdentity.get -> string?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation.DatabaseIdentity.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation.Deconstruct(out string? DatabaseIdentity, out string? ObservedFinalizedVersion, out bool ModuleActive) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation.EfSchemaFamilyObservation(string? DatabaseIdentity, string? ObservedFinalizedVersion, bool ModuleActive) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation.Equals(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation? other) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation.ModuleActive.get -> bool
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation.ModuleActive.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation.ObservedFinalizedVersion.get -> string?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation.ObservedFinalizedVersion.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.<Clone>$() -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Backfill.get -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Backfill.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.DatabaseIdentity.get -> string?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.DatabaseIdentity.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Deconstruct(out string! Family, out string? Module, out string? DatabaseIdentity, out string? FinalizedVersion, out System.Collections.Generic.IReadOnlyList<string!>! ReadableVersions, out Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent? Intent, out System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold!>! Holds, out System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion!>! Pending, out Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord? Finish, out string? WriteVersion, out bool WritesRefused, out System.DateTimeOffset? ObservedAt, out Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry? Withdrawal, out Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus? Backfill) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.EfSchemaFamilyStatus(string! Family, string? Module, string? DatabaseIdentity, string? FinalizedVersion, System.Collections.Generic.IReadOnlyList<string!>! ReadableVersions, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent? Intent, System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold!>! Holds, System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion!>! Pending, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord? Finish, string? WriteVersion = null, bool WritesRefused = false, System.DateTimeOffset? ObservedAt = null, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry? Withdrawal = null, Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus? Backfill = null) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Equals(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus? other) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Family.get -> string!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Family.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.FinalizedVersion.get -> string?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.FinalizedVersion.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Finish.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Finish.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Holds.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold!>!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Holds.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Intent.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Intent.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Module.get -> string?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Module.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.ObservedAt.get -> System.DateTimeOffset?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.ObservedAt.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Pending.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion!>!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Pending.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.ReadableVersions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.ReadableVersions.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Withdrawal.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Withdrawal.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.WriteVersion.get -> string?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.WriteVersion.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.WritesRefused.get -> bool
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.WritesRefused.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationGates
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationGates.All.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaModuleGate!>!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationGates.EfSchemaFinalizationGates() -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationGates.Find(string! module) -> Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaModuleGate?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationGates.FindForContext(System.Type! contextType) -> Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaModuleGate?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationGates.Register(System.Type! contextType, Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaModuleGate! gate) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationObservations
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationObservations.Activate(Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaModuleGate! owner, string! databaseIdentity, System.Collections.Generic.IEnumerable<string!>! families) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationObservations.BeginActivation(System.Collections.Generic.IEnumerable<string!>! families) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationObservations.Deactivate(Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaModuleGate! owner, System.Collections.Generic.IEnumerable<string!>! families) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationObservations.EfSchemaFinalizationObservations() -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationObservations.EndActivation(System.Collections.Generic.IEnumerable<string!>! families) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationObservations.Find(string! family) -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationObservations.Observe(string! family, string! databaseIdentity, string! finalizedVersion) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer.<Clone>$() -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer.Blockers.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer.Blockers.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer.Deconstruct(out bool EveryCountedMemberReads, out System.Collections.Generic.IReadOnlyList<string!>! Blockers) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer.EfSchemaFleetAnswer(bool EveryCountedMemberReads, System.Collections.Generic.IReadOnlyList<string!>! Blockers) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer.Equals(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer? other) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer.EveryCountedMemberReads.get -> bool
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer.EveryCountedMemberReads.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding.<Clone>$() -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding.Deconstruct(out Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember! Member, out bool HasLapsed) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding.EfSchemaFleetStanding(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember! Member, bool HasLapsed) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding.Equals(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding? other) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding.HasLapsed.get -> bool
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding.HasLapsed.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding.Member.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding.Member.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion.<Clone>$() -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion.Blockers.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion.Blockers.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion.Deconstruct(out string! Version, out Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationState State, out System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold!>! HeldBy, out System.Collections.Generic.IReadOnlyList<string!>? Blockers) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion.EfSchemaPendingVersion(string! Version, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationState State, System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold!>! HeldBy, System.Collections.Generic.IReadOnlyList<string!>? Blockers) -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion.Equals(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion? other) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion.HeldBy.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold!>!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion.HeldBy.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion.State.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationState
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion.State.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion.Version.get -> string!
+Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion.Version.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaFleet
+Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaFleet.CountAsync(string! family, string! version, string! databaseIdentity, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer!>
+Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaFleet.CountObservingAsync(string! family, System.Collections.Generic.IReadOnlyList<string!>! versions, string! databaseIdentity, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer!>
+Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaFleet.GetChangeToken() -> Microsoft.Extensions.Primitives.IChangeToken!
+Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaFleet.GetLocalStanding() -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding!
+Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaFleet.PublishAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaFleet.SettleMargin.get -> System.TimeSpan
+Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaModuleGate
+Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaModuleGate.Module.get -> string!
+Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaModuleGate.Observe() -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus!>!
+Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaModuleGate.Observe(string! family) -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus?
+Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaModuleGate.ReadStatusAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus!>!>!
+Elsa.Persistence.Schema.SchemaFinalization.IEfSchemaModuleGate.RefreshIfOlderThanAsync(System.TimeSpan maxAge, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim
+Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.<Clone>$() -> Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.ClaimedAt.get -> System.DateTimeOffset
+Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.ClaimedAt.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.Deconstruct(out Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember! Member, out string! Worker, out string! TargetVersion, out System.DateTimeOffset ClaimedAt, out System.DateTimeOffset ExpiresAt) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.Equals(Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim? other) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.ExpiresAt.get -> System.DateTimeOffset
+Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.ExpiresAt.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.HoldsAt(System.DateTimeOffset now) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.Member.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.Member.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.SchemaBackfillClaim(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember! Member, string! Worker, string! TargetVersion, System.DateTimeOffset ClaimedAt, System.DateTimeOffset ExpiresAt) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.TargetVersion.get -> string!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.TargetVersion.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.Worker.get -> string!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.Worker.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor.<Clone>$() -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor.Equals(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor? other) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor.Member.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember?
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor.Operator.get -> string?
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor.SchemaFinalizationActor(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember? member, string? operator) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.<Clone>$() -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.Actor.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.Actor.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.At.get -> System.DateTimeOffset
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.At.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.Deconstruct(out Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationTransition Transition, out string? Version, out Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor! Actor, out System.DateTimeOffset At, out string? Reason) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.Equals(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry? other) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.Reason.get -> string?
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.Reason.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.SchemaFinalizationHistoryEntry(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationTransition Transition, string? Version, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor! Actor, System.DateTimeOffset At, string? Reason = null) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.Transition.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationTransition
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.Transition.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.Version.get -> string?
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.Version.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold.<Clone>$() -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold.AppliesTo(string! target, System.Collections.Generic.IReadOnlyList<string!>! chain) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold.Deconstruct(out string? Version, out string! Reason, out string! PlacedBy, out System.DateTimeOffset PlacedAt) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold.Equals(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold? other) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold.PlacedAt.get -> System.DateTimeOffset
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold.PlacedAt.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold.PlacedBy.get -> string!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold.PlacedBy.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold.Reason.get -> string!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold.Reason.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold.SchemaFinalizationHold(string? Version, string! Reason, string! PlacedBy, System.DateTimeOffset PlacedAt) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold.Version.get -> string?
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold.Version.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent.<Clone>$() -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent.At.get -> System.DateTimeOffset
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent.At.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent.Deconstruct(out string! Version, out Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember! Member, out System.DateTimeOffset At) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent.Equals(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent? other) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent.Member.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent.Member.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent.SchemaFinalizationIntent(string! Version, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember! Member, System.DateTimeOffset At) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent.Version.get -> string!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent.Version.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember.<Clone>$() -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember.Equals(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember? other) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember.HostId.get -> string!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember.Incarnation.get -> string!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember.SchemaFinalizationMember(string! hostId, string! incarnation) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.<Clone>$() -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.BackfillRun.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim?
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.ClaimKeepingOff(string? worker, System.DateTimeOffset at) -> Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim?
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.DatabaseIdentity.get -> string!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.DatabaseIdentity.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.Deconstruct(out string! Family, out string! DatabaseIdentity, out long Revision, out string! FinalizedVersion, out Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent? Intent, out System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold!>! Holds, out System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry!>! History, out Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord? Finish, out System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry!>! FinishHistory) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.Equals(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord? other) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.Family.get -> string!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.Family.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.FinalizedVersion.get -> string!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.FinalizedVersion.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.Finish.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord?
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.Finish.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.FinishHistory.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry!>!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.FinishHistory.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.History.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry!>!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.History.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.Holds.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold!>!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.Holds.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.Intent.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent?
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.Intent.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.IsHeld(string! version, System.Collections.Generic.IReadOnlyList<string!>! chain) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.Revision.get -> long
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.Revision.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.SchemaFinalizationRecord(string! Family, string! DatabaseIdentity, long Revision, string! FinalizedVersion, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent? Intent, System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold!>! Holds, System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry!>! History, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord? Finish, System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry!>! FinishHistory) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.StandingWithdrawal.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry?
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.StateOf(string! version, System.Collections.Generic.IReadOnlyList<string!>! chain) -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationState
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.WithBackfillRun(Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim? run) -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal.BackfillClaimed = 11 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal.CompletionBeyondFinalized = 9 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal.Held = 4 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal.HoldAlreadyPlaced = 7 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal.IntentInFlight = 5 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal.NoCompletion = 10 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal.NoHold = 8 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal.NoIntent = 6 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal.NoRecord = 0 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal.NotForward = 2 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal.RollbackBoundaryCrossed = 3 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal.UnknownVersion = 1 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusedException
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusedException.Family.get -> string!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusedException.Refusal.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusedException.SchemaFinalizationRefusedException(string! family, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRefusal refusal, string! message) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationState
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationState.Finalized = 2 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationState
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationState.Pending = 0 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationState
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationState.ReadableEverywhere = 1 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationState
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationTransition
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationTransition.Created = 0 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationTransition
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationTransition.Finalized = 3 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationTransition
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationTransition.HoldPlaced = 4 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationTransition
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationTransition.HoldReleased = 5 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationTransition
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationTransition.IntentAbandoned = 2 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationTransition
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationTransition.IntentRecorded = 1 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationTransition
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite.<Clone>$() -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite.Applied.get -> bool
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite.Applied.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite.Deconstruct(out bool Applied, out Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord! Record) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite.Equals(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite? other) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite.Record.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite.Record.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite.SchemaFinalizationWrite(bool Applied, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord! Record) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.<Clone>$() -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.Actor.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.Actor.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.At.get -> System.DateTimeOffset
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.At.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.Deconstruct(out Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishTransition Transition, out string! Version, out Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor! Actor, out System.DateTimeOffset At, out string? Reason, out Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim? Run) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.Equals(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry? other) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.Reason.get -> string?
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.Reason.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.Run.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim?
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.Run.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.SchemaFinishHistoryEntry(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishTransition Transition, string! Version, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor! Actor, System.DateTimeOffset At, string? Reason = null, Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim? Run = null) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.Transition.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishTransition
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.Transition.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.Version.get -> string!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.Version.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.<Clone>$() -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.CompletionVersion.get -> string!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.CompletionVersion.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.Deconstruct(out string! CompletionVersion, out System.DateTimeOffset? VerificationStartedAt, out System.DateTimeOffset? VerificationEndedAt, out Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor! RecordedBy, out Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim? Run) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.Equals(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord? other) -> bool
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.RecordedBy.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor!
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.RecordedBy.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.Run.get -> Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim?
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.Run.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.SchemaFinishRecord(string! CompletionVersion, System.DateTimeOffset? VerificationStartedAt, System.DateTimeOffset? VerificationEndedAt, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor! RecordedBy, Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim? Run = null) -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.VerificationEndedAt.get -> System.DateTimeOffset?
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.VerificationEndedAt.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.VerificationStartedAt.get -> System.DateTimeOffset?
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.VerificationStartedAt.init -> void
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishTransition
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishTransition.Completed = 0 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishTransition
+Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishTransition.Withdrawn = 1 -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishTransition
+Elsa.Persistence.Schema.SchemaFinalization.SchemaVersionChain
+const Elsa.Persistence.Schema.IEfModuleRefusal.ContractingMigrationRefusedCode = "contracting-migration-refused" -> string!
+const Elsa.Persistence.Schema.IEfModuleRefusal.HostPlaceholder = "\"<host directory>\"" -> string!
+const Elsa.Persistence.Schema.IEfModuleRefusal.IncompatibleStoreCode = "incompatible-store" -> string!
+const Elsa.Persistence.Schema.IEfModuleRefusal.PendingMigrationsCode = "pending-migrations" -> string!
+const Elsa.Persistence.Schema.IEfModuleRefusal.SchemaActivationRefusedCode = "schema-activation-refused" -> string!
+const Elsa.Persistence.Schema.SchemaFinalization.SchemaVersionChain.MaxVersionLength = 32 -> int
+override Elsa.Persistence.Schema.EfSchemaColumn.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.EfSchemaColumn.GetHashCode() -> int
+override Elsa.Persistence.Schema.EfSchemaColumn.ToString() -> string!
+override Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.GetHashCode() -> int
+override Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.ToString() -> string!
+override Elsa.Persistence.Schema.EfSchemaIntegrityColumn.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.EfSchemaIntegrityColumn.GetHashCode() -> int
+override Elsa.Persistence.Schema.EfSchemaIntegrityColumn.ToString() -> string!
+override Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor.GetHashCode() -> int
+override Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor.ToString() -> string!
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker.GetHashCode() -> int
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker.ToString() -> string!
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.GetHashCode() -> int
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.ToString() -> string!
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation.GetHashCode() -> int
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation.ToString() -> string!
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.GetHashCode() -> int
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.ToString() -> string!
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer.GetHashCode() -> int
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer.ToString() -> string!
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding.GetHashCode() -> int
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding.ToString() -> string!
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion.GetHashCode() -> int
+override Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion.ToString() -> string!
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.GetHashCode() -> int
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.ToString() -> string!
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor.GetHashCode() -> int
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor.ToString() -> string!
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.GetHashCode() -> int
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.ToString() -> string!
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold.GetHashCode() -> int
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold.ToString() -> string!
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent.GetHashCode() -> int
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent.ToString() -> string!
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember.GetHashCode() -> int
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember.ToString() -> string!
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.GetHashCode() -> int
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.ToString() -> string!
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite.GetHashCode() -> int
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite.ToString() -> string!
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.GetHashCode() -> int
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.ToString() -> string!
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.Equals(object? obj) -> bool
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.GetHashCode() -> int
+override Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.ToString() -> string!
+static Elsa.Persistence.Schema.EfSchemaColumn.operator !=(Elsa.Persistence.Schema.EfSchemaColumn? left, Elsa.Persistence.Schema.EfSchemaColumn? right) -> bool
+static Elsa.Persistence.Schema.EfSchemaColumn.operator ==(Elsa.Persistence.Schema.EfSchemaColumn? left, Elsa.Persistence.Schema.EfSchemaColumn? right) -> bool
+static Elsa.Persistence.Schema.EfSchemaFamilyCatalog.DescribeUpcaster(System.Type? type) -> Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor!
+static Elsa.Persistence.Schema.EfSchemaFamilyCatalog.Discover(System.Collections.Generic.IEnumerable<System.Reflection.Assembly!>! assemblies) -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Schema.EfSchemaFamilyDescriptor!>!
+static Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.operator !=(Elsa.Persistence.Schema.EfSchemaFamilyDescriptor? left, Elsa.Persistence.Schema.EfSchemaFamilyDescriptor? right) -> bool
+static Elsa.Persistence.Schema.EfSchemaFamilyDescriptor.operator ==(Elsa.Persistence.Schema.EfSchemaFamilyDescriptor? left, Elsa.Persistence.Schema.EfSchemaFamilyDescriptor? right) -> bool
+static Elsa.Persistence.Schema.EfSchemaIntegrityColumn.operator !=(Elsa.Persistence.Schema.EfSchemaIntegrityColumn? left, Elsa.Persistence.Schema.EfSchemaIntegrityColumn? right) -> bool
+static Elsa.Persistence.Schema.EfSchemaIntegrityColumn.operator ==(Elsa.Persistence.Schema.EfSchemaIntegrityColumn? left, Elsa.Persistence.Schema.EfSchemaIntegrityColumn? right) -> bool
+static Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor.operator !=(Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor? left, Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor? right) -> bool
+static Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor.operator ==(Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor? left, Elsa.Persistence.Schema.EfSchemaUpcasterDescriptor? right) -> bool
+static Elsa.Persistence.Schema.LoadedAssemblies.Except(System.Collections.Generic.IReadOnlySet<System.Reflection.Assembly!>! superseded) -> System.Collections.Generic.IReadOnlyList<System.Reflection.Assembly!>!
+static Elsa.Persistence.Schema.LoadedAssemblies.ExceptReplacedAsync(Elsa.Persistence.Schema.ISupersededAssemblySource? source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Reflection.Assembly!>!>
+static Elsa.Persistence.Schema.LoadedAssemblies.ExceptRetiredAsync(Elsa.Persistence.Schema.ISupersededAssemblySource? source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Reflection.Assembly!>!>
+static Elsa.Persistence.Schema.LoadedAssemblies.NoneSuperseded.get -> System.Collections.Generic.IReadOnlySet<System.Reflection.Assembly!>!
+static Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker.operator !=(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker? left, Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker.operator ==(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker? left, Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillBlocker? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.Idle(string! family) -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus!
+static Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.operator !=(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus? left, Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus.operator ==(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus? left, Elsa.Persistence.Schema.SchemaFinalization.EfSchemaBackfillStatus? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation.None.get -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation!
+static Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation.operator !=(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation? left, Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation.operator ==(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation? left, Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyObservation? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.Describe(string! family, string? module, System.Collections.Generic.IReadOnlyList<string!>! readable, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord? record, System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>? blockers = null) -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus!
+static Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.operator !=(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus? left, Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus.operator ==(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus? left, Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFamilyStatus? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer.operator !=(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer? left, Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer.operator ==(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer? left, Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding.operator !=(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding? left, Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding.operator ==(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding? left, Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion.operator !=(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion? left, Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion.operator ==(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion? left, Elsa.Persistence.Schema.SchemaFinalization.EfSchemaPendingVersion? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.operator !=(Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim.operator ==(Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaBackfillClaim? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor.Of(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember! member) -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor!
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor.OfOperator(string! identity) -> Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor!
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor.operator !=(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor.operator ==(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationActor? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.operator !=(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry.operator ==(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHistoryEntry? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold.operator !=(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold.operator ==(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationHold? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent.operator !=(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent.operator ==(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationIntent? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember.operator !=(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember.operator ==(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.operator !=(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord.operator ==(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationRecord? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite.operator !=(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite.operator ==(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationWrite? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.operator !=(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry.operator ==(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishHistoryEntry? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.operator !=(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord.operator ==(Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord? left, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinishRecord? right) -> bool
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaVersionChain.PositionOf(System.Collections.Generic.IReadOnlyList<string!>! chain, string! version) -> int
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaVersionChain.Require(string! family, System.Collections.Generic.IReadOnlyList<string!>! chain, string! version, string! role) -> int
+static Elsa.Persistence.Schema.SchemaFinalization.SchemaVersionChain.Validate(System.Collections.Generic.IReadOnlyList<string!>! chain) -> void

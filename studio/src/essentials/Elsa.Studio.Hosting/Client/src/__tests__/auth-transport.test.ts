@@ -99,7 +99,7 @@ describe("authenticated HTTP transport", () => {
     expect(init.credentials).toBe("include");
   });
 
-  it("preserves a Test Drive HTTP 401 without refreshing and replaying a live request", async () => {
+  it("preserves a Test Drive HTTP 401 without replaying a live request", async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => new Response("workflow says unauthorized", {
       status: 401,
       statusText: "Unauthorized",
@@ -118,7 +118,6 @@ describe("authenticated HTTP transport", () => {
     expect(response.status).toBe(401);
     await expect(response.text()).resolves.toBe("workflow says unauthorized");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(auth.refresh).not.toHaveBeenCalled();
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit & { retryOnUnauthorized?: boolean };
     expect(new Headers(init.headers).get("Authorization")).toBe("Bearer token-1");
     expect(init.credentials).toBe("include");
@@ -193,8 +192,6 @@ describe("authenticated HTTP transport", () => {
   });
 
   it("fails closed without contacting a protected endpoint when preflight refresh does not issue a bearer", async () => {
-    const sessionEnded = vi.fn();
-    window.addEventListener(authSessionEndedEvent, sessionEnded);
     const fetchMock = vi.fn<typeof fetch>(async () => new Response("<html>sign in</html>", { status: 200, headers: { "content-type": "text/html" } }));
     const auth = {
       getAccessToken: vi.fn(async () => null),
@@ -206,8 +203,21 @@ describe("authenticated HTTP transport", () => {
 
     expect(auth.refresh).toHaveBeenCalledTimes(1);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(sessionEnded).toHaveBeenCalledOnce();
-    window.removeEventListener(authSessionEndedEvent, sessionEnded);
+  });
+
+  it("doesn't announce a sign-out when a request finds the session ended, so unsaved work survives", async () => {
+    const signedOut = vi.fn();
+    window.addEventListener(authSessionEndedEvent, signedOut);
+    const auth = {
+      getAccessToken: vi.fn(async () => "expired-token"),
+      refresh: vi.fn(async (): Promise<AuthSession> => ({ status: "anonymous", roles: [], permissions: [] }))
+    };
+    const client = createAuthenticatedHttpClient("https://foundation.example/", auth, { fetch: async () => new Response(null, { status: 401 }) });
+
+    await expect(client.getJson("/_elsa/module-management/registry")).rejects.toMatchObject({ status: 401 });
+
+    expect(signedOut).not.toHaveBeenCalled();
+    window.removeEventListener(authSessionEndedEvent, signedOut);
   });
 
   it("fails closed without contacting a protected endpoint when preflight refresh rejects", async () => {
@@ -395,11 +405,11 @@ describe("authenticated HTTP transport", () => {
 });
 
 describe("SignalR auth transport", () => {
-  it("creates an accessTokenFactory backed by the provider manager", async () => {
-    const auth = stubAuth("signalr-token");
+  it("gives a connection a token of the refreshed session", async () => {
+    const auth = stubAuth("refused-token", "fresh-token");
     const factory = createSignalRAccessTokenFactory(auth);
 
-    await expect(factory()).resolves.toBe("signalr-token");
+    await expect(factory()).resolves.toBe("fresh-token");
   });
 
   it("preserves existing SignalR options while adding auth", async () => {

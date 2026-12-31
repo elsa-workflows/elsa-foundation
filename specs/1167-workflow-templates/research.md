@@ -9,14 +9,14 @@ The requested Backend API Call starter can send an HTTP request today, but the c
 
 1. [`SendHttpRequest`](../../essentials/src/Activities/Http/Activities/SendHttpRequest.cs) reads response content as text and returns `SendHttpRequestResult.ResponseBody` as a nullable `string` with `FormattedContent` source representation. It exposes no parsed-JSON output. An expression bound to that output receives the JSON document as a string.
 2. [`PortableLiquidExpressionHandler`](../../essentials/src/Expressions/Liquid/Services/PortableLiquidExpressionHandler.cs) evaluates the `binding-readonly-v1` profile. It creates a model-less Fluid context from only the explicitly declared parameter roots; it does not expose ambient workflow state or services. Its custom filter setup currently blocks date/time filters and provides no `parse_json` filter, so a Liquid loop cannot iterate over the response body string as products.
-3. [`ILiquidFilter`](../../essentials/src/Expressions/Liquid/Contracts/ILiquidFilter.cs) and its [`Base64Filter`](../../essentials/src/Expressions/Liquid/Filters/Base64Filter.cs) and [`DictionaryKeysFilter`](../../essentials/src/Expressions/Liquid/Filters/DictionaryKeysFilter.cs) implementations exist, but [`LiquidExpressionsFeature`](../../essentials/src/Expressions/Liquid/LiquidExpressionsFeature.cs) registers only the handler, parser and expression tooling providers. These filter implementations are not registered with Fluid's `TemplateOptions` today.
+3. [`LiquidFilters`](../../essentials/src/Expressions/Liquid/Services/LiquidFilters.cs) holds the filters a template can use: Fluid's own without the time filters, `base64` and `keys`.
 4. There is a Set Variable workflow intrinsic (`Elsa.SetVariable`) in [`IntrinsicAuthoringDescriptorProvider`](../../essentials/src/Activities/Design/Api/Services/IntrinsicAuthoringDescriptorProvider.cs), but it is not a CLR activity. It may support an alternative preprocessing graph; it does not add JSON parsing to the binding-readonly Liquid contract. The earlier plan statement that no Set Variable-style support exists was inaccurate and is corrected in the amendment plan.
 
 [`WriteHttpResponse`](../../essentials/src/Activities/Http/Activities/WriteHttpResponse.cs) accepts a JSON value as its body and a caller-supplied media type. A rendered string can therefore be returned with `text/html`; the response activity does not itself render Liquid or parse response JSON.
 
 ### Recommended approach
 
-Add a binding-readonly `parse_json` Liquid filter and register the `ILiquidFilter` implementations supported by the Liquid feature with Fluid's `TemplateOptions`. The filter should convert a valid JSON string into Fluid values, including arrays and objects, so the existing declared `ResponseBody` parameter can be used as an iterable collection. Keep evaluation within the existing binding-readonly parameter boundary. Use Liquid's `escape` filter for every upstream value interpolated into HTML.
+Add a binding-readonly `parse_json` Liquid filter and register it in `LiquidFilters`. The filter should convert a valid JSON string into Fluid values, including arrays and objects, so the existing declared `ResponseBody` parameter can be used as an iterable collection. Keep evaluation within the existing binding-readonly parameter boundary. Use Liquid's `escape` filter for every upstream value interpolated into HTML.
 
 Illustrative Body binding (the parameter alias and final markup are recipe details, not a committed filter API):
 
@@ -57,7 +57,7 @@ The default upstream is a third-party service and may be unreachable. Tests must
 - The server exposes a separate read-only built-in list through a new Design capability link alongside the existing workflow-template links. This keeps the custom template store and its CRUD contract unchanged. Built-ins are not mutable through the custom template API; copying a built-in produces a custom template.
 - The host-level removal setting is `Workflows:Design:Templates:RemovedStarters`. It filters matching ids from the built-in catalog for all tenants on that host. Unknown ids are ignored and diagnosed once at startup. Removing every built-in leaves the client-side Blank workflow available.
 - Enabled module sources determine which starters exist. A starter from a disabled module is absent; a present starter whose required activity or expression language is unavailable is listed as unavailable with a reason. The server catalog is host-wide, not tenant-specific.
-- Studio consumes the capability when present and retains the current client-side HTTP starter for older hosts that do not advertise it. Blank workflow remains client-side because it offers root-activity selection rather than a fixed recipe graph.
+- Studio consumes the capability when present and retains its client-side starters for older hosts that do not advertise it. Blank workflow remains client-side because it offers root-activity selection rather than a fixed recipe graph.
 
 ## Starter ownership
 

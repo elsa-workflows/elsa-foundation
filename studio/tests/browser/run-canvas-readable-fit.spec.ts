@@ -1,15 +1,14 @@
 import { expect, test, type Locator } from "@playwright/test";
 
-// #4064: a run canvas's first view keeps User Task outcome labels at a readable rendered size
-// (>= 10px). When the whole graph cannot fit legibly, it shows a readable part around the focus
-// activity instead, and the Fit View control still gives the full overview.
+// A run canvas opens with the whole workflow in view while its activities stay recognisable. When they
+// would get too small, as on a phone, it shows a full-size part from the first activity on, with
+// outcome labels at a readable rendered size (>= 10px, #4064). Fit View still gives the full overview.
 // #4196: on a short phone-width pane the zoom controls must not cover an activity card either.
-// "narrow-short" shrinks the window until the run canvas pane is as short as the composed journey's
-// (about 245px at 360px wide), where the old vertical controls stack covered the first card's left edge.
+// "narrow-short" shrinks the window until the run canvas pane is as short as the run workbench allows
+// (its minimum height is 400px). readOnlyMinimap.test.ts holds the shorter 245px pane that #4196 reported.
 const viewports: { name: string; width: number; height: number; paneHeight?: number }[] = [
-  { name: "desktop", width: 1440, height: 1000 },
   { name: "narrow", width: 360, height: 900 },
-  { name: "narrow-short", width: 360, height: 900, paneHeight: 245 }
+  { name: "narrow-short", width: 360, height: 900, paneHeight: 400 }
 ];
 const outcomes = ["Approve", "Reject", "Unmatched"];
 
@@ -32,9 +31,29 @@ const cardsUnderControls = async (canvas: Locator) => {
   return cards.filter(card => card.box && overlaps(card.box, controls)).map(card => card.id);
 };
 
+/** Ids of the activity cards that are not fully inside the pane. */
+const activitiesOutside = async (canvas: Locator) => {
+  const pane = (await canvas.locator(".react-flow__pane").boundingBox())!;
+  const cards = await Promise.all((await canvas.locator(".react-flow__node").all())
+    .map(async card => ({ id: await card.getAttribute("data-id"), box: (await card.boundingBox())! })));
+  return cards.filter(({ box }) => box.x < pane.x || box.y < pane.y
+    || box.x + box.width > pane.x + pane.width || box.y + box.height > pane.y + pane.height).map(card => card.id);
+};
+
+for (const width of [1280, 1440]) {
+  test(`run canvas opens with the whole workflow in view (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/?mode=activity-duplicate-editor&host=instance&run-canvas=unique&adaptive-ports=outcomes&theme=light");
+    const canvas = page.getByRole("region", { name: "Workflow run canvas", exact: true });
+    await expect(canvas.locator(".react-flow__node")).toHaveCount(3);
+    await expect.poll(() => activitiesOutside(canvas)).toEqual([]);
+    await expect.poll(() => cardsUnderControls(canvas)).toEqual([]);
+  });
+}
+
 for (const viewport of viewports) {
   for (const theme of ["light", "dark"]) {
-    test(`run canvas first view keeps outcome labels readable (${viewport.name}, ${theme})`, async ({ page }, testInfo) => {
+    test(`run canvas opens with a readable part on a narrow pane (${viewport.name}, ${theme})`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await page.goto(`/?mode=activity-duplicate-editor&host=instance&run-canvas=unique&adaptive-ports=outcomes&theme=${theme}`);
       const canvas = page.getByRole("region", { name: "Workflow run canvas", exact: true });
@@ -80,13 +99,7 @@ for (const viewport of viewports) {
 
       // Fit View remains the whole-graph overview the user asks for.
       await canvas.getByRole("button", { name: "Fit View", exact: true }).click();
-      const bounds = (await pane.boundingBox())!;
-      for (const node of await canvas.locator(".react-flow__node").all()) {
-        await expect.poll(async () => {
-          const box = await node.boundingBox();
-          return Boolean(box && box.x >= bounds.x && box.x + box.width <= bounds.x + bounds.width);
-        }).toBe(true);
-      }
+      await expect.poll(() => activitiesOutside(canvas)).toEqual([]);
       await expect.poll(() => cardsUnderControls(canvas), { message: "no activity card is under the zoom controls after Fit View" }).toEqual([]);
       await page.screenshot({ path: testInfo.outputPath(`fit-view-${viewport.name}-${theme}.png`) });
     });

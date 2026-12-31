@@ -4,7 +4,6 @@
 import argparse
 import base64
 import gzip
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -13,11 +12,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import xml.etree.ElementTree as ET
+import time
 
-
-FOUNDATION = Path("server/apps/Elsa.Foundation.Host")
-PROFILE_ROOT = Path("docker/profiles")
+from server_recipe import (
+    FOUNDATION, SERVER as PROFILE_ROOT, package_source_config, prepare_context, published, read_roots, read_versions,
+)
 
 
 def run(*command, cwd=None, echo=True, env=None):
@@ -65,18 +64,16 @@ def snapshot(repo, source, env=None):
     return git(source, "rev-parse", "HEAD", env=env).decode().strip()
 
 
-def prepare_profile(source, lab, profile, versions):
+def select_packages(source, lab, profile, versions):
+    """Write the solution filter of the packages that the images need, and the feed with its NuGet.config."""
     map_path = source / "docs/maps/dependency-map.json"
     nodes = json.loads(map_path.read_text())["nodes"]
     by_path = {node["path"]: node for node in nodes}
     by_package = {node["package_id"].casefold(): node for node in nodes if node["packable"]}
 
-    spec = importlib.util.spec_from_file_location("profile_assembler", source / PROFILE_ROOT / "prepare.py")
-    assembler = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(assembler)
-    profile_source = source / PROFILE_ROOT / profile
-    roots = assembler.read_roots(profile_source / "packages.txt", assembler.read_versions(versions),
-                                 source / PROFILE_ROOT / "packs")
+    # Foundation, the image below the profile, has packages of its own.
+    roots = {key for recipe in ("foundation", profile) for key in read_roots(
+        source / PROFILE_ROOT / recipe / "packages.txt", read_versions(versions), source / PROFILE_ROOT / "packs")}
     pending = [by_package[key]["path"] for key in roots if key in by_package]
     pending.append((FOUNDATION / "Elsa.Foundation.Host.csproj").as_posix())
     selected = set()
@@ -93,38 +90,14 @@ def prepare_profile(source, lab, profile, versions):
 
     feed = lab / "local-feed"
     feed.mkdir()
-    config = ET.parse(source / "NuGet.config")
-    sources = config.find("packageSources")
-    mappings = config.find("packageSourceMapping")
-    ET.SubElement(sources, "add", key="Local checkout", value="/local-feed")
-    local_mapping = ET.SubElement(mappings, "packageSource", key="Local checkout")
-    for source_mapping in mappings:
-        if source_mapping is local_mapping:
-            continue
-        for package in list(source_mapping):
-            if package.get("pattern", "").casefold() in by_package:
-                source_mapping.remove(package)
-    for node in sorted(by_package.values(), key=lambda node: node["package_id"].casefold()):
-        ET.SubElement(local_mapping, "package", pattern=node["package_id"])
-    for package in ("Elsa.*", "Elsa3.*"):
-        ET.SubElement(mappings.find("packageSource[@key='Elsa 4 Preview']"), "package", pattern=package)
-    ET.SubElement(mappings.find("packageSource[@key='nuget.org']"), "package", pattern="*")
-    config.write(feed / "NuGet.config", encoding="utf-8", xml_declaration=True)
-
-    context = lab / "server-profile"
-    shutil.copytree(profile_source, context)
-    dockerfile = context / "Dockerfile"
-    recipe = dockerfile.read_text()
-    command = "RUN elsa-profile assemble "
-    if recipe.count(command) != 2:
-        raise RuntimeError("Expected one assembler command per locks/prepare stage in the profile Dockerfile.")
-    dockerfile.write_text(recipe.replace(command,
-        "RUN --mount=type=bind,from=localfeed,source=.,target=/local-feed "
-        "elsa-profile assemble --nuget-config /local-feed/NuGet.config "))
-    return solution_filter, feed, context, package_paths
+    ids = [node["package_id"] for node in by_package.values()]
+    # The Foundation image restores inside its build, and Rivetline outside.
+    package_source_config(source, feed / "NuGet.config", "/package-feed", ids)
+    package_source_config(source, lab / "NuGet.config", feed, ids)
+    return solution_filter, feed, package_paths
 
 
-def write_environment(lab, source, context, name, platform, encoded_versions):
+def write_environment(lab, source, context, name, platform, encoded_versions, image):
     variables = {
         "ELSA_PROFILE_LAB": lab,
         "ELSA_SOURCE_DIR": source,
@@ -133,21 +106,24 @@ def write_environment(lab, source, context, name, platform, encoded_versions):
         "ELSA_PLATFORM": platform,
         "ELSA_PACKAGE_VERSIONS": encoded_versions,
         "ELSA_BASE_IMAGE": f"{name}:server-foundation",
-        "ELSA_PROFILE_IMAGE": f"{name}:server-essentials",
+        "ELSA_PROFILE_IMAGE": image,
         "ELSA_STUDIO_FOUNDATION": f"{name}:studio-foundation",
         "ELSA_STUDIO_ESSENTIALS": f"{name}:studio-essentials",
         "ELSA_STUDIO_WORKBENCH": f"{name}:studio-workbench",
     }
-    variables["ELSA_BUILDER_IMAGE"] = f"{name}:server-builder"
     env_path = lab / "demo.env"
     env_path.write_text("".join(f"{key}={shlex.quote(str(value))}\n" for key, value in variables.items()))
     return env_path
 
 
 def build(repo, profile, platform, output_root, env):
-    lab = Path(tempfile.mkdtemp(prefix="elsa-docker-profiles.", dir=output_root))
+    # Part of every package version. A host refuses workflows that were published with a later version of an activity, so a
+    # later build must also sort later.
+    started = time.strftime("%Y%m%d%H%M%S", time.gmtime())
+    lab = Path(output_root or tempfile.gettempdir()) / f"elsa-docker-profiles.{started}"
+    lab.mkdir(mode=0o700)
     source = lab / "source"
-    name = lab.name.lower()
+    name = lab.name
     print(f"Lab directory: {lab}", flush=True)
     revision = snapshot(repo, source, env)
 
@@ -157,10 +133,10 @@ def build(repo, profile, platform, output_root, env):
     empty_record.write_text('{"schema_version":1,"last_publish_commit":null,"packages":[]}\n')
     versions = versions_dir / "package-versions.props"
     run("dotnet", "run", "--project", "tools/versioning/Elsa.Versioning.Calculator", "--",
-        "--record", empty_record, "--branch", f"local-{name.rsplit('.', 1)[-1]}-{revision[:12]}",
+        "--record", empty_record, "--branch", f"local-{started}-{revision[:12]}",
         "--output", versions_dir / "computation.json", "--pack-properties", versions, cwd=source, env=env)
     run("dotnet", "run", "--project", "tools/maps/Elsa.Maps.Generator", "--", "dependency-map", cwd=source, env=env)
-    solution, feed, context, package_paths = prepare_profile(source, lab, profile, versions)
+    solution, feed, package_paths = select_packages(source, lab, profile, versions)
 
     print(f"Packing {len(package_paths)} Elsa projects from the source snapshot.", flush=True)
     settings = (f"-p:CustomBeforeDirectoryBuildProps={versions}", "-p:WarningsNotAsErrors=NU1603")
@@ -168,31 +144,25 @@ def build(repo, profile, platform, output_root, env):
     run("dotnet", "build", solution, "-m:4", "-c", "Release", "--no-restore", *settings, cwd=source, env=env)
     run("dotnet", "pack", solution, "-m:4", "-c", "Release", "--no-build", *settings,
         f"-p:PackageOutputPath={feed}", cwd=source, env=env)
-    foundation, builder, image = (f"{name}:{tag}" for tag in
-                                  ("server-foundation", "server-builder", "server-essentials"))
+    foundation, image = f"{name}:server-foundation", f"{name}:server-{profile}"
     docker = ("docker", "build", "--platform", platform)
     encoded_versions = base64.b64encode(gzip.compress(versions.read_bytes(), mtime=0)).decode("ascii")
     print("Building Foundation from the local source snapshot with the generated package versions.", flush=True)
-    run(*docker, "--build-arg", f"ELSA_PACKAGE_VERSIONS={encoded_versions}", "-f",
+    run(*docker, "--build-arg", f"ELSA_PACKAGE_VERSIONS={encoded_versions}", "--build-context", f"packagefeed={feed}", "-f",
         FOUNDATION / "Dockerfile", "-t", foundation, ".", cwd=source, echo=False, env=env)
-    run(*docker, "--build-arg", f"FOUNDATION_IMAGE={foundation}", "--build-context",
-        f"versions={versions_dir}", "-f", PROFILE_ROOT / "builder.Dockerfile", "-t", builder, ".", cwd=source, env=env)
-    context_args = ("--build-arg", f"FOUNDATION_IMAGE={foundation}", "--build-arg",
-                    f"PROFILE_BUILDER_IMAGE={builder}", "--build-context", f"localfeed={feed}")
-    locks = lab / "locks"
-    run(*docker, *context_args, "--target", "locks", "--output", f"type=local,dest={locks}", context, cwd=source, env=env)
-    for lock in ("packages.lock.json", "nuplane.lock.json"):
-        shutil.copy2(locks / lock, context / lock)
-    run(*docker, *context_args, "-t", image, context, cwd=source, env=env)
+    context = lab / "server-profile"
+    with published(foundation) as reference:
+        prepare_context(source, profile, reference, platform, versions, lab / "NuGet.config", context, env)
+    run(*docker, "--build-arg", f"FOUNDATION_IMAGE={foundation}", "-t", image, context, cwd=source, env=env)
 
-    env = write_environment(lab, source, context, name, platform, encoded_versions)
+    env = write_environment(lab, source, context, name, platform, encoded_versions, image)
     print(f"\nBuilt {image} from local snapshot {revision[:12]}.")
     print(f"Load the demo settings with: source {shlex.quote(str(env))}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", choices=("essentials", "core"), default="essentials")
+    parser.add_argument("--profile", choices=("essentials", "core", "elsa3-import"), default="essentials")
     parser.add_argument("--platform", choices=("linux/arm64", "linux/amd64"), default="linux/arm64")
     parser.add_argument("--output-root", type=Path, help="existing directory in which to keep the build inputs")
     args = parser.parse_args()

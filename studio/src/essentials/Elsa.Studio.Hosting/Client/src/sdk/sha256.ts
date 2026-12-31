@@ -3,7 +3,7 @@
  *
  * The working-state content revision is compared inside a synchronous reducer (`workflowDocument.ts`), and
  * `crypto.subtle` is asynchronous and missing on non-secure origins, so Web Crypto cannot be used there. The
- * implementation is checked against the Workflows consumer's NIST example vectors (`__tests__/sha256.test.ts`).
+ * implementation is checked against NIST's example vectors (`__tests__/sha256.test.ts`).
  */
 
 const K = new Uint32Array([

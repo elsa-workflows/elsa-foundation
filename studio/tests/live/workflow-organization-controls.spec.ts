@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
+import { reviewPublication } from "../workflowEditor";
 import { signIn } from "./support/journey";
 
 // Uses actual independently configured hosts, never page.route API mocks. Run phase "disable",
@@ -112,7 +113,7 @@ test("reviewed organization availability preserves the actual library across dis
     await page.goto(before.url);
     await expect(page.getByRole("link", { name: before.definition.name, exact: true })).toBeVisible();
     await expect(page.getByRole("columnheader", { name: "Tags", exact: true })).toBeVisible();
-    await expect(page.getByRole("columnheader", { name: "Location", exact: true })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Folder", exact: true })).toBeVisible();
     const after = await snapshot(page, bearer, before.definition.id, secondaryBefore);
     expect(after.organization).toEqual(before.organization);
     expect(after.folders).toEqual(before.folders);
@@ -148,11 +149,10 @@ test("reviewed organization availability preserves the actual library across dis
     expect((await request(page, bearer, "design/workflows/folders", "POST", { name: "Must not be written" })).status).toBe(501);
     expect((await request(page, bearer, `design/workflows/definitions/page?folderId=${definition.folderId}`)).status).toBe(400);
     await page.goto(before.url);
-    await expect(page.getByRole("button", { name: "Clear unavailable organization filters", exact: true })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Workflow definitions", exact: true })).toHaveCount(0);
-    await page.getByRole("button", { name: "Clear unavailable organization filters", exact: true }).press("Enter");
+    await expect(page.getByRole("heading", { name: /could not be loaded/ })).toBeVisible();
+    await page.goto("/workflows/definitions");
     await expect(page.getByRole("link", { name: definition.name, exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Favorites", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Favorites", exact: true })).toHaveCount(0);
     await expect(page.getByRole("columnheader", { name: "Tags", exact: true })).toHaveCount(0);
     const executeLink = links.find(link => link.rel === "workflow-execute")!;
     expect(executeLink).toBeTruthy();
@@ -168,8 +168,7 @@ test("reviewed organization availability preserves the actual library across dis
       state: authoring.draft.state, layout: authoring.draft.layout, activityPresentation: authoring.draft.activityPresentation
     })).status).toBe(200);
     await page.getByRole("link", { name: definition.name, exact: true }).click();
-    await page.getByRole("button", { name: "Publish options", exact: true }).click();
-    await page.getByRole("menuitemradio", { name: "Review & publish", exact: true }).click();
+    await reviewPublication(page);
     const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
     await expect(review.getByRole("button", { name: "Publish", exact: true })).toBeEnabled({ timeout: 60_000 });
     await review.getByRole("button", { name: "Publish", exact: true }).click();

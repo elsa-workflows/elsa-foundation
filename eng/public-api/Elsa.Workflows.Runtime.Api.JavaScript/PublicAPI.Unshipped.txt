@@ -1,0 +1,8 @@
+#nullable enable
+Elsa.Workflows.Runtime.Api.JavaScript.JavaScriptActivitiesEndpointsFeature
+Elsa.Workflows.Runtime.Api.JavaScript.JavaScriptActivitiesEndpointsFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Runtime.Api.JavaScript.JavaScriptActivitiesEndpointsFeature.JavaScriptActivitiesEndpointsFeature() -> void
+Elsa.Workflows.Runtime.Api.JavaScript.JavaScriptActivitiesEndpointsFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Workflows.Runtime.Api.JavaScript.JavaScriptActivitiesFeature
+Elsa.Workflows.Runtime.Api.JavaScript.JavaScriptActivitiesFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Runtime.Api.JavaScript.JavaScriptActivitiesFeature.JavaScriptActivitiesFeature() -> void

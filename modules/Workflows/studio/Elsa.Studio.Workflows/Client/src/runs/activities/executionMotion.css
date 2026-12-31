@@ -1,0 +1,22 @@
+.wf-execution-node-pulse {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  border: 2px solid var(--wf-execution-pulse-color, var(--studio-info));
+  border-radius: inherit;
+  animation: wf-recorded-activity 900ms ease-out both;
+  pointer-events: none;
+}
+
+.wf-execution-node-pulse[data-execution-status="Completed"] { --wf-execution-pulse-color: var(--studio-success); }
+.wf-execution-node-pulse[data-execution-status="Faulted"] { --wf-execution-pulse-color: var(--studio-danger); }
+.wf-execution-node-pulse[data-execution-status="Suspended"] { --wf-execution-pulse-color: var(--studio-warning); }
+
+@keyframes wf-recorded-activity {
+  0% { opacity: .9; box-shadow: 0 0 0 0 color-mix(in srgb, var(--wf-execution-pulse-color, var(--studio-info)) 45%, transparent); }
+  100% { opacity: 0; box-shadow: 0 0 0 8px transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wf-execution-node-pulse { display: none; animation: none; }
+}

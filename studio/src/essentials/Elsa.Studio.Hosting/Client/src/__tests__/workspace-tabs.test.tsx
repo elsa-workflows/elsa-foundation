@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openStudioWorkspaceTab, requestStudioNavigation, studioNavigationRequestedEvent, useStudioRouteLocation, useStudioWorkspaceTitle, useStudioWorkspaceWhenActive, type StudioNavigationRequest } from "../sdk";
+import { openStudioWorkspaceTab, requestStudioNavigation, studioNavigationGuardReleasedEvent, studioNavigationRequestedEvent, useStudioRouteLocation, useStudioUnsavedChanges, useStudioWorkspaceTitle, useStudioWorkspaceWhenActive, type StudioNavigationRequest } from "../sdk";
 import { useWorkspaceTabs, type WorkspaceTabsController } from "../app/workspace/useWorkspaceTabs";
 import { WorkspaceTabPanels } from "../app/workspace/WorkspaceTabPanels";
 import { readHistoryTabId } from "../app/workspace/history";
@@ -55,7 +55,18 @@ function List() {
   return <section className="list">List</section>;
 }
 
+const settingsProbe = { setDirty: (_value: boolean) => {} };
+
+/** A screen on the shared hook, with an editor of its own inside. */
+function Settings() {
+  const [dirty, setDirty] = useState(true);
+  settingsProbe.setDirty = setDirty;
+  useStudioUnsavedChanges({ dirty, dialogs: { confirm: async () => false }, subject: "settings" });
+  return <Editor />;
+}
+
 function renderScreen(location: string) {
+  if (location.startsWith("/settings")) return <Settings />;
   return location.startsWith("/editor") ? <Editor /> : <List />;
 }
 
@@ -71,7 +82,7 @@ function Harness() {
   controller = useWorkspaceTabs({ scope, qualifyPath: path => path, resourceKeyOf, titleOf: () => "Order flow", contentRef });
   return (
     <main ref={contentRef}>
-      <WorkspaceTabPanels baseId="ws" tabs={controller.state.tabs} activeId={controller.state.activeId} renderScreen={renderScreen} titleOf={() => "Screen"} setTitle={controller.setTitle} isActive={controller.isActive} markPendingWork={controller.markPendingWork} onCloseTab={controller.close} />
+      <WorkspaceTabPanels baseId="ws" hasStrip tabs={controller.state.tabs} activeId={controller.state.activeId} renderScreen={renderScreen} titleOf={() => "Screen"} setTitle={controller.setTitle} isActive={controller.isActive} holdWork={controller.holdWork} onCloseTab={controller.close} />
     </main>
   );
 }
@@ -123,6 +134,28 @@ describe("workspace tabs", () => {
     expect(readHistoryTabId(window.history.state)).toBe(tabId);
   });
 
+  it("opens another page at its top, and stays in place when only the query changes", async () => {
+    await mount("/list");
+    const content = container.querySelector("main")!;
+    content.scrollTop = 400;
+    await act(() => controller.navigate("/list?page=2"));
+    expect(content.scrollTop).toBe(400);
+    await act(() => controller.navigate("/list/item"));
+    expect(content.scrollTop).toBe(0);
+
+    // A screen's own link and the browser's Back reach the shell through the history.
+    content.scrollTop = 400;
+    await act(() => {
+      window.history.pushState(null, "", "/list/other");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(content.scrollTop).toBe(0);
+    content.scrollTop = 400;
+    window.history.back();
+    await vi.waitFor(() => expect(controller.activeTab.location).toBe("/list/item"));
+    await vi.waitFor(() => expect(content.scrollTop).toBe(0));
+  });
+
   it("keeps a dirty editor mounted during browser Back and completes the original traversal once", async () => {
     await mount("/list");
     await act(() => controller.navigate("/editor"));
@@ -144,6 +177,27 @@ describe("workspace tabs", () => {
       expect(controller.state.activeId).toBe(tabId);
       expect(review).toHaveBeenCalledTimes(2);
     } finally { window.removeEventListener(studioNavigationRequestedEvent, guard); }
+  });
+
+  it("asks before Back shows another query of a page with unsaved changes", async () => {
+    await mount("/settings?host=server");
+    await act(async () => settingsProbe.setDirty(false));
+    await act(async () => controller.navigate("/settings?host=studio"));
+    await act(async () => settingsProbe.setDirty(true));
+    await act(async () => {
+      window.history.back();
+      await new Promise(resolve => setTimeout(resolve, 50));
+    });
+    // The user of this test keeps editing.
+    expect(currentLocation()).toBe("/settings?host=studio");
+  });
+
+  it("lets a screen with unsaved changes open another query of its own page", async () => {
+    await mount("/settings?host=server");
+    window.history.pushState({}, "", "/settings?host=studio");
+    await act(async () => window.dispatchEvent(new PopStateEvent("popstate")));
+    expect(currentLocation()).toBe("/settings?host=studio");
+    expect(controller.activeTab.location).toBe("/settings?host=studio");
   });
 
   it("keeps a background editor's unsaved edits while tearing down its effects", async () => {
@@ -240,6 +294,46 @@ describe("workspace tabs", () => {
     expect(event.defaultPrevented).toBe(true);
   });
 
+  it("clears the unsaved mark when a save ends in the background, and lets Studio reload from then on", async () => {
+    await mount("/settings");
+    const settingsTab = controller.state.activeId;
+    const guarded = () => controller.state.tabs.find(tab => tab.id === settingsTab)?.guarded;
+    const reloads: boolean[] = [];
+    const reload = () => reloads.push(requestStudioNavigation("/list", "/", "reload"));
+    window.addEventListener(studioNavigationGuardReleasedEvent, reload);
+    try {
+      await act(async () => controller.open("/list"));
+      expect(guarded()).toBe(true);
+      expect(requestStudioNavigation("/list", "/", "reload")).toBe(false);
+      await act(async () => settingsProbe.setDirty(false));
+      expect(guarded()).toBe(false);
+      expect(reloads.at(-1)).toBe(true);
+      await act(async () => controller.close(settingsTab));
+      expect(controller.state.tabs.map(tab => tab.location)).toEqual(["/list"]);
+    } finally { window.removeEventListener(studioNavigationGuardReleasedEvent, reload); }
+  });
+
+  it("keeps the unsaved mark while something else in the background tab still holds work", async () => {
+    await mount("/settings");
+    await act(async () => click("Edit"));
+    const settingsTab = controller.state.activeId;
+    const guarded = () => controller.state.tabs.find(tab => tab.id === settingsTab)?.guarded;
+    await act(async () => controller.open("/list"));
+    await act(async () => settingsProbe.setDirty(false));
+    expect(guarded()).toBe(true);
+
+    // Held navigation counts too, and no longer than until the tab returns.
+    await act(async () => controller.activate(settingsTab));
+    await act(async () => click("Save"));
+    await act(async () => controller.open("/list"));
+    expect(guarded()).toBe(false);
+    await act(async () => editorProbe.whenActive!(() => {}));
+    expect(guarded()).toBe(true);
+    await act(async () => controller.activate(settingsTab));
+    await act(async () => controller.open("/list"));
+    expect(guarded()).toBe(false);
+  });
+
   it("focuses the tab that already shows a resource instead of opening a second editor", async () => {
     await mount("/editor?definition=a");
     const editorTab = controller.state.activeId;
@@ -256,6 +350,54 @@ describe("workspace tabs", () => {
     expect(controller.state.activeId).toBe(editorTab);
     expect(controller.state.tabs.find(tab => tab.id === listTab)?.location).toBe("/list");
     expect(controller.state.tabs).toHaveLength(2);
+  });
+
+  describe("when a screen forwards to a resource another tab shows", () => {
+    const write = async (kind: "pushState" | "replaceState", location: string) => {
+      window.history[kind](window.history.state, "", location);
+      await act(async () => window.dispatchEvent(new PopStateEvent("popstate")));
+    };
+
+    it("returns the tab to the page before that screen", async () => {
+      await mount("/editor?definition=a");
+      const editorTab = controller.state.activeId;
+      await act(async () => controller.open("/list?page=2"));
+      const listTab = controller.state.activeId;
+      await write("pushState", "/overview?definition=a");
+      await write("replaceState", "/editor?definition=a");
+      expect(controller.state.activeId).toBe(editorTab);
+
+      await act(async () => controller.activate(listTab));
+      expect(currentLocation()).toBe("/list?page=2");
+      expect(visiblePanel().querySelector(".list")).not.toBeNull();
+      expect(controller.state.tabs).toHaveLength(2);
+    });
+
+    it("remembers the page before that screen while the tab is in the background", async () => {
+      await mount("/editor?definition=a");
+      const editorTab = controller.state.activeId;
+      await act(async () => controller.open("/list?page=2"));
+      const listTab = controller.state.activeId;
+      await write("pushState", "/overview?definition=a");
+      await act(async () => controller.activate(editorTab));
+      await act(async () => controller.activate(listTab));
+      await write("replaceState", "/editor?definition=a");
+      expect(controller.state.tabs.find(tab => tab.id === listTab)?.location).toBe("/list?page=2");
+    });
+
+    it("shows that screen without its query in a tab that opened on it, also after another tab closed", async () => {
+      await mount("/editor?definition=a");
+      const editorTab = controller.state.activeId;
+      await act(async () => controller.open("/overview?definition=a"));
+      const overviewTab = controller.state.activeId;
+      await act(async () => controller.open("/list"));
+      await write("pushState", "/detail");
+      await act(async () => controller.close(controller.state.activeId));
+      expect(controller.state.activeId).toBe(overviewTab);
+      await write("replaceState", "/editor?definition=a");
+      expect(controller.state.activeId).toBe(editorTab);
+      expect(controller.state.tabs.find(tab => tab.id === overviewTab)?.location).toBe("/overview");
+    });
   });
 
   it("returns to the tab that owns a history entry on Back, without the visible screen seeing its address", async () => {

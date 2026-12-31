@@ -3,7 +3,7 @@
     A failing dotnet exit is expected only when this exact test and assertion failed.
 #>
 
-$script:SourceEditTargetTestSuffix = 'WriteLineBoundInputExecutionTests.WriteLine_hydrates_plain_text_without_an_argument_or_memory_wrapper'
+$script:SourceEditTargetTestSuffix = 'WriteLineBoundInputExecutionTests.WriteLine_writes_its_text'
 
 function Get-SourceEditTrxRun {
     param([Parameter(Mandatory)][string] $TrxPath)

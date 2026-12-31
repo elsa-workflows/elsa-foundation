@@ -1,6 +1,6 @@
 ---
 name: "elsa-whats-next"
-description: "Find and rank the next Elsa-brain work unit from unfinished work, reports, specs, and source markers. Use when a user asks what is next, what is unfinished, what is unratified, what is weakly implemented, or which unit should be planned next in elsa-foundation."
+description: "Find and rank the next Elsa-brain work unit from open issues, specs, and source markers. Use when a user asks what is next, what is unfinished, what is unratified, what is weakly implemented, or which unit should be planned next in elsa-foundation."
 argument-hint: "Optional focus area"
 compatibility: "Requires elsa-foundation docs and AGENTS.md"
 metadata:
@@ -22,8 +22,8 @@ $ARGUMENTS
 2. Read `docs/skills/catalog.md#whats-next--unfinished-work`.
 3. Inspect `docs/program-goals/` to identify the current program-goal state when it affects ranking or is unclear: a named bucket, `none/free-flow`, or temporarily `unknown/not-assessed`.
 4. Read `.agent-prefs/session-execution-model.md` if it exists.
-5. Read `docs/reports/unfinished-work.md` as inventory/evidence, not an active queue.
-6. Refresh context with the marker search from `unfinished-work.md` when the user asks for current state or when freshness is uncertain.
+5. Read the open `needs-triage` and `ready-for-agent` issues as inventory, not an active queue.
+6. Search source for unfinished-work markers when the user asks for current state or when freshness is uncertain.
 7. Rank candidates by current program-goal state when applicable, user intent, severity, and unblock value.
 8. Return a concise drift check, top candidates, recommendation, source-of-truth layer, program-goal route, program-goal state when used, and execution route. If the recommended unit requires substantial planning or implementation and the local session preference favors fresh workers or ask-each-time, ask whether to plan/execute here or prepare a reviewed handoff prompt for a fresh agent/thread.
 

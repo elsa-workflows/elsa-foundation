@@ -10,6 +10,8 @@ Status: accepted (owner decisions 2026-10-10). Sipke Schoorstra decided every to
 review. This ADR records those decisions; it does not reopen them. The program that delivers them cites them by
 number (for example "ADR 0080 D3").
 
+> Amended by [ADR 0106](0106-backend-capabilities-work-without-an-http-host.md).
+
 ## Context
 
 Elsa 4 is an unreleased preview. The review measured where its complexity budget goes:
@@ -68,7 +70,7 @@ deployments or production credentials are authorized here.
 is an active program, under the owner's goal of 12 November 2026 and his instruction of 17 November to record it now,
 with the proposal. Its scope is the goal's: build the kernel, prove it in the prototype, get the design approved
 ([ADR 0099](0099-clean-slate-execution-kernel.md), proposed), ship release 1 on it, switch Elsa's default and delete the
-old core, in small PRs. Product code waits for design approval at gate 2. It runs beside the active programs. It reactivates no parked work. [Unified Execution #2892](../program-goals/unified-execution.md)
+old core, in small PRs. Product code waits for design approval at gate 2. It runs beside the active programs. It reactivates no parked work. [Unified Execution #2892](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/unified-execution.md)
 was closed on 14 November, superseded by the kernel. Azure or multi-machine spend,
 releases, deployments and production credentials are outside it without the owner's approval.
 
@@ -89,7 +91,7 @@ and none includes releases, deployments or production credentials. Sequencing: t
 programs with consolidation keeping priority one, one implementation leaf each, and their whole-feature draft PRs
 are resubmitted as reviewable slices of roughly three thousand lines. The same review confirmed that
 [Elsa Agents #3519](../program-goals/elsa-agents.md) is paused since 6 November and that
-[Native Compensation #3035](../program-goals/native-compensation.md) is delivered. Regression testing #3901
+[Native Compensation #3035](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/native-compensation.md) is delivered. Regression testing #3901
 holds no owner authorization and stays in the backlog. The registry row is the record of an active program; an
 authorization that exists only in a comment is recorded here within the week.
 
@@ -100,7 +102,7 @@ supersedes its intake-only delivery state. Entity-aware integrations come first,
 retaining record authority. The owner selected service connections first and, after the bounded assessment,
 the optional business-record backend as an explicit [follow-on #3916](https://github.com/elsa-workflows/elsa-foundation/issues/3916).
 The current production scope is external entity-aware integration; no record store is claimed. Domain
-applications remain separate compositions. Follow the [staged critical path](../plans/entity-aware-integrations.md):
+applications remain separate compositions. Follow the [staged critical path](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/entity-aware-integrations.md):
 assessment/source proof and applicable design/spec agreement precede production implementation. Run beside
 active programs, preserve consolidation's priority one, coordinate shared ownership and keep one active
 implementation leaf. This authorization reactivates no unrelated paused/parked work and approves no unresolved
@@ -110,7 +112,7 @@ wholesale mirroring, arbitrary database access and an unbounded application plat
 **Owner amendment, 5 November 2026:** [Activity Data Selection #3882](../program-goals/activity-data-selection.md)
 is authorized for scoped program establishment, a bounded real-Studio customer proof, reviewed production
 contracts/specification and delivery through the normal implementation and acceptance gates. After reviewing
-the research, interaction direction and [delivery plan](../plans/activity-data-selection.md), the owner instructed:
+the research, interaction direction and [delivery plan](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/activity-data-selection.md), the owner instructed:
 "Proceed as proposed". Authors select available whole outputs or nested fields at eligible consuming inputs,
 with readable references and optional explicit expression composition, without intermediate variable ceremony.
 Sequencing: M0 establishment #3883, M1 Flowchart/Sequence proof #3884, M2 reviewed contracts/specification #3885,
@@ -136,7 +138,7 @@ production implementation; establishment is not specification approval or produc
 revisit supersedes ADR 0085 D10's StateMachine deferral only; it reactivates no other parity or parked work.
 Saga/compensation semantics remain with their existing program; releases and deployments are not included.
 
-**Owner continuation, 1 November 2026:** the already active [Runtime Efficiency #2531](../program-goals/runtime-efficiency.md)
+**Owner continuation, 1 November 2026:** the already active [Runtime Efficiency #2531](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/runtime-efficiency.md)
 collects the remaining improvements from the native performance assessment and PR #3545, and is authorized for
 end-to-end delivery by the [owner instruction recorded on the program](https://github.com/elsa-workflows/elsa-foundation/issues/2531#issuecomment-6554699791).
 Reuse this program and its matching leaves, reconcile older outstanding acceptance and deliver the M0–M5
@@ -177,7 +179,7 @@ exceptions, by [owner decision on valence-works/strategy#8](https://github.com/v
 (maintainers only). Its decisions are recorded in [ADR 0085](0085-elsa-3-parity-identity-administration-and-scope.md);
 its first units are Phase 1, users and roles. The remaining decisions in this ADR apply to that work as to any other.
 
-**Owner amendment, 18 October 2026:** [Unified Execution #2892](../program-goals/unified-execution.md)
+**Owner amendment, 18 October 2026:** [Unified Execution #2892](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/unified-execution.md)
 is authorized for end-to-end implementation as a named exception to D0's parking and two-program cap.
 The [approved continuation](https://github.com/elsa-workflows/elsa-foundation/issues/2892#issuecomment-6249319967)
 and [BPMN authority amendment](https://github.com/elsa-workflows/elsa-foundation/issues/2892#issuecomment-6249325156)
@@ -186,7 +188,7 @@ including necessary BPMN-library changes and releases. Reuse the existing #2892 
 keep one active implementation leaf and do not reactivate unrelated parked objectives. The remaining decisions
 in this ADR continue to apply within the current owner-authorized scope.
 
-**Owner amendment, 19 October 2026:** [Native Compensation and Saga Recovery #3035](../program-goals/native-compensation.md)
+**Owner amendment, 19 October 2026:** [Native Compensation and Saga Recovery #3035](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/native-compensation.md)
 is authorized for program establishment and planning as a named exception to D0's parking and two-program cap.
 The owner approved the proposed program with "This sounds great. Let's proceed and create a program."
 Its [PRD #3036](https://github.com/elsa-workflows/elsa-foundation/issues/3036) includes native compensation and
@@ -210,13 +212,13 @@ adding another exception. From this amendment on:
 The same amendment widens #3035 from establishment to **end-to-end delivery of its M0–M5 milestones** ("Yes
 clean it up, then deliver the program end to end"). Sequencing: it runs beside #2892 and consumes existing
 runtime contracts instead of waiting on #2892; see
-[its relationship to other programs](../program-goals/native-compensation.md#relationship-to-other-programs).
+[its relationship to other programs](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/native-compensation.md#relationship-to-other-programs).
 Releases and deployment are not included. Merging follows D7 as amended on 15 October: the Code Review app
 merges once a review round leaves nothing actionable and CI is green, runtime and persistence PRs included.
 The separate Elsa 3 compensation program (elsa-workflows/elsa-core#8884) is paused until the Elsa 4 design
 packet #3043 is reviewed.
 
-**Owner amendment, 3 November 2026:** [Named Embedded Blocks #3610](../program-goals/named-embedded-blocks.md)
+**Owner amendment, 3 November 2026:** [Named Embedded Blocks #3610](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/named-embedded-blocks.md)
 is authorized for end-to-end delivery. After approving the Block name, bounded native extraction,
 BPMN extraction, safe promotion analysis and review → publish → replace lifecycle, the owner instructed:
 “Update the plan to include that durable breakdown, then go ahead and deliver the program end to end
@@ -241,7 +243,7 @@ for ADR 0089 to be accepted. The program runs beside the
 other active programs, displaces none of them, and reactivates no other parked work. Releases and deployment
 are not included. The remaining decisions in this ADR apply to this work as to any other.
 
-**Owner amendment, 25 October 2026:** [Studio Hosting and Package Reuse #3340](../program-goals/studio-hosting-package-reuse.md)
+**Owner amendment, 25 October 2026:** [Studio Hosting and Package Reuse #3340](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/studio-hosting-package-reuse.md)
 is authorized as an active program. The owner instructed: "Run it alongside the other active programs. Go ahead
 and create the Program, issue hierarchy and dedicated Kanban Project board on GitHub." Sequencing: run beside
 the active programs, displace none, and coordinate changes to shared Studio paths with their current owners.
@@ -255,7 +257,7 @@ PR delivery and verification on resulting main and candidate packages. This supe
 session boundary; the sequencing and parked-work boundaries above remain. Releases, deployments and publisher
 activation are not included. The remaining decisions in this ADR apply.
 
-**Owner amendment, 27 October 2026:** [Unified Workflow Authoring and Execution #3392](../program-goals/unified-workflow-workspace.md)
+**Owner amendment, 27 October 2026:** [Unified Workflow Authoring and Execution #3392](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/unified-workflow-workspace.md)
 is authorized as an active program. The owner approved the investigated single-workspace concept,
 instructed planning and implementation, and requested a durable program with epics, features and tasks
 where useful, without unnecessary overhead or SpecKit unless needed. Sequencing: attach existing draft
@@ -293,7 +295,7 @@ independent subagents may support investigation and review. Routine decisions an
 transitions proceed without renewed permission. The module ownership, independent-package witness
 before contract freeze, sequencing and existing scope/credential/release boundaries remain.
 
-**Owner amendment, 31 October 2026:** [Workflow Library Organization #3499](../program-goals/workflow-library-organization.md)
+**Owner amendment, 31 October 2026:** [Workflow Library Organization #3499](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/workflow-library-organization.md)
 is authorized for program establishment and end-to-end delivery. After the folders/tags/saved-views proposal,
 the owner instructed: "Turn this into a Program, then deliver it end to end. Use a separate work tree."
 Sequencing: establish the reviewed requirements, restore folders and bounded browsing in the current EF host,
@@ -319,7 +321,7 @@ for this Program; routine decisions, milestone transitions, tests, documentation
 review/merge and resulting-main qualification proceed under this instruction. Releases, deployments,
 provider purchases and publisher activation are not included. The remaining decisions apply.
 
-**Owner amendment, 2 November 2026:** [User Tasks #3688](../program-goals/user-tasks.md)
+**Owner amendment, 2 November 2026:** [User Tasks #3688](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/user-tasks.md)
 is authorized for establishment, design, planning and end-to-end delivery of feature #3577. The owner
 instructed: “Design and plan the delivery of https://github.com/elsa-workflows/elsa-foundation/issues/3577.
 Create a Program issue for a durable plan, then deliver the program end to end”. Sequence research and
@@ -352,13 +354,12 @@ Studio:
 |---|---|---|
 | `Durable` | After every activity | Resumes at the last completed activity |
 | `Balanced` (default) | On suspend, fault, completion, end of burst, and every N activities | Activities since the last commit run again (at-least-once) |
-| `Ephemeral` | Only on suspend or fault, plus a completion record unless `RecordCompletion` is off | A run that never suspended leaves only its completion record, or no trace with `RecordCompletion` off |
+| `Ephemeral` | On fault, and once the run starts a background activity or a child, sends or waits for an event, or waits longer than a short time (ADR 0099 section 6) | A run without a commit is lost; it is not started again |
 
 `Immediate`/`Coalesced` and `CommitStrategyType` are removed. Suspend, bookmark and fault checkpoints are flushed
-in every mode (ADR 0032). The completion checkpoint is flushed in every mode, with one opt-in exception: under
-`Ephemeral` with `RecordCompletion` off, a run that completes without ever having been persisted writes no
-record at all. A run that already has a record (because it suspended or faulted earlier) always gets its
-completion flushed, so no stored run is left looking suspended.
+in every mode (ADR 0032). The completion checkpoint is flushed in every mode, with one exception: under `Ephemeral`,
+a run that completes without ever having been persisted writes no record at all. A run that already has a record
+always gets its completion flushed, so no stored run is left looking suspended.
 
 ADR 0073 D7 is amended: **deterministic** budgets on EF command counts per reference workflow are correctness
 gates, not performance measurement, and run in CI. Wall-clock timing stays retired. The Runtime Throughput
@@ -392,9 +393,11 @@ activities are ReplaySafe, it dispatches no child, and it is not cancelled, alte
   and the owning project grants `InternalsVisibleTo` to that sibling, within the same domain only (a domain is the path key
   framework §2.23.3 defines, not a #2591 delivery batch). A need from a project in another domain means the type is an extension point or is in the wrong place; it never gets a
   cross-domain grant.
-- An interface exists only where more than one implementation is meaningful or where it is a documented extension
-  point. Framework §2.5 is amended: a collaborator becomes a contract when it becomes an extension point, not
-  before.
+- Introduce an interface for a meaningful substitution, an explicit integration or extension
+  contract, a demonstrated testing boundary or protected application-service dispatch
+  ([ADR 0106](0106-backend-capabilities-work-without-an-http-host.md)). For protected services
+  require the declared operations, generated decorator and diagnostics. A partial declaration
+  alone is insufficient. Neither an interface per class nor two implementations are required.
 - PublicApiAnalyzers runs on every packable project; a change to the public surface is a reviewed diff.
 
 **Owner amendment, 14 October 2026:** decisions taken while delivering D3
@@ -435,6 +438,12 @@ with each domain's D3 internalization so no type is renamed twice. Old names are
 | Withheld | Redacted |
 | Stamp | SchemaVersion |
 | Capability, Envelope (retired) | Feature / Module, or the domain word that fits |
+
+Use concrete operation names in type names and search results. `RotateSecretEndpoint` and
+`RotateSecretRequest` remain distinct outside their namespace. Use `Store` for persistence and
+distinguish record storage from payload storage. A capability describes cohesive code within a
+module. Use the actual domain word in names and retain `Feature` for activation and `Module`
+for the owning unit. This does not reintroduce the retired package or type labels.
 
 The glossary splits into a user glossary of about 40 terms and a contributor glossary. Process vocabulary (work
 unit, ratification, phase-owned) does not appear in product docs or type names.

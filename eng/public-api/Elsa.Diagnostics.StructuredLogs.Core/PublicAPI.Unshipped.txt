@@ -1,0 +1,244 @@
+#nullable enable
+Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal
+Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal.<Clone>$() -> Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal!
+Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal.Deconstruct(out long DroppedCount, out System.DateTimeOffset Since) -> void
+Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal.DroppedCount.get -> long
+Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal.DroppedCount.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal.DroppedEntriesSignal(long DroppedCount, System.DateTimeOffset Since) -> void
+Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal.Equals(Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal? other) -> bool
+Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal.Since.get -> System.DateTimeOffset
+Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal.Since.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.Live.IStructuredLogLiveFeed
+Elsa.Diagnostics.StructuredLogs.Core.Live.IStructuredLogLiveFeed.Subscribe(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter! filter, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem!>!
+Elsa.Diagnostics.StructuredLogs.Core.Live.IStructuredLogLivePublisher
+Elsa.Diagnostics.StructuredLogs.Core.Live.IStructuredLogLivePublisher.Publish(Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry! entry) -> void
+Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem
+Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem.<Clone>$() -> Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem!
+Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem.Dropped.get -> Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal?
+Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem.Entry.get -> Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry?
+Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem.Equals(Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem? other) -> bool
+Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem.IsDropped.get -> bool
+Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem.IsEntry.get -> bool
+Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails
+Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails.<Clone>$() -> Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails!
+Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails.Deconstruct(out string! Type, out string! Message, out string? StackTrace, out Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails? Inner) -> void
+Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails.Equals(Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails? other) -> bool
+Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails.Inner.get -> Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails?
+Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails.Inner.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails.LogExceptionDetails(string! Type, string! Message, string? StackTrace = null, Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails? Inner = null) -> void
+Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails.Message.get -> string!
+Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails.Message.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails.StackTrace.get -> string?
+Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails.StackTrace.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails.Type.get -> string!
+Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails.Type.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.LogProperty
+Elsa.Diagnostics.StructuredLogs.Core.LogProperty.<Clone>$() -> Elsa.Diagnostics.StructuredLogs.Core.LogProperty!
+Elsa.Diagnostics.StructuredLogs.Core.LogProperty.Deconstruct(out string! Name, out string! Value) -> void
+Elsa.Diagnostics.StructuredLogs.Core.LogProperty.Equals(Elsa.Diagnostics.StructuredLogs.Core.LogProperty? other) -> bool
+Elsa.Diagnostics.StructuredLogs.Core.LogProperty.LogProperty(string! Name, string! Value) -> void
+Elsa.Diagnostics.StructuredLogs.Core.LogProperty.Name.get -> string!
+Elsa.Diagnostics.StructuredLogs.Core.LogProperty.Name.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.LogProperty.Value.get -> string!
+Elsa.Diagnostics.StructuredLogs.Core.LogProperty.Value.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.LogScope
+Elsa.Diagnostics.StructuredLogs.Core.LogScope.<Clone>$() -> Elsa.Diagnostics.StructuredLogs.Core.LogScope!
+Elsa.Diagnostics.StructuredLogs.Core.LogScope.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Diagnostics.StructuredLogs.Core.LogProperty!>! Items, out string? Text) -> void
+Elsa.Diagnostics.StructuredLogs.Core.LogScope.Equals(Elsa.Diagnostics.StructuredLogs.Core.LogScope? other) -> bool
+Elsa.Diagnostics.StructuredLogs.Core.LogScope.Items.get -> System.Collections.Generic.IReadOnlyList<Elsa.Diagnostics.StructuredLogs.Core.LogProperty!>!
+Elsa.Diagnostics.StructuredLogs.Core.LogScope.Items.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.LogScope.LogScope(System.Collections.Generic.IReadOnlyList<Elsa.Diagnostics.StructuredLogs.Core.LogProperty!>! Items, string? Text = null) -> void
+Elsa.Diagnostics.StructuredLogs.Core.LogScope.Text.get -> string?
+Elsa.Diagnostics.StructuredLogs.Core.LogScope.Text.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.Sources.IStructuredLogSourceProvider
+Elsa.Diagnostics.StructuredLogs.Core.Sources.IStructuredLogSourceProvider.GetKnownSources() -> System.Collections.Generic.IReadOnlyList<Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource!>!
+Elsa.Diagnostics.StructuredLogs.Core.Sources.IStructuredLogSourceProvider.GetLocalSource() -> Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource!
+Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource
+Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource.<Clone>$() -> Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource!
+Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource.DisplayName.get -> string!
+Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource.DisplayName.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource.Equals(Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource? other) -> bool
+Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource.Id.get -> string!
+Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource.Id.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource.LogSource() -> void
+Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource.MachineName.get -> string?
+Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource.MachineName.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource.ProcessId.get -> int?
+Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource.ProcessId.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource.ServiceName.get -> string?
+Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource.ServiceName.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.IStructuredLogSink
+Elsa.Diagnostics.StructuredLogs.Core.Storage.IStructuredLogSink.Emit(Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry! entry) -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.IStructuredLogStore
+Elsa.Diagnostics.StructuredLogs.Core.Storage.IStructuredLogStore.AppendAsync(Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry! entry, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry!>
+Elsa.Diagnostics.StructuredLogs.Core.Storage.IStructuredLogStore.GetRecentAsync(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry!>!>!
+Elsa.Diagnostics.StructuredLogs.Core.Storage.IStructuredLogStore.GetTailCursorAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor?>!
+Elsa.Diagnostics.StructuredLogs.Core.Storage.IStructuredLogStore.ReadAfterAsync(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor? afterCursor, Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter! filter, int maxCount, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage!>!
+Elsa.Diagnostics.StructuredLogs.Core.Storage.IStructuredLogStore.TrimAsync(int keepNewest, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Diagnostics.StructuredLogs.Core.Storage.InvalidLogQueryException
+Elsa.Diagnostics.StructuredLogs.Core.Storage.InvalidLogQueryException.InvalidLogQueryException(string! message) -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter.<Clone>$() -> Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter!
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter.Category.get -> string?
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter.Category.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter.Equals(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter? other) -> bool
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter.Matches(Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry! entry) -> bool
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter.MaxCount.get -> int?
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter.MaxCount.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter.MinimumLevel.get -> Microsoft.Extensions.Logging.LogLevel?
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter.MinimumLevel.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter.SourceId.get -> string?
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter.SourceId.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter.StructuredLogFilter() -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage.<Clone>$() -> Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage!
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry!>! Entries, out Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor? NextCursor, out bool HasMore) -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage.Entries.get -> System.Collections.Generic.IReadOnlyList<Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry!>!
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage.Entries.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage.Equals(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage? other) -> bool
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage.HasMore.get -> bool
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage.HasMore.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage.NextCursor.get -> Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor?
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage.NextCursor.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage.StructuredLogReadPage(System.Collections.Generic.IReadOnlyList<Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry!>! Entries, Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor? NextCursor, bool HasMore) -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor.Equals(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor other) -> bool
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor.IsValid.get -> bool
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor.StructuredLogReplayCursor() -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor.StructuredLogReplayCursor(string! value) -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor.Value.get -> string!
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursorUnavailableException
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursorUnavailableException.StructuredLogReplayCursorUnavailableException() -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding.<Clone>$() -> Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding!
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding.Deconstruct(out string! TenantId, out string! ScopeId, out string! StreamId) -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding.Equals(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding? other) -> bool
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding.ScopeId.get -> string!
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding.ScopeId.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding.StreamId.get -> string!
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding.StreamId.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding.StructuredLogStoreBinding(string! TenantId, string! ScopeId, string! StreamId) -> void
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding.TenantId.get -> string!
+Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding.TenantId.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.<Clone>$() -> Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry!
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.Category.get -> string!
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.Category.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.Equals(Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry? other) -> bool
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.EventId.get -> int?
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.EventId.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.EventName.get -> string?
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.EventName.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.Exception.get -> Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails?
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.Exception.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.Level.get -> Microsoft.Extensions.Logging.LogLevel
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.Level.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.Message.get -> string!
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.Message.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.MessageTemplate.get -> string?
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.MessageTemplate.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.Properties.get -> System.Collections.Generic.IReadOnlyList<Elsa.Diagnostics.StructuredLogs.Core.LogProperty!>!
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.Properties.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.ReplayCursor.get -> Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor?
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.ReplayCursor.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.Scopes.get -> System.Collections.Generic.IReadOnlyList<Elsa.Diagnostics.StructuredLogs.Core.LogScope!>!
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.Scopes.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.Sequence.get -> long
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.Sequence.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.SourceId.get -> string!
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.SourceId.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.StructuredLogEntry() -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.Timestamp.get -> System.DateTimeOffset
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.Timestamp.init -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsException
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsException.StructuredLogsException(string! message) -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsException.StructuredLogsException(string! message, System.Exception! innerException) -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.BufferCapacity.get -> int
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.BufferCapacity.set -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.MaxCapturedProperties.get -> int
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.MaxCapturedProperties.set -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.MaxCapturedScopeDepth.get -> int
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.MaxCapturedScopeDepth.set -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.MaxPropertyValueLength.get -> int
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.MaxPropertyValueLength.set -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.MaxRecentQuerySize.get -> int
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.MaxRecentQuerySize.set -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.MinimumLevel.get -> Microsoft.Extensions.Logging.LogLevel
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.MinimumLevel.set -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.PersistenceFlushDelay.get -> System.TimeSpan
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.PersistenceFlushDelay.set -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.RecentPath.get -> string!
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.RecentPath.set -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.ShutdownDrainTimeout.get -> System.TimeSpan
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.ShutdownDrainTimeout.set -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.SourcesPath.get -> string!
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.SourcesPath.set -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.StreamPath.get -> string!
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.StreamPath.set -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.StructuredLogsOptions() -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.SubscriberQueueCapacity.get -> int
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.SubscriberQueueCapacity.set -> void
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.TailPollInterval.get -> System.TimeSpan
+Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions.TailPollInterval.set -> void
+const Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor.MaxLength = 2048 -> int
+override Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal.Equals(object? obj) -> bool
+override Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal.GetHashCode() -> int
+override Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal.ToString() -> string!
+override Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem.Equals(object? obj) -> bool
+override Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem.GetHashCode() -> int
+override Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem.ToString() -> string!
+override Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails.Equals(object? obj) -> bool
+override Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails.GetHashCode() -> int
+override Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails.ToString() -> string!
+override Elsa.Diagnostics.StructuredLogs.Core.LogProperty.Equals(object? obj) -> bool
+override Elsa.Diagnostics.StructuredLogs.Core.LogProperty.GetHashCode() -> int
+override Elsa.Diagnostics.StructuredLogs.Core.LogProperty.ToString() -> string!
+override Elsa.Diagnostics.StructuredLogs.Core.LogScope.Equals(object? obj) -> bool
+override Elsa.Diagnostics.StructuredLogs.Core.LogScope.GetHashCode() -> int
+override Elsa.Diagnostics.StructuredLogs.Core.LogScope.ToString() -> string!
+override Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource.Equals(object? obj) -> bool
+override Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource.GetHashCode() -> int
+override Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource.ToString() -> string!
+override Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter.Equals(object? obj) -> bool
+override Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter.GetHashCode() -> int
+override Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter.ToString() -> string!
+override Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage.Equals(object? obj) -> bool
+override Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage.GetHashCode() -> int
+override Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage.ToString() -> string!
+override Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor.GetHashCode() -> int
+override Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor.ToString() -> string!
+override Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding.Equals(object? obj) -> bool
+override Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding.GetHashCode() -> int
+override Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding.ToString() -> string!
+override Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.Equals(object? obj) -> bool
+override Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.GetHashCode() -> int
+override Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.ToString() -> string!
+static Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal.operator !=(Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal? left, Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal.operator ==(Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal? left, Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem.ForDropped(Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal! dropped) -> Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem!
+static Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem.ForEntry(Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry! entry) -> Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem!
+static Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem.operator !=(Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem? left, Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem.operator ==(Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem? left, Elsa.Diagnostics.StructuredLogs.Core.Live.StructuredLogStreamItem? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails.operator !=(Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails? left, Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails.operator ==(Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails? left, Elsa.Diagnostics.StructuredLogs.Core.LogExceptionDetails? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.LogProperty.operator !=(Elsa.Diagnostics.StructuredLogs.Core.LogProperty? left, Elsa.Diagnostics.StructuredLogs.Core.LogProperty? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.LogProperty.operator ==(Elsa.Diagnostics.StructuredLogs.Core.LogProperty? left, Elsa.Diagnostics.StructuredLogs.Core.LogProperty? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.LogScope.operator !=(Elsa.Diagnostics.StructuredLogs.Core.LogScope? left, Elsa.Diagnostics.StructuredLogs.Core.LogScope? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.LogScope.operator ==(Elsa.Diagnostics.StructuredLogs.Core.LogScope? left, Elsa.Diagnostics.StructuredLogs.Core.LogScope? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource.operator !=(Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource? left, Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource.operator ==(Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource? left, Elsa.Diagnostics.StructuredLogs.Core.Sources.LogSource? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter.None.get -> Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter!
+static Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter.operator !=(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter? left, Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter.operator ==(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter? left, Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage.operator !=(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage? left, Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage.operator ==(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage? left, Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor.TryParse(string? value, out Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor? cursor) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor.operator !=(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor left, Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor.operator ==(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor left, Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding.Default.get -> Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding!
+static Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding.operator !=(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding? left, Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding.operator ==(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding? left, Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.operator !=(Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry? left, Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry.operator ==(Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry? left, Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry? right) -> bool
+~override Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor.Equals(object obj) -> bool

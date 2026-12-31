@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test";
 import axe from "axe-core";
+import { fieldMenu } from "../fieldMenu";
 
 const connection = {
   name: "customer-api", displayName: "Customer API", typeName: "http", status: "Ready"
@@ -35,13 +36,13 @@ for (const width of [320, 1440]) for (const theme of ["light", "dark"]) {
     const select = picker.getByRole("combobox", { name: "Connection", exact: true });
     const feedback = picker.locator("p");
     await expect(feedback).toHaveText("Loading connections…");
-    await expectReferenceLayout(syntax, picker);
+    await expectReferenceLayout(syntax, select, feedback);
 
     state = "empty";
     releaseLoading();
     await expect(select).toBeEnabled();
     await expect(select.getByRole("option")).toHaveCount(1);
-    await expectReferenceLayout(syntax, picker);
+    await expectReferenceLayout(syntax, select, feedback);
 
     state = "failed";
     await page.reload();
@@ -51,7 +52,7 @@ for (const width of [320, 1440]) for (const theme of ["light", "dark"]) {
     await expect(select).toBeDisabled();
     const retry = picker.getByRole("button", { name: "Retry", exact: true });
     await expect(retry).toBeVisible();
-    await expectReferenceLayout(syntax, picker);
+    await expectReferenceLayout(syntax, select, feedback);
     expect(await picker.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.addScriptTag({ content: axe.source });
@@ -63,9 +64,9 @@ for (const width of [320, 1440]) for (const theme of ["light", "dark"]) {
     expect(violations).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath("picker-load-failed.png") });
 
-    await syntax.focus();
+    await fieldMenu(page, "Connection").focus();
     await page.keyboard.press("Tab");
-    await expect(page.getByRole("button", { name: /^Connection conversion:/ })).toBeFocused();
+    await expect(syntax).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(retry).toBeFocused();
     state = "recovering";
@@ -78,33 +79,34 @@ for (const width of [320, 1440]) for (const theme of ["light", "dark"]) {
     await expect(select).toBeEnabled();
     await select.selectOption("pending-api");
     await expect(feedback).toContainText("Needs authorization.");
-    await expectReferenceLayout(syntax, picker);
+    await expectReferenceLayout(syntax, select, feedback);
 
     await select.selectOption("customer-api");
     await expect(select).toHaveValue("customer-api");
     await select.focus();
     await page.keyboard.press("Shift+Tab");
-    await expect(page.getByRole("button", { name: /^Connection conversion:/ })).toBeFocused();
-    await page.keyboard.press("Shift+Tab");
+    await expect(fieldMenu(page, "Connection")).toBeFocused();
+    await select.focus();
+    await page.keyboard.press("Tab");
     await expect(syntax).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("listbox", { name: "Connection expression syntax" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(syntax).toBeFocused();
-    await expectReferenceLayout(syntax, picker);
+    await expectReferenceLayout(syntax, select, feedback);
     expect(metadataRequests).toHaveLength(3);
     expect(metadataRequests.every(request => request === "POST /connections/picker")).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("picker-recovered.png") });
   });
 }
 
-async function expectReferenceLayout(syntax: Locator, picker: Locator) {
-  const trigger = await syntax.boundingBox();
-  const editor = await picker.boundingBox();
-  expect(trigger).not.toBeNull();
-  expect(editor).not.toBeNull();
-  expect(trigger!.height).toBeLessThanOrEqual(40);
-  expect(trigger!.width).toBeLessThanOrEqual(40);
-  expect(trigger!.y + trigger!.height).toBeLessThanOrEqual(editor!.y);
-  expect(await syntax.evaluate(element => element.classList.contains("inline"))).toBe(false);
+// The syntax control shares the field's line with the select, so choosing a syntax never moves it, and it covers no feedback.
+async function expectReferenceLayout(syntax: Locator, select: Locator, feedback: Locator) {
+  const trigger = (await syntax.boundingBox())!;
+  const field = (await select.boundingBox())!;
+  expect(trigger.height).toBeLessThanOrEqual(40);
+  expect(trigger.y).toBeGreaterThanOrEqual(field.y - 1);
+  expect(trigger.y + trigger.height).toBeLessThanOrEqual(field.y + field.height + 1);
+  const help = await feedback.boundingBox();
+  if (help) expect(help.y).toBeGreaterThanOrEqual(trigger.y + trigger.height);
 }

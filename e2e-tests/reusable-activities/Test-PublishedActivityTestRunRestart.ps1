@@ -7,8 +7,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string] $BaseUrl,
-    [string] $AssemblyPath
+    [string] $BaseUrl
 )
 
 . "$PSScriptRoot/_ReusableCommon.ps1"
@@ -41,7 +40,7 @@ $contentRoot = $null
 $completed = $false
 try {
     $contentRoot = New-ElsaContentRoot -Prefix 'elsa-published-activity-restart'
-    Start-OwnedElsaServer -BaseUrl $BaseUrl -ContentRoot $contentRoot -AssemblyPath $AssemblyPath
+    Start-OwnedElsaServer -BaseUrl $BaseUrl -ContentRoot $contentRoot
     $context = Connect-Elsa -BaseUrl $BaseUrl
     $workflowPath = "$BaseUrl/design/workflows/definitions"
     $definitionsBefore = Invoke-RestMethod $workflowPath -WebSession $context.Session | ConvertTo-Json -Compress -Depth 20
@@ -107,7 +106,7 @@ try {
     if ($elapsedSinceDispatch.Elapsed -ge $duration) {
         throw "The first host did not stop before the Delay could have elapsed at $duration."
     }
-    Start-OwnedElsaServer -BaseUrl $BaseUrl -ContentRoot $contentRoot -AssemblyPath $AssemblyPath
+    Start-OwnedElsaServer -BaseUrl $BaseUrl -ContentRoot $contentRoot
     $context = Connect-Elsa -BaseUrl $BaseUrl
     $finished = Wait-ActivityTestRunReceipt -Context $context -Path $receiptPath -ExpectedResultStatus 'Available'
     $byKey = Invoke-RestMethod "$startPath/idempotency/$key" -WebSession $context.Session -TimeoutSec 10

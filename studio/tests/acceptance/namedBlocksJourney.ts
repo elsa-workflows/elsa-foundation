@@ -1,8 +1,9 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
-import { blocksMenu, chooseBlockCommand, expectBlockCommandsDisabled } from "./blockCommands";
+import { blockCommand, blocksMenu, chooseBlockCommand, expectBlockCommandsDisabled } from "./blockCommands";
 import { executeWorkflow } from "./executeWorkflow.mjs";
+import { closeSidePanels, inspectorCloser, openInspector, saveWorkflow } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[]; structure?: { kind: string; schemaVersion: string; payload: Record<string, unknown> } };
@@ -66,11 +67,11 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
     const result = await api<{ instance: { status: string }; activities: Record<string, unknown>[]; outputs: Record<string, { value: unknown; isRedacted: boolean }> }>(`/runtime/workflows/instances/${started.workflowExecutionId}`);
     const executions = await api<{ items: { execution: { activityExecutionId: string; executableNodeId: string; authoredActivityId: string; activityType: string; status: string; startedAt?: string | null } }[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}/activity-executions`);
     expect(result.instance.status).toBe("Completed");
-    // A step inside a reusable activity call reports the call's template root as its authored id, and the kernel host
+    // A step inside a reusable activity call reports the call's template root as its authored id, and the engine host
     // serves no layout to name the exact step (#6704). Those steps are marked as inside the call and checked by type.
     const activities = executions.items.map(({ execution }) => ({ ...execution, fixtureNodeId: execution.authoredActivityId,
       insideCall: execution.authoredActivityId === "root" && execution.executableNodeId !== "root" }));
-    // The kernel host keeps no activity input values (#5647). The fixture steps read literals, so their completed
+    // The engine host keeps no activity input values (#5647). The fixture steps read literals, so their completed
     // executions in each placement are the evidence. The declared expression result is computed, so a Set Output
     // hands it to the workflow output Observed and the run reads it there.
     let observed: { value: unknown; isRedacted: boolean } | undefined;
@@ -97,24 +98,19 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
     return runWorkflow(caller.draftId);
   }
   async function canvas() {
-    if ((page.viewportSize()?.width ?? 1000) <= 600) for (const name of ["Collapse inspector panel", "Collapse activities panel"]) {
-      const button = page.getByRole("button", { name, exact: true });
-      if (await button.isVisible()) await button.click();
-    }
+    if ((page.viewportSize()?.width ?? 1000) <= 600) await closeSidePanels(page);
   }
   const row = (id: string) => page.locator(`.wf-sequence-step[data-id="${id}"], .react-flow__node[data-id="${id}"]`).first();
   async function collapseInspector() {
-    const button = page.getByRole("button", { name: "Collapse inspector panel", exact: true });
+    const button = inspectorCloser(page);
     if (await button.isVisible()) await button.click();
   }
   async function showInspector() {
-    const button = page.getByRole("button", { name: "Expand inspector panel", exact: true });
-    if (await button.isVisible()) await button.click();
-    const tab = page.getByRole("tab", { name: "Inspector", exact: true });
-    if (await tab.isVisible()) await tab.click();
-    const configuration = page.getByRole("tab", { name: "Configuration", exact: true });
-    if (await configuration.isVisible()) await configuration.click();
-    await page.getByRole("tab", { name: "Details", exact: true }).click();
+    await openInspector(page);
+    // The settings of a selected activity have a tab; those of the block around the canvas are shown at once.
+    const settings = page.getByRole("tab", { name: "Settings", exact: true });
+    await expect(settings.or(page.getByRole("textbox", { name: "Display name", exact: true })).first()).toBeVisible();
+    if (await settings.isVisible()) await settings.click();
   }
   async function terminalAffordance() {
     const terminal = row("terminal-inspection");
@@ -177,8 +173,7 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       if (host === "workflow") {
         // Loading expands wire inputs. A normal save acknowledges their canonical form before the
         // preview freezes the source, including Object literals imported as raw JSON numbers.
-        await page.getByRole("button", { name: "Save", exact: true }).click();
-        await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+        await saveWorkflow(page);
       }
       await expect(row("one")).toBeVisible();
       if (host === "activity" && kind === "flowchart") await terminalAffordance();
@@ -188,7 +183,7 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       await expect(page.locator('.wf-sequence-step[aria-pressed="true"], .react-flow__node[aria-pressed="true"]')).toHaveCount(2);
       await capture(page, info, `${host}-${kind}-selection`);
       // The command dialog is modal, so the editor's Undo is read before it opens.
-      const undoButton = page.getByRole("button", { name: host === "workflow" ? "Undo" : "Undo Activity Graph edit", exact: true });
+      const undoButton = page.getByRole("button", { name: "Undo", exact: true });
       const couldUndo = await undoButton.isEnabled();
       await chooseBlockCommand(page, "Extract block…");
       const dialog = page.getByRole("dialog", { name: "Extract named block", exact: true });
@@ -218,7 +213,7 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       item.blockId = blockId; item.saved = persisted;
       if (profile === "expression-results") {
         const draft = persisted as Content;
-        // The kernel maps workflow variables only, so a root block's result is declared on the workflow (#6707).
+        // A root block's result is declared on the workflow (#6707).
         expect(draft.state.variables).toHaveLength(1);
         expect(draft.state.rootActivity.structure!.payload.variables ?? []).toHaveLength(0);
         const consumer = (draft.state.rootActivity.structure!.payload.activities as Node[]).find(node => node.nodeId === "after")!;
@@ -230,13 +225,13 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       await expect(row("one")).toBeVisible(); await expect(page.locator(".wf-breadcrumb")).toContainText(name);
       if (terminal) await expect(row("complete")).toContainText("Ends reusable activity");
       await capture(page, info, `${host}-${kind}-nested`);
-      await page.getByRole("button", { name: host === "workflow" ? "Undo" : "Undo Activity Graph edit", exact: true }).click();
+      await page.getByRole("button", { name: "Undo", exact: true }).click();
       await expect(row(blockId)).toHaveCount(0);
       await expect.poll(async () => (await saved()).activityPresentation.some(value => value.nodeId === blockId)).toBe(false);
       // Undo takes the workflow-level result variable back with the block, and Redo restores it.
       if (profile === "expression-results") expect(((await saved()) as Content).state.variables ?? []).toHaveLength(0);
       await expect(page.locator('.wf-sequence-step[aria-pressed="true"], .react-flow__node[aria-pressed="true"]')).toHaveCount(2);
-      await page.getByRole("button", { name: host === "workflow" ? "Redo" : "Redo Activity Graph edit", exact: true }).click();
+      await page.getByRole("button", { name: "Redo", exact: true }).click();
       await expect(page.locator(".wf-breadcrumb")).toContainText(name);
       await expect.poll(async () => (await saved()).activityPresentation.some(value => value.nodeId === blockId)).toBe(true);
       if (profile === "expression-results") expect(((await saved()) as Content).state.variables).toHaveLength(1);
@@ -257,10 +252,10 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
         await displayName.fill("First packed step"); await displayName.press("Tab");
         await expect.poll(async () => (await saved()).activityPresentation.find(value => value.nodeId === "one")?.displayName).toBe("First packed step");
         await collapseInspector();
-        await page.getByRole("button", { name: host === "workflow" ? "Undo" : "Undo Activity Graph edit", exact: true }).click();
+        await page.getByRole("button", { name: "Undo", exact: true }).click();
         await expect.poll(async () => (await saved()).activityPresentation.find(value => value.nodeId === "one")?.displayName ?? null).toBe(null);
         await expect(page.locator(".wf-breadcrumb")).toContainText(name);
-        await page.getByRole("button", { name: host === "workflow" ? "Redo" : "Redo Activity Graph edit", exact: true }).click();
+        await page.getByRole("button", { name: "Redo", exact: true }).click();
         await expect.poll(async () => (await saved()).activityPresentation.find(value => value.nodeId === "one")?.displayName).toBe("First packed step");
         await page.locator(".wf-breadcrumb").getByRole("button", { name: "Root", exact: true }).click();
         await canvas(); await expect(row(blockId)).toBeVisible();
@@ -362,7 +357,7 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
         };
       }).toEqual({ hasBlock: false, revision: ungroupRevision });
       await capture(page, info, `${host}-${kind}-ungrouped`);
-      await page.getByRole("button", { name: host === "workflow" ? "Undo" : "Undo Activity Graph edit", exact: true }).click();
+      await page.getByRole("button", { name: "Undo", exact: true }).click();
       await expect(row(blockId)).toBeVisible();
       await expect.poll(async () => (await saved()).activityPresentation.some(value => value.nodeId === blockId)).toBe(true);
       if (host === "workflow") item.after = await runWorkflow(draftId);
@@ -401,32 +396,36 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       let currentDraftName: string | undefined;
       if (host === "workflow") {
         // The supported read-only editor is a captured Test Run snapshot, not a version URL.
-        await page.getByRole("button", { name: "Save", exact: true }).click();
-        await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
-        await page.getByRole("button", { name: "Test Run", exact: true }).click();
+        await saveWorkflow(page);
+        await page.getByRole("button", { name: "Test run", exact: true }).click();
         const update = page.getByRole("button", { name: "Update test", exact: true });
         if (await update.isVisible()) await update.click();
         await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
         const runtime = page.getByRole("region", { name: "Test run summary", exact: true });
-        // The runtime card leads with the run's status and its outcome sentence.
+        // The panel leads with the run's status and its outcome sentence.
         await expect(runtime.getByText("Workflow execution completed.", { exact: true })).toBeVisible({ timeout: 25_000 });
-        await runtime.getByRole("button", { name: "Technical details", exact: true }).click();
-        const snapshotRunId = await runtime.locator('[aria-label^="Run ID: "]').getAttribute("title");
+        await page.getByRole("button", { name: "Technical details", exact: true }).click();
+        const snapshotRunId = await page.locator('[aria-label^="Run ID: "]').getAttribute("title");
         // A Test Run is isolated from production runs: it lives in its TestRun scope until the scope's ExpiresAt
         // (WorkflowTestStart), and the instances API does not delete it.
         expect(snapshotRunId).toBeTruthy(); testRunIds.push(snapshotRunId!);
-        await page.getByRole("group", { name: "Execution controls", exact: true }).getByRole("button", { name: "Return to editing", exact: true }).click();
+        await page.getByRole("group", { name: "Execution controls", exact: true }).getByRole("button", { name: "Hide results on the canvas", exact: true }).click();
         await collapseInspector(); await row(blockId).click(); await showInspector();
         currentDraftName = `Current draft ${name}`;
         const input = page.getByRole("textbox", { name: "Display name", exact: true });
         await input.fill(currentDraftName); await input.press("Tab");
         await expect.poll(async () => (await saved()).activityPresentation.find(value => value.nodeId === blockId)?.displayName).toBe(currentDraftName);
-        await page.getByRole("tab", { name: "Runtime", exact: true }).click();
-        await page.getByRole("button", { name: "Inspect captured snapshot", exact: true }).click();
-        await expect(page.getByRole("group", { name: "Execution controls", exact: true })).toContainText("Captured snapshot · read only");
+        await page.getByRole("tab", { name: "Test run", exact: true }).click();
+        await page.getByRole("button", { name: "Show the tested version", exact: true }).click();
+        await expect(page.getByRole("status").filter({ hasText: "This is the workflow as it was tested." })).toBeVisible();
       } else await page.goto(studioBackendLink(page, `/workflows/activity-definitions?definition=${definitionId}&section=editor&draft=${draftId}`));
       await canvas(); await expect(row(blockId)).toBeVisible();
-      await expectBlockCommandsDisabled(page, ["Create Sequence block", "Create Flowchart block", "Extract block…", "Ungroup…"]);
+      // The tested version can't be changed. A published activity can: its first change starts a new draft.
+      if (host === "workflow") await expectBlockCommandsDisabled(page, ["Create Sequence block", "Create Flowchart block", "Extract block…", "Ungroup…"]);
+      else {
+        await expect(await blockCommand(page, "Create Sequence block")).toBeEnabled();
+        await page.keyboard.press("Escape");
+      }
       if (host === "activity" && kind === "flowchart") {
         await terminalAffordance();
         await capture(page, info, `${host}-${kind}-terminal-readonly`);

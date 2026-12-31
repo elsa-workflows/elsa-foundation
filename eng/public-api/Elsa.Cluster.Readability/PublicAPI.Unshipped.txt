@@ -1,0 +1,13 @@
+#nullable enable
+Elsa.Cluster.Readability.EfSchemaReadabilityServiceCollectionExtensions
+Elsa.Cluster.Readability.RunnabilityReportServiceCollectionExtensions
+Elsa.Cluster.Readability.ShellServiceSharingExtensions
+Elsa.Cluster.Readability.ShellStartupValidation
+Elsa.Cluster.Readability.ShellStartupValidation.InitializeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Cluster.Readability.ShellStartupValidation.ShellStartupValidation(Microsoft.Extensions.Options.IStartupValidator? validator = null) -> void
+Elsa.Cluster.Readability.ShellStartupValidationExtensions
+static Elsa.Cluster.Readability.EfSchemaReadabilityServiceCollectionExtensions.AddEfSchemaDormancy(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Cluster.Readability.EfSchemaReadabilityServiceCollectionExtensions.AddEfSchemaReadability(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Cluster.Readability.RunnabilityReportServiceCollectionExtensions.AddSharedRunnabilityReport(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Cluster.Readability.ShellServiceSharingExtensions.ShareWithShells<TService>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Cluster.Readability.ShellStartupValidationExtensions.AddShellStartupValidation(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

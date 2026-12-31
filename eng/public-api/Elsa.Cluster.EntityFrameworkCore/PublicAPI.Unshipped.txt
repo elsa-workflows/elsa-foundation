@@ -1,0 +1,66 @@
+#nullable enable
+Elsa.Cluster.EntityFrameworkCore.ClusterMembershipDbContext
+Elsa.Cluster.EntityFrameworkCore.ClusterMembershipDbContext.ClusterMembershipDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
+Elsa.Cluster.EntityFrameworkCore.ClusterMembershipEfModule
+Elsa.Cluster.EntityFrameworkCore.ClusterMembershipMySqlDbContext
+Elsa.Cluster.EntityFrameworkCore.ClusterMembershipMySqlDbContext.ClusterMembershipMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Cluster.EntityFrameworkCore.ClusterMembershipMySqlDbContext!>! options) -> void
+Elsa.Cluster.EntityFrameworkCore.ClusterMembershipPostgreSqlDbContext
+Elsa.Cluster.EntityFrameworkCore.ClusterMembershipPostgreSqlDbContext.ClusterMembershipPostgreSqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Cluster.EntityFrameworkCore.ClusterMembershipPostgreSqlDbContext!>! options) -> void
+Elsa.Cluster.EntityFrameworkCore.ClusterMembershipSqlServerDbContext
+Elsa.Cluster.EntityFrameworkCore.ClusterMembershipSqlServerDbContext.ClusterMembershipSqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Cluster.EntityFrameworkCore.ClusterMembershipSqlServerDbContext!>! options) -> void
+Elsa.Cluster.EntityFrameworkCore.ClusterMembershipSqliteDbContext
+Elsa.Cluster.EntityFrameworkCore.ClusterMembershipSqliteDbContext.ClusterMembershipSqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Cluster.EntityFrameworkCore.ClusterMembershipSqliteDbContext!>! options) -> void
+Elsa.Cluster.EntityFrameworkCore.ClusterMembershipStoreException
+Elsa.Cluster.EntityFrameworkCore.ClusterMembershipStoreException.ClusterMembershipStoreException(string! message, System.Exception? innerException = null) -> void
+Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipOptions
+Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipOptions.CleanupPeriod.get -> System.TimeSpan
+Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipOptions.CleanupPeriod.set -> void
+Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipOptions.EfClusterMembershipOptions() -> void
+Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipServiceCollectionExtensions
+Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipToolingSource
+Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipToolingSource.EfClusterMembershipToolingSource() -> void
+Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipToolingSource.EfClusterMembershipToolingSource(System.TimeProvider! clock) -> void
+Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipToolingSource.ModuleName.get -> string!
+Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipToolingSource.ReadAsync(Microsoft.EntityFrameworkCore.DbContext! context, System.TimeSpan? skewAllowance = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFleet!>!
+Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.MySql.Initial
+Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.MySql.Initial.Initial() -> void
+Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.PostgreSql.Initial
+Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.PostgreSql.Initial.Initial() -> void
+Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.SqlServer.Initial
+Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.SqlServer.Initial.Initial() -> void
+Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.Sqlite.Initial
+Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.Sqlite.Initial.Initial() -> void
+Elsa.Cluster.Hosting.ClusterMembershipConfigurationExtensions
+Elsa.Cluster.Hosting.ClusterMembershipHostExtensions
+abstract Elsa.Cluster.EntityFrameworkCore.ClusterMembershipDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+const Elsa.Cluster.EntityFrameworkCore.ClusterMembershipEfModule.HistoryModuleName = "ElsaClusterMembership" -> string!
+const Elsa.Cluster.EntityFrameworkCore.ClusterMembershipEfModule.Name = "Cluster.Membership" -> string!
+const Elsa.Cluster.EntityFrameworkCore.ClusterMembershipEfModule.SchemaFamily = "ClusterMembership" -> string!
+const Elsa.Cluster.EntityFrameworkCore.ClusterMembershipEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Cluster.EntityFrameworkCore.ClusterMembershipEfModule.TableName = "elsa_cluster_members" -> string!
+const Elsa.Cluster.EntityFrameworkCore.ClusterMembershipMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
+const Elsa.Cluster.EntityFrameworkCore.ClusterMembershipPostgreSqlDbContext.ExpectedProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL" -> string!
+const Elsa.Cluster.EntityFrameworkCore.ClusterMembershipSqlServerDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.SqlServer" -> string!
+const Elsa.Cluster.EntityFrameworkCore.ClusterMembershipSqliteDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.Sqlite" -> string!
+const Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipOptions.SectionKey = "EntityFrameworkCore" -> string!
+const Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipServiceCollectionExtensions.ProviderName = "entity-framework-core" -> string!
+const Elsa.Cluster.Hosting.ClusterMembershipConfigurationExtensions.EnabledKey = "Enabled" -> string!
+override Elsa.Cluster.EntityFrameworkCore.ClusterMembershipDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Cluster.EntityFrameworkCore.ClusterMembershipDbContext.ApplyOrdinalCollation(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! providerName) -> void
+static Elsa.Cluster.EntityFrameworkCore.ClusterMembershipEfModule.HistoryTableName.get -> string!
+static Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipServiceCollectionExtensions.AddEfClusterMembership(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Cluster.Hosting.ClusterMembershipConfigurationExtensions.AddConfiguredClusterMembership(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration! configuration) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Cluster.Hosting.ClusterMembershipHostExtensions.RunWithMembershipExitCode(this Microsoft.Extensions.Hosting.IHost! host) -> void
+static readonly Elsa.Cluster.EntityFrameworkCore.ClusterMembershipEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
+~override Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

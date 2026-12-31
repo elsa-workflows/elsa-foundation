@@ -22,6 +22,8 @@ export default defineConfig({
   retries: 0,
   forbidOnly: true,
   timeout: 120_000,
+  // A runner that builds and hosts everything can pause for seconds. Real failures still fail, only later.
+  expect: { timeout: 15_000 },
   outputDir: `${output}/results`,
   reporter: [["line"], ["json", { outputFile: `${output}/playwright.json` }], ["html", { outputFolder: `${output}/html`, open: "never" }]],
   use: { baseURL: process.env.ELSA_STUDIO_URL, trace: "on", screenshot: "only-on-failure" },
@@ -36,7 +38,7 @@ export default defineConfig({
     { name: "narrow-390-dark", use: { viewport: { width: 390, height: 900 }, colorScheme: "dark" as const } },
     // Real touch emulation: coarse primary pointer, touch events and tap gestures against the combined hosts.
     ...[360, 390, 1440].flatMap(width => (["light", "dark"] as const).map(colorScheme => ({
-      name: `touch-${width}-${colorScheme}`, ...supplement("coarse pointer grouped navigation"),
+      name: `touch-${width}-${colorScheme}`, ...supplement("coarse pointer area navigation"),
       use: { viewport: { width, height: 900 }, colorScheme, hasTouch: true, isMobile: width <= 1024 }
     }))),
     { name: "restricted-390-light", ...supplement("restricted principal settings access"), use: { viewport: { width: 390, height: 900 }, colorScheme: "light" as const } },

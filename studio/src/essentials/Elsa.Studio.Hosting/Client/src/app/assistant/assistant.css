@@ -1,0 +1,551 @@
+.assistant-surface {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--studio-surface);
+  color: var(--studio-text);
+}
+
+/* It takes the focus when it opens, as a place to start from, not as a control. */
+.assistant-surface:focus,
+.assistant-proposal:focus { outline: none; }
+
+.assistant-surface[data-variant="dock"] {
+  grid-area: 1 / 3 / -1;
+  width: var(--shell-assistant-width);
+  border-inline-start: 1px solid var(--studio-border);
+  box-shadow: var(--studio-shadow-lg);
+}
+
+html[data-theme-appearance="high-contrast"] .assistant-surface[data-variant="dock"] {
+  box-shadow: none;
+}
+
+/* The page needs its width here, so the panel covers it. */
+@media (max-width: 1280px) {
+  .assistant-surface[data-variant="dock"] {
+    position: fixed;
+    inset: 0 0 0 auto;
+    z-index: 40;
+    box-shadow: var(--studio-shadow-xl);
+  }
+}
+
+@media (max-width: 640px) {
+  .assistant-surface[data-variant="dock"] { width: 100%; }
+}
+
+.assistant-surface-header {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: var(--studio-space-2);
+  border-bottom: 1px solid var(--studio-border);
+  padding: 0 var(--studio-space-4);
+}
+
+.assistant-surface-header h2 {
+  margin: 0 auto 0 0;
+  font-size: var(--studio-section-title-size);
+  font-weight: 600;
+}
+
+.assistant-surface-footer {
+  display: grid;
+  gap: var(--studio-space-2);
+  border-top: 1px solid var(--studio-border);
+  padding: var(--studio-space-3) var(--studio-space-4);
+}
+
+.assistant-surface-footer p { margin: 0; }
+
+/* The mode's name gives way on a narrow phone, so that the panel can always be closed. Its menu shows the whole name. */
+.assistant-auto-apply { min-width: 0; }
+.assistant-mode-button { max-width: 100%; }
+.assistant-mode-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-mode-button svg,
+.assistant-surface-header > button { flex: none; }
+
+.assistant-mode-menu {
+  display: grid;
+  max-width: 22rem;
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius);
+  background: var(--studio-surface-raised);
+  box-shadow: var(--studio-shadow-sm);
+  padding: 0.25rem;
+}
+
+.assistant-mode-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--studio-radius-sm);
+  background: transparent;
+  color: var(--studio-text);
+  cursor: pointer;
+  font: inherit;
+  padding: 0.55rem 0.65rem;
+  text-align: left;
+}
+
+.assistant-mode-option:hover,
+.assistant-mode-option:focus-visible {
+  border-color: color-mix(in srgb, var(--studio-accent) 32%, var(--studio-border));
+  background: color-mix(in srgb, var(--studio-accent) 12%, transparent);
+}
+
+.assistant-mode-option:focus-visible {
+  outline: 2px solid var(--studio-focus);
+  outline-offset: -2px;
+}
+
+.assistant-mode-option[aria-checked="true"] {
+  color: var(--studio-accent);
+}
+
+.assistant-mode-option span {
+  display: grid;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.assistant-mode-option strong,
+.assistant-mode-option small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.assistant-mode-option strong {
+  color: inherit;
+  font-size: var(--studio-label-size);
+  line-height: 1.15;
+}
+
+.assistant-mode-option small {
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+  line-height: 1.25;
+}
+
+.assistant-mode-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--studio-label-size);
+  color: var(--studio-text-muted);
+}
+
+.assistant-mode-status[data-autonomy-state="unresolved"] { color: var(--studio-warning-fg); }
+
+.assistant-mode-option:disabled { cursor: not-allowed; opacity: 0.55; }
+
+.assistant-message-policy {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: var(--studio-label-size);
+  color: var(--studio-text-muted);
+}
+
+.assistant-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--studio-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--studio-space-3);
+}
+
+.assistant-surface[data-unavailable="true"] .assistant-scroll {
+  flex: 0 0 auto;
+}
+
+.assistant-surface[data-unavailable="true"] .assistant-surface-footer {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.assistant-surface[data-unavailable="true"] .assistant-composer {
+  opacity: 0.7;
+}
+
+.assistant-unavailable-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--studio-space-3);
+  padding: var(--studio-space-4);
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius-md);
+  background: var(--studio-surface-sunken);
+}
+
+.assistant-unavailable-icon {
+  display: inline-flex;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--studio-radius);
+  background: var(--studio-accent-soft);
+  color: var(--studio-accent);
+}
+
+.assistant-unavailable-copy {
+  display: grid;
+  gap: var(--studio-space-1);
+  min-width: 0;
+}
+
+.assistant-unavailable-copy h3 {
+  margin: 0;
+  font-size: var(--studio-body-size);
+  font-weight: 600;
+  color: var(--studio-text);
+}
+
+.assistant-unavailable-copy p {
+  margin: 0;
+  font-size: var(--studio-label-size);
+  line-height: 1.45;
+  color: var(--studio-text-muted);
+}
+
+.assistant-messages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.assistant-message { display: flex; gap: 0.6rem; }
+.assistant-message-avatar {
+  flex: 0 0 auto;
+  width: 1.6rem; height: 1.6rem;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  background: var(--studio-surface-raised);
+  color: var(--studio-text-muted);
+}
+.assistant-message[data-role="user"] .assistant-message-avatar { color: var(--studio-accent); }
+.assistant-message[data-role="error"] .assistant-message-body { color: var(--studio-danger-fg); }
+.assistant-message-body { min-width: 0; flex: 1 1 auto; }
+.assistant-message-text { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: var(--studio-body-size); }
+
+.assistant-markdown { font-size: var(--studio-body-size); line-height: 1.5; }
+.assistant-markdown :first-child { margin-top: 0; }
+.assistant-markdown :last-child { margin-bottom: 0; }
+.assistant-markdown pre {
+  background: var(--studio-surface-raised);
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius-sm);
+  padding: 0.6rem 0.75rem;
+  overflow-x: auto;
+  font-size: var(--studio-label-size);
+}
+.assistant-markdown code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--studio-body-size); }
+.assistant-markdown :not(pre) > code {
+  background: var(--studio-surface-raised);
+  border-radius: var(--studio-radius-sm);
+  padding: 0.05rem 0.3rem;
+}
+.assistant-markdown table { border-collapse: collapse; width: 100%; font-size: var(--studio-label-size); }
+.assistant-markdown th, .assistant-markdown td { border: 1px solid var(--studio-border); padding: 0.3rem 0.5rem; text-align: left; }
+.assistant-markdown a { color: var(--studio-accent); }
+
+.assistant-caret {
+  display: inline-block;
+  width: 0.5rem; height: 1rem;
+  vertical-align: text-bottom;
+  margin-left: 0.1rem;
+  background: var(--studio-accent);
+  animation: assistant-blink 1s steps(2, start) infinite;
+}
+@keyframes assistant-blink { to { visibility: hidden; } }
+
+.assistant-feedback { display: flex; gap: 0.25rem; margin-top: 0.3rem; }
+.assistant-timeline { display: flex; flex-direction: column; gap: 0.3rem; }
+.assistant-plan { list-style: none; margin: 0 0 0.3rem; padding: 0.5rem 0.65rem; border: 1px dashed var(--studio-border); border-radius: var(--studio-radius-sm); display: flex; flex-direction: column; gap: 0.25rem; }
+.assistant-plan li { display: flex; align-items: center; gap: 0.4rem; font-size: var(--studio-label-size); color: var(--studio-text-muted); }
+.assistant-plan li[data-status="done"], .assistant-plan li[data-status="completed"] { color: var(--studio-success-fg); }
+.assistant-timeline-entry { font-size: var(--studio-label-size); color: var(--studio-text-muted); }
+.assistant-timeline-entry span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.assistant-timeline-entry[data-status="completed"] { color: var(--studio-success-fg); }
+.assistant-timeline-tool code { color: var(--studio-text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.assistant-timeline-tool-summary { color: var(--studio-text-muted); }
+
+.assistant-spin { animation: assistant-spin 1s linear infinite; }
+@keyframes assistant-spin { to { transform: rotate(360deg); } }
+
+.assistant-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.assistant-followups { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.assistant-followup-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: var(--studio-surface-raised);
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius-pill);
+  padding: 0.15rem 0.5rem;
+  font-size: var(--studio-label-size);
+  max-width: 16rem;
+}
+.assistant-followup-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-composer-input { display: flex; gap: 0.5rem; align-items: flex-end; }
+.assistant-composer-input textarea {
+  flex: 1 1 auto;
+  resize: none;
+  background: var(--studio-surface-raised);
+  color: var(--studio-text);
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius-sm);
+  padding: 0.5rem 0.6rem;
+  font: inherit;
+  font-size: var(--studio-body-size);
+}
+.assistant-composer-input textarea:disabled { opacity: 0.6; }
+.assistant-send { width: var(--studio-control-height); height: var(--studio-control-height); }
+.assistant-send:not(:disabled) { border-color: var(--studio-action-primary-bg); background: var(--studio-action-primary-bg); color: var(--studio-action-primary-fg); }
+
+/* Recovery (#3441): recent sessions, reopen notices and recorded message outcomes. */
+.assistant-recovery-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--studio-label-size);
+}
+
+.assistant-recovery-notice[data-kind="owned-elsewhere"],
+.assistant-recovery-notice[data-kind="unavailable"],
+.assistant-recovery-notice[data-kind="lost"] { color: var(--studio-warning-fg); }
+
+.assistant-recent-sessions { font-size: var(--studio-label-size); }
+
+.assistant-recent-sessions strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--studio-text);
+}
+
+.assistant-recent-sessions ul {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assistant-recent-sessions .studio-button[data-size="sm"] {
+  width: 100%;
+  padding-block: var(--studio-space-1);
+  justify-content: start;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.assistant-message-outcome {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.3rem;
+  font-size: var(--studio-label-size);
+  color: var(--studio-text-muted);
+}
+
+.assistant-message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+/* Preview (#3441): what a server restart does to this backend's conversations, when they are not recovered. */
+.assistant-composer-note {
+  margin: 0;
+  font-size: var(--studio-label-size);
+  color: var(--studio-text-muted);
+}
+
+.assistant-context-chips,
+.assistant-prompt-starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.assistant-context-chip,
+.assistant-proposal-risk {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--studio-border);
+  border-radius: 999px;
+  background: var(--studio-surface-muted);
+  color: var(--studio-text-muted);
+  padding: 0.25rem 0.55rem;
+  font-size: var(--studio-label-size);
+}
+
+/*
+ * Assistant risk chip — tone by severity.
+ *
+ * `data-risk` is set on the parent `.assistant-proposal` article; the actual values are the
+ * StudioAssistantRisk levels (`review-required` | `destructive` | `admin`). We also accept the
+ * generic low/medium/high/critical aliases in case a provider emits those. Text uses the
+ * WCAG-AA `--studio-*-fg` foreground tokens (same fix as the status chip: the saturated
+ * tone colour fails AA as small text on its own tint).
+ */
+.assistant-proposal[data-risk="review-required"] .assistant-proposal-risk,
+.assistant-proposal[data-risk="medium"] .assistant-proposal-risk {
+  border-color: color-mix(in srgb, var(--studio-warning) 48%, var(--studio-border));
+  background: color-mix(in srgb, var(--studio-warning) 13%, var(--studio-surface));
+  color: var(--studio-warning-fg);
+}
+
+.assistant-proposal[data-risk="destructive"] .assistant-proposal-risk,
+.assistant-proposal[data-risk="high"] .assistant-proposal-risk {
+  border-color: color-mix(in srgb, var(--studio-danger) 48%, var(--studio-border));
+  background: color-mix(in srgb, var(--studio-danger) 10%, var(--studio-surface));
+  color: var(--studio-danger-fg);
+}
+
+/* Admin/critical: strongest emphasis — solid danger fill with its AA foreground. */
+.assistant-proposal[data-risk="admin"] .assistant-proposal-risk,
+.assistant-proposal[data-risk="critical"] .assistant-proposal-risk {
+  border-color: var(--studio-danger);
+  background: color-mix(in srgb, var(--studio-danger) 18%, var(--studio-surface));
+  color: var(--studio-danger-fg);
+  font-weight: 600;
+}
+
+/* Low risk stays neutral-informational using the success tone. */
+.assistant-proposal[data-risk="low"] .assistant-proposal-risk {
+  border-color: color-mix(in srgb, var(--studio-success) 42%, var(--studio-border));
+  background: color-mix(in srgb, var(--studio-success) 12%, var(--studio-surface));
+  color: var(--studio-success-fg);
+}
+
+.assistant-context-chip em {
+  color: var(--studio-warning-fg);
+  font-style: normal;
+}
+
+.assistant-proposals {
+  display: grid;
+  gap: var(--studio-space-3);
+}
+
+.assistant-proposal {
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius-md);
+  background: var(--studio-surface);
+  padding: 0.75rem;
+}
+
+.assistant-proposal header {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.assistant-proposal-kicker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+}
+
+.assistant-proposal p {
+  color: var(--studio-text-muted);
+  font-size: var(--studio-body-size);
+}
+
+.assistant-proposal-details {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.65rem 0;
+  font-size: var(--studio-label-size);
+}
+
+.assistant-proposal-details div {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  gap: 0.5rem;
+}
+
+.assistant-proposal-details dt {
+  color: var(--studio-text-muted);
+}
+
+.assistant-proposal-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.assistant-proposal-error,
+.assistant-proposal-disabled,
+.assistant-proposal-loading {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.assistant-proposal-error {
+  color: var(--studio-danger-fg);
+}
+
+.assistant-proposal-disabled {
+  color: var(--studio-text-muted);
+}
+
+.assistant-proposal-result {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.65rem 0;
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius-sm);
+  background: var(--studio-surface-muted);
+  padding: 0.55rem;
+  font-size: var(--studio-label-size);
+}
+
+.assistant-proposal-result > span {
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+}
+
+.assistant-proposal-result pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--studio-text);
+  font: inherit;
+}
+
+.assistant-proposal footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+/* Recovery (#3441): the owner's statement about an uncertain client operation. */
+.assistant-proposal-resolution { color: var(--studio-text-muted); }
+
+.assistant-proposal-resolve {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.assistant-proposal-resolve small { flex-basis: 100%; }
+
+@media (pointer: coarse) {
+  .assistant-surface button:is(.studio-button, .studio-icon-button) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

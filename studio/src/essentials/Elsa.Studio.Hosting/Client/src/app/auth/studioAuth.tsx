@@ -1,4 +1,4 @@
-import { StudioButton } from "../ui/forms/Button";
+import { StudioButton } from "@elsa-workflows/studio-ui";
 import React from "react";
 import {
   AuthProvider,
@@ -12,7 +12,8 @@ import {
   type StudioEndpointContext
 } from "@elsa-workflows/studio-sdk";
 import { getStudioBranding, isStudioAuthEnabled, type StudioRuntimeConfig } from "../runtime";
-import elsaLogo from "../../assets/images/icon.png";
+import { SessionEndedNotice } from "./SessionEndedNotice";
+import { StudioLogo } from "../StudioLogo";
 
 /**
  * Builds the user-auth provider manager for the shell, or returns null when no provider is configured.
@@ -55,6 +56,7 @@ export function StudioAuthBoundary({
         fallback={<StudioSignInStatus />}
         errorFallback={({ retry }) => <StudioSignInStatus failed onRetry={retry} />}
       >
+        <SessionEndedNotice manager={manager} />
         {children}
       </RequireAuth>
     </AuthProvider>
@@ -95,7 +97,7 @@ export function createStudioEndpointContext(
 function StudioSignInStatus({ failed = false, onRetry }: { failed?: boolean; onRetry?: () => void }) {
   const branding = getStudioBranding();
   return (
-    <main className="studio-shell studio-auth-signing-in">
+    <main className="studio-auth-signing-in">
       <div
         className={`studio-auth-card${failed ? " studio-auth-card--error" : ""}`}
         role={failed ? "alert" : "status"}
@@ -103,7 +105,7 @@ function StudioSignInStatus({ failed = false, onRetry }: { failed?: boolean; onR
         aria-busy={failed ? undefined : "true"}
       >
         <span className="studio-auth-brand-mark" aria-hidden="true">
-          <img src={branding.logoUrl ?? elsaLogo} alt="" onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = elsaLogo; }} />
+          <StudioLogo />
         </span>
         <h1 className="studio-auth-title">{failed ? "Unable to sign in" : branding.productName}</h1>
         <p className="studio-auth-copy">

@@ -21,8 +21,6 @@ param(
     [string]   $ExpectedOutputPrefix = ''
 )
 . "$PSScriptRoot/_ElsaCommon.ps1"
-. "$PSScriptRoot/_WorkflowSmokeActivityEvidence.ps1"
-. "$PSScriptRoot/_SequenceWorkflowVerdict.ps1"
 
 Write-Host "== Sequence of WriteLines ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
@@ -45,46 +43,20 @@ Write-Host ("[submit]  definition={0} version={1}" -f $def.definition.id, $def.v
 $pub = Invoke-Step "publish" { Publish-WorkflowVersion -Ctx $ctx -VersionId $def.version.id }
 Write-Host ("[publish] artifact={0}" -f $pub.artifactId)
 
-$outputStart = ''
-if ($PSBoundParameters.ContainsKey('ServerOutputPath')) {
-    $outputStart = [string](Get-Content -LiteralPath $ServerOutputPath -Raw)
-}
+$printedBefore = if ($ServerOutputPath) { @(Get-Content -LiteralPath $ServerOutputPath).Count } else { 0 }
 
 $run = Invoke-Step "execute" { Invoke-Artifact -Ctx $ctx -ArtifactId $pub.artifactId -SourceReferenceId $pub.sourceReferenceId }
 Write-Host ("[execute] execution={0} dispatch={1}" -f $run.workflowExecutionId, $run.commandDispatchStatus)
 
 Write-Host "[observe] instance detail:"
-$inst = Wait-WorkflowInstance -Ctx $ctx -ExecutionId $run.workflowExecutionId -AwaitAdmission
+$inst = Wait-WorkflowInstance -Ctx $ctx -ExecutionId $run.workflowExecutionId
 Show-WorkflowInstance -Instance $inst
-$expected = $Lines.Count + 1   # children + the Sequence root itself
-$deferred = Get-DeferredWorkflowSmokeActivities -Ctx $ctx -Instance $inst -ExecutionId $run.workflowExecutionId -Publication $pub -ExpectedCount $expected
-$outputEvidence = @{}
-if ($PSBoundParameters.ContainsKey('ServerOutputPath')) {
-    $outputEvidence = @{
-        ServerOutput = Get-WorkflowSmokeOutputAfterSnapshot -Path $ServerOutputPath -Snapshot $outputStart
-        ExpectedOutputLines = @($Lines | ForEach-Object { "$ExpectedOutputPrefix$_" })
-    }
-}
-Assert-SequenceWorkflowResult -Instance $inst -ExpectedLineCount $Lines.Count -DeferredActivities $deferred @outputEvidence
+Assert-RunCompleted -Instance $inst -Nodes (@('sequence-root') + @($children | ForEach-Object { $_.nodeId }))
 
-$activities = $inst.activities
-if ($null -ne $deferred) { $activities = $deferred }
-$recordEvidence = @()
-foreach ($activity in @($activities)) {
-    $nodeId = Get-WorkflowSmokeRequiredProperty -Object $activity -Name 'executableNodeId'
-    $activityType = Get-WorkflowSmokeRequiredProperty -Object $activity -Name 'activityType'
-    $activityStatus = Get-WorkflowSmokeRequiredProperty -Object $activity -Name 'status'
-    $shortType = ($activityType -split '\.')[-1]
-    $recordEvidence += "${nodeId}=${shortType}:${activityStatus}"
-}
-$reportedActivityCount = if ($null -eq $inst.instance.activityCount) { 'unavailable' } else { $inst.instance.activityCount }
-$activityIncidentEvidence = if ($null -ne $deferred) { ' activityIncidents=0 (measured on each activity)' } else { '' }
-$reportedIncidentCount = if ($null -eq $inst.instance.incidentCount) { 'unavailable' } else { $inst.instance.incidentCount }
-$returnedIncidentCount = @($inst.incidents).Count
-Write-Host ("[sequence verdict] instance={0} reportedActivities={1} returnedActivities={2} reportedIncidents={3} returnedIncidents={4} records={5}{6}" -f $inst.instance.status, $reportedActivityCount, @($activities).Count, $reportedIncidentCount, $returnedIncidentCount, ($recordEvidence -join ','), $activityIncidentEvidence)
-if ($outputEvidence.Count -gt 0) {
-    Write-Host "SUCCESS - sequence completed with $expected activity records and exact ordered server output." -ForegroundColor Green
+$printed = @($Lines | ForEach-Object { "$ExpectedOutputPrefix$_" })
+if ($ServerOutputPath) {
+    Assert-ServerPrinted -Path $ServerOutputPath -AfterLine $printedBefore -Expected $printed
 } else {
-    Write-Host "SUCCESS - sequence completed with $expected activity records. Verify these lines in order in the server console:"
-    $Lines | ForEach-Object { Write-Host "  $_" }
+    Write-Host "Verify these lines, in this order, in the server console:"
+    $printed | ForEach-Object { Write-Host "  $_" }
 }

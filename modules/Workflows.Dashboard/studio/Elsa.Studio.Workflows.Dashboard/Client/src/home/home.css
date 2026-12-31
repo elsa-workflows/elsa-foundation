@@ -1,0 +1,47 @@
+/* Workflow content on Home: one-line rows, the attention block and the first steps. */
+.home-rows { margin: 0 -8px; padding: 0; list-style: none; container-type: inline-size; }
+.home-rows a { display: grid; align-items: center; gap: 4px 16px; min-height: 38px; padding: 0 8px; border-radius: var(--studio-radius-sm); color: var(--studio-text); text-decoration: none; }
+.home-rows a:hover { background: var(--studio-row-hover); }
+.home-rows strong { overflow: hidden; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+.home-rows :is(code, time, .home-row-state) { color: var(--studio-text-muted); font-size: var(--studio-label-size); }
+.home-rows time { grid-column: -2 / -1; text-align: right; white-space: nowrap; }
+.home-rows code { overflow: hidden; font-family: var(--studio-font-mono); text-overflow: ellipsis; white-space: nowrap; }
+.home-rows .studio-status-chip { justify-self: start; }
+.home-row-state { display: inline-flex; align-items: center; gap: 4px; text-transform: capitalize; }
+.home-rows--workflows a { grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; }
+.home-rows--runs a { grid-template-columns: minmax(0, 300px) minmax(0, 180px) 110px minmax(130px, 1fr); }
+.home-rows--attention a { grid-template-columns: minmax(0, 274px) 180px minmax(130px, 1fr); }
+
+.home-attention { padding: 4px 16px 8px; border: 1px solid color-mix(in srgb, var(--studio-danger) 35%, var(--studio-border)); border-radius: var(--studio-radius-md); background: color-mix(in srgb, var(--studio-danger) 6%, var(--studio-surface)); }
+.home-attention > header { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.home-attention > header > svg { flex: 0 0 auto; color: var(--studio-danger-fg); }
+.home-attention h3 { flex: 1; margin: 0; font-size: var(--studio-section-title-size); font-weight: 600; }
+.home-attention > header a { display: inline-flex; align-items: center; gap: 4px; color: var(--studio-accent); font-weight: 600; text-decoration: none; }
+.home-attention .home-rows { margin-inline-start: 18px; }
+.home-all-clear { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--studio-success-fg); font-weight: 550; }
+
+.home-get-started > p { margin: 0; color: var(--studio-text-muted); }
+.home-get-started > ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 12px; margin: 16px 0; padding: 0; list-style: none; }
+.home-get-started li { display: grid; grid-template-columns: auto 1fr; align-items: center; align-content: start; gap: 8px 12px; padding: 16px; border-radius: var(--studio-radius); background: var(--studio-surface-sunken); }
+.home-get-started li[aria-current] { background: var(--studio-accent-soft); }
+.home-get-started li > :last-child { grid-column: 2; justify-self: start; }
+.home-get-started li > span:last-child { color: var(--studio-text-muted); }
+.home-step-number { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--studio-border); border-radius: 50%; background: var(--studio-surface); font-size: var(--studio-label-size); font-weight: 600; }
+.home-get-started li[aria-current] .home-step-number { border-color: transparent; background: var(--studio-action-primary-bg); color: var(--studio-action-primary-fg); }
+.home-get-started li[data-done] .home-step-number { color: var(--studio-success-fg); }
+.home-get-started nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.home-get-started a:not(.studio-button) { display: inline-flex; align-items: center; gap: 4px; color: var(--studio-accent); text-decoration: none; }
+:is(.home-get-started a:not(.studio-button), .home-attention > header a):hover { text-decoration: underline; text-underline-offset: .2em; }
+.home-get-started .studio-button { text-decoration: none; }
+:is(.home-rows, .home-attention, .home-get-started) a:focus-visible { outline: 2px solid var(--studio-focus); outline-offset: 1px; }
+
+/* Below this width a run keeps its name and status on the first line and the time below it. */
+@container (max-width: 640px) {
+  .home-rows--runs a { grid-template-columns: minmax(0, 1fr) 110px minmax(100px, auto); }
+  .home-rows--runs code { display: none; }
+  .home-rows--attention a { grid-template-columns: minmax(0, 1fr) auto auto; }
+}
+@container (max-width: 400px) {
+  :is(.home-rows--runs, .home-rows--attention) a { grid-template-columns: minmax(0, 1fr) auto; padding-block: 8px; }
+  :is(.home-rows--runs, .home-rows--attention) time { grid-column: 1; text-align: left; }
+}

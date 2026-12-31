@@ -45,7 +45,7 @@ The observable cross-`.Core` reference today is in Design's sub-sub-domain Cores
 
 Implementations:
 
-- `Elsa.Workflows.Design.Persistence.EntityFrameworkCore` - EF Core implementation of the design-persistence sub-sub-domain (the only shipped design-persistence provider; the former EF Core implementation was removed by spec 093).
+- `Elsa.Workflows.Design.Persistence.EntityFrameworkCore` - EF Core implementation of the design-persistence sub-sub-domain (the only shipped design-persistence provider; the former Groundwork implementation was removed by ADR 0073).
 
 Impl-to-impl carve-out: implementations across unrelated sub-domains never reference each other. Implementations within the same provider family may reference each other — for example a provider-specific package extending a shared base implementation within the same persistence family. The former `Elsa.Persistence.EFCore.Sqlite` / `Elsa.Persistence.EFCore` pair illustrated this rule but is no longer shipped.
 
@@ -114,8 +114,6 @@ registry.RegisterAll(@event.Converters);
 
 At runtime, `JsonPayloadSerializer` sync code accesses the populated `JsonPayloadConverterRegistry` directly.
 
-The removed `essentials/src/Persistence/EFCore/EXTENSION_POINTS.md` previously documented more examples of this contributor-interface + single-aggregating-handler shape; the path is retained here only as historical provenance.
-
 Legacy state: the historical implementation used `IPayloadSerializerConverterProvider`. Migration to the pattern above is tracked in the Unit A follow-up.
 
 ## Historical feature inheritance example
@@ -134,22 +132,6 @@ PersistenceShellFeatureBase<TDbContext>
 ```
 
 Each level added to or specialised the level above it through compile-time inheritance, never through peer references. The leaf was the activated feature; intermediate levels were abstract.
-
-## Dual-integration smell: Elsa.Http and Elsa.Expressions.JavaScript
-
-Instantiates framework §2.14.
-
-The former Elsa HTTP module directly brought in JavaScript-engine dependencies because some HTTP functionality exposed JavaScript functions that belonged to the HTTP domain.
-
-That violates framework §2.14: a consumption-shape that depends on two external systems is a boundary smell. The JS-functions-in-HTTP code became its own consumption-shape module:
-
-- `Elsa.Http` - HTTP integration.
-- `Elsa.Expressions.JavaScript` - JavaScript expression integration.
-- `Elsa.Http.JavaScript` - consumption-shape that exposes HTTP-specific functions to JavaScript.
-
-Consumers who want HTTP without JavaScript reference only `Elsa.Http`.
-
-Status: resolved in the 2026-05-19 refactor session by extracting `Elsa.Http.JavaScript` under the framework §2.2 secondary-domain naming rule.
 
 ## Adapter pattern: IJavaScriptExecutionContext over Jint
 
@@ -184,25 +166,11 @@ The declarations cluster uses the Contributor kind: contributors receive `IJavaS
 
 The script-evaluation cluster uses PreProcessor/PostProcessor because `OnEvaluatingScript` and `OnScriptEvaluated` are a before/after pair. Both act on the live `IJavaScriptExecutionContext`.
 
-A single feature may implement several of these interfaces, such as `Elsa.Http.JavaScript` implementing both design-time declarations and runtime bindings.
-
-## Elsa.Http.JavaScript naming walkthrough
-
-Instantiates framework §2.2.
-
-The decision was to name the cross-cutting module `Elsa.Http.JavaScript`, not `Elsa.JavaScript.Http`.
-
-The cross-cutting module contributes function declarations and function bindings for HTTP-domain concepts. Those are HTTP models. The JavaScript side ships only consumer machinery.
-
-The model-owning domain wins the prefix: HTTP owns the models and JavaScript is the consumer, so the name is `Elsa.Http.JavaScript`.
-
-The reverse form would force `Elsa.JavaScript` to grow one sub-branch per model-owning domain it exposes to JavaScript. That is the junk-drawer anti-pattern framework §2.2 prevents.
-
 ## Sync contributor pattern: IEntityModelCreatingHandler
 
 Historical example: the earlier first-party EF implementation and these interfaces were removed. This
 section explains the original rationale, not currently available APIs; see the current
-[EF Core Persistence scope](../program-goals/ef-core-persistence.md).
+[EF Core Persistence scope](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/ef-core-persistence.md).
 
 Instantiates framework §2.6.5.
 
@@ -232,7 +200,7 @@ HTTP contributes activities. Activities have both a design-time variant and a ru
 
 ```text
 Elsa.Activities.Design.Core
-Elsa.Activities.Runtime.Core
+Elsa.Activities.Core
 
 Elsa.Http.Activities.Design
   references Elsa.Activities.Design.Core
@@ -240,7 +208,7 @@ Elsa.Http.Activities.Design
   references Elsa.Http
 
 Elsa.Http.Activities.Runtime
-  references Elsa.Activities.Runtime.Core
+  references Elsa.Activities.Core
   references Elsa.Http
 ```
 
@@ -263,7 +231,7 @@ This is not a license to over-elaborate every cross-domain contribution. The thr
 
 Supports Elsa §E2.2. Moved verbatim from Elsa constitution v5.0.0.
 
-**The seam between Design and Runtime is deferred.** The mechanism by which a workflow flows from Design into Runtime for execution — the carrier type, the activity-contract surfacing, the role of publication, the implications for an `ActivityRegistry` — is **not pinned by this constitution**. It is scheduled for the workflow execution seam follow-up and resurfaces when the Runtime refactor begins; current repo-local findings live in [unfinished work](../reports/unfinished-work.md), and planned durable work routes through the shared program-goals planner.
+**The seam between Design and Runtime is deferred.** The mechanism by which a workflow flows from Design into Runtime for execution — the carrier type, the activity-contract surfacing, the role of publication, the implications for an `ActivityRegistry` — is **not pinned by this constitution**. It is scheduled for the workflow execution seam follow-up and resurfaces when the Runtime refactor begins; current repo-local findings live in [unfinished work](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md), and planned durable work routes through the shared program-goals planner.
 
 ### §E2.2.1 Design sub-domain — the designed contract
 
@@ -281,10 +249,10 @@ Packages:
 
 Runtime owns the *runtime representation* of workflow execution and its own dedicated persistence layer, separate from Design.
 
-Packages (the specific runtime contracts and entities remain governed by the workflow execution seam follow-up recorded in [unfinished work](../reports/unfinished-work.md)):
+Packages (the specific runtime contracts and entities remain governed by the workflow execution seam follow-up recorded in [unfinished work](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md)):
 
 - `Elsa.Workflows.Runtime.Core` — runtime contracts and the execution engine.
-- `Elsa.Workflows.Runtime.Api`, `Elsa.Workflows.Runtime.Http`, `Elsa.Workflows.Runtime.JavaScript` — runtime surface modules.
+- `Elsa.Workflows.Runtime.Api`, `Elsa.Workflows.Runtime.Http`, `Elsa.Workflows.Runtime.Api.JavaScript` — runtime surface modules.
 
 Runtime does **not** reference `Elsa.Workflows.Design.Core`, except for the single tracked allow-list exception recorded in §E2.2.
 
@@ -367,7 +335,7 @@ The compatibility surface is **"one-way, one-time"** by design. Mapping details 
 
 Supports Elsa §E2.8. Moved verbatim from Elsa constitution v5.0.0: the full section, including the activity-versioning and Model X reconciliation detail, both still draft or provisional.
 
-**Rule.** If an activity is visible in the design-time picker, it has a persisted catalog entry. The picker / design-time API surface MUST query the catalog store; it MUST NOT enumerate live providers, scan loaded assemblies, or otherwise produce picker entries that have no corresponding `ActivityDefinition` row.
+**Rule.** If an activity is visible in the design-time picker, it has a persisted catalog entry. The picker / design-time API surface MUST query the catalog store; it MUST NOT enumerate live providers, scan loaded assemblies, or otherwise produce picker entries that have no corresponding `ActivityDefinition` row. The engine's built-in intrinsics are the one exception (constitution §E2.8).
 
 **Cross-references:**
 
@@ -376,9 +344,9 @@ Supports Elsa §E2.8. Moved verbatim from Elsa constitution v5.0.0: the full sec
 
 **In scope of this rule (must follow):**
 
-- Every entry the picker can return is a `IActivityDefinition` row, with provenance fields populated (`SourceKind`, `SourceId`, `ProvisionedAt`, `ProvisionedBy`).
+- Every entry the picker can return is a `IActivityDefinition` row, whose versions carry provenance (`SourceKind`, `SourceId`, `CreatedAt`), apart from the intrinsics.
 - Activities contributed from a CLR module, a workflow definition, a JSON file, a script source, etc. all reach the picker through the catalog (the reconciler-with-source-modules pattern; Unit B implementation).
-- Non-CLR activities (Workflow descriptors, script descriptors) are first-class catalog citizens — the descriptor's `Kind` discriminator on each version row is the runtime resolver lookup key (Unit B §E2.6.1-style domain-failure path on unknown kinds).
+- Non-CLR activities (Workflow descriptors, script descriptors) are first-class catalog citizens — each version row carries a provider key, a consumer key and an opaque descriptor payload.
 
 **Out of scope (deferred to a separate policy layer):**
 
@@ -388,15 +356,14 @@ Supports Elsa §E2.8. Moved verbatim from Elsa constitution v5.0.0: the full sec
 
 - `IsBrowsable` on `ActivityDefinition` is **not** the visibility mechanism. It does not exist. Visibility = catalog presence. The "should this row appear in the picker?" question has no per-row toggle; it is structurally derived from catalog membership.
 
-**Activity versioning *(Unit 3 2026-06-04; draft pending ratification)*.** The activity version is an author-controlled **string semantic version (SemVer 2.0.0)**, not an engine-assigned integer. The author owns it: it is sourced from the declaring assembly's version and may be overridden per-activity by a `[Version("…")]` attribute. A CLR assembly-scanning `IActivityReconciliationSource` (in `Elsa.Activities.Design.Reconciliation.Clr`) reads the attribute (falling back to the assembly version) and supplies it as the version when the reconciler calls the source — the same DI-source pattern Unit B established (framework §2.6.1). The scanner reads no UI metadata (no display name, description, category from CLR); the only author-intent attribute it honours beyond `[Version]` is `[Required]` on an input (→ `InputDefinition.IsRequired`). The `[Version]` attribute and the version-resolution contract live in the zero-dep `Elsa.Activities.*.Core` so an author can annotate without a heavy dependency.
+**Activity versioning *(Unit 3 2026-06-04; draft pending ratification)*.** The activity version is an author-controlled **string semantic version (SemVer 2.0.0)**, not an engine-assigned integer. The author owns it: it is sourced from the declaring assembly's version and may be overridden per-activity by a `[Version("…")]` attribute. A CLR assembly-scanning `IActivityReconciliationSource` (in `Elsa.Activities.Design.Reconciliation.Clr`) reads the attribute (falling back to the assembly version) and supplies it as the version when the reconciler calls the source — the same DI-source pattern Unit B established (framework §2.6.1). The source reads the registered `ActivityDescriptor`, including its category, icon, inputs, outputs and version ([detail](../../modules/Activities/src/Design/Reconciliation/Clr/README.md)). The `[Version]` attribute and the version-resolution contract live in the zero-dep `Elsa.Activities.*.Core` so an author can annotate without a heavy dependency.
 
-**Reconciliation policy — Model X *(Unit C 2026-05-28; pending 2026-06-01 architecture review)*.** The activity catalog is reconciled from trusted sources at creation time only. There is **no operational sibling entity**, no `LastSeenAt` heartbeat, no `IsStale` drift flag, no `RemovedAt` source-disappearance tracking. The immutable content hash for a version lives directly on `IActivityDefinitionVersion.Hash` and is the basis of the duplicate-detection path:
+**Reconciliation policy — Model X *(Unit C 2026-05-28; pending 2026-06-01 architecture review)*.** The activity catalog is reconciled from trusted sources at creation time only. There is **no operational sibling entity**, no `LastSeenAt` heartbeat, no `IsStale` drift flag, no `RemovedAt` source-disappearance tracking. The immutable hash of a version, which covers its contract, lives directly on `IActivityDefinitionVersion.Hash` and is the basis of the duplicate-detection path:
 
 - Lookup by `(DefinitionId, Version)`, **build-metadata-insensitive**: the match is on the normalised SemVer sort key (`SemVer.ToSortKey` — a zero-padded comparable form that excludes build metadata), so `1.0.0` and `1.0.0+build` resolve as the same logical version. If absent → create with immutable provenance.
-- If present and the hash difference is build-metadata only → skip and log.
-- If present and the only content difference is input `tier` → the one pre-GA exception: reconciliation rewrites `Hash` and `InputsSource` in place with a compare-and-swap on the expected old hash, stamping a new `ConcurrencyToken` and `LastModifiedAt` (see [Content authority](../glossary/elsa.md)).
-- If present and any other hash difference → throw `ActivityVersionHashMismatchException` (the source is broken — same identity, different content).
-- If present and hash matches → skip or throw per the reconciliation source's duplicate-handling configuration.
+- If present with another hash → throw `ActivityVersionHashMismatchException` (the source is broken — same identity, different contract).
+- If present with the same hash but another presentation (labels, help texts, editors, options, icon, palette hints) → store that presentation in place, unless it comes from an older build than the stored one ([ADR 0107](../adr/0107-an-activity-version-fixes-its-contract-not-its-wording.md)).
+- Otherwise → skip or throw per the reconciliation source's duplicate-handling configuration.
 
 "Latest version" / ordering queries sort by the same SemVer sort key descending (a release sorts above its prereleases); there is no integer ordering. Source disappearance is intentionally not tracked at the entity layer; versions are never deleted. Context-aware visibility (tenant / role / feature-flag) is a separate policy layer that filters the catalog for a given context; it is not a reconciliation concern. This codification is **provisional** pending architecture-review ratification.
 
@@ -431,7 +398,7 @@ Members that are NOT authored content live elsewhere. Categories explicitly excl
 - **Search / listing-projection types.** Listing views, dashboard projections, full-text indexes. Derived read models (see §E2.9.3); never fields on State.
 - **Security / ownership types.** Tenant ownership, permission grants, audit-of-author identifiers. Carried by ambient `TenantEntity` columns and a separate security model; not authored content.
 - **Designer layout metadata.** Canvas positions, sizes, visual node grouping, designer-only annotations. Owned by the sibling entities `WorkflowDefinitionVersionLayout` / `WorkflowDefinitionDraftLayout` (Unit C FR-006), unified by `IWorkflowDefinitionLayout` (FR-007); never nested into `ActivityNode` and never reachable through `WorkflowDefinitionState`.
-- **Validation errors.** Owned by the sibling entity `WorkflowDefinitionDraftValidation` (Unit C FR-021) — derived from State, not part of it.
+- **Validation errors.** Derived from State on demand and never persisted.
 
 A property newly proposed for `WorkflowDefinitionState` whose category is genuinely ambiguous between authored content and one of these out-of-State categories surfaces as an architecture-meeting escalation; resolution is constitutional (amend this section), not silent.
 
@@ -452,11 +419,11 @@ The in-State / out-of-State boundary is enforced by:
 1. **The XML documentation header** on the `WorkflowDefinitionState` record (Unit C FR-003), quoting the scope and pointing at this section.
 2. **PR review discipline** against this constitutional rule — reviewers reject creep.
 
-Automated compile-/build-time enforcement (scope-policy static analyser) is **deferred to a future *Code Analysers* epic** that approaches the platform's static analysis as a unified bundle, rather than shipping ad-hoc per-rule micro-validators. The list of categories in §E2.9.2 will inform the eventual analyser when that epic opens; current repo-local findings live in [unfinished work](../reports/unfinished-work.md), and planned durable work routes through the shared program-goals planner.
+Automated compile-/build-time enforcement (scope-policy static analyser) is **deferred to a future *Code Analysers* epic** that approaches the platform's static analysis as a unified bundle, rather than shipping ad-hoc per-rule micro-validators. The list of categories in §E2.9.2 will inform the eventual analyser when that epic opens; current repo-local findings live in [unfinished work](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md), and planned durable work routes through the shared program-goals planner.
 
 ### §E2.9.5 Reconciliation policy applies here too
 
-`WorkflowDefinition` / `WorkflowDefinitionVersion` / `WorkflowDefinitionDraft` reconciliation follows **Model X** — the same immutable-provenance, skip-or-throw-with-hash-safety-net policy codified for the activity catalog at the end of §E2.8. No per-pass mutating fields (no `LastSeenAt`, no `IsStale`, no `RemovedAt`) live on any workflow-design entity; reconciliation is transactional at creation time only. Where the provenance fields (`SourceKind` / `SourceId` / `SourceVersion` / `ProvisioningHash` / `ProvisionedAt` / `ProvisionedBy`) ultimately live on workflow-design entities is Unit D's allocation pass; Unit C codifies the policy and leaves the field allocation to Unit D.
+`WorkflowDefinition` / `WorkflowDefinitionVersion` / `WorkflowDefinitionDraft` reconciliation follows **Model X** — the same immutable-provenance, skip-or-throw-with-hash-safety-net policy codified for the activity catalog at the end of §E2.8. No per-pass mutating fields (no `LastSeenAt`, no `IsStale`, no `RemovedAt`) live on any workflow-design entity; reconciliation is transactional at creation time only. Where the provenance fields (`SourceKind` / `SourceId` / `SourceVersion` / `ProvisioningHash` / `CreatedAt`) ultimately live on workflow-design entities is Unit D's allocation pass; Unit C codifies the policy and leaves the field allocation to Unit D.
 
 ### §E2.9.6 Status
 
@@ -466,10 +433,9 @@ Automated compile-/build-time enforcement (scope-policy static analyser) is **de
 
 ### §E2.9.7 Draft-mutation command surface *(Unit 2 2026-06-03; provisional, pending architecture-review ratification)*
 
-The canonical command surface for **mutating** a `WorkflowDefinitionDraft` is a **single coarse, diff-based command** — `IUpdateDraftCommand` — not a family of granular per-concept mutation commands.
+The canonical command surface for **mutating** a `WorkflowDefinitionDraft` is a **single coarse, full-state command** — `IUpdateDraftCommand` — not a family of granular per-concept mutation commands.
 
-- **One mutation command.** `IUpdateDraftCommand.Execute(UpdateDraftRequest)` accepts the **complete desired** `WorkflowDefinitionState` (+ its layout sibling, carried beside State per §E2.9.2 — never inside it). Full-state-always: there is no patch API. Inside the per-Draft distributed lock (`workflow-draft:{DraftId}`) it loads the stored state, wholesale-assigns the desired state (last-writer-wins — no version check), **diffs** stored vs desired per concept (Variables/Inputs/Outputs by `ReferenceKey`, Activities and layout by `NodeId`, activity I/O by (`NodeId`,`ReferenceKey`), connections by endpoint tuple), runs the in-lock validation gate, persists atomically, then publishes **one event per detected difference**.
-- **The event surface is preserved, not collapsed.** The diff emits the same 20 per-concept mutation events the former granular commands published (catalogued in the Events section of `Elsa.Workflows.Design.Api/EXTENSION_POINTS.md`); their *types* and catalog headings are unchanged — only the publication site moved onto `IUpdateDraftCommand`. This keeps the event-sourcing seam open for a later event-sourcing unit (Unit H): subscribers observe the per-diff stream regardless of whether the mutation arrived via 20 commands or one.
+- **One mutation command.** `IUpdateDraftCommand.Execute(UpdateDraftRequest)` accepts the **complete desired** `WorkflowDefinitionState` (+ its layout sibling, carried beside State per §E2.9.2 — never inside it). Full-state-always: there is no patch API. Inside the per-Draft distributed lock (`workflow-draft:{DraftId}`) it loads the stored state, wholesale-assigns the desired state (last-writer-wins unless the request carries `ExpectedRevision`, which must match), runs the in-lock validation gate and persists atomically, then publishes `DraftValidated`; no per-concept diff is computed.
 - **Lifecycle commands remain distinct.** `ICreateDraftCommand`, `ICloneDraftFromVersionCommand`, `IDiscardDraftCommand`, and `IPromoteDraftToVersionCommand` are **not** mutations of an existing Draft's content and stay as separate commands with their own lifecycle events (`DraftCreated`, `DraftDiscarded`). `IUpdateDraftCommand` emits none of these.
 - **One origination event, not two.** A cloned Draft and a fresh Draft share the single origination event `DraftCreated`; there is **no** separate `DraftClonedFromVersion`. `ICloneDraftFromVersionCommand` delegates to `ICreateDraftCommand` (the single origination path), and clone-vs-fresh is distinguished solely by the immutable optional `WorkflowDefinitionDraft.SourceVersionId` — a plain provenance column (no navigation property) surfaced on `DraftCreated.SourceVersionId` (`null` for a fresh Draft).
 - **Reads route through the named read ports.** Commands that only read (no change tracking) — e.g. `ICloneDraftFromVersionCommand` loading the source Version + layout — use the named per-aggregate read ports (`IWorkflowDefinitionVersionStore`, `IWorkflowDefinitionVersionLayoutStore`, …). Provider adapters own query execution and any read-side hydration; a command opens its own tracked context only when it queries, mutates, and saves the *same* entity.
@@ -477,9 +443,9 @@ The canonical command surface for **mutating** a `WorkflowDefinitionDraft` is a 
 
 This supersedes Unit C's Phase-7 granular-command surface for Draft mutation. The framework-level CQS separation remains unaffected — this rule narrows only the **Draft-mutation** surface within the Design domain.
 
-**Status:** Provisional pending architecture-review ratification. Current repo-local findings live in [unfinished work](../reports/unfinished-work.md), and planned durable work routes through the shared program-goals planner.
+**Status:** Provisional pending architecture-review ratification. Current repo-local findings live in [unfinished work](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md), and planned durable work routes through the shared program-goals planner.
 
-**Cross-references:** §E2.9.1/§E2.9.2 (what State carries — the diff operates over exactly those in-scope fields, layout stays beside State); §E2.6.6 (Sequential vs Background delivery strategies the command uses for the gate vs the per-diff stream).
+**Cross-references:** §E2.9.1/§E2.9.2 (what State carries — the command assigns exactly those in-scope fields, layout stays beside State); §E2.6.6 (Sequential vs Background delivery strategies the command uses for the gate).
 
 ## Elsa packaging
 
@@ -489,4 +455,4 @@ Supports Elsa §E5. Moved verbatim from Elsa constitution v5.0.0. The two-versio
 
 **Reversibility.** If, e.g., `Elsa.Serialization.Newtonsoft` and `Elsa.Serialization.SystemText` become demanded by applications outside Elsa, they could graduate into separately published features that Elsa's other features pull in via NuGet. The packaging is reversible per framework §2.16 (refactor-cost test) — preserving NuGet identity insulates consumers from the restructuring.
 
-**Minimum project size (framework §2.16.1 — Elsa interpretive note).** Elsa's tree intentionally contains many sub-100-LoC projects; the 2026-07-04 audit ([MD-5 amendment report](../reports/elsa-4-w21-md5-minimum-project-size-amendment.md)) found all 13 of them exempt under the §2.16.1 exemption test, so the guidance ratifies the current shape rather than triggering a merge campaign. An exemption permits a small project; it does not require one: the 2026-09 maintainability pass merged eight of them into their parents where no dependency-direction or packaging reason held them apart. Worked examples per exception class: contracts-only `.Core` seams (`Elsa.Locking.Core`, `Elsa.Caching.Core`), primitives projects (`Elsa.Primitives.Hosting`), provider leaves (`Elsa.Locking.FileSystem`), the §E2.7 migration boundary, Layer-2 helpers (`Elsa.Serialization.Newtonsoft`), and independently-composable `[ShellFeature]` units / cross-domain contribution seams (`Elsa.Http.JavaScript`). The migration-boundary class currently has no live example: the audit's example, `Elsa3.Activities.Design.Import`, measured 56 lines then and has since grown past two thousand, so it no longer needs the exemption, and no Elsa 3 project is under the threshold today. The class stays valid for future boundary projects. New sub-100-LoC projects that fit none of the six classes need the one-sentence justification of §2.16.1.
+**Project boundaries (framework §2.16.1).** A provider project can keep a dependency out of a consumer's install. A separate migration adapter can keep the import library independent of publishing. Demonstrate the dependency, activation, packaging or test isolation that a split protects. Fold forwarding projects into their owner when the boundary serves no consumer. Line count alone decides neither case.

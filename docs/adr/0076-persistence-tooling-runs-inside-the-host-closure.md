@@ -1,9 +1,9 @@
 ---
 status: accepted
 date: 2026-09-19
-amended: 2026-12-23
+amended: 2026-12-24
 decision_context: Design of issue #1861, owner decisions taken during the design session on 2026-09-19.
-amendment_context: 2026-09-29, decided by Sipke Schoorstra on #2093 and delivered by #2151 — Elsa.Foundation.Host may carry EF Core, the four provider engines and the EF cluster membership provider in its host closure, for cluster membership only; features still arrive from feeds. 2026-10-01, delivered by #2191 on the direction of its program, #2203, to keep the key store in the platform's shared EF persistence, and awaiting acceptance by Sipke Schoorstra on its pull request — Elsa.Foundation.Host may also carry the EF Data Protection key store in its host closure, composed on the host container like membership; features still arrive from feeds. 2026-10-10, ADR 0080 D4 deletes the obsolete SecretsEntityFrameworkCore MigratePolicy property that D8 kept for one release (#2566). 2026-12-23, decided by Sipke Schoorstra on #2570 and accepted on #7080 — for apps that embed Elsa, the worker may run the app's own setup and take the connection from the app's configuration.
+amendment_context: 2026-09-29, decided by Sipke Schoorstra on #2093 and delivered by #2151 — Elsa.Foundation.Host may carry EF Core, the four provider engines and the EF cluster membership provider in its host closure, for cluster membership only; features still arrive from feeds. 2026-10-01, delivered by #2191 on the direction of its program, #2203, to keep the key store in the platform's shared EF persistence, and awaiting acceptance by Sipke Schoorstra on its pull request — Elsa.Foundation.Host may also carry the EF Data Protection key store in its host closure, composed on the host container like membership; features still arrive from feeds. 2026-10-10, ADR 0080 D4 deletes the obsolete SecretsEntityFrameworkCore MigratePolicy property that D8 kept for one release (#2566). 2026-12-24, decided by Sipke Schoorstra on #2570 — an app that embeds Elsa applies its own migrations; this replaces the amendment of 2026-12-23, which let the worker run such an app's setup and was never built.
 ---
 
 > **Amended by [ADR 0080 D4](0080-elsa-4-simplification-decisions.md#d4--pre-ga-cleanup)** (2026-10-10). The obsolete `SecretsEntityFrameworkCore:MigratePolicy` property that D8 keeps for one release, refusing a configured value, is deleted by #2566 because nothing has shipped. A shell that still sets the key now has it ignored and falls back to the host-wide `Elsa:Persistence:EntityFramework:Migrate:Policy`.
@@ -15,7 +15,7 @@ out-of-process worker, the `[EfModule]` descriptor, and the two-gate activation 
 implemented in slices 1 to 10 of issue #1861, merged 2026-09-20 and 2026-09-21; the optional slice 11
 stays open.
 
-The original decision belonged to none/free-flow. [EF Core Persistence](../program-goals/ef-core-persistence.md)
+The original decision belonged to none/free-flow. [EF Core Persistence](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/ef-core-persistence.md)
 was complete as of 2026-09-16 and is not reopened here. The 2026-09-23 resource-verification extension
 belongs to [Runtime Composition & Configuration](../program-goals/feature-composition-readiness.md),
 the program that subsequently expanded the former Feature Composition Readiness bucket, through
@@ -24,7 +24,7 @@ specification #1967 under program [#1959](https://github.com/elsa-workflows/elsa
 Tracking:
 
 - [#1861](https://github.com/elsa-workflows/elsa-foundation/issues/1861)
-- [Spec 171](../../specs/171-persistence-script-cli/spec.md)
+- [Spec 171](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/171-persistence-script-cli/spec.md)
 - related: [#1667](https://github.com/elsa-workflows/elsa-foundation/issues/1667), the epic that
   delivered the shared EF foundation and independent module migrations; [#1629](https://github.com/elsa-workflows/elsa-foundation/issues/1629),
   the Secrets EF pilot phase that delivered runtime and CI/CD migration modes
@@ -33,7 +33,7 @@ Tracking:
   design-time tooling catalog); and [#1669](https://github.com/elsa-workflows/elsa-foundation/issues/1669),
   the spike that proved the four-provider lifecycle and isolation.
 
-[ADR 0072](0072-ef-first-relational-persistence-with-provider-derived-contexts.md) D6 established
+[ADR 0072](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0072-ef-first-relational-persistence-with-provider-derived-contexts.md) D6 established
 that AutoMigrate, Validate, and out-of-process apply share one compiled migration artifact set; this
 decision keeps that invariant for the new tool instead of adding a second artifact format. [ADR
 0073](0073-ef-core-is-the-only-first-party-persistence-family.md) D6 named out-of-process apply and
@@ -82,22 +82,22 @@ longer describes the host. Features still arrive from feeds: no EF module, EF fe
   amended 2026-09-27; spec 183, Q20), the same reason D9 gives for the activation guard. The provider joins while the
   host starts, and binds its engine in the default load context, so neither it nor that engine can wait for a package.
   That is why the host carries all four engines: the membership table lives in whichever database the operator selects.
-- **One copy of what it carries.** A feed-loaded EF module binds the host's `Elsa.Persistence.EntityFramework` and EF
+- **One copy of what it carries.** A feed-loaded EF module binds the host's `Elsa.Persistence.EntityFrameworkCore` and EF
   Core, never copies of its own. D1 is the reason: the worker calls into "the host's own"
-  `Elsa.Persistence.EntityFramework`, whose `EfModuleCatalog.Discover` matches `[EfModule]` by attribute type, so on a
+  `Elsa.Persistence.EntityFrameworkCore`, whose `EfModuleCatalog.Discover` matches `[EfModule]` by attribute type, so on a
   host that now carries its own copy, a module bound to a private one would be invisible to `dotnet elsa persistence`. A
   second EF Core would also bring a second engine closure into the process. The host therefore lists those assemblies
-  under `Nuplane:Loading:SharedAssemblies`, and declares EF Core, Abstractions and Relational under
+  under `Nuplane:Loading:SharedAssemblies`, and declares EF Core, Abstractions, Relational and the engines under
   `Nuplane:HostProvidedPackages` in every build (their versions are real in a source build too) and
-  `Elsa.Persistence.EntityFramework` in a build with computed versions, the source build exempting it as it exempts
+  `Elsa.Persistence.EntityFrameworkCore` in a build with computed versions, the source build exempting it as it exempts
   every Elsa share. What keeps it to one copy today is that Nuplane never acquires a declared or `deps.json`-satisfied
   dependency, so a module's package graph holds none of them and resolves each from the host; a module that needs a
   newer EF Core is refused at reconciliation (`host-version-unsatisfied`) instead.
-- **What is not shared: the engines.** No module references one. `EfRelationalProviderBinding` binds it by name through
-  the host's `Elsa.Persistence.EntityFramework`, so it binds the host's. The `ef-provider` capability still has to be
-  selected, because Nuplane refuses a module that declares it while nothing selects it. The package the selection
-  injects is acquired as a root; for SQLite it carries no assembly, and for the other three its assembly is loaded into
-  the module's graph unused, its dependencies being the host's.
+- **The engines are shared too.** `EfRelationalProviderBinding` binds an engine by name through the host's
+  `Elsa.Persistence.EntityFrameworkCore`, so it binds the host's, and the workflow engine's packages reference the engines
+  directly, so they must see the same copy. The `ef-provider` capability still has to be selected, because Nuplane
+  refuses a module that declares it while nothing selects it. The package the selection injects is acquired as a root,
+  but its copy of the engine assembly is skipped.
 - **Where Nuplane enforces it.** Since Nuplane `0.0.11-preview.94`
   ([#2150](https://github.com/elsa-workflows/elsa-foundation/issues/2150)) a share entry is honoured inside a
   host-integrated package graph too: a package's own copy of a shared assembly is skipped, whether it arrived as a
@@ -105,10 +105,10 @@ longer describes the host. Features still arrive from feeds: no EF module, EF fe
   `MajorVersion` is the line's major because every Elsa assembly's `AssemblyVersion` is (ADR 0067, amended 2026-09-29),
   and `SharedAssemblyMajorVersionGuardTests` holds each entry to the assembly the host really carries. A share the host
   has no copy of refuses the package graph, so both hosts' entries are held to being carried. In a source build the #1144
-  exemption still leaves `Elsa.Persistence.EntityFramework` undeclared, so a newer module binds the host's older dev
+  exemption still leaves `Elsa.Persistence.EntityFrameworkCore` undeclared, so a newer module binds the host's older dev
   copy, as every exempted Elsa share already does.
 - **Nothing else changes.** D1's worker still runs on the host's own closure, which for this host now includes
-  `Elsa.Persistence.EntityFramework`; D9's guard is still not composed on this host.
+  `Elsa.Persistence.EntityFrameworkCore`; D9's guard is still not composed on this host.
   `EfCoreDependencyGuardTests` admits the host with a reviewed closure of its own: EF Core, Abstractions, Analyzers and
   Relational, and the four engines, with no design-time or in-memory package and no vendor EF store.
   `SharedAssemblyClosureGuardTests` requires it to share that closure under the token and major it carries.
@@ -148,23 +148,48 @@ its behavior assembly arrive from the package feed. The host shares the vendor's
 assemblies and the IdentityModel token contracts they expose. A loaded feature resolves the same managers,
 options and signing-key types as the host's EF store.
 
-## Amended — 2026-12-23: the worker may run an embedded app's own setup
+## Amended — 2026-12-24: an embedded app applies its own migrations
 
-Sipke Schoorstra [approved the direction](https://github.com/elsa-workflows/elsa-foundation/issues/2570#issuecomment-7993939863) on [#2570](https://github.com/elsa-workflows/elsa-foundation/issues/2570).
-He accepted this wording on [#7080](https://github.com/elsa-workflows/elsa-foundation/pull/7080). Nothing here is implemented yet. It applies only when the operator explicitly
-selects the [app setup context](../../specs/173-shared-persistence/contracts/tooling.md#app-setup-context) for an app that embeds Elsa.
+Sipke Schoorstra [decided this](https://github.com/elsa-workflows/elsa-foundation/issues/2570#issuecomment-8037286586) on [#2570](https://github.com/elsa-workflows/elsa-foundation/issues/2570).
+An app that embeds Elsa runs its own executable once with a switch, which calls `MigrateElsaAsync`, and exits. The
+[embedded preset](../plans/add-elsa-embedded-preset.md#migrations-from-ci) describes the behavior.
 
-- **D1: the worker may run the app's entry point.** It stops as soon as the host is built and reads the Elsa selection
-  from it. No hosted service, web server or shell starts. The worker still runs out of process in the host's closure.
-- **D7: the connection may come from the app's own configuration.** An embedded app already names its database in code or
-  configuration, so asking for the same value again would only let the two disagree. In this mode the app's effective
-  connection is the one used, and there is no second value to compare it with. It never travels in a process argument or appears in output.
-- **D1 and D4: the command also covers the workflow engine's own tables.** `apply` creates them and `validate` checks them.
-- **Nothing else changes.** Workbench and every other host keep D7's environment variable or stdin input, the strict
-  comparison and the declaration check.
+- **The tool stays as decided here** for modular hosts, whose modules arrive as packages, and for SQL scripts. It does not read an
+  embedded app's setup, and D7's connection input has no exception.
+- **Both routes apply the same compiled migrations through `EfDatabaseMigrator`**, with the same refusals and the same lock.
+- **It replaces the amendment of 2026-12-23**, in which the worker ran the app's entry point up to the built host. That was never built.
 
-Reason: the tool cannot otherwise see provider and database choices made in code. A declaration that repeats them would have
-to reach the right executable exactly once, and could not know whether a setting switches Elsa on.
+Reason: only the app knows the providers, databases and modules it chose in code. Letting the app migrate needs no tool, no declaration
+and no second place to state the connection.
+
+## Amended — 2026-12-27: standardize the EF Core library names
+
+The [GA naming decision](https://github.com/elsa-workflows/elsa-foundation/issues/2559#issuecomment-8117429503)
+names the shared persistence library `Elsa.Persistence.EntityFrameworkCore` and the D9 adapter
+`Elsa.Modularity.EntityFrameworkCore`. Foundation shares and, with computed versions, declares the renamed
+persistence package. Build feed modules with the same package identity so discovery sees the host's
+`EfModuleAttribute` type.
+
+Foundation uses Nuplane's pre-load activation gate to refuse package graphs carrying the old persistence
+package or runtime assemblies built against its identity. The historical preview archives need their
+matching preview host. Use an image built from one
+checkout, such as the [local Essentials recipe](../../docker/profiles/README.md#build-essentials-from-your-checkout),
+to exercise the renamed host and packages together before a matching feed is published.
+
+The worker still invokes the same versioned tooling protocol. When a published preview host pins the previous
+persistence assembly in its dependency file, the worker addresses that host's own entry point using its original
+namespace. A closure carrying both identities is refused before module discovery.
+
+## Amended — 2026-12-29: the token store is an EF module of the tool
+
+The host-owned OpenIddict token store is declared as the EF module `Identity.OpenIddict`. It follows the host's migration
+policy and `dotnet elsa persistence` finds it like any other module. Its own `AutoMigrate` setting is gone.
+
+Reason: the store migrated itself whatever the policy said, so a Production host needed an account that may create tables,
+and a pipeline could not prepare the store with the tool.
+
+Its tables stay in the schema `Identity`. The migrations name that schema, so the declaration carries it as `FixedSchema`,
+which wins over the host's schema and `--schema`.
 
 ## Context
 
@@ -335,7 +360,7 @@ already runs on the host's own runtimeconfig; RID-specific assets follow the wor
 identifier. A state read that races a host write (`IOException` or `JsonException`) is retried a
 bounded number of times and then exits 3. The worker's one call into product code is a frozen entry
 point, reflectively invoked in the host's own
-`Elsa.Persistence.EntityFramework`: `Tooling.EfToolingHost.RunAsync(Stream request, Stream response)`
+`Elsa.Persistence.EntityFrameworkCore`: `Tooling.EfToolingHost.RunAsync(Stream request, Stream response)`
 (proposed), taking versioned JSON on stdin.
 
 Reason: a worker that resolved assemblies its own way would bind a provider through a different
@@ -346,7 +371,7 @@ visible only through Nuplane's own `Default.Resolving` hook, not the default loa
 scan finds nothing to flag for either project, and neither needs an admission record or a place in
 `AllowedEfConsumers` — which licenses *hosts* to carry EF, provider engines included
 (`EfCoreDependencyGuardTests.cs:20-38`), not how a module project is admitted. `EfToolingHost` itself
-lives inside `Elsa.Persistence.EntityFramework`, a project the guard already admits through the
+lives inside `Elsa.Persistence.EntityFrameworkCore`, a project the guard already admits through the
 `Adr0072SecretsEfPilot` record (`EfCoreDependencyGuardTests.cs:718,731`); that record's expected
 package set for the project — EF Core, Abstractions, Analyzers, and Relational only — does not need
 to grow, because the entry point needs only `IMigrator`, `IMigrationsAssembly`, and
@@ -357,7 +382,7 @@ Resolution failures exit 3 before any file is written, in five cases: the provid
 neither the host's deps file nor the active package set, and the message reuses
 `EfRelationalProviderBinding.DescribeBindingFailure(provider)` (`EfRelationalProviderBinding.cs:86`),
 names where the tool looked, and ends "No other provider was tried."; the host pins an
-`Elsa.Persistence.EntityFramework` older than the release that adds `EfToolingHost`, and the message
+`Elsa.Persistence.EntityFrameworkCore` older than the release that adds `EfToolingHost`, and the message
 names both the pinned version and the version required; the host directory has neither a
 `.runtimeconfig.json` nor a `.deps.json` — a single-file or self-contained publish — and the message
 names both required files; two versions of one assembly exist with nothing to choose between them,
@@ -578,9 +603,9 @@ those contexts. Neither connection value, a connection hash, raw paths, configur
 nor underlying exception details may appear in exported evidence. Strict equality intentionally does not
 infer equivalence for differently formatted strings or separate migration credentials. Concrete
 context transport, redacted failures and compatibility gates are specified and reviewed under
-[specification 173](../../specs/173-shared-persistence/decisions/tooling-target-verification.md)
-and its [configuration-context contract](../../specs/173-shared-persistence/decisions/tooling-configuration-context.md).
-The specification contracts passed integrated design review on 2026-09-23; publication and implementation evidence remain pending. The legacy connection-input contract remains as
+[specification 173](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/173-shared-persistence/decisions/tooling-target-verification.md)
+and its [configuration-context contract](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/173-shared-persistence/decisions/tooling-configuration-context.md).
+The specification contracts passed integrated design review on 2026-09-23; implementation was merged later. The legacy connection-input contract remains as
 stated above.
 
 ### D8 — Post-migration actions are declared, audited at startup, and never auto-run
@@ -592,7 +617,8 @@ one reports as required, migration fails closed and the error names `dotnet elsa
 post-migrate`. The action itself never runs automatically. `SecretsProjectionReindex` (proposed),
 wrapping `SecretsProjectionContract`, is the first instance; `SecretsEfMigrationHostedService` and the
 Secrets-only `MigratePolicy` setting are retired, because the seam this decision adds is general
-rather than Secrets-specific.
+rather than Secrets-specific. That first action was removed before 4.0, because every 4.0 database is
+created from the current schema; the seam stays for later versions.
 
 `SecretsEntityFrameworkCoreFeature.MigratePolicy` (`:54`) is a per-feature setting independent of the
 host-wide `Elsa:Persistence:EntityFramework:Migrate:Policy` (`EfMigrateOptions.SectionName`).
@@ -661,8 +687,7 @@ placeholder a client submitted. A guard must never put a connection string in a 
 log line; only the feature name, the module name, and the policy may appear there. Under `Validate`,
 a guard that cannot open the database or read its history table treats every migration as pending and
 refuses — fail closed, naming the feature and the module and saying the database could not be
-reached, never the connection itself. Under `AutoMigrate` the guard does not open the database at all
-and passes, except that a provider engine that cannot bind is still a refusal regardless of policy,
+reached, never the connection itself. Under `AutoMigrate` the guard still opens the database to read the finalization record and check contracting migrations (amended). A record table that does not exist yet passes. It refuses a database or record it cannot read, a connection or schema it cannot resolve, a finalized version this host cannot read and a withheld contracting migration. A provider engine that cannot bind is a refusal regardless of policy,
 exactly like D1's resolution failures (`EfRelationalProviderBinding.DescribeBindingFailure`).
 
 A mapped feature with no `Provider` or connection of its own —
@@ -679,7 +704,7 @@ module can be enabled today against a database whose schema it has never migrate
 direction is what places the pieces where they are: `Elsa.Modularity.Core` stays free of EF, so the
 contract lives there; `Elsa.Modularity.Nuplane` also stays free of EF, so the implementation cannot
 live there either; the new adapter project references `Elsa.Modularity.Core` plus
-`Elsa.Persistence.EntityFramework` — EF Core and Relational only, no provider engine — which is
+`Elsa.Persistence.EntityFrameworkCore` — EF Core and Relational only, no provider engine — which is
 exactly the reference set a guard that reads `[EfModule]` descriptors and asks EF whether migrations
 are pending needs. Composition order is the other half: the guard has to already be registered before
 any EF feature enables, which an EF-feature-owned registration cannot guarantee (Rejected, below).
@@ -861,14 +886,14 @@ Costs and risks:
   design-time factories Secrets is missing today — SQLite, SQL Server, and PostgreSQL, beside its
   existing MySQL-only line (`ModuleDesignTimeFactories.cs:41`) — are added, so Secrets stops being the
   one module the shared catalog treats differently.
-- The proposed `Elsa.Modularity.EntityFramework` adapter needs a new admission record of its own in
+- The proposed `Elsa.Modularity.EntityFrameworkCore` adapter needs a new admission record of its own in
   `EfCoreDependencyGuardTests` — a `SurfacePathPrefixes` entry plus an `ExpectedEfPackagesByProject`
   set restricted to EF Core and Relational, no provider engine — the same shape as the existing
   `Adr0072SecretsEfPilot` and `Adr0073*` records (`EfCoreDependencyGuardTests.cs:675-690,718-788`). It
   must not be added to `AllowedEfConsumers` (`EfCoreDependencyGuardTests.cs:20`), which licenses
   *hosts* to carry EF including every provider engine (`:21-38`) and would wrongly license the adapter
   to do the same. `dotnet-elsa` and its worker resolve no EF package at all, so neither needs a record
-  or an allowlist entry. `Elsa.Persistence.EntityFramework`, which hosts `EfToolingHost`, is already
+  or an allowlist entry. `Elsa.Persistence.EntityFrameworkCore`, which hosts `EfToolingHost`, is already
   admitted by `Adr0072SecretsEfPilot` (`:718,731`); its expected package set for that project — EF
   Core, Abstractions, Analyzers, and Relational only — must not grow, because the entry point needs
   only `IMigrator`, `IMigrationsAssembly`, and `IHistoryRepository`, all in
@@ -913,7 +938,9 @@ Costs and risks:
 | 2026-09-21 | ADR 0076 accepted; design implemented | Elsa slices 1–10 merged (PRs 1896, 1905, 1906, 1907, 1908, 1909, 1911, 1912, 1915, 1920); the Elsa `Directory.Packages.props` pin bump to `0.0.11-preview.83` merged as PR 1903 (tracked by [#1893](https://github.com/elsa-workflows/elsa-foundation/issues/1893)); the optional slice 11 ([#1881](https://github.com/elsa-workflows/elsa-foundation/issues/1881)) and research item R5 (spec 171 research.md) remain open. |
 | 2026-09-22 | Slice 11 delivered | The upstream generator change (elsa-workflows/elsa-specifications#1, PR 2) published `Elsa.Specifications.PackageManifest.Generator` `0.0.1-preview.8`, adding the source-included `ManifestExtensionAttribute`; every module assembly's `[EfModule]` name is now mirrored by a sibling `[ManifestExtension("efModules", name)]`, so `elsa-package.json` lists a module's EF module name(s) under `extensions.efModules` (a plain string for one declaration, a sorted array for two or more) without hand-editing. `EfModuleDescriptorTests` guards the two declarations against drift. Research item R5 (spec 171 research.md) remains open. |
 | 2026-09-22 | R5 resolved; D10 gains one opt-in exception | The owner decided on 2026-09-21 that the tool may touch the network when, and only when, the operator asks it to. Delivered as `--restore` ([#1927](https://github.com/elsa-workflows/elsa-foundation/issues/1927), spec 171 FR-083 to FR-086): off by default and implied by nothing, acting only on a host that records no package set, single-point pins only, feeds with credentials refused by name, and Nuplane's store lock as the only running-host detection. It builds on `NuplaneRestore` (valence-works/nuplane#82), released as `0.0.11-preview.84` and pinned in Elsa by PR 1932 — so D12's rule held again: the host-free "reconcile, do not load" entry point was filed and fixed upstream rather than composed in Elsa, where it would have meant encoding six pieces of Nuplane's internals. No decision is changed; D10's implicit-restore rejection stands, and its write-set prose is narrowed to what `e49642e` actually does (cleanup deletes nothing). Slice 11 ([#1881](https://github.com/elsa-workflows/elsa-foundation/issues/1881)) was delivered the same day as PR 1934. |
-| 2026-09-22 | U5 delivered; D4 gains one more agreement input | The owner decided on 2026-09-22 to deliver U5 (valence-works/nuplane#77) end to end. Upstream landed through #87–#90 and published as `0.0.11-preview.91`: a schema-2 `nuplane.json` `capabilities` section, `Nuplane:Capabilities:<name>` selection, a desired-state contributor that turns a selected option into a root with `SourceName = capability:<name>=<option>`, and the `capability-*` refusal stages. The Elsa consumer is [#1936](https://github.com/elsa-workflows/elsa-foundation/issues/1936) through [#1937](https://github.com/elsa-workflows/elsa-foundation/issues/1937) (pin bump, PR 1953), [#1938](https://github.com/elsa-workflows/elsa-foundation/issues/1938) (every EF module package declares `ef-provider`, PR 1954) and [#1939](https://github.com/elsa-workflows/elsa-foundation/issues/1939) (the host and CLI consume it), specified in [spec 172](../../specs/172-engine-capability-declaration/spec.md). **D5 is narrowed for a disagreeing capability selection; nothing else changes.** D5's exit-2 SQLite-script refusal still stands for every host that selects no engine, or selects one containing `Sqlite`; a host whose closure selects another engine is refused for the disagreement instead (exit 3), because it was never a SQLite host. D4 gains one more offender source rather than a new rule: the engine the host's package closure selects is compared with `--provider` exactly as an enabled feature's `Provider` setting is, listed in the same exit-3 `provider-disagreement` refusal, and never used as a provider. D6's by-hand-engine prose is replaced everywhere it appeared (`docs/foundation-host-feeds.md`, both `WorkerRunner` refusal details, `EfRelationalProviderBinding.EngineMissing`), with an explicitly named root still allowed and still winning. D10's single-point rule holds for the injected engine by construction, because each declaration pins its options exactly. D12 held again: the whole mechanism was built in Nuplane rather than worked around in Elsa. |
+| 2026-09-22 | U5 delivered; D4 gains one more agreement input | The owner decided on 2026-09-22 to deliver U5 (valence-works/nuplane#77) end to end. Upstream landed through #87–#90 and published as `0.0.11-preview.91`: a schema-2 `nuplane.json` `capabilities` section, `Nuplane:Capabilities:<name>` selection, a desired-state contributor that turns a selected option into a root with `SourceName = capability:<name>=<option>`, and the `capability-*` refusal stages. The Elsa consumer is [#1936](https://github.com/elsa-workflows/elsa-foundation/issues/1936) through [#1937](https://github.com/elsa-workflows/elsa-foundation/issues/1937) (pin bump, PR 1953), [#1938](https://github.com/elsa-workflows/elsa-foundation/issues/1938) (every EF module package declares `ef-provider`, PR 1954) and [#1939](https://github.com/elsa-workflows/elsa-foundation/issues/1939) (the host and CLI consume it), specified in [spec 172](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/172-engine-capability-declaration/spec.md). **D5 is narrowed for a disagreeing capability selection; nothing else changes.** D5's exit-2 SQLite-script refusal still stands for every host that selects no engine, or selects one containing `Sqlite`; a host whose closure selects another engine is refused for the disagreement instead (exit 3), because it was never a SQLite host. D4 gains one more offender source rather than a new rule: the engine the host's package closure selects is compared with `--provider` exactly as an enabled feature's `Provider` setting is, listed in the same exit-3 `provider-disagreement` refusal, and never used as a provider. D6's by-hand-engine prose is replaced everywhere it appeared (`docs/foundation-host-feeds.md`, both `WorkerRunner` refusal details, `EfRelationalProviderBinding.EngineMissing`), with an explicitly named root still allowed and still winning. D10's single-point rule holds for the injected engine by construction, because each declaration pins its options exactly. D12 held again: the whole mechanism was built in Nuplane rather than worked around in Elsa. |
 | 2026-09-27 | Drift corrected | Reviewing [#2096](https://github.com/elsa-workflows/elsa-foundation/issues/2096) (acceptance of ADR 0077 and ADR 0078) found that D13's and Consequences' Elsa implementation of `IPackageActivationGate` was never built: `git grep` finds no such type in `src/`. Pending migrations are refused at enable time only, by `EfPendingMigrationActivationGuard` (D9), and the unrelated #1951 host-too-old refusal happens at Nuplane resolution ([PR #1979](https://github.com/elsa-workflows/elsa-foundation/pull/1979)), not through `IPackageActivationGate`. A new "Drift corrected — 2026-09-27" section records this; D13 and the Consequences bullet are left as written, as the historical record of the design. No decision changes. |
 | 2026-09-29 | Amended: `Elsa.Foundation.Host` may carry EF for cluster membership | Decided by Sipke Schoorstra on [#2093](https://github.com/elsa-workflows/elsa-foundation/issues/2093) and delivered by [#2151](https://github.com/elsa-workflows/elsa-foundation/issues/2151). The host composes `AddConfiguredClusterMembership` on its container, carries EF Core, the four engines and `Elsa.Cluster.EntityFrameworkCore` for it, and shares and declares what it carries so that feed-loaded EF modules bind the host's copies. A new "Amended — 2026-09-29" section records it; D1, D9 and every other decision are unchanged. |
+| 2026-12-26 | First post-migration action removed | `SecretsProjectionReindex` left before 4.0 ([PR 7489](https://github.com/elsa-workflows/elsa-foundation/pull/7489)): it only repaired rows of earlier previews. D8's seam stays, and no module declares an action now. |
 | 2026-12-23 | Amended: the worker may run an embedded app's own setup | Direction [approved by Sipke Schoorstra](https://github.com/elsa-workflows/elsa-foundation/issues/2570#issuecomment-7993939863) on [#2570](https://github.com/elsa-workflows/elsa-foundation/issues/2570); wording accepted on [#7080](https://github.com/elsa-workflows/elsa-foundation/pull/7080). Explicitly selected and for embedded apps only: the worker stops the app once its host is built, uses the app's effective connection, and covers the workflow engine's tables. Not implemented. |
+| 2026-12-24 | Amended: an embedded app applies its own migrations, replacing the 2026-12-23 amendment | [Decided by Sipke Schoorstra](https://github.com/elsa-workflows/elsa-foundation/issues/2570#issuecomment-8037286586) on [#2570](https://github.com/elsa-workflows/elsa-foundation/issues/2570) |

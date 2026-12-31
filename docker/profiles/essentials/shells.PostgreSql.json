@@ -1,0 +1,26 @@
+{
+  "Elsa": {
+    "Persistence": {
+      "EntityFramework": {
+        "Provider": "PostgreSql"
+      }
+    }
+  },
+  "CShells": {
+    "Shells": {
+      "default": {
+        "Features": {
+          "DatabaseDistributedLocking": {
+            "Provider": "PostgreSql"
+          },
+          "FoundationIdentityOpenIddict": {
+            "Provider": "PostgreSql"
+          },
+          "WorkflowsRuntimeHosting": {
+            "Provider": "PostgreSQL"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,161 @@
+elsa_studio_dashboard_resources.DocumentJson
+  $.audience[].access: string
+  $.audience[].id: string
+  $.audience[].kind: string
+  $.content.definition.parameterValues.*.literal: string
+  $.content.definition.parameterValues.*.parameter: string
+  $.content.definition.parameterValues.*.type: string
+  $.content.definition.query.comparison.from: string (date and time)
+  $.content.definition.query.comparison.mode: string
+  $.content.definition.query.comparison.to: string (date and time)
+  $.content.definition.query.dataset.id: string
+  $.content.definition.query.dataset.schemaRevision: string
+  $.content.definition.query.fields[]: string
+  $.content.definition.query.filters.all[]: the same as $.content.definition.query.filters
+  $.content.definition.query.filters.any[]: the same as $.content.definition.query.filters
+  $.content.definition.query.filters.field: string
+  $.content.definition.query.filters.metric: string
+  $.content.definition.query.filters.operator: string
+  $.content.definition.query.filters.value.literal: string
+  $.content.definition.query.filters.value.parameter: string
+  $.content.definition.query.filters.value.type: string
+  $.content.definition.query.filters.values[].literal: string
+  $.content.definition.query.filters.values[].parameter: string
+  $.content.definition.query.filters.values[].type: string
+  $.content.definition.query.form: string
+  $.content.definition.query.groupBy[]: string
+  $.content.definition.query.having.all[]: the same as $.content.definition.query.having
+  $.content.definition.query.having.any[]: the same as $.content.definition.query.having
+  $.content.definition.query.having.field: string
+  $.content.definition.query.having.metric: string
+  $.content.definition.query.having.operator: string
+  $.content.definition.query.having.value.literal: string
+  $.content.definition.query.having.value.parameter: string
+  $.content.definition.query.having.value.type: string
+  $.content.definition.query.having.values[].literal: string
+  $.content.definition.query.having.values[].parameter: string
+  $.content.definition.query.having.values[].type: string
+  $.content.definition.query.limit: integer
+  $.content.definition.query.metrics[].aggregate: string
+  $.content.definition.query.metrics[].alias: string
+  $.content.definition.query.metrics[].field: string
+  $.content.definition.query.metrics[].metric: string
+  $.content.definition.query.metrics[].revision: string
+  $.content.definition.query.parameters[].default.literal: string
+  $.content.definition.query.parameters[].default.parameter: string
+  $.content.definition.query.parameters[].default.type: string
+  $.content.definition.query.parameters[].name: string
+  $.content.definition.query.parameters[].nullable: boolean
+  $.content.definition.query.parameters[].required: boolean
+  $.content.definition.query.parameters[].type: string
+  $.content.definition.query.schemaVersion: integer
+  $.content.definition.query.sort[].direction: string
+  $.content.definition.query.sort[].nulls: string
+  $.content.definition.query.sort[].reference: string
+  $.content.definition.query.time.bucket: string
+  $.content.definition.query.time.field: string
+  $.content.definition.query.time.from: string (date and time)
+  $.content.definition.query.time.timeZone: string
+  $.content.definition.query.time.to: string (date and time)
+  $.content.definition.query.time.weekStart: string
+  $.content.definition.query.time.window: string
+  $.content.definition.visualization.kind: string
+  $.content.definition.visualization.label: string
+  $.content.definition.visualization.x: string
+  $.content.definition.visualization.y[]: string
+  $.content.description: string
+  $.content.name: string
+  $.content.tiles[].id: string
+  $.content.tiles[].parameters.*.literal: string
+  $.content.tiles[].parameters.*.parameter: string
+  $.content.tiles[].parameters.*.type: string
+  $.content.tiles[].presentation.kind: string
+  $.content.tiles[].presentation.label: string
+  $.content.tiles[].presentation.x: string
+  $.content.tiles[].presentation.y[]: string
+  $.content.tiles[].questionId: string
+  $.content.tiles[].size: string
+  $.createdAt: string (date and time)
+  $.history[].actorId: string
+  $.history[].content.definition.parameterValues.*.literal: string
+  $.history[].content.definition.parameterValues.*.parameter: string
+  $.history[].content.definition.parameterValues.*.type: string
+  $.history[].content.definition.query.comparison.from: string (date and time)
+  $.history[].content.definition.query.comparison.mode: string
+  $.history[].content.definition.query.comparison.to: string (date and time)
+  $.history[].content.definition.query.dataset.id: string
+  $.history[].content.definition.query.dataset.schemaRevision: string
+  $.history[].content.definition.query.fields[]: string
+  $.history[].content.definition.query.filters.all[]: the same as $.history[].content.definition.query.filters
+  $.history[].content.definition.query.filters.any[]: the same as $.history[].content.definition.query.filters
+  $.history[].content.definition.query.filters.field: string
+  $.history[].content.definition.query.filters.metric: string
+  $.history[].content.definition.query.filters.operator: string
+  $.history[].content.definition.query.filters.value.literal: string
+  $.history[].content.definition.query.filters.value.parameter: string
+  $.history[].content.definition.query.filters.value.type: string
+  $.history[].content.definition.query.filters.values[].literal: string
+  $.history[].content.definition.query.filters.values[].parameter: string
+  $.history[].content.definition.query.filters.values[].type: string
+  $.history[].content.definition.query.form: string
+  $.history[].content.definition.query.groupBy[]: string
+  $.history[].content.definition.query.having.all[]: the same as $.history[].content.definition.query.having
+  $.history[].content.definition.query.having.any[]: the same as $.history[].content.definition.query.having
+  $.history[].content.definition.query.having.field: string
+  $.history[].content.definition.query.having.metric: string
+  $.history[].content.definition.query.having.operator: string
+  $.history[].content.definition.query.having.value.literal: string
+  $.history[].content.definition.query.having.value.parameter: string
+  $.history[].content.definition.query.having.value.type: string
+  $.history[].content.definition.query.having.values[].literal: string
+  $.history[].content.definition.query.having.values[].parameter: string
+  $.history[].content.definition.query.having.values[].type: string
+  $.history[].content.definition.query.limit: integer
+  $.history[].content.definition.query.metrics[].aggregate: string
+  $.history[].content.definition.query.metrics[].alias: string
+  $.history[].content.definition.query.metrics[].field: string
+  $.history[].content.definition.query.metrics[].metric: string
+  $.history[].content.definition.query.metrics[].revision: string
+  $.history[].content.definition.query.parameters[].default.literal: string
+  $.history[].content.definition.query.parameters[].default.parameter: string
+  $.history[].content.definition.query.parameters[].default.type: string
+  $.history[].content.definition.query.parameters[].name: string
+  $.history[].content.definition.query.parameters[].nullable: boolean
+  $.history[].content.definition.query.parameters[].required: boolean
+  $.history[].content.definition.query.parameters[].type: string
+  $.history[].content.definition.query.schemaVersion: integer
+  $.history[].content.definition.query.sort[].direction: string
+  $.history[].content.definition.query.sort[].nulls: string
+  $.history[].content.definition.query.sort[].reference: string
+  $.history[].content.definition.query.time.bucket: string
+  $.history[].content.definition.query.time.field: string
+  $.history[].content.definition.query.time.from: string (date and time)
+  $.history[].content.definition.query.time.timeZone: string
+  $.history[].content.definition.query.time.to: string (date and time)
+  $.history[].content.definition.query.time.weekStart: string
+  $.history[].content.definition.query.time.window: string
+  $.history[].content.definition.visualization.kind: string
+  $.history[].content.definition.visualization.label: string
+  $.history[].content.definition.visualization.x: string
+  $.history[].content.definition.visualization.y[]: string
+  $.history[].content.description: string
+  $.history[].content.name: string
+  $.history[].content.tiles[].id: string
+  $.history[].content.tiles[].parameters.*.literal: string
+  $.history[].content.tiles[].parameters.*.parameter: string
+  $.history[].content.tiles[].parameters.*.type: string
+  $.history[].content.tiles[].presentation.kind: string
+  $.history[].content.tiles[].presentation.label: string
+  $.history[].content.tiles[].presentation.x: string
+  $.history[].content.tiles[].presentation.y[]: string
+  $.history[].content.tiles[].questionId: string
+  $.history[].content.tiles[].size: string
+  $.history[].revision: string
+  $.history[].updatedAt: string (date and time)
+  $.id: string
+  $.kind: string
+  $.ownerId: string
+  $.revision: string
+  $.tenantId: string
+  $.updatedAt: string (date and time)
+  $.updatedBy: string

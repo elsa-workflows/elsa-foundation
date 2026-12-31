@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Simulation exercises the experimental provider contracts directly. -->
+    <NoWarn>$(NoWarn);ELSAEXP001</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Testing/Elsa.Actors.Testing.csproj" />
+    <ProjectReference Include="../../src/Actors/Elsa.Actors.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Elsa.Actors.Addressing" />
+    <Using Include="Elsa.Actors.Ownership" />
+    <Using Include="Elsa.Actors.Storage" />
+    <Using Include="Elsa.Actors.Durable" />
+    <Using Include="Elsa.Actors.Partitions" />
+    <Using Include="Elsa.Actors.SampleActors" />
+    <Using Include="Elsa.Actors.Testing" />
+  </ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Elsa.Actors.Persistence.Conformance" /></ItemGroup>
+</Project>

@@ -1,0 +1,130 @@
+using Elsa.Connections.AzureIdentity;
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.Credentials;
+using Elsa.Connections.Core.NamedCredentials;
+using Elsa.Connections.Core.Types;
+using Elsa.Connections.Workflows;
+using Elsa.Secrets;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Xunit;
+
+namespace Elsa.Connections.Tests;
+
+public sealed class ConnectionConfigurationTests
+{
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Named_credentials_use_the_host_settings_regardless_of_workflow_registration_order(bool workflowsFirst)
+    {
+        using var configuration = Settings("configured-token");
+        var services = CreateServices();
+        if (workflowsFirst)
+            services.AddConnectionsWorkflows();
+        services.AddConnections(configuration);
+        if (!workflowsFirst)
+            services.AddConnectionsWorkflows();
+
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var source = NamedCredentialSource(scope);
+        var token = await source.ResolveAsync(Request("tenant-a"));
+
+        Assert.Equal("configured-token", token.Reveal());
+        Assert.Throws<ConnectionUnavailableException>(() => source.EnsureAllowed(Request("tenant-b")));
+    }
+
+    [Fact]
+    public async Task Connections_keeps_the_existing_host_configuration()
+    {
+        using var host = Settings("host-token");
+        using var settings = Settings("other-token");
+        var services = CreateServices();
+        services.AddSingleton<IConfiguration>(host);
+        services.AddConnections(settings);
+
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var token = await NamedCredentialSource(scope).ResolveAsync(Request("tenant-a"));
+
+        Assert.Equal("host-token", token.Reveal());
+        Assert.Same(host, Assert.Single(provider.GetServices<IConfiguration>()));
+    }
+
+    [Fact]
+    public async Task An_unconfigured_host_refuses_named_credentials_without_installing_a_global_configuration()
+    {
+        var services = CreateServices();
+        services.AddConnections();
+        services.AddAzureNamedCredentials();
+
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var source = NamedCredentialSource(scope);
+        Assert.Throws<ConnectionUnavailableException>(() => source.EnsureAllowed(Request("tenant-a")));
+        var sources = provider.GetRequiredService<IAccessTokenSourceRegistry>();
+        foreach (var kind in new[] { "configuration", "azure" })
+        {
+            var tokenSource = sources.Find(kind);
+            Assert.NotNull(tokenSource);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => tokenSource.GetTokenAsync(new("orders")).AsTask());
+        }
+
+        Assert.Null(provider.GetService<IConfiguration>());
+    }
+
+    [Fact]
+    public void Explicit_options_override_application_settings_registered_later()
+    {
+        using var settings = new ConfigurationManager { ["Elsa:Connections:PublicBaseUrl"] = "https://default.example" };
+        var services = new ServiceCollection();
+        services.Configure<ConnectionsOptions>(options => options.PublicBaseUrl = "https://app.example");
+        services.AddConnections(settings);
+
+        using var provider = services.BuildServiceProvider();
+        Assert.Equal("https://app.example", provider.GetRequiredService<IOptions<ConnectionsOptions>>().Value.PublicBaseUrl);
+    }
+
+    [Fact]
+    public void Repeated_registration_accepts_the_same_settings_and_rejects_competing_selections()
+    {
+        using var settings = Settings("first");
+        using var other = Settings("second");
+        var services = new ServiceCollection();
+        services.AddConnections(settings);
+        services.AddConnections(settings);
+
+        Assert.Throws<InvalidOperationException>(() => services.AddConnections(other));
+    }
+
+    private static ServiceCollection CreateServices()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSecrets();
+        return services;
+    }
+
+    private static ConfigurationManager Settings(string token) => new()
+    {
+        ["Elsa:Credentials:orders:Token"] = token,
+        ["Elsa:Credentials:orders:AllowedHosts:0"] = "orders.example",
+        ["Elsa:Credentials:orders:Tenants:0"] = "tenant-a"
+    };
+
+    private static IConnectionCredentialSource NamedCredentialSource(AsyncServiceScope scope) =>
+        scope.ServiceProvider.GetRequiredService<IConnectionCredentialSourceRegistry>()
+            .Get(ConnectionCredentialSourceKinds.NamedCredential);
+
+    private static ConnectionCredentialRequest Request(string tenantId) => new()
+    {
+        TenantId = tenantId,
+        ConnectionName = "orders",
+        FieldName = "token",
+        SourceKind = ConnectionCredentialSourceKinds.NamedCredential,
+        NamedCredentialName = "orders",
+        Destinations = new(AllowedHostsPolicy.Fixed("orders.example"), false, [])
+    };
+}

@@ -9,14 +9,14 @@ decision_context: Owner decision on issue #1818 after the per-context inventory 
 Status: accepted (2026-09-18). Sipke Schoorstra accepted the recommendation that came out of the
 #1818 inventory: keep the application loops everywhere, enable `EnableRetryOnFailure` nowhere.
 
-Program goal: [EF Core Persistence](../program-goals/ef-core-persistence.md).
+Program goal: [EF Core Persistence](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/ef-core-persistence.md).
 
 Tracking:
 
 - [Decide where EF's built-in retry replaces the application-level retry loops #1818](https://github.com/elsa-workflows/elsa-foundation/issues/1818)
 - [Program #1665](https://github.com/elsa-workflows/elsa-foundation/issues/1665)
 - [#1801](https://github.com/elsa-workflows/elsa-foundation/pull/1801) and [#1816](https://github.com/elsa-workflows/elsa-foundation/pull/1816), the wrapped-transient fixes that prompted the question
-- [Transaction topology spike](../reports/ef-core-persistence/transaction-topology-spike.md)
+- [Transaction topology spike](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ef-core-persistence/transaction-topology-spike.md)
 
 [ADR 0073](0073-ef-core-is-the-only-first-party-persistence-family.md) D6 explicitly did not select a
 retry or execution-strategy design and required the topology spike to resolve it. This is the
@@ -193,9 +193,9 @@ Costs and risks:
 - Two contexts, `PublishingSnapshotReview` and `StudioPreferences`, keep no transient handling at
   all. That is the state before this decision and this decision does not improve it; a store there
   that needs retry adds an `EfWriteRetry` like any other.
-- `SecretsDbContext`'s save retries `Concurrency | UniqueKey` but not `Transient`
-  (`EfSecretRepository.cs:15`), so a wrapped deadlock is not retried there. That is a store-level gap
-  D1 leaves visible rather than one this decision closes.
+- `EfSecretRepository` has no retry loop: every save is checked against a revision, and its caller decides what a lost
+  race means. A wrapped deadlock is not retried there. That is a store-level gap D1 leaves visible rather than one this
+  decision closes.
 
 ## Decision record
 

@@ -1,0 +1,10 @@
+#nullable enable
+Elsa.Attention.Api.AttentionApiFeature
+Elsa.Attention.Api.AttentionApiFeature.AttentionApiFeature() -> void
+Elsa.Attention.Api.AttentionApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Attention.Api.AttentionApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Attention.Api.ModularityAttentionFeature
+Elsa.Attention.Api.ModularityAttentionFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Attention.Api.ModularityAttentionFeature.ModularityAttentionFeature() -> void
+MinimalEndpoints.Generated.ElsaAttentionApiEndpoints
+static MinimalEndpoints.Generated.ElsaAttentionApiEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!

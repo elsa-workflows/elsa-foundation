@@ -1,37 +1,16 @@
 <!--
-SYNC IMPACT REPORT — 6.1.0 -> 6.1.1 (2026-11-22)
-PATCH: completes the draft §2.24.2 catalog for the shared read-only serialization baseline already accepted in ADR 0091 (#3408, spec 1207 T002). This records the accepted application decision; it adds no new rule and does not ratify §2.24. Criteria and a worked example are in docs/reference/framework-examples.md.
-Authority: accepted ADR 0091 and the coordinator's approved S-9 implementation dispatch (#3052).
-Propagation: Elsa constitution re-pinned; AGENTS.md version navigation synchronized. Spec Kit templates contain no pinned catalog or version and require no change.
--->
-<!--
-SYNC IMPACT REPORT — 6.0.1 -> 6.1.0 (2026-10-14)
-MINOR: §2.23.3 materially changed (#2591, ADR 0080 D3 owner amendment of 2026-10-14). A production project may grant [InternalsVisibleTo] to another production project of its own domain, for a type a third party writing the same kind of package would not need (the sibling test); 6.0.1 refused every production grantee. A need from another domain is never granted: the type is an extension point or is misplaced. Whether a type is public is decided by what it means to someone building on <App>, not by which projects of the solution use it. The Elsa.Workbench -> Elsa.Modularity.Tests exception is unchanged. MINOR rather than MAJOR: the change only relaxes the rule, so every grant 6.0.1 accepted is still accepted and nothing compliant becomes non-compliant (compatible expansion, §4.2). "Domain" is now defined in the rule: the path key the guard reads, not a #2591 delivery batch.
-Gate index: the §2.23.3 row names the renamed guard (InternalsVisibleTo_grants_stay_within_the_granting_domain), which admits a same-domain production grantee and still refuses everything else it refused; the sibling test itself is judged at review.
-Templates requiring updates: .specify/memory/constitution.md (re-pin v6.1.0); docs/contributing/review-checklist.md (§2.23.3 review line).
-Approval: Sipke Schoorstra, 2026-10-14 (#2591).
--->
-<!--
-SYNC IMPACT REPORT — 6.0.0 -> 6.0.1 (2026-10-13)
-PATCH: §2.23.3 wording (#2591, owner decision E2). Implementations are tested through [InternalsVisibleTo] to their own domain's test assemblies rather than "the project's own test assembly", because the test tree has one test project per domain, not per project; a project never grants [InternalsVisibleTo] to another production project, except the one host grant the owner kept (Elsa.Workbench -> Elsa.Modularity.Tests).
-Gate index: the §2.23.3 row names the realigned checks (InternalsVisibleTo per domain, the public API tracking opt-in, feature-class shape), switched on domain by domain by #2591.
-Templates requiring updates: .specify/memory/constitution.md (re-pin v6.0.1).
-Approval: Sipke Schoorstra, 2026-10-13 (#2591).
--->
-<!--
-SYNC IMPACT REPORT — 5.0.1 -> 6.0.0 (2026-10-12)
-MAJOR: compaction to enforceable gates (#2578, ADR 0080 D6); sections are removed and three gates redefined. Owner decisions D1–D9 per #2578.
-Removed: §1 (-> docs/reference/architecture-rationale.md#anti-patterns); §2.12 and §2.23.6 (-> Deferred); §2.15 (-> architecture-rationale.md#repository-organisation, D2); §2.18.4 (restated §2.21.1).
-Redefined: §2.22.1 required per-event catalog fields 11 -> 6 (D3); §2.24 catalog is a one-line list and stays draft (D4); §2.23.3 states the 5.0 rule, its check realigned per domain by #2591 (D6).
-Added: Gate index; Deferred; the derivation rules and the generic parts of Elsa §E2.3, §E5 and Governance.
-Moved: rationale, examples and methodology to docs/reference/ (architecture-rationale, framework-examples, refactoring-methodology); review-only gates to docs/contributing/review-checklist.md. Every surviving § number is kept. Reports before 6.0.0 are removed; git keeps them.
-Templates requiring updates: .specify/memory/constitution.md (re-pin v6.0.0); .specify/templates/plan-template.md.
-Approval: Sipke Schoorstra, 2026-10-12 (#2578), on his authority alone; open to revision if Joey Barten or Frans van Ek dissent, as with the 4.0.0 ratification.
+SYNC IMPACT REPORT — 8.0.0 -> 9.0.0 (2026-12-30)
+MAJOR: ADR 0108 removes the mandatory template workflow. Propagate amendments to derived constitutions, guidance and checks.
+The architecture gates and approval rules are unchanged.
+Sipke Schoorstra ratified ADR 0108 on 30 December 2026 on his authority alone, open to dissent from Joey Barten and Frans van Ek.
+ADR 0106 introduced the backend capability and protection rules.
+The complete amendment history through 8.0.0 is preserved in #7800.
+https://github.com/elsa-workflows/elsa-foundation/blob/da92fd0a4c2e9df153894798423e80ebbbd62b4d/.specify/memory/constitution-framework.md#L1-L11
 -->
 
 # Modular Software Design Framework Constitution
 
-**Version:** 6.1.1 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-11-22
+**Version:** 9.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-30
 
 **Status:** Ratified 2026-08-08 by Sipke Schoorstra. Governance calls for consensus among Joey Barten, Sipke Schoorstra and Frans van Ek; this ratification was taken on Sipke Schoorstra's authority alone and is open to revision if the other architects dissent. A section marked draft (§2.24) is **not** covered by it.
 
@@ -39,19 +18,20 @@ Approval: Sipke Schoorstra, 2026-10-12 (#2578), on his authority alone; open to 
 
 ## Gate index
 
-Gates with an automated check (tests in `essentials/tests/Architecture/Tests/`). Every other gate is checked at review against [docs/contributing/review-checklist.md](../../docs/contributing/review-checklist.md).
+The index lists automated checks and two proposed replacements. Keep the existing type-shape and layout checks active until the replacements pass positive and negative fixtures. Review the remaining gates against the [review checklist](../../docs/contributing/review-checklist.md).
 
 | § | Gate | Check |
 |---|---|---|
 | §2.1 | A `.Core` references no implementation or helper project | `ArchitectureGuardTests.Core_projects_do_not_reference_implementation_projects` |
 | §2.1 | A `.Core` takes no heavy package | `ArchitectureGuardTests.Core_projects_do_not_reference_heavy_packages` |
-| §2.1 | A `.Core` holds no implementation-shaped type | `ArchitectureGuardTests.Core_projects_contain_no_implementation_shaped_types` |
+| §2.1 | Check Core dependencies and public entry points. Permit behavior owned by the domain. | Replace the type-shape test in `ArchitectureGuardTests` with dependency and embedding checks before adoption. |
+| §2.1, §2.2, §2.6.7 | Verify layout, namespace, cross-module access and the reason for an interface. | Update `tools/ci/module_layout.py` and add semantic checks for protected services. A `partial` declaration alone grants no exemption. |
 | §2.2 | No `/core/` or `/modules/` solution folder; project paths follow the domain tree (other naming rules: review) | `ArchitectureGuardTests.Solution_has_no_global_layer_marker_folders`, `.Project_paths_match_domain_tree_convention` |
 | §2.3 | `<App>.Primitives` has no external package | `ArchitectureGuardTests.Elsa_primitives_has_no_external_package_references` |
 | §2.5, §2.23.1 | Every feature composes and its services resolve (virtual `ConfigureServices` and inheritance shape: review) | `FeatureCompositionTests.Every_feature_composes_and_each_service_it_registers_resolves` |
 | §2.9 | Persistence contracts take no concrete provider | `ArchitectureGuardTests.In_scope_persistence_contract_projects_remain_free_of_concrete_provider_dependencies` |
 | §2.20 | Only admitted projects resolve EF Core packages | `EfCoreDependencyGuardTests` |
-| §2.23.3 | Grants stay in the granting project's own domain: its test assemblies and, from a production project, its production projects; tracked public surface; feature classes public and not sealed | `ArchitectureGuardTests.InternalsVisibleTo_grants_stay_within_the_granting_domain` (reads the grants compiled into every production assembly, so every way of declaring one counts; refuses a grant across domains, from or to a project in no domain, from a test project to production code, or to a name no project has; the Workbench exception is listed; the sibling test for a same-domain production grant is judged at review), `PublicApiFilesGuardTests` (the `ElsaTrackPublicApi` opt-in, both files and the analyzer move together), `FeatureClassShapeGuardTests` (per activated domain). #2591 switches the opt-in and the activation on domain by domain. |
+| §2.23.3 | Grants stay in the granting project's own domain: its test assemblies and, from a production project, its production projects; tracked public surface; feature classes public and not sealed | `ArchitectureGuardTests.InternalsVisibleTo_grants_stay_within_the_granting_domain` (reads the grants compiled into every production assembly, so every way of declaring one counts; refuses a grant across domains, from or to a project in no domain, from a test project to production code, or to a name no project has; the Workbench exception is listed; the sibling test for a same-domain production grant is judged at review), the build (a packed library without its `PublicAPI` files does not compile), `FeatureClassShapeGuardTests` (per activated domain; #2591 activates it domain by domain). |
 
 ## Preamble — What this document is
 
@@ -61,25 +41,27 @@ An application writes a derived constitution that cites a version of this docume
 
 ## Glossary (working definitions)
 
-Canonical terms live in [docs/glossary/root.md](../../docs/glossary/root.md). **Capability** and **envelope** are retired; use **feature** and **module**. A module may expose several features only when they share its dependency envelope; a heavy dependency needed by only some of them is the trigger to split it.
+Canonical terms live in [the root glossary](../../docs/glossary/root.md). A capability groups related operations. A feature has an activation identity. A module may expose multiple features when they share dependencies. Split out a heavy dependency needed by only some features. The retired `Capability` and `Envelope` labels for features and modules stay retired.
 
 ## §2 The Architecture
 
 ### §2.1 Three-Layer Separation — applied per feature
 
-The Core / Helper / Features separation applies **once per feature or domain**, not as a global stack; there is no global "Core" library.
+Apply the boundaries within each domain. Create projects for real dependency, consumer or deployment needs. Do not generate a fixed set for every operation.
 
-| Layer | Name | Contains | Rule |
+| Boundary | Typical name | Responsibility | Dependencies |
 |---|---|---|---|
-| 1. Core | `<App>.<Domain>[.<SubDomain(s)>].Core` | Interfaces, abstract classes, models, thin implementations (§2.17), domain helper extensions | NuGets: `Microsoft.Extensions.*` Abstractions and `Microsoft.Extensions.Primitives` only. MAY reference another `.Core`; never a feature implementation, a helper or a heavy dependency. |
-| 2. Helper (optional) | `<App>.<Domain>[.<SubDomain(s)>].<Qualifier>` | Lightweight defaults over one focused NuGet | Never referenced by layer 1 (§2.4). |
-| 3. Feature | `<App>.<Domain>[.<SubDomain(s)>][.<Variation>]` | `IFeature`, DI registration, concrete services | Couples to other features only through inheritance (§2.5) or `.Core` contracts (§2.6). |
+| Core | `<App>.<Domain>.Core` | Supported contracts, models, domain and application behavior, ordinary defaults and explicit DI registration | Shared primitives, intrinsic Core contracts, `Microsoft.Extensions.*` abstractions and `Microsoft.Extensions.Primitives`. Exclude implementation and helper projects, HTTP frameworks, EF Core and CShells, including transitive paths. |
+| Optional helper or provider | `<App>.<Domain>.<Qualifier>` | Isolate a dependency or implement a provider-specific contract | Depend on Core and the relevant dependency. Keep provider objects private to the adapter. |
+| Composition and transport | `<App>.<Domain>` and optional `<App>.<Domain>.Api` | Feature activation, integration and HTTP entry points | Use the same Core registrations available to an embedded caller. A backend must run without its HTTP features or a shell. |
+
+**Inside a module**, group code by capability. Mirror that name in Core, Api and tests. Put transport types with their endpoints. Keep small capabilities flat. Factor out an operation when it helps the reader. Share policies through their owner. Across capabilities call a supported service, never an endpoint or a private implementation. Group shared state transitions and their execution machinery by concern. Organize independent runtime behavior by capability. Review both for cohesion, duplication and clarity. Migrate each module in a verifiable change ([ADR 0103](../../docs/adr/0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md)).
 
 **Cross-`.Core` references** are the primary composition mechanism. **Implementation-to-implementation references** are forbidden between unrelated sub-domains; within one provider family one MAY specialize another (a SQL Server package extending an EF Core base, §2.7.1), directionally and visibly in package names and the dependency graph.
 
 ### §2.2 Naming Convention
 
-Namespaces use **domain language only**. Layer-marker buckets (`Features.*`, `Modules.*`, `Implementations.*`, `Providers.*`, `Adapters.*`) appear in no package or namespace; `*.Contracts`/`*.Abstractions` are rejected ([rationale](../../docs/reference/architecture-rationale.md#naming-convention-alternatives)). Usual suffixes: `.Core`, `.<ImplementationOrProvider>`, `.Api`, `.Testing`.
+Use domain names and match namespaces to folders. Avoid package and namespace buckets such as `Features`, `Modules`, `Implementations`, `Providers` or `Adapters`. Prefer `.Core`, a named provider, `.Testing` and optional `.Api`. Extract a separate contracts assembly only for a demonstrated independent consumer or dependency boundary. A technical folder such as `Models` or `Services` may organize a substantial capability. Never group unrelated capabilities under it at project level.
 
 - `<Variation>` is added only when a domain hosts more than one implementation or one implementation implies a variation choice.
 - **Secondary-domain sub-rule.** A feature that only contributes implementations of another domain's contributor or provider interfaces, with no models of its own, is `<App>.<ModelDomain>.<ConsumerDomain>`: the domain defining the models wins the prefix. The reverse form is an anti-pattern.
@@ -97,18 +79,18 @@ A helper library is an optional, non-activatable package of lightweight implemen
 
 ### §2.5 Feature Inheritance
 
-Feature inheritance is the only sanctioned structural coupling between features; implementation libraries never reference each other. Feature B extends A by inheriting A's feature class, overriding `ConfigureServices` (usually after `base.ConfigureServices(services)`) and depending on A's package; A is unaware of B.
+Compose features by calling ordinary registrations. Keep shell integration outside Core. If a feature deliberately specializes another feature's registration pipeline, it may inherit the base feature and override `ConfigureServices`. The base feature remains independent of the specialization.
 
-- `ConfigureServices` MUST be `virtual`, and feature classes are not sealed (§2.23.3).
-- A collaborator that is an extension point MUST be registered against a contract its consumers depend on. Others MAY be concrete `internal sealed` types; when an inheriting feature must replace one, the base promotes it to a contract in that change (ADR 0080 D3).
+- Keep the framework's feature classes extensible and `ConfigureServices` virtual (§2.23.3). This exception applies to feature composition.
+- Default implementations are `internal sealed`. Introduce a contract for public use, a real replacement or testing need, an integration boundary or protected calls (§2.6.7). A single implementation may satisfy any of those needs. Avoid speculative hooks. Register ordinary services explicitly and confine discovery of conventional components to the intended assemblies.
 
-**§2.5.1 Service lifetimes — scoped by default.** Singleton is reserved for application-wide static values (options snapshots, registries, caches, immutable lookups). A service that executes logic (resolves, scans, validates, reconciles, dispatches, maps) is scoped unless a documented reason requires otherwise.
+**§2.5.1 Service lifetimes — scoped by default.** Choose a singleton only for a documented need with safe concurrency, ownership and isolation across scopes. Never capture scoped state in a singleton. Check existing lifetimes when migrating a capability.
 
 ### §2.6 Cross-feature composition mechanisms
 
-Tight logic coupling between concrete implementations is forbidden: a cross-feature dependency goes through a contract (an event payload or a replacement contract), never another class's side effects or internals. A test failure exposing such coupling (§2.23.4) means lifting it to a contract.
+Use a direct call through the owning module's supported contract when a result or specific behavior is required. Put optional integrations at the edge. Never rely on another implementation's internals, data store or incidental side effects. An additional mediator requires a documented benefit and explicit ordering, delivery and failure behavior.
 
-**§2.6.1 Events — the in-process pub/sub + contribution mechanism.** A domain's extension points are named `IEvent` types in its `.Core`; features register `IEventHandler<T>` and one `IEventPublisher.Publish` dispatches through a pipeline with shared middleware. Domain code does not hand-roll handler loops. Long form: [framework-examples](../../docs/reference/framework-examples.md#event-contribution).
+**§2.6.1 Events — the in-process pub/sub + contribution mechanism.** Declare event-based extensions as named `IEvent` types in the owning Core. Features register `IEventHandler<T>` and `IEventPublisher.Publish` dispatches through the shared pipeline. Domain code does not hand-roll handler loops. See [event contribution](../../docs/reference/framework-examples.md#event-contribution).
 
 - **Default Sequential CAN break the caller:** handlers run in DI order, awaited end-to-end, with no exception shielding. Isolation is opt-in through Background (§2.6.6).
 - **The publisher owns delivery and failure policy; the subscriber owns failure meaning.** An informational publisher SHOULD publish Background; one that reads contributions back MUST publish Sequential. A subscriber MUST NOT strengthen the publisher's delivery contract; one that must be able to fail the publisher needs a Sequential gate event.
@@ -118,9 +100,9 @@ Tight logic coupling between concrete implementations is forbidden: a cross-feat
 - **Registry + StartUp Task** serves sync readers: a startup task publishes `<RegistryName>Initializing` Sequentially and flushes the items into a registry.
 - A domain MUST surface its contribution points as named events in its `.Core`. Its catalog (§2.22.1) tags each known contributor intra- or cross-domain, and a contributing feature lists the contracts it satisfies in a **Cross-domain contributions** README section.
 
-**§2.6.2 Replacement contracts — single-implementation services.** One implementation per application or runtime context. The kind MUST be declared on the contract (marker, attribute, naming convention or metadata). A second registration MUST be prevented or detected with a clear diagnostic at startup; silent last-write-wins is forbidden. Contribution-style consumers (`IEnumerable<T>`) MUST NOT use a replacement contract.
+**§2.6.2 Replacement contracts — single-implementation services.** Declare a replacement contract's purpose in its API or metadata. Offer at most one explicit selection per application or runtime context. A default yields to that selection. Reject competing explicit selections at registration or startup in either order, including across plain DI and shell composition. Keep additive contributions separate. Where a builder is useful, use `Use…` for a selection, `Add…` for contributions and `Configure…` for options. Validate options before use. Shell settings may override application defaults only within host policy.
 
-**§2.6.3 Named events, not anonymous generic dispatch.** Hiding a real dependency behind `IMediator`, `IEventBus` or similar anonymous dispatch is forbidden: a publisher that expects a handler to run publishes a named `IEvent` from a `.Core`, Sequentially. Consuming handler output MUST use Sequential with a contribution payload read after the chain; reading back from a Background publish is a bug.
+**§2.6.3 Explicit dispatch.** A mediator must not conceal a required dependency. Use a named `IEvent` for event contributions. A publisher that needs handler output uses Sequential and reads the contribution payload after the chain. Never read a result back from Background delivery.
 
 **§2.6.4 Design-time vs runtime contract split.** A surface with both a design-time consumer (intellisense, schema validation, declarations, pickers) and a runtime consumer (binding, execution, evaluation) MUST split into two independently dispatched contracts. They MAY share a `.Core` shape record. Neither carries the other's concerns.
 
@@ -130,6 +112,10 @@ Tight logic coupling between concrete implementations is forbidden: a cross-feat
 
 **Event naming.** An event type never has an `On` prefix; it names the fact, subject first (`ApiCapabilitiesCollecting`). A gate/outcome pair is `Xxxing` (Sequential) plus `Xxxed` (Background, after persistence): `DraftValidating` / `DraftValidated`.
 
+**§2.6.7 Protected application services.** Enforce caller permissions at the application operation on every supported entry path, including embedded use and replacement implementations. Require an explicit policy or explicit anonymous designation on each operation of a protected contract. Reject missing or conflicting declarations. A caller cannot supply proof of its own authority.
+
+Expose the protected contract to other modules. A distinct integration contract needs a specific purpose and authority boundary. Pure calculations and storage mechanisms need no caller identity. Keep tenancy and storage invariants intact. Do not register an alternative unprotected path to the same action. Ordinary services use trusted operation context independently of transport.
+
 ### §2.7 Adapter / Bridge — as a design default
 
 Functionality other consumers could reuse is exposed through an adapter or bridge, so its `.Core` contract carries no external dependency and the third-party package stays in one implementation package ([example](../../docs/reference/framework-examples.md#adapter--bridge)).
@@ -138,15 +124,15 @@ Functionality other consumers could reuse is exposed through an adapter or bridg
 
 ### §2.8 Extension Methods — Decision Framework
 
-An extension method body over **three lines** is reviewed before merge. Branching or business logic moves to an interface or service; try/catch, null checks and locals are fine, in the contract library closest to the extended type, never an implementation library. Under three consumers, inline it.
+Keep a focused convenience extension near its owner when it improves discoverability without adding dependencies. Put business decisions in the domain or service that owns them. Judge cohesion and dependency cost rather than method length or caller count.
 
 ### §2.9 Persistence Base Context — application-level
 
 The framework mandates no base `DbContext`, no `IEntitySavingHandler`/`IEntityLoadingHandler`, no `I<App>DbContext`. Consumer-owned `DbContext` types stay first-class and MUST be able to install application mappings and contracts without inheriting an application base context; a base context is an opt-in capability of the derived constitution. The only contract-layer constraint is `where TDbContext : DbContext`.
 
-Persistence invariants (immutable properties, audit timestamps, tenant scoping, append-only) belong to the model and hold on every provider. `*.Persistence.Core` carries store contracts, persistence models and invariants, never provider mechanism; `*.Persistence.<Provider>` enforces them its own way.
+The owning capability defines purpose-specific Store contracts and invariants. Preserve audit, tenant, normalization, atomicity and concurrency semantics on every provider. Keep provider types and query expressions inside the provider. A generic CRUD interface is optional. Map a domain object directly when it fits. When storage requires a different representation, map it to a private provider entity and test the conversion.
 
-**§2.9.1 Domain-level "shadow" properties.** A persistence-only field is a real entity property omitted from the read interface (`I<Entity>`), never a provider shadow property; those are for provider bookkeeping the application never touches ([rationale](../../docs/reference/architecture-rationale.md#domain-level-shadow-properties)).
+**§2.9.1 Domain-level "shadow" properties.** State that participates in a domain invariant must be explicit in the domain model. Provider-only bookkeeping belongs in provider mapping or a provider entity. Keep it out of the public read model unless the caller genuinely needs it.
 
 ### §2.10 CQS at the Persistence Boundary
 
@@ -166,19 +152,19 @@ An external-system integration and each consumption-shape adapting it (an activi
 
 ### §2.16 Refactor-cost test
 
-Before grouping features into a module or moving a type between layers, weigh the cost of undoing it: preserve NuGet identity wherever possible, justify any identity change against every consumer's break, and prefer the finer-grained split when in doubt.
+Before moving or splitting a type or project, check dependency direction, package identity and affected consumers. Plan deliberate contract breaks together with their callers.
 
-**§2.16.1 Minimum-viable-project guidance.** No minimum size. A *new* Layer-3 project under about **100 lines** records one sentence on why it earns its own identity, unless merging it away would (a) violate another gate or (b) collapse a real capability boundary. The enumerated cases of (a) and (b) are: (1) a contracts-only `.Core` seam, (2) primitives or constants project, (3) provider leaf, (4) migration or compatibility boundary, (5) Layer-2 helper or adapter, or (6) independently composable feature unit or cross-domain contribution seam ([detail](../../docs/reference/framework-examples.md#minimum-viable-project-exemption-classes)). Merging one that fits none stays discretionary.
+**§2.16.1 Project boundaries.** Justify a project by independent use, activation, packaging, test isolation or dependency needs. Keep related code together when a split would only add forwarding layers.
 
 ### §2.17 Duplication beats dependency
 
-Prefer (1) a few duplicated lines over a helper that adds a transitive dependency; (2) a helper in `<App>.Primitives` or a domain `.Core` only with three or more consumers and no new external dependency; (3) a separate library only when the helper is a feature. This three-repetition rule applies to `<App>.Primitives` and broadly shared utilities; inside one domain, duplication is the owner's call.
+Extract shared knowledge into its natural owner when the callers share meaning and change together. Three occurrences are a useful prompt for review. A few repeated lines can be clearer than a dependency. Avoid catch-all utility projects. Keep the admission rules for primitives (§2.3).
 
-**Thin implementation** (the `.Core` admission bar of §2.1, §2.3, §2.4): small, dependency-light and mechanical (delegation, wrapping, defaults, guards, option binding, trivial transformation); never business policy, persistence strategy, infrastructure logic or domain-deciding branches.
+Core may contain domain decisions and ordinary defaults. Dependency direction and responsibility determine admission (§2.1). Keep infrastructure and transport choices in adapters.
 
 ### §2.18 Applying the Framework — Methodology for Refactoring a Modular Monolith
 
-The inductive three-step method lives in [docs/reference/refactoring-methodology.md](../../docs/reference/refactoring-methodology.md); refactor work follows §2.21.1. Its gates: **§2.18.1** a domain's purpose fits one verb-led sentence, and one needing "and" between unrelated capabilities is two domains; **§2.18.2** a contract another domain or feature would plausibly consume goes in the `.Core`, an implementation-internal one stays inside; **§2.18.3** a feature duplicated across domains is promoted to one `.Core` that each domain configures.
+Use the [refactoring method](../../docs/reference/refactoring-methodology.md) with §2.21.1. **§2.18.1** Describe a domain's purpose in one verb-led sentence. Separate unrelated responsibilities. **§2.18.2** Publish supported contracts in Core. Keep internal collaborations private. **§2.18.3** Consolidate a shared policy in one owner when the domains need the same semantics.
 
 ### §2.19 Feature identity — the feature `name`
 
@@ -186,11 +172,13 @@ A feature's `name` is its stable logical identity: the configuration binding key
 
 ### §2.20 Provider module decomposition
 
-A domain with providers decomposes into `<App>.<Domain>.Core` (contracts, no external dependencies) and `<App>.<Domain>.<Provider>` (feature, provider code, adapters). **Rule 1:** no premature umbrella; one provider keeps everything in `<App>.<Domain>.<Provider>`, and `<App>.<Domain>.<ProviderFamily>` is extracted only when a second provider brings real shared logic; no empty stubs. **Rule 2:** reference the specific provider sub-package, not a fronting meta-package. **Rule 3:** a feature module MUST NOT depend on a concrete provider implementation unless it is provider-suffixed itself; others depend on `.Core` or `.Persistence.Core`.
+Keep provider-independent Store contracts with Core. Put provider code in `<App>.<Domain>.<Provider>`. Extract shared provider-family code when a second provider needs it. Reference the specific provider package. Keep concrete provider dependencies in provider-specific features and composition roots. Avoid empty provider or umbrella projects.
 
 ### §2.21 Test discipline
 
 **§2.21.1 The golden rule of refactoring.** A refactor preserves behaviour. Tests that still describe valid behaviour MUST keep passing; their setup, fixtures, wiring, dependencies and location MAY change. A refactor MAY rewrite or delete a test whose code was removed or whose behaviour another test proves; the PR names which, and the reviewer checks it; no separate architect approval is needed. A test failing because the refactor changed behaviour it correctly asserted means the refactor is wrong.
+
+Start with one test project per module. Split for different CI tiers, dependencies, environments, isolation or meaningful execution cost. Share expensive fixtures and invariant setup. Keep the facts that distinguish scenarios visible. Prove common behavior on a representative provider and retain real-engine tests where translation, collation, transactions, locks, isolation or recovery differ. Required release and provider checks remain mandatory.
 
 #### §2.21.2 Greenfield test discipline
 
@@ -210,9 +198,9 @@ Every feature MUST document the event handlers it registers and the events they 
 
 Tests prove behaviour at risk, at the cheapest level that proves it (ADR 0080 D1).
 
-- **§2.23.1 Composition test.** One test builds a shell from every feature and resolves each feature's registrations. A feature needs its own registration test only when its wiring carries logic (conditional registration, decoration, options validation).
+- **§2.23.1 Composition test.** Build a shell containing every feature and resolve its registrations. Test conditional wiring, options, decoration and replacement where they carry logic. For an embeddable module, prove plain DI works without the HTTP adapter or shell and check the installed dependency graph. For protected calls exercise permission and denial before mutation, including after replacement.
 - **§2.23.2 Behaviour tests.** Logic-bearing implementations are tested through behaviour, with stubs where cheapest, covering risk: decisions, failure paths, boundaries, concurrency, persistence semantics. Coverage is the reviewer's judgement; trivial branches need no test. Tests MUST NOT assert on markdown, documentation or source text; a mechanically checkable rule gets an analyzer or an architecture test.
-- **§2.23.3 Visibility rule.** Feature classes are `public` and not sealed. Implementations are `internal sealed` unless public surface, tested through `[InternalsVisibleTo]` to their own domain's test assemblies. The public surface (contracts users implement or call, models crossing a package boundary, activities, feature classes, options, entry points) is tracked with PublicApiAnalyzers in every packable project. A type is public for what it means to someone building on `<App>` (a host, activity, module or persistence-provider author); that another project of the solution uses it, or that nothing outside its project does, decides nothing. **Sibling test:** when another production project needs an internal type, ask whether a third party writing the same kind of package would need it. If so, it is an extension point and public; if not, the owning project grants `[InternalsVisibleTo]` to that project, only within its own domain. A need from another domain means the type is an extension point or misplaced, and is never granted. A domain is the key the architecture guard reads from a project's path (`ElsaDomains`): a top-level folder under `essentials/src` and `essentials/tests`, each `Workflows/<Y>` folder on its own, or one extension under `Extensions/<name>`. Hosts under `server/apps/` have none. The #2591 delivery batches are not domains. One exception is kept: the Elsa.Workbench host grants to `Elsa.Modularity.Tests`, for its host-only module-management registry builder. Checked per domain as #2591 realigns each (D6).
+- **§2.23.3 Visibility rule.** Feature classes are `public` and not sealed. Implementations are `internal sealed` unless public surface, tested through `[InternalsVisibleTo]` to their own domain's test assemblies. The public surface (contracts users implement or call, models crossing a package boundary, activities, feature classes, options, entry points) is tracked with PublicApiAnalyzers in every packable project. A type is public for what it means to someone building on `<App>` (a host, activity, module or persistence-provider author); that another project of the solution uses it, or that nothing outside its project does, decides nothing. **Sibling test:** when another production project needs an internal type, ask whether a third party writing the same kind of package would need it. If so, it is an extension point and public; if not, the owning project grants `[InternalsVisibleTo]` to that project, only within its own domain. A need from another domain means the type is an extension point or misplaced, and is never granted. A domain is the key the architecture guard reads from a project's path (`ElsaDomains`): the name of a module or of a part of `engine/` or `modules/Workflows/`, so `engine/src/Runtime` and `modules/Workflows/src/Runtime` are one domain. Only the two command-line hosts have one. The #2591 delivery batches are not domains. One exception is kept: the Elsa.Workbench host grants to `Elsa.Modularity.Tests`, for its host-only module-management registry builder. Checked per domain as #2591 realigns each (D6).
 - **§2.23.4 Refactoring obligations.** Hidden coupling a refactor exposes is the defect: lift it to a contract, typically a named event, or remove it. A stub MUST NOT reproduce the side effect to pass a test.
 - **§2.23.5 Exception boundaries — infrastructure exceptions are wrapped.** Infrastructure exceptions (`JsonException`, `DbUpdateException`, `IOException`, `SqlException`, third-party) MUST NOT escape a feature boundary unwrapped. Rethrow a domain exception from the feature's `.Core` or a sibling, with the original as `InnerException` and identifiers that localise the failure; public methods document it. Wrapping is not swallowing. Reviewers MUST challenge a raw infrastructure exception crossing a boundary ([rationale](../../docs/reference/architecture-rationale.md#exception-boundaries)).
 
@@ -240,7 +228,7 @@ Nuplane, or software meeting the same intent, loads and replaces modules at runt
 
 ## Deferred
 
-Not governed until an amendment settles them. Findings: [unfinished work](../../docs/reports/unfinished-work.md); planned work routes through `docs/program-goals/`.
+Not governed until an amendment settles them. Planned work routes through `docs/program-goals/`.
 
 - **§2.12 Configuration & settings classification** (per-host, per-feature, per-tenant, secrets, connection strings), and with it Elsa configuration (formerly Elsa §E4).
 - **§2.23.6 Integration testing** (cross-feature composition, real external systems, deployed bundles); §2.23.1–§2.23.2 do not depend on it.
@@ -249,8 +237,8 @@ Not governed until an amendment settles them. Findings: [unfinished work](../../
 
 ## Governance
 
-**Amendment process.** A change is proposed as a numbered decision (in this repository an ADR under `docs/adr/`), ratified by consensus of the architects, folded in with a version bump, and propagated in the same change to derived constitutions and the Speckit templates.
+**Amendment process.** A change is proposed as a numbered decision (in this repository an ADR under `docs/adr/`), ratified by consensus of the architects, folded in with a version bump, and propagated in the same change to derived constitutions and affected contributor guidance and checks.
 
 **Versioning** follows §4.2: PATCH for wording, MINOR for a new or materially expanded section, MAJOR for a removed or redefined rule. Each amendment adds a Sync Impact Report at the top; reports before the current MAJOR are dropped (git keeps them). Derived constitutions re-pin on every bump: review the clarification on PATCH, every specialization on MINOR, everything on MAJOR (usually bumping MAJOR too).
 
-**Compliance and review.** A plan or spec passes a Constitution Check that loads this file and the derived constitution and applies both Gate indexes and [docs/contributing/review-checklist.md](../../docs/contributing/review-checklist.md). CI enforces what admits mechanical checking. A rule that cannot be applied cleanly is escalated to the architects. Written with `<App>` placeholders, this document can be distributed as-is, versioned independently, or forked.
+**Compliance and review.** Before research and again after design, check the plan or specification, including one recorded in an issue. Load this file and the derived constitution and apply both Gate indexes and [docs/contributing/review-checklist.md](../../docs/contributing/review-checklist.md). CI enforces what admits mechanical checking. A rule that cannot be applied cleanly is escalated to the architects. Written with `<App>` placeholders, this document can be distributed as-is, versioned independently, or forked.

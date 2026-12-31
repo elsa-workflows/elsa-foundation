@@ -12,8 +12,8 @@
 #   Elsa Studio : http://localhost:14000
 #
 # Persistence: elsa-workbench is composed with the EF Core persistence features on
-# PostgreSQL via ./elsa-workbench.shells.json. Actor state uses the separate
-# elsa_actors database on the same server.
+# PostgreSQL via ./elsa-workbench.shells.json. Engine state uses the separate
+# elsa_engine database on the same server.
 #
 # Verify Postgres is actually used:
 #   docker compose exec postgres psql -U elsa -d elsa -c '\dt'
@@ -41,7 +41,7 @@ services:
       retries: 20
       start_period: 10s
 
-  actor-database:
+  engine-database:
     image: postgres:17
     depends_on:
       postgres:
@@ -55,8 +55,8 @@ services:
     command:
       - |
         psql -v ON_ERROR_STOP=1 <<'SQL'
-        SELECT 'CREATE DATABASE elsa_actors' WHERE NOT EXISTS (
-          SELECT FROM pg_database WHERE datname = 'elsa_actors'
+        SELECT 'CREATE DATABASE elsa_engine' WHERE NOT EXISTS (
+          SELECT FROM pg_database WHERE datname = 'elsa_engine'
         ) \gexec
         SQL
 
@@ -64,11 +64,13 @@ services:
     build:
       # Build context MUST be the repository root (two levels up from docker/compose).
       context: ../..
-      dockerfile: server/apps/Elsa.Workbench.Host/Dockerfile
+      dockerfile: hosts/src/Elsa.Workbench.Host/Dockerfile
     image: elsa-workbench:local
     depends_on:
-      actor-database:
+      engine-database:
         condition: service_completed_successfully
+    # Docker kills after 10 seconds otherwise, while the host gives its work 30.
+    stop_grace_period: 40s
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       # Elsa host management key accepted on the server's module-management API.
@@ -78,8 +80,8 @@ services:
       Cors__AllowedOrigins__0: "http://localhost:14000"
       # Demo key for paging retained Runtime metadata. Supply your own for any other deployment.
       CShells__Shells__default__Features__WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey: elsa-docker-demo-recovery-continuation-key
-      # The Actor Foundation installer owns a dedicated database.
-      CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__PostgresConnectionString: "Host=postgres;Port=5432;Database=elsa_actors;Username=elsa;Password=elsa"
+      # The workflow engine installer owns a dedicated database.
+      CShells__Shells__default__Features__WorkflowsRuntimeHosting__ConnectionString: "Host=postgres;Port=5432;Database=elsa_engine;Username=elsa;Password=elsa"
       # Key the Secrets module encrypts stored secret values with. The image's shells.Production.json blanks any
       # value in the mounted shells.json, so without this env var an encrypted secret cannot be stored. Demo-only;
       # change it for anything beyond local use, and read docs/secrets-key-rotation.md before replacing a key
@@ -128,11 +130,10 @@ services:
       # keys live in the container and are lost with it. A deployment also encrypts them at rest with a certificate
       # (Elsa__DataProtection__Certificate__Path and __Password); see docs/docker.md, "Data Protection keys".
       Elsa__DataProtection__EntityFrameworkCore__Enabled: "true"
-      Elsa__DataProtection__EntityFrameworkCore__Provider: PostgreSql
     ports:
       - "13000:8080"
     volumes:
-      # Curated demo composition (explicit Postgres provider and lanes). Read-only.
+      # Curated demo composition (PostgreSQL for every module). Read-only.
       - ./elsa-workbench.shells.json:/app/shells.json:ro
       # Nuplane directory feed: drop .nupkg activity/extension packages here to load them.
       - server-packages:/app/packages

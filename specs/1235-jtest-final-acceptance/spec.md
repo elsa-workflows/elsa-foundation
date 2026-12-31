@@ -138,7 +138,7 @@ they mean the acceptance set: the 39 suites and 32 definitions left after the ex
 
 **Corpus**
 
-- **FR-001**: The complete corpus MUST be the JTest-Nexxbiz repository at commit `b1cde13`: 36 Elsa 3 workflow
+- **FR-001**: The complete corpus MUST be the original JTest corpus repository at commit `b1cde13`: 36 Elsa 3 workflow
   definitions, 42 suite files, the shared templates, test files, environment file, global configuration and the Elsa 3
   setup suite. The first commit MUST copy these unchanged into the suite folder (the original's delivery pipelines and
   README are not test content and are not copied); every later change MUST be a reviewable diff from that copy.
@@ -226,7 +226,7 @@ they mean the acceptance set: the 39 suites and 32 definitions left after the ex
 - **FR-021**: Each run MUST keep the commit, engine and image or build, `jtest` version, environment file (without
   secret values), per-suite result and the reconciliation receipt for Elsa 4. A failed run MUST stay recorded next to
   later runs.
-- **FR-022**: When this specification is complete, a hand-over MUST be prepared for the Nexxbiz-specific workspace to
+- **FR-022**: When this specification is complete, a hand-over MUST be prepared for the original workspace to
   bring the engine-neutral suites and templates back to the original repository. That update is not part of this
   specification.
 - **FR-023**: The suites, templates and run instructions have no Studio surface; no Studio work is in scope.
@@ -244,7 +244,7 @@ they mean the acceptance set: the 39 suites and 32 definitions left after the ex
 
 | ID | Question | Decision |
 |---|---|---|
-| Q1 | Which material is the complete corpus? | The JTest-Nexxbiz repository at `b1cde13`. 36 definitions and 42 suites. |
+| Q1 | Which material is the complete corpus? | The original JTest corpus repository at `b1cde13`. 36 definitions and 42 suites. |
 | Q13 | What about the baseline-dispatch performance case, whose definitions the setup suite never imports? | Excluded from acceptance: `performance-baseline-dispatch.json` and `performance-baseline-dispatch-sub.json` and their only suite, `performance/baseline-dispatch-tests.json`, are copied with the corpus but neither run nor bucketed. The acceptance set is 34 definitions and 41 suites (reduced by Q15). |
 | Q14 | The storage-drivers root definition says version 2, the Elsa 3 import numbers it 1 and its suite expects 1, while Elsa 4 keeps 2. How is that settled? | The definition is patched to version 1 in the corpus copy. Elsa 3 ignores the file's version on import, so its behaviour is unchanged, and Elsa 4 then publishes `1.0.0`, which the suite expects. It is the one approved edit to an original definition; any other edit to an original needs the same coordinator approval and must leave Elsa 3 behaviour unchanged. |
 | Q15 | The Elsa 3.6.3 baseline fails the implicit-merge and `WaitAllActive` join suites (baseline failures B1–B8): 3.6.3 runs the implicit merge once per arriving path, and the `WaitAllActive` join after a fork never starts. Do they stay in acceptance? | No. `branching/implicit-tests.json` and `branching/join-wait-all-active-tests.json`, with `branching-implicit.json` and `branching-wait-all-active.json`, are excluded from acceptance and re-evaluated on Elsa 4 once its join behaviour is decided (JOIN work, #4193); Elsa 4-only workflows and suites may then guard that decision instead. The acceptance set is 39 suites and 32 definitions. Coordinator decision, 2026-11-24 (PR #5662). |
@@ -306,12 +306,12 @@ These tasks are OPEN and carry into the tasks list.
 ## Dependencies and boundaries
 
 - The [migration CLI, spec 1237](../1237-elsa3-migration-cli/spec.md), converts the run set and the
-  [migration host, spec 1236](../1236-elsa3-migration-host/spec.md), runs it. Both use the converter of
-  [startup reconciliation, spec 235](../235-elsa3-json-reconciliation/spec.md) as it is; this specification changes no
+  [migration host, spec 1236](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1236-elsa3-migration-host/spec.md), runs it. Both use the converter of
+  [startup reconciliation, spec 235](https://github.com/elsa-workflows/elsa-foundation/blob/7fd539281749f1c1c4626710a82bf053ab805d26/specs/235-elsa3-json-reconciliation/spec.md) as it is; this specification changes no
   converter behaviour except through a separate defect or specification.
 - [Mapping rules](../../extensions/Elsa3/src/Mapping/README.md) and
   [migration readiness](../../docs/reference/elsa3-migration-readiness.md) explain expected diagnostics.
-- [JSON data integrity, spec 1207](../1207-json-data-integrity-baseline/spec.md) must be implemented on the initiative head
+- [JSON data integrity, spec 1207](https://github.com/elsa-workflows/elsa-foundation/blob/a2d80de0ff6db876db2948edc91f6ac835a1543a/specs/1207-json-data-integrity-baseline/spec.md) must be implemented on the initiative head
   before the qualifying Elsa 4 run.
 - JOIN behaviour belongs to the separate JOIN initiative, and complete value capture to the separate value-capture
   initiative; their acceptance in this corpus belongs here.

@@ -2,11 +2,16 @@ import {afterEach,describe,expect,it,vi} from "vitest";
 import {initializeStudioModules,registerStudioModuleInstances} from "../app/loader";
 import {ConfiguredBackendConnection} from "../app/connection";
 import {createStudioRegistry} from "../app/registry";
-import {StudioBackendConnection,anonymousAuthSession,createEndpointContext,createDialogController,type StudioModuleHostContext,type StudioModuleManifest,type StudioConnectionController} from "../sdk";
+import {StudioBackendConnection,StudioHttpError,studioConnectionError,anonymousAuthSession,createEndpointContext,createDialogController,type StudioModuleHostContext,type StudioModuleManifest,type StudioConnectionController,type AuthProviderManager,type AuthSession} from "../sdk";
 const host:StudioModuleHostContext={host:createEndpointContext("http://localhost:3000"),identity:anonymousAuthSession,authManager:null,dialogs:createDialogController().api,configuration:{},signal:new AbortController().signal};
 const manifest=(id:string):StudioModuleManifest=>({id,displayName:id,entry:`/${id}.js`,version:"1",styles:[],requiredHostVersion:"*",requiredSdkVersion:"*",capabilities:["host-initialization"]});
 const options={hostVersion:"1",sdkVersion:"1"};
 afterEach(()=>{vi.unstubAllGlobals();window.history.replaceState({},"","/");});
+it("says in words why a backend could not be reached",()=>{
+ for (const status of [200,404]) expect(studioConnectionError(new StudioHttpError(status,"<!doctype html>"))).toBe("There is no Elsa server at this address.");
+ expect(studioConnectionError(new StudioHttpError(500,"System.NullReferenceException"))).toContain("The server answered with an error.");
+ expect(studioConnectionError(new TypeError("Failed to fetch"))).toContain("The server did not answer.");
+});
 describe("document-owned connection providers",()=>{
  it("keeps core's fixed backend gated by real discovery with no profile request or selection storage",async()=>{
   sessionStorage.setItem("elsa.studio.backend.selection.v1","foreign");
@@ -73,5 +78,29 @@ describe("document-owned connection providers",()=>{
   await expect(write).rejects.toMatchObject({name:"AbortError"});expect(active.pendingWrites).toBe(0);
   await expect(active.context.http.getJson("workflows")).rejects.toMatchObject({name:"AbortError"});expect(request).toHaveBeenCalledOnce();
  });
-
+ it("says to every request that the session has ended, also after the first one found out",async()=>{
+  let session:AuthSession={status:"authenticated",subject:"alice",roles:[],permissions:[]};
+  const manager={getSession:()=>session} as AuthProviderManager;
+  const active=new StudioBackendConnection({id:"fixed",name:"Fixed",baseUrl:"http://backend.example/",environment:"Development",source:"configuration"},manager,session);
+  session=anonymousAuthSession;
+  for(let i=0;i<2;i++) await expect(active.context.http.getJson("workflows")).rejects.toMatchObject({name:"AbortError",message:"Your session has ended. Sign in again to continue."});
+  expect(active.disposed).toBe(true);
+ });
+ it("uses a new token for the next write after one was refused",async()=>{
+  const session:AuthSession={status:"authenticated",subject:"alice",roles:[],permissions:[]};
+  let token="refused";
+  const manager={getSession:()=>session,getAccessToken:async()=>token,refresh:async()=>{token="fresh";return session;}} as unknown as AuthProviderManager;
+  const request=vi.fn(async(_url:string,init:RequestInit)=>new Headers(init.headers).get("Authorization")==="Bearer fresh"?Response.json({}):new Response("",{status:401}));vi.stubGlobal("fetch",request);
+  const active=new StudioBackendConnection({id:"fixed",name:"Fixed",baseUrl:"http://backend.example/",environment:"Development",source:"configuration"},manager,session);
+  await expect(active.context.http.postJson("workflows",{})).rejects.toMatchObject({status:401});
+  expect(request).toHaveBeenCalledOnce();
+  await expect(active.context.http.postJson("workflows",{})).resolves.toEqual({});
+ });
+ it("says that the session has ended when a write finds out first",async()=>{
+  let session:AuthSession={status:"authenticated",subject:"alice",roles:[],permissions:[]};
+  const manager={getSession:()=>session,getAccessToken:async()=>"refused",refresh:async()=>session=anonymousAuthSession} as unknown as AuthProviderManager;
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response("",{status:401})));
+  const active=new StudioBackendConnection({id:"fixed",name:"Fixed",baseUrl:"http://backend.example/",environment:"Development",source:"configuration"},manager,session);
+  await expect(active.context.http.postJson("workflows",{})).rejects.toMatchObject({name:"AbortError",message:"Your session has ended. Sign in again to continue."});
+ });
 });

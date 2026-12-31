@@ -4,7 +4,7 @@ import axe from "axe-core";
 for (const surface of ["logs", "logs-panel"]) {
   test(`structured ${surface} expose table cells and preserve keyboard row actions`, async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await page.goto(`/minimal-studio.html?screen=${surface}`);
+    await page.goto(`/studio-look.html?screen=${surface}`);
     const table = page.getByRole("table", { name: "Structured logs", exact: true });
     await expect(table).toBeVisible();
     await expect(table.getByRole("columnheader")).toHaveText(["Time", "Level", "Source", "Category", "Message", ""]);

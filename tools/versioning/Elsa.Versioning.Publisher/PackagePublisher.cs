@@ -6,19 +6,19 @@ namespace Elsa.Versioning.Publisher;
 /// <summary>What became of one package of the affected set.</summary>
 public enum PackageOutcomeKind
 {
-    /// <summary>The feed took the push, and the package is recorded.</summary>
+    /// <summary>The feed took the push.</summary>
     Pushed,
 
     /// <summary>
     /// The feed already held the version with the same input fingerprint: a push an earlier run made and did not
-    /// record. It is recorded now (spec 150 FR-018).
+    /// record (spec 150 FR-018).
     /// </summary>
     AlreadyPublished,
 
     /// <summary>The feed holds the version from other inputs, or its fingerprint could not be read; its copy is kept (FR-018).</summary>
     Collision,
 
-    /// <summary>The push failed; the package is not recorded, so the next run from main pushes it again.</summary>
+    /// <summary>The push failed; the package is not recorded, so the next run pushes it again.</summary>
     Failed,
 
     /// <summary>Not pushed, because an earlier package failed and the publish stopped there.</summary>
@@ -27,8 +27,8 @@ public enum PackageOutcomeKind
 
 public sealed record PackageOutcome(string PackageId, string Version, PackageOutcomeKind Kind, string Detail)
 {
-    /// <summary>True when the package is on the feed as computed, and so belongs in the record.</summary>
-    public bool Recorded => Kind is PackageOutcomeKind.Pushed or PackageOutcomeKind.AlreadyPublished;
+    /// <summary>True when the package is on the feed as computed, which a publish from main records.</summary>
+    public bool OnFeed => Kind is PackageOutcomeKind.Pushed or PackageOutcomeKind.AlreadyPublished;
 }
 
 /// <param name="Plan">The plan published.</param>
@@ -61,13 +61,17 @@ public sealed record PublishReport(PublishPlan Plan, IReadOnlyList<PackageOutcom
 /// on the feed that the record does not name; the next run computes the same versions for them, finds them on the
 /// feed with the same fingerprints, and records them, with nobody intervening.
 /// </para>
+/// <para>
+/// A preview fix (<see cref="PublishMode.PreviewFix"/>) is pushed in the same way and never recorded. A run that stopped
+/// part way is run again: what it pushed is on the feed with the same fingerprints.
+/// </para>
 /// </remarks>
 public sealed class PackagePublisher(IPackageFeed feed, IPublishState state, TextWriter log,
     Func<PackedPackage, PackageOutcomeKind, CancellationToken, Task>? verifyDestination = null, DateTimeOffset? deadline = null)
 {
     private const int VersionsShownPerPackage = 5;
 
-    /// <param name="plan">A <see cref="PublishMode.Publish"/> or <see cref="PublishMode.Bootstrap"/> plan; its state commit is the write-back's parent.</param>
+    /// <param name="plan">A plan that <see cref="PublishPlan.Pushes"/>; its state commit is the write-back's parent.</param>
     /// <param name="computation">The computation for the plan's commit against <paramref name="record"/>.</param>
     /// <param name="record">The record at the plan's state commit, or an empty one for the bootstrap.</param>
     /// <param name="packagesDirectory">Where the pack job put the affected set's packages.</param>
@@ -76,10 +80,15 @@ public sealed class PackagePublisher(IPackageFeed feed, IPublishState state, Tex
     public async Task<PublishReport> PublishAsync(
         PublishPlan plan, VersionComputation computation, PublishedVersions record, string packagesDirectory, CancellationToken cancellationToken = default)
     {
-        if (plan.Mode is not (PublishMode.Publish or PublishMode.Bootstrap))
+        if (!plan.Pushes)
             throw new PublishRefusedException($"A {plan.Mode.Name()} plan pushes nothing.");
 
-        var packages = Match(computation, PackProperties.LabelFor(computation, PrereleaseLabel.MainBranch), packagesDirectory);
+        if (PackProperties.LabelFor(computation, PrereleaseLabel.MainBranch) is null)
+            throw new PublishRefusedException(
+                $"{VersionLineSettings.RelativePath} assigns no prerelease label, so these are stable versions. A stable release promotes a qualified " +
+                "candidate's packages and never publishes a new build (spec 150 GA-002, GA-003). Nothing was pushed.");
+
+        var packages = Match(computation, plan.LabelFor(computation), packagesDirectory);
         // The hosted deadline starts in the first step of the publish job and leaves a write-back reserve.
         // Use a separate token for feed work so an elapsed deadline still allows writing the verified prefix.
         using var feedBudget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -106,8 +115,8 @@ public sealed class PackagePublisher(IPackageFeed feed, IPublishState state, Tex
             {
                 try
                 {
-                    outcome = await PushAsync(computed, packed, feedBudget.Token);
-                    if (outcome.Recorded && verifyDestination is not null)
+                    outcome = await PushAsync(plan, computed, packed, feedBudget.Token);
+                    if (outcome.OnFeed && verifyDestination is not null)
                         await verifyDestination(packed, outcome.Kind, feedBudget.Token);
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -125,13 +134,15 @@ public sealed class PackagePublisher(IPackageFeed feed, IPublishState state, Tex
                 failure = $"{outcome.PackageId} {outcome.Version}: {outcome.Detail}";
         }
 
-        var recorded = outcomes.Where(outcome => outcome.Recorded).ToArray();
-        if (recorded.Length == 0)
+        var recorded = outcomes.Where(outcome => outcome.OnFeed).ToArray();
+        if (recorded.Length == 0 || plan.Mode == PublishMode.PreviewFix)
             return new PublishReport(plan, outcomes, null, failure);
 
         try
         {
-            var commit = state.Write(Updated(record, recorded, computation.Commit), plan.StateCommit, Message(plan, recorded));
+            var commit = state.Write(
+                Updated(record, recorded.Select(outcome => new PublishedPackage(outcome.PackageId, PackageVersionNumber.Parse(outcome.Version, outcome.PackageId), computation.Commit)), computation.Commit),
+                plan.StateCommit, Message(plan, recorded));
             log.WriteLine($"Recorded {recorded.Length} package(s) on {GitPublishState.DefaultBranch} as {commit}.");
             return new PublishReport(plan, outcomes, commit, failure);
         }
@@ -247,15 +258,18 @@ public sealed class PackagePublisher(IPackageFeed feed, IPublishState state, Tex
         }
     }
 
-    private async Task<PackageOutcome> PushAsync(ComputedPackage computed, PackedPackage packed, CancellationToken cancellationToken)
+    private async Task<PackageOutcome> PushAsync(PublishPlan plan, ComputedPackage computed, PackedPackage packed, CancellationToken cancellationToken)
     {
+        var settle = plan.Mode == PublishMode.PreviewFix
+            ? "Every fix needs a branch of its own, since the branch names the version."
+            : "Settle the record with the repair workflow (FR-019).";
         PackageOutcome Outcome(PackageOutcomeKind kind, string detail) => new(computed.PackageId, packed.Version, kind, detail);
 
         var pushed = await feed.PushAsync(packed.Path, cancellationToken);
         if (pushed.Status == PushStatus.Pushed)
             return Outcome(PackageOutcomeKind.Pushed, $"pushed ({pushed.Detail})");
         if (pushed.Status == PushStatus.Failed)
-            return Outcome(PackageOutcomeKind.Failed, $"the push failed ({pushed.Detail}); it is not recorded, so the next run from main pushes it again");
+            return Outcome(PackageOutcomeKind.Failed, $"the push failed ({pushed.Detail}); it is not recorded, so the next run pushes it again");
 
         string onFeed;
         try
@@ -267,15 +281,15 @@ public sealed class PackagePublisher(IPackageFeed feed, IPublishState state, Tex
             cancellationToken.ThrowIfCancellationRequested();
             return Outcome(PackageOutcomeKind.Collision,
                 $"the feed already holds {packed.Version}, and its input fingerprint cannot be read ({exception.Message}), so nothing shows it was built from " +
-                $"these inputs, {computed.Fingerprint}. The feed's copy is kept (spec 150 FR-018); settle the record with the repair workflow (FR-019).");
+                $"these inputs, {computed.Fingerprint}. The feed's copy is kept (spec 150 FR-018). {settle}");
         }
 
         return onFeed == computed.Fingerprint
             ? Outcome(PackageOutcomeKind.AlreadyPublished,
-                $"the feed already held {packed.Version} with the same input fingerprint, {onFeed}: an earlier run pushed it and did not record it (spec 150 FR-018)")
+                $"the feed already held {packed.Version} with the same input fingerprint, {onFeed}: an earlier run pushed it (spec 150 FR-018)")
             : Outcome(PackageOutcomeKind.Collision,
                 $"the feed already holds {packed.Version}, built from other inputs: the feed's copy has input fingerprint {onFeed}, this one {computed.Fingerprint}. " +
-                "The feed's copy is kept (spec 150 FR-018); settle the record with the repair workflow (FR-019).");
+                $"The feed's copy is kept (spec 150 FR-018). {settle}");
     }
 
     /// <summary>The set in dependency order, each package after every package of the set its nuspec depends on; ties by id.</summary>
@@ -307,13 +321,16 @@ public sealed class PackagePublisher(IPackageFeed feed, IPublishState state, Tex
             : throw new InvalidOperationException($"The packages {string.Join(", ", waitingOn.Keys.Order(StringComparer.Ordinal))} depend on each other in a cycle; nothing was pushed.");
     }
 
-    /// <summary>The record with an entry for each recorded package, and this commit as its latest publish; no entry is removed (FR-014).</summary>
-    private static PublishedVersions Updated(PublishedVersions record, IReadOnlyList<PackageOutcome> recorded, string commit)
+    /// <summary>
+    /// The record with an entry for each recorded package, and this commit as its latest publish; no entry is removed
+    /// (FR-014), and a preview keeps the last release its package had.
+    /// </summary>
+    internal static PublishedVersions Updated(PublishedVersions record, IEnumerable<PublishedPackage> published, string commit)
     {
-        var ids = recorded.Select(outcome => outcome.PackageId).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return new PublishedVersions(commit, record.Packages
-            .Where(entry => !ids.Contains(entry.PackageId))
-            .Concat(recorded.Select(outcome => new PublishedPackage(outcome.PackageId, PackageVersionNumber.Parse(outcome.Version, outcome.PackageId), commit))));
+        var entries = published.ToArray();
+        var ids = entries.Select(entry => entry.PackageId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return new PublishedVersions(commit, record.Packages.Where(entry => !ids.Contains(entry.PackageId))
+            .Concat(entries.Select(entry => entry with { ReleasedVersion = entry.ReleasedVersion ?? record.Find(entry.PackageId)?.ReleasedVersion })));
     }
 
     private static string Message(PublishPlan plan, IReadOnlyList<PackageOutcome> recorded)

@@ -2,7 +2,7 @@
 
 A value crosses a boundary only through an adapter with a written contract ([ADR 0046](../adr/0046-output-binding-coercion-uses-pinned-value-representations.md) V3,
 amended by [#3422](https://github.com/elsa-workflows/elsa-foundation/pull/3422)). This page is that contract for
-JavaScript, activity inputs and outputs, and Liquid ([spec 1228](../../specs/1228-value-model-conversion/spec.md)
+JavaScript, activity inputs and outputs, and Liquid ([spec 1228](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1228-value-model-conversion/spec.md)
 FR-027). The core value is valid JSON with a type and a presence (V1). An adapter rule never changes in place: a
 change after 4.0 comes with its own plan for executables already published (FR-028). Today there is one version of each
 adapter; nothing is stamped into an executable or checked at run time.
@@ -146,6 +146,7 @@ shape (`name`, `fileName`, `contentType`, `length`, `content`, and nothing else)
 | Dynamic kind (`Any`, a script result) → a scalar input (`Boolean`, `String`, a number) | A JSON value of the matching kind, through `elsa.json@1`; an integral target only a number that fits | The same value | Always | Another kind, at run time (FR-025). An imported Elsa 3 script result is checked at import instead (`ELS3-UNTYPED-RESULT`, spec 1228 US6) |
 | Dynamic kind (`Any`) → `JsonElement`, `JsonElement?`, `JsonNode` | Any valid JSON | The same JSON, no conversion step | Always | — |
 | Dynamic kind → `JsonObject`, `JsonArray` | Any valid JSON at publish | The same JSON | When the shape matches | A value of another shape, at run time, with a diagnostic |
+| A declared object, array or single value → a type of another JSON shape | — | — | — | At publish, for every `Auto` binding: `VF-COER-001`, `JsonShapeMismatch` (spec 1228 FR-021a). An explicit JSON text conversion into a `String` is not refused |
 | .NET output → core value | The output's .NET value | JSON through the shared serializer baseline | Every value the type holds | A value with no JSON form |
 
 Dates, unmatched keys and member casing follow S-9 (spec 1207);
@@ -156,3 +157,7 @@ this page adds no second rule. `DateOnly` and `TimeOnly` are stored as ISO 8601 
 Liquid reads JSON numbers as decimals and does not narrow them, so it needs no precision policy. It renders text: a
 template's result is a string. A member that only a .NET object would have renders empty; no .NET member is
 reachable.
+
+A template can use the filters of Fluid, the Liquid library, and `base64` and `keys` as in Elsa 3. `base64` encodes a
+list or an object as JSON and any other value as the template renders it, so a Boolean is `true` where Elsa 3 encoded `True`. The time filters `date`, `format_date` and `time_zone` are refused, and so is a
+filter that does not exist.

@@ -1,10 +1,7 @@
-import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/dialog/DialogHost";
+import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
-import { setDialogs } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/dialogs";
+import { setDialogs } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../src/essentials/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { writeAppearancePreferences, type ThemeModePreference } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import React, { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type {
@@ -14,12 +11,12 @@ import type {
   StudioExpressionEditorContribution
 } from "@elsa-workflows/studio-sdk";
 import { createNotificationController } from "@elsa-workflows/studio-sdk";
-import { setNotifications } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/notifications";
-import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/feedback/ToastHost";
-import { activityGraphDiagnosticFocusEvent } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityGraphDiagnosticFocus";
-import { ActivityGraphImplementationEditor } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityGraphImplementationEditor";
-import { WorkflowInstanceDetailsWorkbench } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowInstances";
-import { WorkflowExecutableInspectorWorkbench } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowExecutableInspector";
+import { setNotifications } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/notifications";
+import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/ToastHost";
+import { activityGraphDiagnosticFocusEvent } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/activityGraphDiagnosticFocus";
+import { ActivityGraphEditorPage } from "./ActivityGraphEditorPage";
+import { WorkflowInstanceDetailsWorkbench } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
+import { WorkflowExecutableInspectorWorkbench } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/WorkflowExecutableInspector";
 import {
   bpmnActivity,
   collectionActivity,
@@ -35,35 +32,31 @@ import {
   forEachNode,
   leafNode,
   writeLine
-} from "../../src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
-import { JavaScriptExpandedEditor, JavaScriptInlineEditor } from "../../../extensions/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Client/src/module";
-import type { ActivityCatalogItem, ActivityNode, WorkflowDraft } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
-import { collectActivityNodeIds, createActivityNode, getChildSlots } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowAdapter";
+} from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
+import { JavaScriptExpandedEditor, JavaScriptInlineEditor } from "../../../modules/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Client/src/module";
+import type { ActivityCatalogItem, ActivityNode, VariableDefinition, WorkflowDraft } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import { variableReferenceContribution } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/variables/variableReferenceContribution";
+import { collectActivityNodeIds, createActivityNode, getChildSlots } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowAdapter";
 import { builtInPropertyEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
-import { activityGraphLayoutFromDesign } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityGraphDocumentAdapter";
+import { activityGraphLayoutFromDesign } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/activityGraphDocumentAdapter";
+import { isAppearanceMode, setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-const WorkflowEditor = lazy(() => import("../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
+const WorkflowEditor = lazy(() => import("../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
 const bpmnDecisionFixture = new URLSearchParams(window.location.search).get("bpmn-decision");
 const adaptivePorts = new URLSearchParams(window.location.search).get("adaptive-ports");
 const collectionSlotsFixture = new URLSearchParams(window.location.search).get("collection-slots");
-function collectionFixtureCatalog(conditions = collectionSlotsFixture === "switch-conditions" || collectionSlotsFixture === "switch-ports") {
-  const catalog = collectionActivity(collectionSlotsFixture === "parallel" ? "parallel" : "switch");
-  if (conditions) {
-    catalog.activityVersionId = "activity-switch-4.1";
-    const facet = catalog.designFacets![0] as { schemaVersion: string; payload: { slots: Record<string, unknown>[] } };
-    facet.schemaVersion = "2.0.0";
-    Object.assign(facet.payload.slots[0], { itemIdProperty: "caseId", conditionProperty: "condition" });
-  }
-  return catalog;
-}
+const collectionFixtureCatalog = () => collectionActivity(collectionSlotsFixture === "parallel" ? "parallel" : "switch");
 const staleValidationsFixture = new URLSearchParams(window.location.search).get("stale-validations");
 const persistFixture = Boolean(adaptivePorts || collectionSlotsFixture || bpmnDecisionFixture || staleValidationsFixture
   || new URLSearchParams(window.location.search).has("runtime-summary"));
 const adaptiveStorageKey = `adaptive-ports:${window.location.search}`;
 
+/** Steps that can read variables and write their result to one. */
+const stepVariablesFixture = new URLSearchParams(window.location.search).has("step-variables");
 const writeLineCatalog: ActivityCatalogItem = {
   ...writeLine,
+  ...(stepVariablesFixture ? { outputs: [{ name: "StatusCode", displayName: "Status code", typeName: "Int32?", isBrowsable: true }] } : {}),
   inputs: [{
     referenceKey: "text",
     name: "Text",
@@ -78,7 +71,10 @@ const writeLineCatalog: ActivityCatalogItem = {
     uiHint: "singleline",
     isWrapped: true,
     defaultSyntax: "Literal"
-  }],
+  }, ...(new URLSearchParams(window.location.search).has("structured-inputs") ? [{
+    referenceKey: "headers", name: "Headers", displayName: "Headers", typeName: "System.String", collectionKind: "Dictionary",
+    order: 1, isBrowsable: true, isWrapped: true, defaultSyntax: "Literal"
+  }] : [])],
   ports: adaptivePorts === "branches" ? [
     { type: "outcome", name: "True", displayName: "True", isBrowsable: true },
     { type: "outcome", name: "False", displayName: "False", isBrowsable: true }
@@ -86,11 +82,11 @@ const writeLineCatalog: ActivityCatalogItem = {
     : [{ name: "Done", displayName: "Done", isBrowsable: true }],
   available: true
 };
-const runEtlCatalog: ActivityCatalogItem = {
-  ...writeLineCatalog, activityVersionId: "run-etl-v1", activityTypeKey: "Elsa.RunEtl", displayName: "Run Etl",
-  inputs: [{ referenceKey: "Pipeline", name: "Pipeline", displayName: "Pipeline", typeName: "System.String", isRequired: true }]
+const sendInvoiceCatalog: ActivityCatalogItem = {
+  ...writeLineCatalog, activityVersionId: "send-invoice-v1", activityTypeKey: "Elsa.SendInvoice", displayName: "Send Invoice",
+  inputs: [{ referenceKey: "Recipient", name: "Recipient", displayName: "Recipient", typeName: "System.String", isRequired: true }]
 };
-const missingPipeline = { type: "InputOutput/MissingRequired", path: "write-one/inputs/Pipeline", message: 'Required input "Pipeline" on Run Etl is empty.' };
+const missingRecipient = { type: "InputOutput/MissingRequired", path: "write-one/inputs/Recipient", message: 'Required input "Recipient" on Send Invoice is empty.' };
 
 const denseOutcomeCatalog: ActivityCatalogItem = {
   ...writeLineCatalog,
@@ -113,7 +109,7 @@ const httpEndpointCatalog: ActivityCatalogItem = {
   ]
 };
 
-const notifyBuyer: ActivityNode = staleValidationsFixture ? { ...leafNode("write-one"), activityVersionId: runEtlCatalog.activityVersionId, inputs: [] } : workflowStartFixture ? {
+const notifyBuyer: ActivityNode = staleValidationsFixture ? { ...leafNode("write-one"), activityVersionId: sendInvoiceCatalog.activityVersionId, inputs: [] } : workflowStartFixture ? {
   nodeId: "write-one", activityVersionId: "http-endpoint-v1", outputs: [],
   inputs: [
     { referenceKey: "CanStartWorkflow", value: { expressionType: "Literal", value: "true" } },
@@ -127,7 +123,42 @@ const notifyBuyer: ActivityNode = staleValidationsFixture ? { ...leafNode("write
   }]
 };
 
+/** A flow with every activity tone, to compare how looks draw the canvas. */
+const expenseSteps = [
+  { id: "submitted", name: "Expense submitted", type: "HTTP Endpoint", icon: "http", category: "HTTP", execution: "Trigger", x: 40, y: 200, next: ["policy"], status: "Completed" },
+  { id: "policy", name: "Check policy", type: "Decision", icon: "branch", category: "Branching", execution: "Action", x: 370, y: 200, next: ["receipt", "approval"], status: "Completed" },
+  { id: "receipt", name: "Read receipt", type: "Run script", icon: "scripting", category: "Scripting", execution: "Action", x: 700, y: 80, next: ["reimburse"], status: "Completed" },
+  { id: "approval", name: "Manager approval", type: "User Task", icon: "user", category: "User Tasks", execution: "Action", x: 700, y: 320, next: ["reimburse"], status: "Running" },
+  { id: "reimburse", name: "Reimburse", type: "Run job", icon: "check", category: "Scheduling", execution: "Action", x: 1030, y: 200, next: ["notify"], status: null },
+  { id: "notify", name: "Notify", type: "Send Email", icon: "email", category: "Email", execution: "Action", x: 1360, y: 200, next: [], status: null }
+];
+const expenseFixture = new URLSearchParams(window.location.search).get("composition") === "expense";
+const expenseCatalog = expenseSteps.map(step => ({
+  ...writeLineCatalog, activityVersionId: `${step.id}-v1`, activityTypeKey: `Expense.${step.id}`, displayName: step.type, category: step.category, executionType: step.execution, icon: step.icon
+} as ActivityCatalogItem));
+
+function expenseDraft(): WorkflowDraft {
+  const root = flowchartNode("flow-root", expenseSteps.map(step => ({ ...leafNode(step.id), activityVersionId: `${step.id}-v1` })));
+  root.structure!.payload.connections = expenseSteps.flatMap(step => step.next.map(target => ({
+    id: `${step.id}-${target}`, source: { nodeId: step.id, port: "Done" }, target: { nodeId: target }
+  })));
+  return {
+    id: "draft-1", definitionId: "definition-1", state: { variables: [], rootActivity: root, inputs: [], outputs: [] },
+    layout: expenseSteps.map(step => ({ nodeId: step.id, x: step.x, y: step.y })),
+    activityPresentation: expenseSteps.map(step => ({ nodeId: step.id, displayName: step.name })), validationErrors: []
+  };
+}
+
+const allCollections = ["Single", "List", "Array", "HashSet"];
+const valueTypes = [
+  { alias: "String", displayName: "String", defaultEditor: "text", supportedCollectionKinds: allCollections },
+  { alias: "Boolean", displayName: "Boolean", defaultEditor: "checkbox", supportedCollectionKinds: allCollections },
+  { alias: "Int32", displayName: "Integer", defaultEditor: "number", supportedCollectionKinds: allCollections },
+  { alias: "Any", displayName: "JSON", defaultEditor: "json", supportedCollectionKinds: ["Single"] }
+];
+
 function editorDraft(): WorkflowDraft {
+  if (expenseFixture) return expenseDraft();
   const composition = new URLSearchParams(window.location.search).get("composition");
   const sequence = composition === "sequence";
   const root = composition === "bpmn" ? createActivityNode(bpmnActivity, "bpmn-root") : sequence
@@ -174,9 +205,7 @@ function editorDraft(): WorkflowDraft {
   if (collectionSlotsFixture) {
     const activity = collectionFixtureCatalog();
     const collectionOwner = createActivityNode(activity, "collection-owner");
-    if (collectionSlotsFixture === "switch-upgrade") collectionOwner.structure!.payload.cases = [{ match: "Approved", activity: null }];
-    if (collectionSlotsFixture === "switch-upgrade" && new URLSearchParams(window.location.search).has("secret-value"))
-      collectionOwner.inputs = [{ referenceKey: "Value", value: { expressionType: "Secret", value: { name: "preserved-secret" } } }];
+    if (collectionSlotsFixture === "switch-value-cases") collectionOwner.structure!.payload.cases = [{ caseId: "approved", match: "Approved", activity: null }];
     if (collectionSlotsFixture === "switch-conditions" && new URLSearchParams(window.location.search).has("read-only"))
       collectionOwner.structure!.payload.cases = [{ caseId: "readonly", match: "Approved", condition: { referenceKey: "Case:readonly:Condition", value: { expressionType: "JavaScript", value: "true" } }, activity: null }];
     root.structure!.payload.activities = [collectionOwner];
@@ -229,8 +258,8 @@ function editorDraft(): WorkflowDraft {
       { nodeId: "write-one", x: 420, y: 180 },
       { nodeId: "write-two", x: 720, y: 180 }
     ],
-    activityPresentation: [{ nodeId: "write-one", displayName: staleValidationsFixture ? "Run Etl" : workflowStartFixture ? "Http Endpoint" : "Notify buyer" }],
-    validationErrors: staleValidationsFixture ? [missingPipeline] : []
+    activityPresentation: [{ nodeId: "write-one", displayName: staleValidationsFixture ? "Send Invoice" : workflowStartFixture ? "Http Endpoint" : "Notify buyer" }],
+    validationErrors: staleValidationsFixture ? [missingRecipient] : []
   };
 }
 
@@ -265,20 +294,16 @@ function activityGraphSequenceValue(): StudioActivityDefinitionImplementationEdi
   };
 }
 
-const expressionEditors: StudioExpressionEditorContribution[] = [{
+const expressionEditors: StudioExpressionEditorContribution[] = [variableReferenceContribution, {
   id: "browser.javascript-expression-editor",
   supports: context => context.syntax === "JavaScript",
   surfaces: { inline: JavaScriptInlineEditor, expanded: JavaScriptExpandedEditor }
 }];
 
-const paletteTheme = new URLSearchParams(window.location.search).get("palette-theme");
-if (paletteTheme) writeAppearancePreferences({ themeId: paletteTheme, mode: (new URLSearchParams(window.location.search).get("appearance") ?? "light") as ThemeModePreference, navigation: "left" });
+const requestedAppearance = new URLSearchParams(window.location.search).get("appearance");
+if (isAppearanceMode(requestedAppearance)) setAppearanceMode(requestedAppearance);
 
 export function ActivityDuplicateEditorFixture() {
-  return paletteTheme ? <ThemeProvider><ActivityDuplicateEditorFixtureContent /></ThemeProvider> : <ActivityDuplicateEditorFixtureContent />;
-}
-
-function ActivityDuplicateEditorFixtureContent() {
   const [notifications] = useState(() => {
     const controller = createNotificationController();
     controller.setScope("editor-fixture");
@@ -295,11 +320,11 @@ function ActivityDuplicateEditorFixtureContent() {
     promptActions: { list: () => {
       const params = new URLSearchParams(window.location.search);
       if (params.get("host") === "executable" && params.has("toolbar-explain")) return [{
-        id: "weaver.workflows.explain-executable",
+        id: "assistant.workflows.explain-executable",
         label: "Explain executable",
         createPrompt: context => ({ message: "Explain this executable", mode: "enqueue", attachments: [], context })
       }];
-      return params.has("toolbar-explain") ? [{ id: "weaver.workflows.explain-instance", label: "Explain run", createPrompt: () => ({ message: "Explain this run", mode: "enqueue", attachments: [] }) }] : [];
+      return params.has("toolbar-explain") ? [{ id: "assistant.workflows.explain-instance", label: "Explain run", createPrompt: () => ({ message: "Explain this run", mode: "enqueue", attachments: [] }) }] : [];
     } },
     providerAvailability: { get: () => false, subscribe: () => () => undefined },
     dispatchPrompt: () => undefined
@@ -336,23 +361,22 @@ function ControlledActivityGraphFixture({ context }: { context: StudioEndpointCo
     ? JSON.parse(sessionStorage.getItem(adaptiveStorageKey)!) : activityGraphSequenceValue());
   const readOnly = new URLSearchParams(window.location.search).has("read-only");
   const [diagnosticResult, setDiagnosticResult] = useState("");
-  return <><ActivityGraphImplementationEditor
-    context={context}
-    definitionId="definition-1"
-    draftId="draft-1"
-    revision={1}
-    providerKey="elsa.activity-graph"
-    providerSchemaVersion="2"
-    manifestFingerprint="sha256:browser-activity-duplicate"
-    contract={{ contractSchemaVersion: "1", inputs: [], outputs: [], outcomes: [] }}
-    propertyEditors={[]}
-    expressionEditors={expressionEditors}
-    graphAuthoringPanels={[]}
-    historyResetKey="draft-1:activity-sequence"
-    value={value}
-    readOnly={readOnly}
-    onChange={next => { setValue(next); if (persistFixture) sessionStorage.setItem(adaptiveStorageKey, JSON.stringify(next)); }}
-  />{rootSlots && readOnly ? <><button onClick={() => document.querySelector("[data-provider-diagnostic-focus-root]")!.dispatchEvent(new CustomEvent(activityGraphDiagnosticFocusEvent, {
+  return <><ActivityGraphEditorPage editor={{
+    context,
+    definitionId: "definition-1",
+    draftId: "draft-1",
+    revision: 1,
+    providerKey: "elsa.activity-graph",
+    providerSchemaVersion: "2",
+    manifestFingerprint: "sha256:browser-activity-duplicate",
+    contract: { contractSchemaVersion: "1", inputs: [], outputs: [], outcomes: [] },
+    propertyEditors: [],
+    expressionEditors,
+    graphAuthoringPanels: [],
+    value,
+    readOnly,
+    onChange: next => { setValue(next); if (persistFixture) sessionStorage.setItem(adaptiveStorageKey, JSON.stringify(next)); }
+  }} />{rootSlots && readOnly ? <><button onClick={() => document.querySelector("[data-provider-diagnostic-focus-root]")!.dispatchEvent(new CustomEvent(activityGraphDiagnosticFocusEvent, {
     cancelable: true, detail: { location: { referenceKey: "else-leaf" }, complete: (result: { kind: string }) => setDiagnosticResult(result.kind) }
   }))}>Focus Else diagnostic</button><output data-testid="diagnostic-result">{diagnosticResult}</output></> : null}{slotAssignment || rootSlots ? <output hidden data-testid="activity-graph-payload">{JSON.stringify(value.payload)}</output> : null}</>;
 }
@@ -363,20 +387,19 @@ export function createEditorContext(live?: { status: string; disconnected: boole
   const runCanvas = new URLSearchParams(window.location.search).get("run-canvas");
   const runExpiresAt = new URLSearchParams(window.location.search).get("run-expires-at");
   const hostPersistenceMode = new URLSearchParams(window.location.search).get("host-persistence-mode");
-  const iterationFixture = new URLSearchParams(window.location.search).has("iteration-provenance");
   const motionFixture = new URLSearchParams(window.location.search).has("execution-motion");
   const paletteFixtures: ActivityCatalogItem[] = new URLSearchParams(window.location.search).has("palette-context") ? [
     bpmnActivity,
-    { ...writeLineCatalog, activityVersionId: "decision-v1", activityTypeKey: "Elsa.Activities.Bpmn.Activities.BpmnDecision", displayName: "BPMN Decision", category: "BPMN", inputs: [{
+    { ...writeLineCatalog, activityVersionId: "decision-v1", activityTypeKey: "Elsa.BpmnDecision", displayName: "BPMN Decision", category: "BPMN", inputs: [{
       referenceKey: "Outcome", name: "Outcome", typeName: "System.String", displayName: "Outcome", order: 0,
       isBrowsable: true, isWrapped: true, defaultSyntax: "Literal"
     }], paletteHints: { containerModes: ["bpmn"], description: "BPMN Decision is intended for a gateway in a BPMN Process." } },
     { ...writeLineCatalog, activityVersionId: "complete-v1", activityTypeKey: "Elsa.Complete", displayName: "Complete", paletteHints: { resourceKinds: ["activity-definition-graph"] } }
   ] : [];
-  const catalog = [writeLineCatalog, ...(staleValidationsFixture ? [runEtlCatalog] : []), flowchartActivity, sequenceActivity, forEachActivity, ...(slotAssignment ? [whileActivity] : []), ...(rootSlots ? [ifActivity] : []), ...paletteFixtures, ...((adaptivePorts || collectionSlotsFixture || runLayoutFixture) && !bpmnDecisionFixture ? [bpmnActivity] : []), ...(adaptivePorts === "dense" ? [denseOutcomeCatalog] : []), ...(workflowStartFixture ? [httpEndpointCatalog] : []), ...(collectionSlotsFixture ? [collectionFixtureCatalog(), ...(collectionSlotsFixture === "switch-upgrade" ? [collectionFixtureCatalog(true)] : [])] : [])];
+  const catalog = [writeLineCatalog, ...(expenseFixture ? expenseCatalog : []), ...(staleValidationsFixture ? [sendInvoiceCatalog] : []), flowchartActivity, sequenceActivity, forEachActivity, ...(slotAssignment ? [whileActivity] : []), ...(rootSlots ? [ifActivity] : []), ...paletteFixtures, ...((adaptivePorts || collectionSlotsFixture || runLayoutFixture) && !bpmnDecisionFixture ? [bpmnActivity] : []), ...(adaptivePorts === "dense" ? [denseOutcomeCatalog] : []), ...(workflowStartFixture ? [httpEndpointCatalog] : []), ...(collectionSlotsFixture ? [collectionFixtureCatalog()] : [])];
   const validationReads: boolean[] = [];
   (window as Window & { staleValidationReads?: boolean[] }).staleValidationReads = validationReads;
-  const hasEtl = () => !!draft.state.rootActivity && collectActivityNodeIds(draft.state.rootActivity, catalog).has("write-one");
+  const hasSendInvoice = () => !!draft.state.rootActivity && collectActivityNodeIds(draft.state.rootActivity, catalog).has("write-one");
   const compiled = (node: ActivityNode): object => ({
     executableNodeId: `exec-${node.nodeId}`, authoredActivityId: node.nodeId,
     activityType: catalog.find(item => item.activityVersionId === node.activityVersionId)?.activityTypeKey ?? "unknown",
@@ -394,37 +417,31 @@ export function createEditorContext(live?: { status: string; disconnected: boole
     getChildSlots(node, catalog).forEach(slot => slot.activities.forEach(child => visit(child, node.nodeId)));
   };
   visit(draft.state.rootActivity!, null);
-  const predecessors = new Map<string, string>();
-  for (const { node } of runtimeNodes) for (const slot of getChildSlots(node, catalog))
-    slot.activities.forEach((child, index) => { if (index > 0) predecessors.set(child.nodeId, slot.activities[index - 1].nodeId); });
   const records = runtimeNodes.flatMap(({ node, parent }) => Array.from({ length: runCanvas === "repeated" && node.nodeId === "write-one" ? 10 : 1 }, (_, index) => ({
     activityExecutionId: `activity-exec-${node.nodeId}${runCanvas === "repeated" && node.nodeId === "write-one" ? `-${index + 1}` : ""}`,
     workflowExecutionId: "editor-execution", executableNodeId: `exec-${node.nodeId}`, authoredActivityId: node.nodeId,
     activityType: catalog.find(item => item.activityVersionId === node.activityVersionId)?.activityTypeKey ?? "unknown", activityTypeVersion: "1.0.0",
     parentActivityExecutionId: parent ? `activity-exec-${parent}` : null,
-    ...(iterationFixture && node.nodeId === "write-one" ? { iterationId: `iteration-${index + 1}`,
-      provenance: { parentActivityExecutionId: parent ? `activity-exec-${parent}` : null, iterationId: `iteration-${index + 1}` } } : {}),
-    ...(motionFixture ? { outcomeNames: ["Done"], provenance: { parentActivityExecutionId: parent ? `activity-exec-${parent}` : null,
-      schedulingActivityExecutionId: `activity-exec-${predecessors.get(node.nodeId) ?? parent}`,
-      schedulingCause: draft.state.rootActivity?.structure?.kind === "elsa.sequence.structure" ? "ActivityCompletion" : "continuation" } } : {}),
+    ...(motionFixture ? { outcomeNames: ["Done"] } : {}),
     scheduledAt: "2026-10-27T10:00:00Z", status: runCanvas === "incident" && node.nodeId === "write-two" ? "Faulted" : "Completed", metadata: {}, position: index + 1
   })));
   const observedRecords = () => records.filter(record => !motionFixture || live?.status !== "Running" || record.authoredActivityId === draft.state.rootActivity?.nodeId || record.authoredActivityId === "write-one")
-    .map(record => live && !motionFixture ? { ...record, status: live.status } : record);
+    .filter(record => !expenseFixture || record.authoredActivityId === "flow-root" || expenseSteps.some(step => step.id === record.authoredActivityId && step.status))
+    .map(record => live && !motionFixture ? { ...record, status: expenseSteps.find(step => expenseFixture && step.id === record.authoredActivityId)?.status ?? live.status } : record);
   const incident = { incidentId: "incident-write-two", workflowExecutionId: "editor-execution", activityExecutionId: "activity-exec-write-two",
     executableNodeId: "exec-write-two", severity: "Error", status: "Active", failureType: "ActivityFailed", message: "Second activity failed in its exact execution.",
     createdAt: "2026-10-27T10:00:00Z", isBlocking: true, metadata: {} };
   // Opt-in deterministic history protocol for Timeline interaction controls only.
   const historyFixture = new URLSearchParams(window.location.search).has("timeline-entries");
   const historyEvents = records.map((record, index) => ({
-    historyEventId: `fixture-history-${index + 1}`, workflowExecutionId: "editor-execution", sequence: index + 1, schemaVersion: 1,
-    name: "ActivityCompleted", category: "ActivityLifecycle", authority: "CommittedTransition",
+    historyEventId: `fixture-history-${index + 1}`, workflowExecutionId: "editor-execution", sequence: index + 1,
+    name: "ActivityCompleted",
     activityExecutionId: record.activityExecutionId, executableNodeId: record.executableNodeId,
     occurredAt: record.scheduledAt, recordedAt: record.scheduledAt, metadata: {}
   }));
-  const historyCoverage = { state: "captured", policyId: "browser-fixture", policyVersion: 1,
-    supportedKinds: ["ActivityCompleted"], capturedFromStart: true, hasGaps: false,
-    firstSequence: 1, lastSequence: historyEvents.length, settledSequence: historyEvents.length, purgedThroughSequence: 0 };
+  const historyCoverage = { state: "complete", policyId: "browser-fixture", policyVersion: 1,
+    supportedKinds: ["ActivityCompleted"],
+    firstSequence: 1, lastSequence: historyEvents.length, purgedThroughSequence: 0 };
   const runView = { testRunId: "editor-test", definitionId: draft.definitionId, definitionVersionId: "draft-1", artifactId: "editor-artifact", workflowExecutionId: "editor-execution", status: "Dispatched", ...(runExpiresAt ? { expiresAt: runExpiresAt } : {}) };
   return {
     baseUrl: "browser-activity-duplicate-editor",
@@ -451,6 +468,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
                   ] : []),
                   { rel: "workflow-executable", href: "runtime/workflows/executables/{artifactId}", templated: true },
                   { rel: "activity-execution", href: "runtime/workflows/instances/{workflowExecutionId}/activities/{activityExecutionId}", templated: true },
+                  { rel: "activity-execution-value-payload", href: "fixture-values/{evidenceId}", templated: true },
                   { rel: "activity-executions", href: "runtime/workflows/instances/{workflowExecutionId}/activity-executions", templated: true }
                 ] }
               ] : []),
@@ -458,32 +476,32 @@ export function createEditorContext(live?: { status: string; disconnected: boole
                 id: "elsa.api.workflow-design",
                 contractVersion: "1",
                 links: [{ rel: "workflow-definitions", href: "design/workflows/definitions" },
+                  ...(stepVariablesFixture ? [{ rel: "scoped-variable-analysis", href: "design/workflows/scoped-variables" }] : []),
                   ...(persistFixture ? [{ rel: "workflow-drafts", href: "design/workflows/drafts/{draftId}", templated: true }] : []),
                   ...(staleValidationsFixture ? [{ rel: "workflow-draft-validations", href: "design/workflows/drafts/{draftId}/validations", templated: true }] : [])]
               },
               {
                 id: "elsa.api.activity-design",
                 contractVersion: "1",
-                links: [{ rel: "activity-catalog", href: "design/activities/catalog" },
-                  ...(collectionSlotsFixture === "switch-upgrade" ? [{ rel: "recommended-activity-definitions", href: "design/activities/definitions/picker" }] : [])]
+                links: [{ rel: "activity-catalog", href: "design/activities/catalog" }, { rel: "activity-authoring-capabilities", href: "design/activities/authoring-capabilities" }]
               },
               {
                 id: "elsa.api.expressions",
                 contractVersion: "1",
-                links: [{ rel: "expression-descriptors", href: "expressions/descriptors" }]
+                links: [{ rel: "expression-descriptors", href: "expressions/descriptors" }, { rel: "variable-types", href: "expressions/variable-types" }]
               }
             ]
           };
         }
         if (staleValidationsFixture && url === "/design/workflows/drafts/draft-1/validations") {
-          const present = hasEtl(); validationReads.push(present);
-          return { errors: present ? [{ code: missingPipeline.type, message: missingPipeline.message, nodeId: "write-one", member: "inputs/Pipeline" }] : [] };
+          const present = hasSendInvoice(); validationReads.push(present);
+          return { errors: present ? [{ code: missingRecipient.type, message: missingRecipient.message, nodeId: staleValidationsFixture === "root" ? "flow-root" : "write-one", member: "inputs/Recipient" }] : [] };
         }
         if (url === "/design/workflows/definitions/definition-1") {
           return {
             definition: {
               id: "definition-1",
-              name: new URLSearchParams(window.location.search).has("toolbar-long-name") ? "Order processing and customer notification across all regional fulfillment centers" : "Order confirmation",
+              name: new URLSearchParams(window.location.search).has("toolbar-long-name") ? "Order processing and customer notification across all regional fulfillment centers" : expenseFixture ? "Expense approval" : "Order confirmation",
               description: "Notifies the buyer.",
               createdAt: "2026-10-14T00:00:00Z",
               lastModifiedAt: "2026-10-14T00:00:00Z",
@@ -497,24 +515,20 @@ export function createEditorContext(live?: { status: string; disconnected: boole
             versions: []
           };
         }
-        if (collectionSlotsFixture === "switch-upgrade" && url.startsWith("/design/activities/definitions/picker?")) {
-          return {
-            items: catalog.filter(item => item.activityVersionId !== "activity-switch-4.1").map(item => ({
-              definitionId: `recommended-${item.activityVersionId}`, activityTypeKey: item.activityTypeKey,
-              tenantId: null, category: item.category, displayName: item.displayName, description: null,
-              versionId: item.activityVersionId, version: "1.0.0", isAvailable: true, unavailableReason: null
-            })),
-            nextOffset: null
-          };
-        }
         if (url === "/design/activities/catalog") {
           return { activities: catalog };
         }
+        if (url === "/expressions/variable-types") return { items: valueTypes };
+        if (url === "/design/activities/authoring-capabilities") return {
+          types: valueTypes.map(type => ({ ...type, supportsDurability: true, compatibleStorageDriverKeys: ["elsa.json", "elsa.memory"] })),
+          storageDriverKeys: ["elsa.json", "elsa.memory"]
+        };
         if (url === "/expressions/descriptors") {
           return {
             items: [
               { type: "Literal", displayName: "Literal", editingMode: "literal" },
-              { type: "JavaScript", displayName: "JavaScript", editingMode: "text" }
+              { type: "JavaScript", displayName: "JavaScript", editingMode: "text" },
+              ...(stepVariablesFixture ? [{ type: "Variable", displayName: "Variable", editingMode: "reference" }] : [])
             ]
           };
         }
@@ -532,14 +546,15 @@ export function createEditorContext(live?: { status: string; disconnected: boole
         }
         if (runCanvas && url === "/runtime/workflows/instances/editor-execution") return {
           instance: { workflowExecutionId: "editor-execution", artifactId: "editor-artifact", definitionId: "definition-1", definitionVersionId: "draft-1",
-            createdAt: "2026-10-27T10:00:00Z", status: live?.status ?? "Completed", activityCount: 3 },
+            createdAt: "2026-10-27T10:00:00Z", status: live?.status ?? (runCanvas === "incident" ? "Faulted" : "Completed"), activityCount: 3 },
           activities: new URLSearchParams(window.location.search).has("timeline-entries") ? observedRecords() : [],
+          ...(new URLSearchParams(window.location.search).has("run-variables") ? { variables: [] } : {}),
           incidents: runCanvas === "incident" ? [incident] : [], persistenceMode: "Balanced", inspectionGranularity: "boundary-level"
         };
         if (runCanvas && url === "/runtime/workflows/executables/editor-artifact") return {
           artifactId: "editor-artifact", artifactHash: executableIdentityFieldsFixture ? `sha256:${"abcdef0123456789".repeat(4)}` : "fixture-artifact-hash", createdAt: "2026-10-27T10:00:00Z",
           rootActivityType: draft.state.rootActivity!.activityVersionId, rootActivityVersion: "1.0.0",
-          nodeCount: runtimeNodes.length, resumeTargetCount: 0, references: [], rootActivity: compiled(draft.state.rootActivity!),
+          nodeCount: runtimeNodes.length, references: [], rootActivity: compiled(draft.state.rootActivity!),
           ...(executableIdentityFieldsFixture ? {
             chosenReference: { sourceReferenceId: "fixture-reference", selection: "requested", layout: draft.layout },
             references: [{
@@ -552,7 +567,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
               createdAt: "2026-10-27T10:00:00Z",
               scope: "Published"
             }]
-          } : live ? { chosenReference: { sourceReferenceId: "fixture-reference", selection: "requested", ...((adaptivePorts || runLayoutFixture) ? { layout: draft.layout } : {}), activityPresentation: draft.activityPresentation?.map(item => ({ ...item, executableNodeId: `exec-${item.nodeId}` })) } } : {})
+          } : live ? { chosenReference: { sourceReferenceId: "fixture-reference", selection: "requested", ...((adaptivePorts || runLayoutFixture || expenseFixture) ? { layout: draft.layout } : {}), activityPresentation: draft.activityPresentation?.map(item => ({ ...item, executableNodeId: `exec-${item.nodeId}` })) } } : {})
         };
         if (runCanvas && url.startsWith("/runtime/workflows/instances/editor-execution/activity-executions?")) {
           if (new URLSearchParams(window.location.search).has("evidence-latency")) await new Promise(resolve => setTimeout(resolve, 400));
@@ -562,8 +577,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
             && (!ancestor || record.parentActivityExecutionId === ancestor));
           const anchor = query.get("anchorActivityExecutionId");
           const items = filtered.map((execution, index) => ({ execution, position: index + 1,
-            ...(execution.iterationId ? { iterationPosition: index + 1 } : {}),
-            ...(motionFixture ? { attempt: null } : {}), previousActivityExecutionId: filtered[index - 1]?.activityExecutionId ?? null, nextActivityExecutionId: filtered[index + 1]?.activityExecutionId ?? null }));
+            previousActivityExecutionId: filtered[index - 1]?.activityExecutionId ?? null, nextActivityExecutionId: filtered[index + 1]?.activityExecutionId ?? null }));
           return { totalCount: items.length, previousCursor: null, nextCursor: null,
             items: query.get("limit") === "1" ? [anchor ? items.find(item => item.execution.activityExecutionId === anchor) : items.at(-1)].filter(Boolean) : items };
         }
@@ -572,27 +586,36 @@ export function createEditorContext(live?: { status: string; disconnected: boole
           const execution = observedRecords().find(record => record.activityExecutionId === id);
           if (!execution) throw new Error("Unknown activity execution");
           return { ...execution, executionSequence: execution.position,
-            provenance: execution.provenance ?? { parentActivityExecutionId: execution.parentActivityExecutionId, metadata: {} },
-            bookmarks: [], incidents: runCanvas === "incident" && execution.authoredActivityId === "write-two" ? [incident] : [], outcomeNames: execution.status !== "Completed" ? [] : ["Done"], valueSnapshots: [{ name: "Text", inputKey: "text", subject: "ActivityInput",
-              captureMode: "DiagnosticSnapshot", snapshot: { kind: "string", preview: `Current: ${execution.position}` },
+            incidents: runCanvas === "incident" && execution.authoredActivityId === "write-two" ? [incident] : [], outcomeNames: execution.status !== "Completed" ? [] : ["Done"], valueSnapshots: [{ evidenceId: `Current: ${execution.position}`, name: "Text", inputKey: "text", subject: "ActivityInput",
+              captureMode: "Payload", accessState: "resolutionAvailable",
               capturedAt: execution.scheduledAt, captureReason: "Captured by fixture policy", isSensitive: false, metadata: {} },
-              ...(live?.status === "Completed" ? [{ name: "Receipt", outputKey: "receipt", subject: "ActivityOutput", captureMode: "DiagnosticSnapshot",
-                snapshot: { kind: "string", preview: `Completion receipt: ${execution.position}` }, capturedAt: execution.scheduledAt,
+              ...(live?.status === "Completed" ? [{ evidenceId: `Completion receipt: ${execution.position}`, name: "Receipt", outputKey: "receipt", subject: "ActivityOutput",
+                captureMode: "Payload", accessState: "resolutionAvailable", capturedAt: execution.scheduledAt,
                 captureReason: "Captured on completion", isSensitive: false, metadata: {} }] : [])] };
+        }
+        if (runCanvas && url.startsWith("/fixture-values/")) {
+          const evidenceId = decodeURIComponent(url.split("/").at(-1)!);
+          return { evidenceId, payload: evidenceId };
         }
         if (runCanvas && url === "/publishing/test-runs/editor-test") return runView;
         if (runCanvas && url === "/publishing/test-runs/editor-test/waits") return { waits: [] };
         throw new Error(`Unexpected editor fixture request: ${url}`);
       },
-      postJson: async (url: string) => {
+      postJson: async (url: string, body: unknown) => {
+        if (stepVariablesFixture && url === "/design/workflows/scoped-variables") {
+          await new Promise(resolve => setTimeout(resolve, 200));
+          const { variables = [] } = (body as { state: WorkflowDraft["state"] }).state;
+          return { shadowingWarnings: [], visibleVariables: (variables as VariableDefinition[]).map(({ referenceKey, name, type }) => ({ referenceKey, name, type, scopeId: "workflow", isWorkflowScope: true })) };
+        }
         if (runCanvas && url === "/publishing/draft-options") return { options: [] };
         return {};
       },
       putJson: async (_url: string, body: unknown) => {
         if (persistFixture) {
+          if (staleValidationsFixture === "refused-save") throw new Error("The draft is too large.");
           if (staleValidationsFixture === "slow-save") await new Promise(resolve => setTimeout(resolve, 2200));
           draft = { ...draft, ...body as object };
-          if (staleValidationsFixture) draft.validationErrors = hasEtl() ? [missingPipeline] : [];
+          if (staleValidationsFixture) draft.validationErrors = hasSendInvoice() ? [missingRecipient] : [];
           sessionStorage.setItem(adaptiveStorageKey, JSON.stringify(draft));
         }
         return draft;

@@ -9,7 +9,7 @@ decision_context: Owner-ratified all-EF direction recorded by Sipke Schoorstra i
 Status: accepted (2026-09-12). Sipke Schoorstra ratified the all-EF product direction. Review of
 this text verifies fidelity to that decision; it does not reopen the selected destination.
 
-Program goal: [EF Core Persistence](../program-goals/ef-core-persistence.md).
+Program goal: [EF Core Persistence](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/ef-core-persistence.md).
 
 Tracking:
 
@@ -17,15 +17,15 @@ Tracking:
 - [EF Core persistence Project 49](https://github.com/orgs/elsa-workflows/projects/49)
 - [ADR fidelity and governance reconciliation #1666](https://github.com/elsa-workflows/elsa-foundation/issues/1666)
 - [Bounded inventory predecessor #1654](https://github.com/elsa-workflows/elsa-foundation/issues/1654)
-- [Completion ledger](../reports/ef-core-persistence-completion-ledger.md)
+- [Completion ledger](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ef-core-persistence-completion-ledger.md)
 
 This decision supersedes:
 
-- [ADR 0042](0042-elsa-foundation-ships-only-groundwork-persistence-implementations.md), which
+- [ADR 0042](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0042-elsa-foundation-ships-only-groundwork-persistence-implementations.md), which
   selected Groundwork as Elsa Foundation's only first-party family;
-- [ADR 0065](0065-groundwork-persistence-targets-are-named-and-lanes-bind-to-them.md), which defined
+- [ADR 0065](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0065-groundwork-persistence-targets-are-named-and-lanes-bind-to-them.md), which defined
   Groundwork-specific target and lane topology; and
-- [ADR 0072](0072-ef-first-relational-persistence-with-provider-derived-contexts.md), which accepted
+- [ADR 0072](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0072-ef-first-relational-persistence-with-provider-derived-contexts.md), which accepted
   a bounded EF lane after the Secrets pilot while retaining Groundwork elsewhere.
 
 Their evidence and historical reasoning remain intact.
@@ -158,7 +158,7 @@ control room's active objective; explicitly assigned non-overlapping workers may
 issues. Material uncertainty is resolved by bounded spikes before implementation-ready Tasks are
 created. Each coherent PR targets `main`; there is no long-lived integration branch.
 
-The [completion ledger](../reports/ef-core-persistence-completion-ledger.md) is the audit boundary.
+The [completion ledger](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ef-core-persistence-completion-ledger.md) is the audit boundary.
 Groundwork or MongoDB is not declared removed from a broad text search alone.
 
 ## Constitution analysis
@@ -166,14 +166,14 @@ Groundwork or MongoDB is not declared removed from a broad text search alone.
 No constitutional amendment is required for the selected package direction. Framework §2.20 permits
 a provider-specific feature module to depend on its provider implementation. A
 `*.Persistence.EntityFrameworkCore` feature is provider-family-specific, while its domain contracts
-remain in provider-neutral `.Core` surfaces. `Elsa.Persistence.EntityFramework` contains real shared
+remain in provider-neutral `.Core` surfaces. `Elsa.Persistence.EntityFrameworkCore` contains real shared
 EF policy rather than an empty provider-agnostic umbrella. If implementation later violates those
 conditions, that concrete conflict must follow the constitution proposal and ratification process;
 this ADR does not pre-authorize an exception.
 
 The Elsa constitution still contains EF package examples written for an earlier implementation
 state. The now-historical
-[Zero-EF constitution review](../reports/zero-ef-constitution-review.md) records the opposite former
+[Zero-EF constitution review](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/zero-ef-constitution-review.md) records the opposite former
 direction rather than current findings. Updating the constitution examples is a separate governed
 propagation task, not an implied amendment in this decision.
 
@@ -182,16 +182,8 @@ propagation task, not an implied amendment in this decision.
 - [ADR 0066](0066-reusable-activity-publication-orders-writes-instead-of-one-transaction.md) remains
   accepted evidence for the current Groundwork topology. Reconcile its ordered-write/redrive model
   only after the EF cross-module transaction spike proves whether one transaction replaces it.
-- [ADR 0052](0052-execution-evidence-is-checkpoint-atomic-and-at-least-once-delivered.md) preserves
-  the provider-neutral checkpoint-atomic and at-least-once semantics; its Groundwork prototype
-  references require EF proof.
-- [ADR 0062](0062-execution-evidence-starts-in-memory-and-adds-groundwork-durability.md) names
-  Groundwork as the only durable Execution Evidence provider and requires a replacement decision.
 - Groundwork-specific statements in Runtime, diagnostics, serialization, program-goal, spec, plan,
-  and evidence artifacts remain truthful history until their owning issues reconcile them. The
-  still-proposed [Runtime Execution Evidence PRD](../plans/runtime-execution-evidence-prd.md) has
-  already been reconciled to EF-owned durability and timing-independent correctness; its prototype
-  notes preserve Groundwork only as explicitly historical evidence.
+  and evidence artifacts remain truthful history until their owning issues reconcile them.
 
 ## Required architecture spikes
 

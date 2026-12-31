@@ -24,11 +24,11 @@ import zipfile
 REPO = Path(__file__).resolve().parents[3]
 FIXTURES = Path(__file__).with_name("fixtures")
 ROOTS = (
-    "extensions/Examples/src/Acme.Processing/Module/Acme.Processing.csproj",
-    "extensions/Dashboard/src/Api/Elsa.Studio.Dashboard.Api.csproj",
-    "extensions/Dashboard/src/Persistence/EntityFrameworkCore/Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.csproj",
-    "essentials/src/Foundation/Identity/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj",
-    "essentials/src/Events/Elsa.Events/Elsa.Events.csproj",
+    "modules/Examples/src/Acme.Processing/Module/Acme.Processing.csproj",
+    "modules/Dashboard/src/Api/Elsa.Studio.Dashboard.Api.csproj",
+    "modules/Dashboard/src/Persistence/EntityFrameworkCore/Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.csproj",
+    "foundation/Identity/src/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj",
+    "foundation/Events/src/Elsa.Events/Elsa.Events.csproj",
 )
 CASE_IDS = (
     "installed-module-bytes", "native-discovery", "native-business-record-create", "author-numerical-oracle",
@@ -179,7 +179,7 @@ class Probe:
         selected = self.closure()
         producer = self.root / "producer"; producer.mkdir()
         files = set()
-        for project in selected + [REPO / "essentials/build/Analyzers/Elsa.Architecture.Analyzers.csproj"]:
+        for project in selected + [REPO / "tools/Analyzers/Elsa.Architecture.Analyzers.csproj"]:
             for path in project.parent.rglob("*"):
                 if path.is_file() and not {"bin", "obj", "node_modules", ".git"}.intersection(path.relative_to(project.parent).parts):
                     files.add(path)
@@ -187,6 +187,10 @@ class Probe:
                 if ancestor == REPO.parent: break
                 for name in ("Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props", ".editorconfig"):
                     if (ancestor / name).is_file(): files.add(ancestor / name)
+        for project in selected:
+            if not project.is_relative_to(REPO / "modules/Examples"):
+                files.update(REPO / "eng/public-api" / project.stem / name
+                             for name in ("PublicAPI.Shipped.txt", "PublicAPI.Unshipped.txt"))
         files.update(root_input_files(REPO, self.source))
         inputs = {}
         for path in sorted(files):
@@ -198,7 +202,7 @@ class Probe:
             # Final qualification compiles the exact committed tree, even if the live checkout changes later.
             archive = self.root / "source.tar"
             directories = {project.parent.relative_to(REPO).as_posix() for project in selected}
-            directories.update({"essentials/build/Analyzers", "tools/studio/Dashboard.Conformance.Probe"})
+            directories.update({"tools/Analyzers", "tools/studio/Dashboard.Conformance.Probe"})
             roots = {path.relative_to(REPO).as_posix() for path in files
                      if not any(path.relative_to(REPO).is_relative_to(Path(directory)) for directory in directories)}
             self.run("source-archive", ["git", "-c", "core.fsmonitor=false", "archive", "--format=tar", "--output=" + str(archive), self.source, *sorted(directories | roots)], REPO)
@@ -212,6 +216,13 @@ class Probe:
         ET.ElementTree(solution).write(producer / "Dashboard.Candidates.slnx", encoding="unicode")
         # Example projects stay outside publishing. The owned producer opts in for
         # both build and pack so their version stamps describe the same inputs.
+        # A packed library needs PublicAPI files to compile, and the examples have none.
+        for project in selected:
+            if project.is_relative_to(REPO / "modules/Examples"):
+                folder = producer / "eng/public-api" / project.stem
+                folder.mkdir(parents=True, exist_ok=True)
+                for name in ("PublicAPI.Shipped.txt", "PublicAPI.Unshipped.txt"):
+                    (folder / name).touch()
         properties = ["-p:IsPackable=true", "-p:Version=" + self.version, "-p:SourceRevisionId=" + self.source]
         self.run("producer-build", [self.dotnet, "build", "Dashboard.Candidates.slnx", "-c", "Release", *properties], producer)
         for index, project in enumerate(selected):

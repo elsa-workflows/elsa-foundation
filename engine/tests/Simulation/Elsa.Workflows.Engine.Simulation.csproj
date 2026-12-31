@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Elsa.Workflows.Engine.Simulation</RootNamespace>
+    <AssemblyName>Elsa.Workflows.Engine.Simulation</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Scopes.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.Checks" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../foundation/Actors/tests/Counter/Elsa.Actors.Counter.csproj" />
+    <ProjectReference Include="../Testing/Elsa.Workflows.Engine.Testing.csproj" />
+    <Using Include="Elsa.Workflows.Engine.Testing" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../Model/Checks/DirectApprovalWorkflow.cs" Link="DirectApprovalWorkflow.cs" />
+    <ProjectReference Include="../SampleActors/Elsa.Workflows.Engine.SampleActors.csproj" />
+    <ProjectReference Include="../Persistence/InMemory.Testing/Elsa.Workflows.Engine.Persistence.InMemory.Testing.csproj" />
+    <ProjectReference Include="../Model/TestActivities/Elsa.Workflows.Engine.Model.TestActivities.csproj" />
+    <ProjectReference Include="../../src/Model/Elsa.Workflows.Engine.Model.csproj" />
+    <ProjectReference Include="../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Elsa.Actors.Addressing" />
+    <Using Include="Elsa.Actors.Ownership" />
+    <Using Include="Elsa.Actors.Storage" />
+    <Using Include="Elsa.Actors.Partitions" />
+    <Using Include="Elsa.Actors.Durable" />
+    <Using Include="Elsa.Workflows.Engine.SampleActors" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../foundation/Actors/tests/Simulation/Elsa.Actors.Simulation.csproj" />
+    <Using Include="Elsa.Actors.Simulation" />
+    <Using Include="Elsa.Actors.Testing.SimulationFlaw" Alias="Flaw" />
+    <Using Include="Elsa.Actors.Testing.InMemory" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Elsa.Actors.SampleActors" />
+  </ItemGroup>
+  <ItemGroup><Using Include="Elsa.Actors.Testing" /></ItemGroup>
+</Project>

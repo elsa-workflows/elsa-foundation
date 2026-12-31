@@ -33,9 +33,9 @@ describe("workspace screen description", () => {
   it("names a registered child screen inside an active navigation section", () => {
     const parent = "/workflows/activity-definitions";
     const path = parent + "/upgrades";
-    const routes = [{ path, label: "Activity definition upgrades" }];
+    const routes = [{ path, label: "Activity upgrades" }];
     const navigation = [{ id: "activities", path: parent, label: "Activity definitions" }];
-    expect(describeScreen(path, routes, navigation, [], []).title).toBe("Activity definition upgrades");
+    expect(describeScreen(path, routes, navigation, [], []).title).toBe("Activity upgrades");
   });
 
   it("survives a malformed percent-encoded segment in a restored address", () => {

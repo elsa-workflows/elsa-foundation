@@ -39,24 +39,24 @@ Studio API is the composition root for Studio.Core contracts. Frontend lifecycle
 
 ### Navigation entries (SDK — Elsa.Studio.Hosting)
 
-- Kind: Contributor; additive sidebar, icon-rail and top navigation.
-- Signature: `api.navigation.add({ id, label, path, placement, order?, icon?, parentId?, requiresFeature?, requiresRole?, requiresPermission?, requiresBackend? })`; feature-area `nav` forwards `parentId`, `childDisplay` and `viewLabel`. `placement` is `main` (shell destinations such as Home), `build`, `operate` or `integrations`; Settings sections use `settings`, `authoring`, `runtime` or `admin`.
-- Register: during `register(api)`. A top-level entry without a known placement is route-only. Navigation is discoverability, not an authorization boundary; routes keep their own gates.
-- Known implementations: every first-party Studio module; homes are listed in [Navigation](../../../docs/module-ui.md#navigation).
+- Kind: Contributor; additive pages in the shell's areas and page search.
+- Signature: `api.navigation.add({ id, label, path, placement, order?, icon?, parentId?, requiresFeature?, requiresRole?, requiresPermission?, requiresBackend? })`; feature-area `nav` forwards `parentId`, `childDisplay` and `viewLabel`. `placement` is `home`, `build`, `operate` or `library`; Settings pages use `settings`, `authoring`, `runtime` or `admin`.
+- Register: during `register(api)`. A top-level entry without a placement is route-only. Navigation is discoverability, not an authorization boundary; routes keep their own gates.
+- Known implementations: every first-party Studio module; the areas are described in [Navigation](../../../docs/module-ui.md#navigation).
 
-### Home widgets and sections (SDK — Elsa.Studio.Hosting)
+### Home widgets and actions (SDK — Elsa.Studio.Hosting)
 
 - Kind: Contributor; the shell's Home at `/` (also `/dashboard` and `/overview`) is in every Studio flavor and is not replaceable.
-- Widgets: `studio.dashboard.widgets` (`api.homeWidgets`, alias `api.dashboardWidgets`). Register with `registerHomeWidget(api, { id, moduleId, title, defaultSize?, supportedSizes?, load?, settings?, isEmpty?, isComplete?, requiresFeature?, requiresBackend?, permissions?, component })`. The shell owns the frame, loading, refresh, timeout, the saved layout (`/_elsa/studio/home-layout`, with a device fallback) and the empty state.
-- Sections: `studio.home.sections` (`api.homeSections.add({ id, moduleId, order?, requiresFeature?, requiresBackend?, component })`). Fixed content above the grid, outside the saved layout.
-- Known implementations: `Elsa.Studio.Workflows.Dashboard` (the workflow task group section, the core Get started, Quick actions, Recent workflows, Recent runs, Needs attention and Tasks widgets, and the portfolio and run-health widgets), `Elsa.Studio.Attention` (`attention.queue`). All cross-domain. `Elsa.Studio.Dashboard` contributes no Home content; its saved dashboards and questions are their own routes.
+- Widgets: `studio.dashboard.widgets` (`api.homeWidgets`, alias `api.dashboardWidgets`). Register with `registerHomeWidget(api, { id, moduleId, title, description?, link?, frameless?, defaultSize?, supportedSizes?, load?, settings?, isEmpty?, isComplete?, requiresFeature?, requiresBackend?, permissions?, component })`. The shell owns the frame, loading, refresh, timeout, the saved layout (`/_elsa/studio/home-layout`, with a device fallback) and the empty state.
+- Actions: `studio.home.actions` (`api.homeActions.add({ id, moduleId, label, path, order?, requiresPermission?, requiresFeature?, requiresBackend? })`). Buttons in the header that start something new; left out while a checklist widget is open.
+- Known implementations: `Elsa.Studio.Workflows.Dashboard` (the New workflow action, the core Get started, Needs attention, Recent runs and Recent workflows widgets, and the portfolio and run-health widgets), `Elsa.Studio.Attention` (`attention.queue`). All cross-domain. `Elsa.Studio.Dashboard` contributes no Home content; its saved dashboards and questions are their own routes.
 
 ### Expression scope preservation (SDK — Elsa.Studio.Hosting)
 
 - Kind: Contributor; optional `StudioExpressionEditorContribution.variableAdditionPreservation` on `api.expressionEditors`.
 - Signature: `{ language, revision, allows(expression: Readonly<Record<string, unknown>>): boolean }`.
 - The language owner proves whether introducing an unrelated variable preserves an authored expression. The shared native-block planner receives the verdict through the composing host; Workflows does not parse another module's source language. Missing, duplicate or faulting language support refuses the rewrite. Replacing support or its revision invalidates a preview.
-- Known implementation: JavaScript expression editor (`extensions/ExpressionEditors.JavaScript`, cross-domain), admitting only its bounded `binding-readonly-v1` numeric/declared-argument forms. This support does not validate or execute arbitrary source.
+- Known implementation: JavaScript expression editor (`modules/ExpressionEditors.JavaScript`, cross-domain), admitting only its bounded `binding-readonly-v1` numeric/declared-argument forms. This support does not validate or execute arbitrary source.
 
 ### Workflow canvas editor contributions (SDK — Elsa.Studio.Hosting)
 
@@ -65,31 +65,15 @@ Studio API is the composition root for Studio.Core contracts. Frontend lifecycle
 - Register: guard `api.workflowDesigner.canvasEditors` before calling `.add(contribution)`; older hosts omit this registry and retain their existing editor. Discovery uses ordinary SDK registry ordering and backend/host policy without invoking the loader.
 - Compatibility: Workflows' `matchingCanvasEditors` filters a governed registry list by exact protocol ID/version, resource kind, structure kind and authored schema version. The SDK defines no implicit document protocol or compatibility downgrade.
 - Preference bridge: `StudioCanvasEditorPreferenceStore { load(): Promise<string | null>, save(editorId): Promise<void> }`. Workflows' `createCanvasEditorPreferences` uses the governed `workflow-authoring` namespace and scopes device recovery to user, tenant, Studio host and backend; preferences are separate from authored documents.
-- Known implementations: **pending** optional canvas implementation/package slices S10–S11 of [spec 1224](../../../../specs/1224-optional-bpmn-js-editor/delivery-slices.md). No canvas is registered by this prerequisite.
+- Known implementations: **pending** optional canvas implementation/package slices S10–S11 of [spec 1224](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1224-optional-bpmn-js-editor/delivery-slices.md). No canvas is registered by this prerequisite.
 - Consumers: compatibility/preference helpers are present; actual Workflow and Activity Graph editor consumers are **pending** S13–S14. This seam does not activate either canvas or establish editor/runtime acceptance.
-
-### Workflow run related links (SDK — Elsa.Studio.Hosting)
-
-- Kind: Contributor; optional `workflow.run.related-links` slot (`api.workflowRunRelatedLinks`).
-- Signature: `StudioWorkflowRunRelatedLinkContribution { id, order?, activityTypes, anyActivityType?, viewKind, viewVersion, requiresBackend?, getLinks(context) }` returning `StudioWorkflowRunRelatedLink { id, label, path }`. `anyActivityType` matches every activity type, for user-defined activity families whose type keys are unknown in advance, so the view kind alone decides.
-- Register: call `api.workflowRunRelatedLinks?.add(contribution)` during registration; hosts without the slot show no links.
-- Consumer: `WorkflowRunRelatedLinks` in native run details and attached Test Run inspection. It reads the authorized activity state view matching `viewKind`/`viewVersion`, and keeps only same-origin Studio paths on the selected backend. The target route reauthorizes its own reads.
-- Known implementations: `etl-native-run` (`Elsa.Studio.Etl`, cross-domain; see its [catalog](../../../../extensions/Etl/studio/Elsa.Studio.Etl/EXTENSION_POINTS.md#cross-domain-contributions)) and `agent-invocation` (`Elsa.Studio.Agent`, cross-domain, `anyActivityType` over view `elsa.agent.invocation/1`).
-- An any-type contribution shows nothing for an activity until a matching view yields a link. Its links appear under "Related" when no listed contribution matches that activity type, and alongside a listed contribution's links under "Related runs" when one does.
 
 ### Frontend route workspace options (SDK — Elsa.Studio.Hosting)
 
 - Kind: Contributor; optional metadata on a route contribution.
-- Signature: `StudioRouteContribution.workspace?: { resourceKey?(location: URL): string | null | undefined }`, with `useStudioWorkspaceTitle(title, detail?)`, `useStudioRouteLocation()`, `useStudioWorkspaceWhenActive()` and `openStudioWorkspaceTab(path, { activate? })` for screens.
+- Signature: `StudioRouteContribution.workspace?: { resourceKey?(location: URL): string | null | undefined }`, with `useStudioWorkspaceTitle(title, detail?)`, `useStudioRouteLocation()`, `useStudioWorkspaceWhenActive()`, `useStudioWorkspaceRetainedEffect(effect, deps, onReturn?)` and `openStudioWorkspaceTab(path, { activate? })` for screens.
 - Register: set `workspace` on `api.routes.add(...)` or a feature-area route. Navigation guards read `StudioNavigationRequest.intent` (`navigate`, `close`, `probe`).
-- Known implementations: Workflows definitions, templates, Activity Definitions and upgrade plans (intra-domain). The workspace tab host itself is not replaceable. See spec [1188](../../../../specs/1188-studio-workspace-tabs/spec.md).
-
-### Activity implementation editor admission (SDK — Elsa.Studio.Hosting)
-
-- Kind: optional synchronous admission on `StudioActivityDefinitionImplementationEditorProps`.
-- Signature: existing `onChange(value): void` remains a notification, including async and concise callbacks. Optional `tryChange(value, expectedValue): boolean` returns literal `true` only after the parent admits the value against the exact baseline. A refusal leaves canonical state unchanged.
-- Register: the owning host supplies the optional callback through the existing activity implementation editor props. Controlled editors update their history only after `true` and do not also call `onChange`; a Promise or other return value is not a receipt.
-- Known implementation/consumer: host activation is **pending** S14 of [spec 1224](../../../../specs/1224-optional-bpmn-js-editor/delivery-slices.md). This prerequisite adds history/checkpoint support without activating the optional editor. Legacy hosts continue using `onChange` unchanged. Contract details: [SDK documentation](../Elsa.Studio.Hosting/Client/src/sdk/README.md#activity-implementation-admission).
+- Known implementations: Workflows definitions, templates, Activity Definitions and upgrade plans (intra-domain). The workspace tab host itself is not replaceable. See spec [1188](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1188-studio-workspace-tabs/spec.md).
 
 ## Events
 
@@ -104,7 +88,7 @@ Studio module Apply uses the SDK module-reset lifecycle described in [connection
 
 ## Private retained-history presentation
 
-Workflows uses the shared private [history presentation](../Elsa.Studio.Workflows/Client/src/workflow-editor/run-history/historyPresentation.tsx)
+Workflows uses the shared private [history presentation](../../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/history/historyPresentation.tsx)
 for the main Timeline, compact activity journal and exact-event inspector labels/explanations. Known
 schema version1 `DeliveryUnmatched` observations with matching category/authority and closed saved-resume reasons
 render as Resume skipped with a concise explanation. Unknown shapes keep generic recorded rendering;

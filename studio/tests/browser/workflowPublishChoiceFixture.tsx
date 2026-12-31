@@ -1,13 +1,14 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { createHttpClient, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { listPublicationSlots, type Publication } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/publishing";
-import { getWorkflowDefinitionVersion, updateDraft } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/workflowDesign";
-import { PublicationReviewDialog } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/PublicationReviewDialog";
-import { WorkflowEditorToolbar } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowEditorToolbar";
-import type { WorkflowEditorOperation, WorkflowErrorInput, WorkflowTestRunState } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/editorTypes";
-import type { WorkflowPublicationStatus } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useWorkflowEditorData";
-import { useWorkflowOperations } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useWorkflowOperations";
-import type { WorkflowDefinitionDetails, WorkflowDraft } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import { listPublicationSlots, type Publication } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/publishingApi";
+import { getWorkflowDefinitionVersion, updateDraft } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowDesignApi";
+import { PublicationReviewDialog } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/PublicationReviewDialog";
+import { StudioButton } from "@elsa-workflows/studio-ui";
+import type { WorkflowEditorOperation, WorkflowErrorInput, WorkflowTestRunState } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorTypes";
+import type { WorkflowPublicationStatus } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/useWorkflowEditorData";
+import { livePublicationLine } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/WorkflowDraftStatus";
+import { useWorkflowOperations } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/useWorkflowOperations";
+import type { WorkflowDefinitionDetails, WorkflowDraft } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 const workflowDraft: WorkflowDraft = {
   id: "draft-browser",
@@ -44,8 +45,6 @@ export function WorkflowPublishChoiceFixture() {
   const [status, setStatus] = useState("");
   const [error, setError] = useState<WorkflowErrorInput>("");
   const [autosavePaused, setAutosavePaused] = useState(false);
-  const [autosaveEnabled, setAutosaveEnabled] = useState(true);
-  const [publishedArtifact, setPublishedArtifact] = useState<string | null>(null);
   const [publicationStatus, setPublicationStatus] = useState<WorkflowPublicationStatus>();
   const [startedAction, setStartedAction] = useState<string | null>(null);
   const [apiCalls, setApiCalls] = useState<ApiCall[]>([]);
@@ -55,11 +54,7 @@ export function WorkflowPublishChoiceFixture() {
     setApiCalls(calls => [...calls, call]);
   }), [outcome]);
 
-  const saveDraft = useCallback(async (snapshot: WorkflowDraft, savedStatus: string) => {
-    const saved = await updateDraft(context, snapshot);
-    setStatus(savedStatus);
-    return saved;
-  }, [context]);
+  const saveDraft = useCallback((snapshot: WorkflowDraft) => updateDraft(context, snapshot), [context]);
   const clearError = useCallback((value: WorkflowErrorInput) => setError(value), []);
   const operations = useWorkflowOperations({
     context,
@@ -86,51 +81,26 @@ export function WorkflowPublishChoiceFixture() {
       setPublicationStatus({ status: "active", slots: [{ slotName: publication.slotName, version }] });
     },
     startTestRun: (_testRun: WorkflowTestRunState) => undefined,
-    setPublishedArtifact,
+    onPublished: () => undefined,
     setOperation,
     setStatus,
     setError: clearError,
-    setActiveRightPanelId: () => undefined,
-    setInspectorCollapsed: () => undefined,
+    showPanel: () => undefined,
     setAutosavePaused
   });
 
   const errorMessage = typeof error === "string" ? error : error.message;
 
   return (
-    <main className="wf-editor browser-toolbar-workbench">
-      <WorkflowEditorToolbar
-        name={workflowDetails.definition.name}
-        status={status}
-        publicationStatus={publicationStatus}
-        saving={operation === "saving"}
-        busy={busy}
-        autosaveEnabled={autosaveEnabled}
-        onAutosaveChange={setAutosaveEnabled}
-        canUndo={false}
-        canRedo={false}
-        canAutoLayout={false}
-        onUndo={() => undefined}
-        onRedo={() => undefined}
-        onAutoLayout={() => undefined}
-        onBack={() => undefined}
-        onSave={() => void operations.save()}
-        onPublish={mode => void operations.preparePublication(mode)}
-        onRun={() => {
-          setStartedAction("test-run");
-          operations.run();
-        }}
-        onRunPublished={() => setStartedAction("run")}
-        canRunPublished
-        runPublishedTitle="Run the published workflow"
-        canRun
-        runTitle="Run a transient test of the current design"
-        moreActions={[]}
-      />
+    <main className="browser-toolbar-workbench">
+      <StudioButton onClick={() => void operations.preparePublication("publish")}>Publish</StudioButton>
+      <StudioButton onClick={() => void operations.preparePublication("review")}>Review &amp; publish</StudioButton>
+      <StudioButton onClick={() => setStartedAction("test-run")}>Test run</StudioButton>
+      <p role="status">{publicationStatus ? livePublicationLine(publicationStatus) : null}</p>
+      <p role="status">{status}</p>
       <section className="browser-toolbar-controls" aria-label="Publication fixture state">
         {errorMessage ? <p role="alert">{errorMessage}</p> : null}
         <p>Autosave {autosavePaused ? "paused" : "enabled"}</p>
-        {publishedArtifact ? <p>Published artifact: {publishedArtifact}</p> : null}
         {startedAction ? <p>Started {startedAction}</p> : null}
         <details>
           <summary>Fixture API request log</summary>
@@ -229,8 +199,6 @@ function createPublicationContext(baseUrl: string, outcome: string, recordCall: 
           policySource: "request",
           policyRevision: 1,
           canActivate: !blocked,
-          claims: [],
-          triggers: [],
           conflicts: blocked ? [{
             key: "http:GET:/orders",
             cardinality: "exclusive",

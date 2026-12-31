@@ -14,26 +14,13 @@ the unpinned `:latest` commands here are not that recorded run.
 | Elsa Workbench | `elsaworkflows/elsa-workbench` | http://localhost:13000 | —                        |
 | Elsa Studio    | `elsaworkflows/elsa-studio`    | http://localhost:14000 | `admin` / `Password123!` |
 
-> **Image tags.** Both images use `latest`, `4.0.0-preview.<n>` and `sha-<short-commit>`. Workbench
-> is published by `.github/workflows/docker.yml` after a successful Packages run on `main`, not on
-> every push, so Hub tags can lag `main`. Studio is published automatically after successful
-> `Studio CI` runs for pushes to `main` (`.github/workflows/studio-docker.yml`). Both chains start
-> after merges to `main`; neither publishes from a PR. Studio assigns the next available preview
-> image number from Docker Hub and also publishes a full-SHA tag. The counters are independent:
-> the same preview number does not identify a matching backend/Studio pair. `latest` is promoted
-> only while the source is still the main tip; rapid merges can supersede queued builds.
-> Studio NuGet/npm releases remain manual. There are no `4` / `4.0` / `4.0.0` release tags
-> yet; to pin a version, use a preview or commit tag.
+> **Image tags.** The Workbench image is no longer published, so its `latest` tag stays at the build of 17 December 2026,
+> and this stack runs that build. For a current version, use a tested pair of `elsa-essentials-host` and `elsa-studio` with the
+> same number, as [Try a preview](try-a-preview.md) describes.
 
 > **Studio flavors.** `elsaworkflows/elsa-studio` runs the Studio Essentials profile, which pairs with `elsaworkflows/elsa-essentials-host`.
-> Against Workbench it shows the screens of the curated modules. The Studio app with every module compiled in publishes as
-> `elsaworkflows/elsa-studio-workbench`, and the bare shell publishes as `elsaworkflows/elsa-studio-foundation`.
-> See [Studio Docker](../studio/docs/docker.md).
-> The three Studio images take their preview numbers from one shared counter, so one commit often carries the same
-> preview number in all three. During rapid merges each image's queue can run at a different pace, and the same preview
-> number can then name different commits in different repositories. A manual publish whose number sits between the
-> images' highest numbers has the same effect: the images already at or above it refuse it, the others publish it. Pair
-> images by their `sha-<commit>` tag.
+> Against Workbench it shows the screens of the curated modules. The bare shell publishes as
+> `elsaworkflows/elsa-studio-foundation`. See [Studio Docker](../studio/docs/docker.md).
 
 > **Development posture.** The `docker run` examples below set `ASPNETCORE_ENVIRONMENT=Development`
 > so they can rely on the image's baked-in `shells.json` demo defaults. The canonical published-image
@@ -125,9 +112,9 @@ The non-obvious settings:
   origin without replacing the image's baked-in `https://localhost:7030` and `http://localhost:5089`
   entries, matching `docker-compose.images.yml`.
 - `elsa-workbench-packages:/app/packages` is the Nuplane directory feed: drop `.nupkg`
-  activity/extension packages into that volume to load them.
-- `elsa-data:/app/data` holds the Actor database, the shared Elsa platform database, and the
-  Data Protection key ring. Retaining the volume across container recreation keeps Actor state and
+  activity/extension packages into that volume and restart the container to use them.
+- `elsa-data:/app/data` holds the engine database, the shared Elsa platform database, and the
+  Data Protection key ring. Retaining the volume across container recreation keeps engine state and
   its publication material together. Separately configured SQLite files outside `/app/data`,
   including diagnostics and Studio dashboards, are container-local. See
   [Data Protection keys](docker.md#data-protection-keys).
@@ -150,7 +137,7 @@ no `"Enabled": false` convention:
       "default": {
         "Name": "default",
         "Features": {
-          "KernelActivitiesHttp": {},                          // enabled, default config
+          "KernelActivitiesHttp": {},                    // enabled, default config
           "FastEndpoints": { "EndpointRoutePrefix": "" } // enabled, with settings
           // "WeatherForecastSample" absent => disabled
         }
@@ -169,8 +156,9 @@ and prune it:
 docker run --rm --entrypoint cat elsaworkflows/elsa-workbench:latest /app/shells.json > shells.json
 ```
 
-A Postgres-flavored curated example lives in the repo at
-[`docker/compose/elsa-workbench.shells.json`](../docker/compose/elsa-workbench.shells.json).
+A Postgres-flavored curated example that matches this image is
+[`elsa-workbench.shells.json` as of December 2026](https://github.com/elsa-workflows/elsa-foundation/blob/964c4c4e15/docker/compose/elsa-workbench.shells.json).
+The current file in the repo uses newer feature names and only fits an image built from source.
 
 > Keep the identity features (`FoundationIdentity*`) and `FastEndpoints` if you want to log in from
 > Studio; the seeded admin comes from `FoundationIdentityAspNetCoreIdentityEntityFrameworkCore`.
@@ -189,10 +177,13 @@ Add **one** of these to the `elsa-workbench` run command:
 
 |                                     | Mode A: writable                              | Mode B: read-only (`:ro`)                  |
 |-------------------------------------|-----------------------------------------------|--------------------------------------------|
-| Toggling features from Studio       | Works; written back to your host file         | Fails (Apply returns HTTP 500)             |
-| Editing the file by hand            | Works (hot-reloaded), but see caveats         | Works; hot-reloaded, no restart needed     |
+| Toggling features from Studio       | Written back to your host file; restart to use it | Fails (Apply returns HTTP 500)         |
+| Editing the file by hand            | Restart to use it, and see caveats            | Restart to use it                          |
 | Survives container recreation       | Yes (state lives in your file)                | Yes (file never changes)                   |
 | Best for                            | Interactive demos, exploring features         | Config-as-code, reviewable/shared setups   |
+
+Every change to the file needs `docker restart elsa-workbench`, because a shell with the workflow engine on SQLite, as in
+this setup, [refuses to reload](host-feeds/updating-packages.md#what-needs-a-restart).
 
 Mode A caveats: the server **rewrites and normalizes** the file on every apply — formatting and
 comments are lost and disabled features are removed, so don't hand-edit it while the server is
@@ -233,9 +224,9 @@ definitions folder and enable the `JsonWorkflowReconciliation` feature:
 ```
 
 Each `*.json` file is an array of workflow-version envelopes; **pin `definitionId`** in every envelope
-(an omitted id is regenerated per restart, duplicating the definition) and use resolved `actver_*`
-activity ids — authoring rules and the id recipe live in the
-[feature README](../essentials/src/Workflows/Design/Reconciliation/Json/README.md).
+(an omitted id is regenerated per restart, duplicating the definition) and name each activity by its type
+and version, such as `Elsa.WriteLine@4.0.0`. The authoring rules are in the
+[feature README](../modules/Workflows/src/Design/Reconciliation/Json/README.md).
 
 > **Readiness:** deployment completes during shell activation. Wait on **`GET /health/ready`**
 > (200 = every definition imported and, with `PublishOnReconcile`, published). `GET /` returns 200
@@ -267,8 +258,8 @@ section separator:
 
 ## FAQ: I toggled a feature in Studio — where did the change go?
 
-Studio calls the server's feature-management API, which **rewrites `/app/shells.json` on disk** and
-hot-reloads the shell in-process (no restart). So:
+Studio calls the server's feature-management API, which **rewrites `/app/shells.json` on disk**. The running
+server keeps its old features until you restart it with `docker restart elsa-workbench`. So:
 
 - **Writable mount (Mode A):** it's in your mounted `shells.json` on the host, and survives
   recreation.
