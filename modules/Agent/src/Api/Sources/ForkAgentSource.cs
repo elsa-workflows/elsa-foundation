@@ -1,4 +1,4 @@
-using Elsa.Agent.Core;
+using Elsa.Agent.Core.Sources;
 using Elsa.Foundation.Identity.Authorization;
 using MinimalEndpoints;
 
@@ -17,6 +17,7 @@ internal sealed class ForkAgentSource(IAgentSourceWriter sources) : ApiEndpoint<
         options.BodyMode = EndpointBodyMode.RequiredWithContentType;
         options.StrictTypedParsing = true;
     }
+
     public override Task<AgentSourceDraft> HandleAsync(AgentSourceFork request, CancellationToken cancellationToken) =>
         sources.ForkAsync(request.AgentId, request.DraftId, request.SnapshotId, request.NewAgentId, request.NewDraftId, request.Name, cancellationToken);
 }

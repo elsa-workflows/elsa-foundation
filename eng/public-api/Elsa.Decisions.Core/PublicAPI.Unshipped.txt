@@ -65,6 +65,7 @@ Elsa.Decisions.Core.DecisionValue.Deconstruct(out string! Kind, out string? Valu
 Elsa.Decisions.Core.DecisionValue.Equals(Elsa.Decisions.Core.DecisionValue? other) -> bool
 Elsa.Decisions.Core.DecisionValue.Kind.get -> string!
 Elsa.Decisions.Core.DecisionValue.Kind.init -> void
+Elsa.Decisions.Core.DecisionValue.TryNormalize(out Elsa.Decisions.Core.DecisionValue? normalized) -> bool
 Elsa.Decisions.Core.DecisionValue.Value.get -> string?
 Elsa.Decisions.Core.DecisionValue.Value.init -> void
 Elsa.Decisions.Core.DecisionsServiceCollectionExtensions

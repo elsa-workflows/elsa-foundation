@@ -137,27 +137,29 @@ public sealed class AssistantSessionOwnershipTests
         Assert.Equal(1, harness.Module.Effects);
     }
 
-    [Fact]
-    public async Task The_api_answers_a_session_owned_elsewhere_with_a_retryable_409()
+    [Theory]
+    [InlineData("GetSession")]
+    [InlineData("StreamSession")]
+    public async Task The_api_answers_a_session_owned_elsewhere_with_a_retryable_409(string operation)
     {
-        using var harness = new AssistantRestartHarness(configure: services => services.AddRouting().AddElsaEndpoints());
+        using var harness = new AssistantRestartHarness(configure: services => services.AddRouting().AddAssistantEndpoints());
         var session = await harness.Host.CreateAsync();
         harness.Clock.Advance(TimeSpan.FromSeconds(10));
         using var b = harness.StartAnotherHost();
 
-        var (status, retryAfter, body) = await GetSessionAsync(b, session);
+        var (status, retryAfter, body) = await SendAsync(b, operation, session);
 
         Assert.Equal(409, status);
         Assert.Equal("20", retryAfter);
         Assert.Equal(AssistantSessionOwnershipException.OwnedElsewhere, body.GetProperty("error").GetProperty("code").GetString());
     }
 
-    private static async Task<(int Status, string? RetryAfter, JsonElement Body)> GetSessionAsync(RecoveryHost host, AssistantSession session)
+    private static async Task<(int Status, string? RetryAfter, JsonElement Body)> SendAsync(RecoveryHost host, string operation, AssistantSession session)
     {
         var app = new TestEndpointRouteBuilder(host.Services);
         AssistantApi.MapAssistantApi(app);
         var endpoint = Assert.Single(app.DataSources.SelectMany(source => source.Endpoints), item =>
-            item.Metadata.GetMetadata<EndpointNameMetadata>()?.EndpointName == "ElsaAIApiEndpointsGetSession");
+            item.Metadata.GetMetadata<EndpointNameMetadata>()?.EndpointName == $"ElsaAIApiEndpoints{operation}");
         var context = new DefaultHttpContext
         {
             RequestServices = host.Services,

@@ -90,7 +90,8 @@ internal sealed partial class EfStore
             landed = landed is null ? result : landed with
             {
                 RetiredReplies = [.. landed.RetiredReplies, .. result.RetiredReplies],
-                InboxWrites = [.. landed.InboxWrites, .. result.InboxWrites]
+                InboxWrites = [.. landed.InboxWrites, .. result.InboxWrites],
+                StartedJobs = [.. landed.StartedJobs, .. result.StartedJobs]
             };
             current = After(current, step);
         }

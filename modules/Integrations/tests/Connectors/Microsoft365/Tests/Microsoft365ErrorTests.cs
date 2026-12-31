@@ -1,12 +1,14 @@
 using System.Net;
+using Elsa.Activities.Http.Connections;
+using Elsa.Activities;
 using Elsa.Connections.Core;
-using Elsa.Integrations.Connectors.Microsoft365;
 using Elsa.Integrations.Connectors.Microsoft365.Activities;
+using Elsa.Integrations.Connectors.Microsoft365;
 using Elsa.Integrations.Sdk.Delivery;
 using Elsa.Integrations.Sdk.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using Elsa.Activities;
-using Elsa.Activities.Http.Connections;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Tests;
 
@@ -21,12 +23,7 @@ public sealed class Microsoft365ErrorTests
             "ErrorInvalidMailboxItemId",
             "The item id is invalid.",
             extraJson: "\"innerError\":{\"request-id\":\"abc\",\"access_token\":\"" + Microsoft365TestSupport.Token + "\",\"client_secret\":\"" + Microsoft365TestSupport.ClientSecret + "\"}");
-        var activity = Microsoft365TestSupport.Activity<SendMail>(harness, send =>
-        {
-            send.To = "ada@example.com";
-            send.Subject = "Hello";
-            send.Body = "World";
-        });
+        var activity = CreateMail(harness);
 
         var fault = await activity.FaultAsync();
         Assert.Equal("ErrorInvalidMailboxItemId", fault.Code);
@@ -46,12 +43,7 @@ public sealed class Microsoft365ErrorTests
         await using var harness = Microsoft365TestSupport.CreateHarness();
         harness.Http.ResponseStatus = HttpStatusCode.Forbidden;
         harness.Http.ResponseContent = Microsoft365TestSupport.GraphError(code, "Access denied");
-        var activity = Microsoft365TestSupport.Activity<SendMail>(harness, send =>
-        {
-            send.To = "ada@example.com";
-            send.Subject = "Hello";
-            send.Body = "World";
-        });
+        var activity = CreateMail(harness);
 
         var fault = await activity.FaultAsync();
         Assert.Equal(code, fault.Code);
@@ -67,12 +59,7 @@ public sealed class Microsoft365ErrorTests
             "InvalidAuthenticationToken",
             "Access token has expired.",
             extraJson: "\"innerError\":{\"access_token\":\"" + Microsoft365TestSupport.Token + "\"}");
-        var activity = Microsoft365TestSupport.Activity<SendMail>(harness, send =>
-        {
-            send.To = "ada@example.com";
-            send.Subject = "Hello";
-            send.Body = "World";
-        });
+        var activity = CreateMail(harness);
 
         var exception = await Assert.ThrowsAsync<ConnectionUnavailableException>(
             () => activity.RunAsync());
@@ -88,12 +75,7 @@ public sealed class Microsoft365ErrorTests
         await using var harness = Microsoft365TestSupport.CreateHarness();
         harness.Http.ResponseStatus = HttpStatusCode.BadRequest;
         harness.Http.ResponseContent = """{"error":"invalid_grant","error_description":"AADSTS70000: The refresh token is invalid."}""";
-        var activity = Microsoft365TestSupport.Activity<SendMail>(harness, send =>
-        {
-            send.To = "ada@example.com";
-            send.Subject = "Hello";
-            send.Body = "World";
-        });
+        var activity = CreateMail(harness);
 
         var exception = await Assert.ThrowsAsync<ConnectionUnavailableException>(
             () => activity.RunAsync());
@@ -107,12 +89,7 @@ public sealed class Microsoft365ErrorTests
         await using var harness = Microsoft365TestSupport.CreateHarness();
         harness.Http.ResponseStatus = HttpStatusCode.Unauthorized;
         harness.Http.ResponseContent = "";
-        var activity = Microsoft365TestSupport.Activity<SendMail>(harness, send =>
-        {
-            send.To = "ada@example.com";
-            send.Subject = "Hello";
-            send.Body = "World";
-        });
+        var activity = CreateMail(harness);
 
         var exception = await Assert.ThrowsAsync<ConnectionUnavailableException>(
             () => activity.RunAsync());
@@ -122,35 +99,40 @@ public sealed class Microsoft365ErrorTests
     }
 
     [Fact]
+    public async Task A_retry_date_uses_the_host_clock_for_the_deadline_and_the_wait()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2001, 1, 2, 10, 0, 0, TimeSpan.Zero));
+        await using var harness = Microsoft365TestSupport.CreateHarness(services => services.AddSingleton<TimeProvider>(clock));
+        var retryAt = clock.GetUtcNow().AddSeconds(8);
+        harness.Http.Enqueue(CannedHttpResponse.WithStatus(HttpStatusCode.TooManyRequests, "{}",
+            new Dictionary<string, string> { ["Retry-After"] = retryAt.ToString("R") }));
+        harness.Http.Enqueue(CannedHttpResponse.WithStatus(HttpStatusCode.Accepted, ""));
+        var activity = CreateMail(harness);
+
+        var pending = activity.RunAsync();
+        clock.Advance(TimeSpan.FromSeconds(7));
+        Assert.Single(harness.Http.Recorded);
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        var result = await pending.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(ActivityTransitionKind.Complete, result.Kind);
+        Assert.Equal(2, harness.Http.Recorded.Count);
+    }
+
+    [Fact]
     public async Task Rate_limit_retries_then_succeeds()
     {
         await using var harness = Microsoft365TestSupport.CreateHarness();
-        var delays = new List<TimeSpan>();
         harness.Http.Enqueue(CannedHttpResponse.WithStatus(
             HttpStatusCode.TooManyRequests,
             Microsoft365TestSupport.GraphError("TooManyRequests", "throttled"),
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Retry-After"] = "0" }));
         harness.Http.Enqueue(CannedHttpResponse.WithStatus(HttpStatusCode.Accepted, ""));
-        var activity = Microsoft365TestSupport.Activity<SendMail>(harness, send =>
-        {
-            send.To = "ada@example.com";
-            send.Subject = "Hello";
-            send.Body = "World";
-            send.Retry = new Microsoft365RetryOptions
-            {
-                MaxAttempts = 3,
-                DelayAsync = (delay, _) =>
-                {
-                    delays.Add(delay);
-                    return Task.CompletedTask;
-                }
-            };
-        });
+        var activity = CreateMail(harness);
 
         var transition = await activity.RunAsync();
         Assert.Equal(ActivityTransitionKind.Complete, transition.Kind);
         Assert.Equal(2, harness.Http.Recorded.Count);
-        Assert.Equal([TimeSpan.Zero], delays);
     }
 
     [Fact]
@@ -162,17 +144,7 @@ public sealed class Microsoft365ErrorTests
             Microsoft365TestSupport.GraphError("UnknownError", "try again"),
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Retry-After"] = "0" }));
         harness.Http.Enqueue(CannedHttpResponse.WithStatus(HttpStatusCode.Accepted, ""));
-        var activity = Microsoft365TestSupport.Activity<SendMail>(harness, send =>
-        {
-            send.To = "ada@example.com";
-            send.Subject = "Hello";
-            send.Body = "World";
-            send.Retry = new Microsoft365RetryOptions
-            {
-                MaxAttempts = 3,
-                DelayAsync = (_, _) => Task.CompletedTask
-            };
-        });
+        var activity = CreateMail(harness);
 
         var transition = await activity.RunAsync();
         Assert.Equal(ActivityTransitionKind.Complete, transition.Kind);
@@ -187,17 +159,7 @@ public sealed class Microsoft365ErrorTests
             HttpStatusCode.GatewayTimeout,
             Microsoft365TestSupport.GraphError("UnknownError", "gateway timeout"),
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Retry-After"] = "0" }));
-        var activity = Microsoft365TestSupport.Activity<SendMail>(harness, send =>
-        {
-            send.To = "ada@example.com";
-            send.Subject = "Hello";
-            send.Body = "World";
-            send.Retry = new Microsoft365RetryOptions
-            {
-                MaxAttempts = 3,
-                DelayAsync = (_, _) => Task.CompletedTask
-            };
-        });
+        var activity = CreateMail(harness);
 
         var fault = await activity.FaultAsync();
         Assert.Equal("UnknownError", fault.Code);
@@ -217,11 +179,6 @@ public sealed class Microsoft365ErrorTests
         var activity = Microsoft365TestSupport.Activity<GetUser>(harness, get =>
         {
             get.UserId = "ada@example.com";
-            get.Retry = new Microsoft365RetryOptions
-            {
-                MaxAttempts = 3,
-                DelayAsync = (_, _) => Task.CompletedTask
-            };
         });
 
         var result = await activity.CompleteAsync();
@@ -240,20 +197,10 @@ public sealed class Microsoft365ErrorTests
             harness.Http.Enqueue(CannedHttpResponse.WithStatus(
                 HttpStatusCode.TooManyRequests,
                 Microsoft365TestSupport.GraphError("TooManyRequests", "throttled"),
-                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Retry-After"] = "2" }));
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Retry-After"] = "0" }));
         }
 
-        var activity = Microsoft365TestSupport.Activity<SendMail>(harness, send =>
-        {
-            send.To = "ada@example.com";
-            send.Subject = "Hello";
-            send.Body = "World";
-            send.Retry = new Microsoft365RetryOptions
-            {
-                MaxAttempts = 3,
-                DelayAsync = (_, _) => Task.CompletedTask
-            };
-        });
+        var activity = CreateMail(harness);
 
         var fault = await activity.FaultAsync();
         Assert.Equal("rate_limited", fault.Code);
@@ -264,24 +211,13 @@ public sealed class Microsoft365ErrorTests
     [Fact]
     public async Task Rate_limit_faults_when_retry_after_would_exceed_the_total_cap()
     {
-        await using var harness = Microsoft365TestSupport.CreateHarness();
+        await using var harness = Microsoft365TestSupport.CreateHarness(services =>
+            services.Replace(ServiceDescriptor.Singleton(new ConnectorRetryPolicy { MaxTotalWait = TimeSpan.FromSeconds(20) })));
         harness.Http.Enqueue(CannedHttpResponse.WithStatus(
             HttpStatusCode.TooManyRequests,
             "{}",
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Retry-After"] = "120" }));
-        var activity = Microsoft365TestSupport.Activity<SendMail>(harness, send =>
-        {
-            send.To = "ada@example.com";
-            send.Subject = "Hello";
-            send.Body = "World";
-            send.Retry = new Microsoft365RetryOptions
-            {
-                MaxAttempts = 3,
-                MaxRetryAfter = TimeSpan.FromSeconds(30),
-                MaxTotalWait = TimeSpan.FromSeconds(20),
-                DelayAsync = (_, _) => Task.CompletedTask
-            };
-        });
+        var activity = CreateMail(harness);
 
         var fault = await activity.FaultAsync();
         Assert.Equal("rate_limited", fault.Code);
@@ -294,12 +230,7 @@ public sealed class Microsoft365ErrorTests
         await using var harness = Microsoft365TestSupport.CreateHarness();
         harness.Http.ResponseStatus = HttpStatusCode.BadGateway;
         harness.Http.ResponseContent = Microsoft365TestSupport.GraphError("UnknownError", "unavailable");
-        var activity = Microsoft365TestSupport.Activity<SendMail>(harness, send =>
-        {
-            send.To = "ada@example.com";
-            send.Subject = "Hello";
-            send.Body = "World";
-        });
+        var activity = CreateMail(harness);
 
         var fault = await activity.FaultAsync();
         Assert.Equal("UnknownError", fault.Code);
@@ -320,12 +251,7 @@ public sealed class Microsoft365ErrorTests
             services.AddMicrosoft365Connector();
             services.AddSingleton<IHttpConnectionApplicator>(new RefusingApplicator(refusal));
         });
-        var activity = Microsoft365TestSupport.Activity<SendMail>(harness, send =>
-        {
-            send.To = "ada@example.com";
-            send.Subject = "Hello";
-            send.Body = "World";
-        });
+        var activity = CreateMail(harness);
 
         var thrown = await Assert.ThrowsAsync<ConnectionUnavailableException>(
             () => activity.RunAsync());
@@ -362,18 +288,24 @@ public sealed class Microsoft365ErrorTests
     [InlineData(UncertainDelivery.Fail, 1)]
     public async Task An_unclear_503_repeats_a_message_only_when_the_author_allows_it(UncertainDelivery choice, int requests)
     {
-        await using var harness = Microsoft365TestSupport.CreateHarness();
+        await using var harness = Microsoft365TestSupport.CreateHarness(services =>
+            services.Replace(ServiceDescriptor.Singleton(new ConnectorRetryPolicy { DefaultRetryAfter = TimeSpan.Zero })));
         harness.Http.Enqueue(CannedHttpResponse.WithStatus(HttpStatusCode.ServiceUnavailable, ""));
         harness.Http.Enqueue(CannedHttpResponse.WithStatus(HttpStatusCode.Accepted, ""));
-        var activity = Microsoft365TestSupport.Activity<SendMail>(harness, send =>
-        {
-            (send.To, send.Subject, send.Body, send.IfUncertain) = ("ada@example.com", "Hello", "World", choice);
-            send.Retry = new Microsoft365RetryOptions { DelayAsync = (_, _) => Task.CompletedTask };
-        });
+        var activity = CreateMail(harness);
+        activity.IfUncertain = choice;
 
         var transition = await activity.RunAsync();
 
         Assert.Equal(requests, harness.Http.Recorded.Count);
         Assert.Equal(choice == UncertainDelivery.Fail ? "DeliveryUnknown" : null, transition.Fault?.Code);
     }
+
+    private static SendMail CreateMail(ConnectorHarness harness) =>
+        Microsoft365TestSupport.Activity<SendMail>(harness, send =>
+        {
+            send.To = "ada@example.com";
+            send.Subject = "Hello";
+            send.Body = "World";
+        });
 }

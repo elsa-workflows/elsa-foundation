@@ -1,6 +1,6 @@
 #nullable enable
 Elsa.Integrations.Connectors.Slack.Activities.AddReaction
-Elsa.Integrations.Connectors.Slack.Activities.AddReaction.AddReaction(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Integrations.Connectors.Slack.Activities.AddReaction.AddReaction(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory, Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy? retryPolicy = null) -> void
 Elsa.Integrations.Connectors.Slack.Activities.AddReaction.Channel.get -> string!
 Elsa.Integrations.Connectors.Slack.Activities.AddReaction.Channel.set -> void
 Elsa.Integrations.Connectors.Slack.Activities.AddReaction.EmojiName.get -> string!
@@ -12,7 +12,7 @@ Elsa.Integrations.Connectors.Slack.Activities.ListChannels.ExcludeArchived.get -
 Elsa.Integrations.Connectors.Slack.Activities.ListChannels.ExcludeArchived.set -> void
 Elsa.Integrations.Connectors.Slack.Activities.ListChannels.Limit.get -> int?
 Elsa.Integrations.Connectors.Slack.Activities.ListChannels.Limit.set -> void
-Elsa.Integrations.Connectors.Slack.Activities.ListChannels.ListChannels(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Integrations.Connectors.Slack.Activities.ListChannels.ListChannels(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory, Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy? retryPolicy = null) -> void
 Elsa.Integrations.Connectors.Slack.Activities.ListChannels.MaxPages.get -> int?
 Elsa.Integrations.Connectors.Slack.Activities.ListChannels.MaxPages.set -> void
 Elsa.Integrations.Connectors.Slack.Activities.ListChannels.Types.get -> string?
@@ -20,11 +20,11 @@ Elsa.Integrations.Connectors.Slack.Activities.ListChannels.Types.set -> void
 Elsa.Integrations.Connectors.Slack.Activities.LookupChannel
 Elsa.Integrations.Connectors.Slack.Activities.LookupChannel.ChannelId.get -> string!
 Elsa.Integrations.Connectors.Slack.Activities.LookupChannel.ChannelId.set -> void
-Elsa.Integrations.Connectors.Slack.Activities.LookupChannel.LookupChannel(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Integrations.Connectors.Slack.Activities.LookupChannel.LookupChannel(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory, Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy? retryPolicy = null) -> void
 Elsa.Integrations.Connectors.Slack.Activities.LookupUserByEmail
 Elsa.Integrations.Connectors.Slack.Activities.LookupUserByEmail.Email.get -> string!
 Elsa.Integrations.Connectors.Slack.Activities.LookupUserByEmail.Email.set -> void
-Elsa.Integrations.Connectors.Slack.Activities.LookupUserByEmail.LookupUserByEmail(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Integrations.Connectors.Slack.Activities.LookupUserByEmail.LookupUserByEmail(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory, Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy? retryPolicy = null) -> void
 Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread
 Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.Blocks.get -> string?
 Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.Blocks.set -> void
@@ -34,7 +34,7 @@ Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.IfUncertain.get -> E
 Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.IfUncertain.set -> void
 Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.ReplyBroadcast.get -> bool?
 Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.ReplyBroadcast.set -> void
-Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.ReplyInThread(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.ReplyInThread(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory, Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy? retryPolicy = null) -> void
 Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.Text.get -> string!
 Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.Text.set -> void
 Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.ThreadTs.get -> string!
@@ -46,7 +46,7 @@ Elsa.Integrations.Connectors.Slack.Activities.SendMessage.Channel.get -> string!
 Elsa.Integrations.Connectors.Slack.Activities.SendMessage.Channel.set -> void
 Elsa.Integrations.Connectors.Slack.Activities.SendMessage.IfUncertain.get -> Elsa.Integrations.Sdk.Delivery.UncertainDelivery
 Elsa.Integrations.Connectors.Slack.Activities.SendMessage.IfUncertain.set -> void
-Elsa.Integrations.Connectors.Slack.Activities.SendMessage.SendMessage(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Integrations.Connectors.Slack.Activities.SendMessage.SendMessage(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory, Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy? retryPolicy = null) -> void
 Elsa.Integrations.Connectors.Slack.Activities.SendMessage.Text.get -> string!
 Elsa.Integrations.Connectors.Slack.Activities.SendMessage.Text.set -> void
 Elsa.Integrations.Connectors.Slack.Activities.SendMessage.UnfurlLinks.get -> bool?
@@ -62,7 +62,7 @@ Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage.Text.get -> string!
 Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage.Text.set -> void
 Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage.Ts.get -> string!
 Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage.Ts.set -> void
-Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage.UpdateMessage(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage.UpdateMessage(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory, Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy? retryPolicy = null) -> void
 Elsa.Integrations.Connectors.Slack.Activities.UploadFile
 Elsa.Integrations.Connectors.Slack.Activities.UploadFile.Channel.get -> string?
 Elsa.Integrations.Connectors.Slack.Activities.UploadFile.Channel.set -> void
@@ -76,11 +76,11 @@ Elsa.Integrations.Connectors.Slack.Activities.UploadFile.ThreadTs.get -> string?
 Elsa.Integrations.Connectors.Slack.Activities.UploadFile.ThreadTs.set -> void
 Elsa.Integrations.Connectors.Slack.Activities.UploadFile.Title.get -> string?
 Elsa.Integrations.Connectors.Slack.Activities.UploadFile.Title.set -> void
-Elsa.Integrations.Connectors.Slack.Activities.UploadFile.UploadFile(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Integrations.Connectors.Slack.Activities.UploadFile.UploadFile(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory, Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy? retryPolicy = null) -> void
 Elsa.Integrations.Connectors.Slack.SlackActivity<TResult>
 Elsa.Integrations.Connectors.Slack.SlackActivity<TResult>.Connection.get -> Elsa.Activities.ConnectionReference?
 Elsa.Integrations.Connectors.Slack.SlackActivity<TResult>.Connection.set -> void
-Elsa.Integrations.Connectors.Slack.SlackActivity<TResult>.SlackActivity(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Integrations.Connectors.Slack.SlackActivity<TResult>.SlackActivity(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory, Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy? retryPolicy = null) -> void
 Elsa.Integrations.Connectors.Slack.SlackChannel
 Elsa.Integrations.Connectors.Slack.SlackChannel.<Clone>$() -> Elsa.Integrations.Connectors.Slack.SlackChannel!
 Elsa.Integrations.Connectors.Slack.SlackChannel.Equals(Elsa.Integrations.Connectors.Slack.SlackChannel? other) -> bool

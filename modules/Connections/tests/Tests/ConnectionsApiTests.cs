@@ -118,8 +118,8 @@ public sealed class ConnectionsApiTests
     {
         await using var host = await StartHostAsync(configure: services =>
         {
-            services.RemoveAll<IConnectionRepository>();
-            services.AddSingleton<IConnectionRepository>(_ => new FailingConnectionRepository(failure));
+            services.RemoveAll<IConnectionStore>();
+            services.AddSingleton<IConnectionStore>(_ => new FailingConnectionStore(failure));
         });
         using var client = host.GetTestClient();
 
@@ -642,7 +642,7 @@ public sealed class ConnectionsApiTests
     }
 
     /// <summary>Fails every read, so an update fails with the given exception.</summary>
-    private sealed class FailingConnectionRepository(Func<string, Exception> failure) : IConnectionRepository
+    private sealed class FailingConnectionStore(Func<string, Exception> failure) : IConnectionStore
     {
         public ValueTask<ConnectionDocument?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default) => throw failure(name);
 

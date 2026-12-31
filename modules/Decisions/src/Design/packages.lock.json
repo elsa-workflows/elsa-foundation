@@ -60,6 +60,9 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
         }
       },
+      "elsa.foundation.identity.core": {
+        "type": "Project"
+      },
       "elsa.pipelines.core": {
         "type": "Project",
         "dependencies": {

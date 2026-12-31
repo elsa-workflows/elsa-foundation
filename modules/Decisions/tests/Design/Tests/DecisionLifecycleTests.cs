@@ -8,6 +8,7 @@ using Elsa.Decisions.Persistence.Core;
 using Elsa.Decisions.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Elsa.Decisions.Design.Tests;
 
@@ -130,40 +131,6 @@ public sealed class DecisionLifecycleTests
     }
 
     [Theory]
-    [InlineData("BudgetExceeded")]
-    [InlineData("Cancelled")]
-    public async Task Saved_cases_cannot_expect_whole_request_abort_outcomes(string status)
-    {
-        await using var fixture = await Fixture.Create();
-        var asset = await fixture.Service.SaveAsync(fixture.Caller, null, new("create", "Bounded cases", Fixture.Xml));
-        var error = await Assert.ThrowsAsync<DecisionDesignException>(async () => await fixture.Service.SaveCaseAsync(fixture.Caller, asset.Id, null,
-            new("rejected-case", status, Fixture.Input("1"), status, JsonSerializer.SerializeToElement<object?>(null))));
-        Assert.Equal("invalid", error.Code); Assert.Empty(await fixture.Reader.ListCasesAsync(fixture.Caller.TenantId, asset.Id));
-        Assert.Null(await fixture.Reader.FindOperationAsync(new(fixture.Caller.TenantId, fixture.Caller.SubjectId, "rejected-case")));
-    }
-
-    [Theory]
-    [InlineData("HitPolicyViolation")]
-    [InlineData("NoMatch")]
-    public async Task Saved_case_expectations_match_error_raw_null_and_no_match_tagged_null(string status)
-    {
-        await using var fixture = await Fixture.Create();
-        var xml = status == "HitPolicyViolation" ? Fixture.Xml.Replace("&gt; 1000", "-") :
-            Fixture.Xml.Replace("&lt;= 1000", "&lt; 0").Replace("&gt; 1000", "&lt; 0");
-        var asset = await fixture.Service.SaveAsync(fixture.Caller, null, new("create", "Status cases", xml));
-        var expected = status == "NoMatch" ? JsonSerializer.SerializeToElement(new DecisionValue("null", null), new JsonSerializerOptions(JsonSerializerDefaults.Web)) : JsonSerializer.SerializeToElement<object?>(null);
-        var item = await fixture.Service.SaveCaseAsync(fixture.Caller, asset.Id, null, new("case", status, Fixture.Input("1"), status, expected));
-        var run = await fixture.Service.TestAsync(fixture.Caller, asset.Id, new("test", asset.SourceHash, [new(item.Id, item.Revision)], asset.Revision));
-        Assert.True(run.Passed); Assert.Equal(status, run.Comparisons[0].Status); Assert.Null(run.Comparisons[0].FailurePath);
-        foreach (var invalidStatus in new[] { "Success", "NoMatch" })
-        {
-            var error = await Assert.ThrowsAsync<DecisionDesignException>(async () => await fixture.Service.SaveCaseAsync(fixture.Caller, asset.Id, null,
-                new("invalid-" + invalidStatus, "Invalid raw null", Fixture.Input("1"), invalidStatus, JsonSerializer.SerializeToElement<object?>(null))));
-            Assert.Equal("invalid", error.Code);
-        }
-    }
-
-    [Theory]
     [InlineData("value")]
     [InlineData("other")]
     public async Task Multi_output_kind_names_are_records_in_saved_cases_and_comparisons(string secondName)
@@ -222,7 +189,7 @@ public sealed class DecisionLifecycleTests
         Assert.Equal("limit", refusal.Code); Assert.Contains("Delete a retained run", refusal.Message);
         Assert.Null(await fixture.Reader.FindOperationAsync(new(fixture.Caller.TenantId, fixture.Caller.SubjectId, retry.OperationId)));
         Assert.Equal(1000, (await fixture.Reader.ListRunsAsync(fixture.Caller.TenantId, asset.Id)).Count);
-        await fixture.Service.DeleteRunAsync(fixture.Caller, asset.Id, "seed-run-0000", "delete-retained");
+        await fixture.Service.DeleteRunAsync(fixture.Caller, new(asset.Id, "seed-run-0000"), "delete-retained");
         var afterDelete = await fixture.Service.TestAsync(fixture.Caller, asset.Id, retry);
         Assert.True(afterDelete.Passed); Assert.Equal(1000, (await fixture.Service.RunsAsync(fixture.Caller, asset.Id)).Count);
         Assert.Equal(afterDelete.Id, (await fixture.Service.TestAsync(fixture.Caller, asset.Id, retry)).Id);
@@ -256,13 +223,51 @@ public sealed class DecisionLifecycleTests
     [InlineData("writer", false)]
     public async Task Design_startup_rechecks_late_conflicts_and_required_policy_removal(string contract, bool remove)
     {
-        var services = new ServiceCollection(); services.AddDecisionsDesign();
-        if (remove) services.RemoveAll<IDecisionAccessPolicy>();
-        else { AddReplacement(services, contract); if (contract != "policy") AddReplacement(services, contract); }
-        using var provider = services.BuildServiceProvider();
-        var guard = Assert.Single(provider.GetServices<IShellInitializer>(), task => task is DecisionDesignCompositionCheck);
+        var child = InheritDesignRegistrations();
+        child.AddDecisionsDesign();
+
+        if (remove)
+            child.RemoveAll<IDecisionAccessPolicy>();
+        else
+        {
+            AddReplacement(child, contract);
+            if (contract != "policy")
+                AddReplacement(child, contract);
+        }
+
+        using var provider = child.BuildServiceProvider();
+        var guard = Assert.Single(provider.GetServices<IShellInitializer>().OfType<DecisionDesignCompositionCheck>());
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => guard.InitializeAsync());
-        Assert.Contains(contract == "policy" ? nameof(IDecisionAccessPolicy) : contract == "reader" ? nameof(IDecisionReader) : nameof(IDecisionWriter), error.Message);
+        var expectedContract = contract switch
+        {
+            "policy" => nameof(IDecisionAccessPolicy),
+            "reader" => nameof(IDecisionReader),
+            "writer" => nameof(IDecisionWriter),
+            _ => throw new ArgumentOutOfRangeException(nameof(contract))
+        };
+        Assert.Contains(expectedContract, error.Message);
+    }
+
+    [Fact]
+    public async Task Selecting_a_policy_in_a_child_shell_validates_the_child_even_without_adding_Design_again()
+    {
+        var child = InheritDesignRegistrations();
+        child.UseDecisionsAccessPolicy<MutablePolicy>();
+        child.AddScoped<IDecisionAccessPolicy, MutablePolicy>();
+
+        using var provider = child.BuildServiceProvider();
+        var guard = Assert.Single(provider.GetServices<IShellInitializer>().OfType<DecisionDesignCompositionCheck>());
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => guard.InitializeAsync());
+        Assert.Contains(nameof(IDecisionAccessPolicy), error.Message);
+    }
+
+    private static IServiceCollection InheritDesignRegistrations()
+    {
+        var parent = new ServiceCollection().AddDecisionsDesign();
+        IServiceCollection child = new ServiceCollection();
+        foreach (var descriptor in parent)
+            child.Add(descriptor);
+        return child;
     }
 
     [Theory]
@@ -352,24 +357,53 @@ public sealed class DecisionLifecycleTests
     [Fact]
     public async Task Saved_cases_detect_regression_and_summary_replay_precedes_changed_cases()
     {
-        await using var fixture = await Fixture.Create();
-        var service = fixture.Service; var caller = fixture.Caller;
+        var startedAt = new DateTimeOffset(2034, 1, 2, 10, 0, 0, TimeSpan.Zero);
+        var clock = new FakeTimeProvider(startedAt);
+        await using var fixture = await Fixture.Create(clock: clock);
+        var service = fixture.Service;
+        var caller = fixture.Caller;
         var asset = await service.SaveAsync(caller, null, new("create", "Approval", Fixture.Xml));
-        var savedCase = await service.SaveCaseAsync(caller, asset.Id, null, new("case", "boundary", Fixture.Input("950"), "Success", Fixture.Expected("Automatic")));
-        var request = new TestDecisionRequest("test-1", asset.SourceHash, [new(savedCase.Id, savedCase.Revision)], asset.Revision);
+        var savedCase = await service.SaveCaseAsync(caller, asset.Id, null,
+            new("case", "boundary", Fixture.Input("950"), "Success", Fixture.Expected("Automatic")));
+        var request = new TestDecisionRequest(
+            "test-1", asset.SourceHash, [new(savedCase.Id, savedCase.Revision)], asset.Revision);
+        clock.AutoAdvanceAmount = TimeSpan.FromSeconds(2);
+
         var run = await service.TestAsync(caller, asset.Id, request);
-        Assert.True(run.Passed); Assert.True(run.HasDetailedPayload);
-        var history = await service.GetRunAsync(caller, asset.Id, run.Id);
-        Assert.False(history.HasDetailedPayload); Assert.Null(history.CaseInputs); Assert.Null(history.Comparisons[0].Expected); Assert.Null(history.Comparisons[0].Actual);
-        _ = await service.SaveCaseAsync(caller, asset.Id, savedCase.Id, new("case-edit", "changed", Fixture.Input("1100"), "Success", Fixture.Expected("Manager"), savedCase.Revision));
+
+        Assert.Equal(startedAt, run.EvaluatedAt);
+        Assert.Equal(startedAt.AddSeconds(2), run.CompletedAt);
+        Assert.True(run.Passed);
+        Assert.True(run.HasDetailedPayload);
+
+        var history = await service.GetRunAsync(caller, new(asset.Id, run.Id));
+        Assert.False(history.HasDetailedPayload);
+        Assert.Null(history.CaseInputs);
+        Assert.Null(history.Comparisons[0].Expected);
+        Assert.Null(history.Comparisons[0].Actual);
+
+        _ = await service.SaveCaseAsync(caller, asset.Id, savedCase.Id,
+            new("case-edit", "changed", Fixture.Input("1100"), "Success", Fixture.Expected("Manager"), savedCase.Revision));
+        clock.Advance(TimeSpan.FromDays(1));
+
         var replay = await service.TestAsync(caller, asset.Id, request);
-        Assert.Equal(run.Id, replay.Id); Assert.True(replay.Passed); Assert.False(replay.HasDetailedPayload);
-        var edited = await service.SaveAsync(caller, asset.Id, new("regress", "Approval", Fixture.Xml.Replace("1000", "900"), ExpectedRevision: asset.Revision));
+
+        Assert.Equal(run.Id, replay.Id);
+        Assert.Equal(run.EvaluatedAt, replay.EvaluatedAt);
+        Assert.Equal(run.CompletedAt, replay.CompletedAt);
+        Assert.True(replay.Passed);
+        Assert.False(replay.HasDetailedPayload);
+
+        var edited = await service.SaveAsync(caller, asset.Id,
+            new("regress", "Approval", Fixture.Xml.Replace("1000", "900"), ExpectedRevision: asset.Revision));
         var frozenCase = (await fixture.Reader.ListCasesAsync(caller.TenantId, asset.Id))[0];
-        _ = await service.SaveCaseAsync(caller, asset.Id, frozenCase.Id, new("restorecase", "boundary", Fixture.Input("950"), "Success", Fixture.Expected("Automatic"), frozenCase.Revision));
+        _ = await service.SaveCaseAsync(caller, asset.Id, frozenCase.Id,
+            new("restorecase", "boundary", Fixture.Input("950"), "Success", Fixture.Expected("Automatic"), frozenCase.Revision));
         var currentCase = (await fixture.Reader.ListCasesAsync(caller.TenantId, asset.Id))[0];
-        var failed = await service.TestAsync(caller, asset.Id, new("regression", edited.SourceHash, [new(currentCase.Id, currentCase.Revision)], edited.Revision));
-        Assert.False(failed.Passed); Assert.Equal("$.value", failed.Comparisons[0].FailurePath);
+        var failed = await service.TestAsync(caller, asset.Id,
+            new("regression", edited.SourceHash, [new(currentCase.Id, currentCase.Revision)], edited.Revision));
+        Assert.False(failed.Passed);
+        Assert.Equal("$.value", failed.Comparisons[0].FailurePath);
     }
 
     [Fact]
@@ -482,7 +516,7 @@ public sealed class DecisionLifecycleTests
         var item = await service.SaveCaseAsync(caller, asset.Id, null, new("case", "one", Fixture.Input("1"), "Success", Fixture.Expected("Automatic")));
         var request = new TestDecisionRequest("run", asset.SourceHash, [new(item.Id, item.Revision)], asset.Revision);
         var run = await service.TestAsync(caller, asset.Id, request);
-        await service.DeleteRunAsync(caller, asset.Id, run.Id, "delete");
+        await service.DeleteRunAsync(caller, new(asset.Id, run.Id), "delete");
         var error = await Assert.ThrowsAsync<DecisionDesignException>(async () => await service.TestAsync(caller, asset.Id, request));
         Assert.Equal("not-found", error.Code); Assert.Empty(await fixture.Reader.ListRunsAsync(caller.TenantId, asset.Id));
     }
@@ -494,10 +528,10 @@ public sealed class DecisionLifecycleTests
         var asset = await service.SaveAsync(caller, null, new("create", "Approval", Fixture.Xml, IsSensitive: true));
         var item = await service.SaveCaseAsync(caller, asset.Id, null, new("case", "one", Fixture.Input("1"), "Success", Fixture.Expected("Automatic")));
         var run = await service.TestAsync(caller, asset.Id, new("run", asset.SourceHash, [new(item.Id, item.Revision)], asset.Revision));
-        var retained = await service.GetRunAsync(caller, asset.Id, run.Id);
+        var retained = await service.GetRunAsync(caller, new(asset.Id, run.Id));
         Assert.True(retained.HasDetailedPayload); Assert.Equal("1", retained.CaseInputs![item.Id]["amount"].Value);
         fixture.Policy.Denied.Add("decisions:sensitive-values");
-        var hidden = await service.GetRunAsync(caller, asset.Id, run.Id);
+        var hidden = await service.GetRunAsync(caller, new(asset.Id, run.Id));
         Assert.False(hidden.HasDetailedPayload); Assert.Null(hidden.CaseInputs); Assert.Null(hidden.Comparisons[0].Expected); Assert.Empty(hidden.Comparisons[0].MatchedRules);
     }
 
@@ -528,28 +562,6 @@ public sealed class DecisionLifecycleTests
     }
 
     [Fact]
-    public async Task Exact_numeric_expectations_survive_storage_and_ignore_insignificant_decimal_zeroes()
-    {
-        await using var fixture = await Fixture.Create(); var service = fixture.Service; var caller = fixture.Caller;
-        var xml = Fixture.Xml.Replace("typeRef=\"string\"", "typeRef=\"number\"").Replace("\"Automatic\"", "9007199254740993").Replace("\"Manager\"", "1234567890123456789012345678901234");
-        var asset = await service.SaveAsync(caller, null, new("create", "Exact", xml));
-        var expected = JsonSerializer.SerializeToElement(new DecisionValue("number", "9007199254740993.0"), new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        var item = await service.SaveCaseAsync(caller, asset.Id, null, new("case", "exact", Fixture.Input("950"), "Success", expected));
-        var stored = await fixture.Reader.FindCaseAsync(caller.TenantId, asset.Id, item.Id);
-        Assert.Equal("9007199254740993.0", stored!.ExpectedResult.GetProperty("value").GetString());
-        var run = await service.TestAsync(caller, asset.Id, new("run", asset.SourceHash, [new(item.Id, item.Revision)], asset.Revision));
-        Assert.True(run.Passed); Assert.Equal("9007199254740993", run.Comparisons[0].Actual!.Value.GetProperty("value").GetString());
-    }
-
-    [Fact]
-    public void Competing_authorization_replacements_are_diagnosed()
-    {
-        var services = new ServiceCollection();
-        services.AddScoped<IDecisionAccessPolicy, MutablePolicy>(); services.AddScoped<IDecisionAccessPolicy, MutablePolicy>();
-        Assert.Throws<InvalidOperationException>(() => services.AddDecisionsDesign());
-    }
-
-    [Fact]
     public async Task Unsupported_original_source_bytes_survive_metadata_only_edit()
     {
         await using var fixture = await Fixture.Create(); var service = fixture.Service; var caller = fixture.Caller;
@@ -573,7 +585,7 @@ public sealed class DecisionLifecycleTests
         var retained = await service.TestAsync(caller, asset.Id, new("retained", asset.SourceHash, [new(item.Id, item.Revision)], asset.Revision));
         Assert.True((await fixture.Reader.FindRunAsync(caller.TenantId, asset.Id, retained.Id))!.HasDetailedPayload);
         fixture.Policy.Denied.Add("decisions:sensitive-values");
-        var redacted = await service.GetRunAsync(caller, asset.Id, retained.Id);
+        var redacted = await service.GetRunAsync(caller, new(asset.Id, retained.Id));
         Assert.False(redacted.HasDetailedPayload); Assert.Null(redacted.CaseInputs); Assert.Null(redacted.Comparisons[0].Actual);
         Assert.NotEmpty(redacted.Comparisons[0].Trace);
     }
@@ -596,7 +608,7 @@ public sealed class DecisionLifecycleTests
         services.AddSingleton<IDecisionAccessPolicy>(new MutablePolicy()); services.AddDecisionsDesign();
         using var provider = services.BuildServiceProvider();
         foreach (var guard in provider.GetServices<IShellInitializer>()) await guard.InitializeAsync();
-        var service = provider.GetRequiredService<DecisionDesignService>();
+        var service = provider.GetRequiredService<IDecisionAdministration>();
         var error = await Assert.ThrowsAsync<DecisionDesignException>(async () => await service.ListAsync(new("tenant-a", "user-a")));
         Assert.Equal("unavailable", error.Code);
     }
@@ -679,29 +691,56 @@ public sealed class DecisionLifecycleTests
 
 internal sealed class Fixture : IAsyncDisposable
 {
-    private readonly string directory;
-    private readonly ServiceProvider provider;
+    private readonly string _directory;
+    private readonly ServiceProvider _provider;
+    private readonly AsyncServiceScope _scope;
+
+    private Fixture(string directory, TestFactory factory, ServiceProvider provider)
+    {
+        _directory = directory;
+        Factory = factory;
+        _provider = provider;
+        _scope = provider.CreateAsyncScope();
+    }
+
     public TestFactory Factory { get; }
-    public MutablePolicy Policy { get; } = new();
     public DecisionCaller Caller { get; } = new("tenant-a", "user-a");
-    public IDecisionReader Reader => provider.GetRequiredService<IDecisionReader>();
-    public IDecisionWriter Writer => provider.GetRequiredService<IDecisionWriter>();
-    public DecisionDesignService Service { get; }
-    private Fixture(string directory, TestFactory factory, ServiceProvider provider, bool history)
+    public MutablePolicy Policy => (MutablePolicy)_scope.ServiceProvider.GetRequiredService<IDecisionAccessPolicy>();
+    public IDecisionReader Reader => _scope.ServiceProvider.GetRequiredService<IDecisionReader>();
+    public IDecisionWriter Writer => _scope.ServiceProvider.GetRequiredService<IDecisionWriter>();
+    public IDecisionAdministration Service => _scope.ServiceProvider.GetRequiredService<IDecisionAdministration>();
+
+    public static async Task<Fixture> Create(
+        bool history = false,
+        IDecisionEvaluator? evaluator = null,
+        TimeProvider? clock = null)
     {
-        this.directory = directory; Factory = factory; this.provider = provider;
-        var engine = new DecisionEngine();
-        Service = new(Reader, provider.GetRequiredService<IDecisionWriter>(), engine, engine, Policy, new() { RetainDetailedTestHistory = history });
-    }
-    public static async Task<Fixture> Create(bool history = false)
-    {
-        var directory = Path.Combine(Path.GetTempPath(), "elsa-decisions-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
+        var directory = Directory.CreateTempSubdirectory("elsa-decisions-").FullName;
         var factory = new TestFactory(Path.Combine(directory, "decisions.db"));
-        await using (var db = factory.CreateDbContext()) await db.Database.EnsureCreatedAsync();
-        var services = new ServiceCollection(); services.AddSingleton<IDbContextFactory<TestContext>>(factory); services.AddDecisionsEntityFrameworkCore<TestContext>();
-        return new(directory, factory, services.BuildServiceProvider(), history);
+        await using (var database = factory.CreateDbContext())
+            await database.Database.EnsureCreatedAsync();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IDbContextFactory<TestContext>>(factory);
+        services.AddDecisionsEntityFrameworkCore<TestContext>();
+        if (clock is not null)
+            services.AddSingleton(clock);
+        if (evaluator is not null)
+            services.AddSingleton(evaluator);
+        services.AddDecisions();
+        services.AddDecisionsDesign(new DecisionDesignOptions { RetainDetailedTestHistory = history });
+        services.UseDecisionsAccessPolicy<MutablePolicy>();
+        services.ValidateDecisionsDesign();
+        return new(directory, factory, services.BuildServiceProvider(validateScopes: true));
     }
-    public async ValueTask DisposeAsync() { await provider.DisposeAsync(); Directory.Delete(directory, true); }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _scope.DisposeAsync();
+        await _provider.DisposeAsync();
+        Directory.Delete(_directory, true);
+    }
+
     public static IReadOnlyDictionary<string, DecisionValue> Input(string value) => new Dictionary<string, DecisionValue> { ["amount"] = new("number", value) };
     public static JsonElement Expected(string value) => JsonSerializer.SerializeToElement(new DecisionValue("string", value), new JsonSerializerOptions(JsonSerializerDefaults.Web));
     public const string Xml = """

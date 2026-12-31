@@ -1,4 +1,4 @@
-using Elsa.Agent.Core;
+using Elsa.Agent.Core.Sources;
 using Elsa.Foundation.Identity.Authorization;
 using MinimalEndpoints;
 
@@ -17,5 +17,6 @@ internal sealed class CaptureAgentSource(IAgentSourceWriter sources) : ApiEndpoi
         options.BodyMode = EndpointBodyMode.RequiredWithContentType;
         options.StrictTypedParsing = true;
     }
+
     public override Task<AgentSourceRevision> HandleAsync(AgentSourceCapture request, CancellationToken cancellationToken) => sources.CaptureAsync(request.AgentId, request.DraftId, request.ExpectedRevision, request.OperationId, cancellationToken);
 }

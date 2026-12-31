@@ -27,6 +27,7 @@ internal sealed partial class EfStore
     {
         await using var engine = EngineDialect.For(db).Open(db);
         var assignments = engine.Set<WorkerAssignmentEntity>();
+        var taken = await ReadTakenSlotsAsync(db, engine, root, turns, token);
         foreach (var turn in turns)
         {
             var tickets = turn.Sent.Where(message => message is { Kind: Kinds.Job, InboxScope: JobRows.Scope }).ToArray();
@@ -59,9 +60,9 @@ internal sealed partial class EfStore
             var slots = new Stack<int>();
             if (starts is [{ Limit: var limit }, ..])
             {
-                var taken = checkpoint is FirstRootCheckpoint ? [] : await new EfWorkerAssignmentTransaction(db, engine).ReadTakenSlotsAsync(origin, limit, token);
+                var other = taken[origin].ToArray();
                 // Another worker takes the lowest free slot, so the highest one meets it last.
-                slots = new(Enumerable.Range(1, limit).Except(taken).TakeLast(limit - taken.Length));
+                slots = new(Enumerable.Range(1, limit).Except(other).TakeLast(limit - other.Length));
             }
             foreach (var message in tickets)
             {
@@ -78,11 +79,39 @@ internal sealed partial class EfStore
                 {
                     (job.Slot, job.Worker, job.Attempt, job.AttemptNumber, job.EnteredAt) = (slot, start.Worker, start.Attempt, 1, db.FencedAt);
                     job.LeaseUntil = Math.Min(db.FencedAt + (long)start.Lease.TotalMilliseconds, job.Deadline);
+                    // Before a child runs, its host also checks its birth and its parent.
+                    if (!new InstanceRef(actor.Id).ChildAddress)
+                        db.StartedJobs.Add(WorkerJobs.Give(
+                            new(start.Job, origin, start.Worker, start.Attempt, slot, job.AttemptNumber, job.LeaseUntil.Value, job.Deadline),
+                            Binding(checkpoint), message, ticket, db.FencedAt));
                 }
                 assignments.Add(job);
             }
         }
         await engine.SaveChangesAsync(token);
         return true;
+
+        static WorkerCallbackBinding Binding(QualifiedRootCheckpoint checkpoint)
+        {
+            var (reference, row, stored) = checkpoint switch
+            {
+                FirstRootCheckpoint first => (first.Reference, first.Row, first.Header),
+                RootTurnCheckpoint next => (next.Root.Reference, next.Row, next.Header),
+                _ => throw new RootShapeRefusal()
+            };
+            var header = DurableKeyJson.Read<RootHeader>(stored);
+            return new(reference, header.Model, header.TypeData, header.Labels, row.Parent, row.Fault);
+        }
+    }
+
+    /// <summary>The slots that are taken of the workflows whose owner starts jobs itself. A workflow in its first turn has none.</summary>
+    private static async Task<ILookup<WorkerJobOrigin, int>> ReadTakenSlotsAsync(ActorDb db, DbContext engine, QualifiedRootCheckpoint? root,
+        IReadOnlyList<TurnCommit> turns, CancellationToken token)
+    {
+        var starting = turns.Where(turn => turn.JobStarts.Count > 0).Select(turn => turn.Instance).ToHashSet();
+        var origins = (root as RootCheckpoints)?.Commands.OfType<RootTurnCheckpoint>().Where(turn => starting.Contains(turn.Row.Id))
+            .Select(turn => new WorkerJobOrigin(turn.Root.Tenant, turn.Root.Partition, turn.Row.Id, turn.Row.Creation)).ToArray();
+        return origins is { Length: > 0 } ? await new EfWorkerAssignmentTransaction(db, engine).ReadTakenSlotsAsync(origins, token)
+            : Array.Empty<int>().ToLookup(_ => default(WorkerJobOrigin)!);
     }
 }

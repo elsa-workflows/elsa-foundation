@@ -46,7 +46,7 @@ public sealed class AssistantRecoveryAuthorizationTests
     public async Task A_foreign_or_missing_caller_gets_the_shared_refusal_and_causes_no_hydration_write_or_settlement(string work, string? actor, string? tenant)
     {
         using var harness = new AssistantRestartHarness(clock => new RecordingRecordStore(new InMemoryAssistantSessionRecordStore(clock)),
-            services => services.AddRouting().AddElsaEndpoints());
+            services => services.AddRouting().AddAssistantEndpoints());
         var store = (RecordingRecordStore)harness.Store;
         var (session, proposal, release) = await RestartWithAsync(harness, work);
         var host = harness.Host;
@@ -96,7 +96,7 @@ public sealed class AssistantRecoveryAuthorizationTests
     public async Task A_missing_session_is_the_shared_404_without_any_hydration()
     {
         using var harness = new AssistantRestartHarness(clock => new RecordingRecordStore(new InMemoryAssistantSessionRecordStore(clock)),
-            services => services.AddRouting().AddElsaEndpoints());
+            services => services.AddRouting().AddAssistantEndpoints());
         var store = (RecordingRecordStore)harness.Store;
 
         var (status, text) = await AssistantRecoveryApi.SendAsync(harness.Host, "GetSession", AssistantRecoveryApi.Principal("actor-1", "tenant-1"),
@@ -110,7 +110,7 @@ public sealed class AssistantRecoveryAuthorizationTests
     public async Task Ownership_held_elsewhere_is_reported_only_to_the_owner()
     {
         using var harness = new AssistantRestartHarness(clock => new RecordingRecordStore(new InMemoryAssistantSessionRecordStore(clock)),
-            services => services.AddRouting().AddElsaEndpoints());
+            services => services.AddRouting().AddAssistantEndpoints());
         var store = (RecordingRecordStore)harness.Store;
         var session = await harness.Host.CreateAsync();
         using var other = harness.StartAnotherHost();

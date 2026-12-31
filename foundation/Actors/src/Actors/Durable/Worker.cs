@@ -2880,10 +2880,11 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         try { outcome = await CommitOnceAsync(units, marks, trial, generation, cancellationToken, beat, clearedJobs, pressure); }
         finally
         {
-            foreach (var start in units.SelectMany(unit => unit.JobStarts))
-                // A lost commit may have landed. The host asks the store which jobs it got.
-                if (outcome == Outcome.Refused) starter.Withdraw(start);
-                else starter.Start(start);
+            foreach (var unit in units)
+                foreach (var start in unit.JobStarts)
+                    if (outcome == Outcome.Refused) starter.Withdraw(start);
+                    // A lost commit may have landed.
+                    else starter.Start(start, unit.StartedJobs.FirstOrDefault(job => job.Grant.Attempt == start.Attempt));
         }
         if (outcome != Outcome.Refused || units.TrueForAll(unit => unit.JobStarts.Count == 0)) return outcome;
 
@@ -3066,6 +3067,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                     DropInlineRoot(unit, inlineRefusal);
                     continue;
                 }
+                unit.StartedJobs = result.StartedJobs;
                 if (unit.Row is { } row) unit.Row = CommitClockFacts.Stamp(row, result.Now);
                 if (result.CascadeRemovals?.GetValueOrDefault(unit.Instance) is { } removed)
                 {

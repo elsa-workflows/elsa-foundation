@@ -15,8 +15,9 @@ namespace Elsa.Integrations.Connectors.Slack.Activities;
 public sealed class ReplyInThread(
     IHttpClientFactory httpClientFactory,
     IHttpConnectionApplicator connectionApplicator,
-    ILoggerFactory loggerFactory)
-    : SlackActivity<SlackMessageResult>(httpClientFactory, connectionApplicator, loggerFactory)
+    ILoggerFactory loggerFactory,
+    ConnectorRetryPolicy? retryPolicy = null)
+    : SlackActivity<SlackMessageResult>(httpClientFactory, connectionApplicator, loggerFactory, retryPolicy)
 {
     [ActivityInput(Tier = InputTier.Essential)]
     [Required]
@@ -44,8 +45,8 @@ public sealed class ReplyInThread(
         {
             var body = SlackMessageBody.Create(Channel, Text, Blocks, ThreadTs, ReplyBroadcast, unfurlLinks: null, unfurlMedia: null);
             var client = CreateClient();
-            return await DeliverAsync(context, IfUncertain, client.Delivery, async token => Complete(SlackMessageBody.ReadResult(
-                await client.PostJsonAsync(SlackApi.PostMessage, body, Connection, token).ConfigureAwait(false))));
+            return await client.Delivery.DeliverAsync(context, IfUncertain, async cancellationToken => Complete(SlackMessageBody.ReadResult(
+                await client.PostJsonAsync(SlackApi.PostMessage, body, Connection, cancellationToken).ConfigureAwait(false))));
         }
         catch (SlackApiException exception)
         {

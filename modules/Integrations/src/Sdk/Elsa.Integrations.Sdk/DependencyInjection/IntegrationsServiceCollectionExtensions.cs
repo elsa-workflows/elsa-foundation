@@ -1,5 +1,6 @@
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Http.Sending;
+using Elsa.Integrations.Sdk.Delivery;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Logging;
@@ -25,6 +26,7 @@ public static class IntegrationsServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.TryAddScoped<IHttpConnectionApplicator, UnboundHttpConnectionApplicator>();
+        services.TryAddScoped<ConnectorRetryPolicy>();
         services.TryAddSingleton<HttpActivityClientLogger>();
         return services.AddHttpClient(HttpActivityConstants.HttpClientName)
             .RemoveAllLoggers()

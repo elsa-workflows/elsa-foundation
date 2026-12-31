@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Elsa.Actors.Durable;
 
 namespace Elsa.Actors.Jobs;
@@ -9,6 +10,8 @@ namespace Elsa.Actors.Jobs;
 /// <param name="Limit">How many jobs of the workflow may run. The commit leaves the job waiting when so many run already.</param>
 internal sealed record JobStart(WorkerJobIdentity Job, string Worker, string Attempt, TimeSpan Lease, int Limit)
 {
+    internal long ReservedAt { get; } = Stopwatch.GetTimestamp();
+
     internal bool IsOf(Message ticket) => ticket.Target.Id == Job.Actor && ticket.JobGeneration == Job.Generation && ticket.Read<JobTicket>().Key == Job.Key;
 }
 

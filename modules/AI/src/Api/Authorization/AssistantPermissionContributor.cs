@@ -3,11 +3,9 @@ using Elsa.Foundation.Identity.Core.Authorization;
 namespace Elsa.AI.Api.Authorization;
 
 /// <summary>Contributes the Assistant API's stable, module-owned permission vocabulary.</summary>
-public sealed class AssistantPermissionContributor : IPermissionContributor
+internal sealed class AssistantPermissionContributor : IPermissionContributor
 {
-    public const string Owner = "Elsa.AI.Api";
-
-    public string OwnerId => Owner;
+    public string OwnerId => AssistantApi.OwnerId;
 
     public string ContributorType => typeof(AssistantPermissionContributor).FullName!;
 

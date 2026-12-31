@@ -3,12 +3,11 @@ using Elsa.Connections.Core.Authorization;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
-using Elsa.Connections.Persistence;
 
 namespace Elsa.Connections.Management.Test;
 
 internal sealed class TestConnection(
-    IConnectionRepository repository,
+    IConnectionStore store,
     IConnectionTypeRegistry types,
     IConnectionResolver resolver,
     IConnectionPermissionGate permissionGate,
@@ -18,7 +17,7 @@ internal sealed class TestConnection(
     {
         await permissionGate.EnsureTestAsync(tenantId, cancellationToken);
 
-        var document = await repository.FindAsync(tenantId, ConnectionName.Normalize(name), cancellationToken);
+        var document = await store.FindAsync(tenantId, ConnectionName.Normalize(name), cancellationToken);
         if (document is null)
             return new ConnectionTestResult { Succeeded = false, Message = "Connection not found." };
 
@@ -37,7 +36,7 @@ internal sealed class TestConnection(
 
             var result = await type.TestAsync(resolved, cancellationToken);
             document.State.LastTestedAt = timeProvider.GetUtcNow();
-            await repository.SaveAndAdvanceAsync(document, cancellationToken);
+            await store.SaveAndAdvanceAsync(document, cancellationToken);
             return result;
         }
         catch (ConnectionUnavailableException exception)

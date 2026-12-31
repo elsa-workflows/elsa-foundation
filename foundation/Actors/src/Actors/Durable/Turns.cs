@@ -283,6 +283,8 @@ internal sealed class TurnOutcome(string instance)
     internal long? FoundationPublicationSequence;
     /// <summary>The jobs of this turn that this host has kept a slot for.</summary>
     internal IReadOnlyList<JobStart> JobStarts = [];
+    /// <summary>What the commit of this turn reported about them. A job that is not among them has to be looked up in the store.</summary>
+    internal IReadOnlyCollection<StartedJob> StartedJobs = [];
     internal CascadeCommit? FoundationCascade;
     public string Instance => instance;
     public InstanceRow? Row;

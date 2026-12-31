@@ -158,7 +158,9 @@ internal sealed partial class EfStore
         {
             if (Commands.Count > 0 && Commands.All(command => command is InlineRootCheckpoint { SharedStart: not null }))
                 return await SharedStartWriter.TrySaveAsync(db, Commands.Cast<InlineRootCheckpoint>().ToArray(), cancellationToken);
-            foreach (var command in Commands)
+            var turns = Commands.OfType<RootTurnCheckpoint>().ToArray();
+            if (turns.Length > 0 && !await RootTurnWriter.TrySaveAsync(db, turns, cancellationToken)) return false;
+            foreach (var command in Commands.Where(command => command is not RootTurnCheckpoint))
                 if (!await command.BindCheckpointAsync(db, cancellationToken)) return false;
             return true;
         }

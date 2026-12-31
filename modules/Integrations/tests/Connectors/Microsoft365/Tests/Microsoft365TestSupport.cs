@@ -2,7 +2,6 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities;
-using Elsa.Integrations.Connectors.Microsoft365;
 using Elsa.Integrations.Sdk.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -15,9 +14,13 @@ internal static class Microsoft365TestSupport
     public const string ClientSecret = "super-secret-client-secret-value";
     public const string GraphHost = "https://graph.microsoft.com/v1.0/";
 
-    public static ConnectorHarness CreateHarness()
+    public static ConnectorHarness CreateHarness(Action<IServiceCollection>? configure = null)
     {
-        var harness = ConnectorHarness.Create(configure: services => services.AddMicrosoft365Connector());
+        var harness = ConnectorHarness.Create(configure: services =>
+        {
+            configure?.Invoke(services);
+            services.AddMicrosoft365Connector();
+        });
         harness.Connections.Add(ConnectionName, "Bearer", Token);
         return harness;
     }

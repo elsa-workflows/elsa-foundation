@@ -45,7 +45,7 @@ public sealed class WorkflowTruthSeamTests
         Assert.True(entries[0].GetProperty("inputs").EnumerateArray().Single(input => input.GetProperty("name").GetString() == "ApiKey")
             .GetProperty("isCredential").GetBoolean());
 
-        var permissions = Single(contribution, DefaultWorkflowAssistantContextProvider.PermissionsContentType);
+        var permissions = Single(contribution, WorkflowDraftServerReads.PermissionsContentType);
         Assert.Equal(WorkflowAssistantTests.Snapshot().Target, permissions.Target);
         Assert.Equal(AssistantContextOrigin.AuthoritativeRead, permissions.Origin);
         Assert.Empty(permissions.AssistantScopes);
@@ -66,7 +66,7 @@ public sealed class WorkflowTruthSeamTests
         host.Owner.Manage = manage;
         var contribution = await host.CollectAsync();
 
-        var reported = Content(Single(contribution, DefaultWorkflowAssistantContextProvider.PermissionsContentType));
+        var reported = Content(Single(contribution, WorkflowDraftServerReads.PermissionsContentType));
         Assert.Equal(manage switch { OwnerManage.Allowed => "allowed", OwnerManage.Denied => "denied", _ => "unavailable" },
             reported.GetProperty("manage").GetString());
         // The engine's own advertisement decision (host authority plus the tool's owner authority) for the same target.
@@ -149,8 +149,8 @@ public sealed class WorkflowTruthSeamTests
         var unchanged = await host.AdmitAsync(accepted.Attachments);
         // An unchanged catalog and permission set is the identical projection, so it adds no new disclosure snapshot.
         Assert.Equal(Json(Single(accepted, WorkflowActivityCatalog.ContentType)), Json(Single(unchanged, WorkflowActivityCatalog.ContentType)));
-        Assert.Equal(Json(Single(accepted, DefaultWorkflowAssistantContextProvider.PermissionsContentType)),
-            Json(Single(unchanged, DefaultWorkflowAssistantContextProvider.PermissionsContentType)));
+        Assert.Equal(Json(Single(accepted, WorkflowDraftServerReads.PermissionsContentType)),
+            Json(Single(unchanged, WorkflowDraftServerReads.PermissionsContentType)));
         var reads = host.Catalog.ListCalls;
 
         host.Catalog.Entries = [.. host.Catalog.Entries.Take(1)];
@@ -161,8 +161,8 @@ public sealed class WorkflowTruthSeamTests
         var catalog = Single(changed, WorkflowActivityCatalog.ContentType);
         Assert.Equal(WorkflowActivityCatalog.AttachmentId, catalog.Id);
         Assert.Single(Content(catalog).GetProperty("entries").EnumerateArray());
-        var permissions = Single(changed, DefaultWorkflowAssistantContextProvider.PermissionsContentType);
-        Assert.Equal(Single(accepted, DefaultWorkflowAssistantContextProvider.PermissionsContentType).Id, permissions.Id);
+        var permissions = Single(changed, WorkflowDraftServerReads.PermissionsContentType);
+        Assert.Equal(Single(accepted, WorkflowDraftServerReads.PermissionsContentType).Id, permissions.Id);
         Assert.Equal("denied", Content(permissions).GetProperty("manage").GetString());
         Assert.Equal(["workflow_read_graph"], Strings(Content(permissions), "tools"));
     }
@@ -242,7 +242,7 @@ public sealed class WorkflowTruthSeamTests
         using var host = Host.Create(policy: AssistantPolicy.Default with { DeniedCapabilityIds = [WorkflowSetDesignerPositionTool.ToolName] });
         var contribution = await host.CollectAsync();
 
-        var reported = Content(Single(contribution, DefaultWorkflowAssistantContextProvider.PermissionsContentType));
+        var reported = Content(Single(contribution, WorkflowDraftServerReads.PermissionsContentType));
         // The owner still allows managing the workflow; only the host policy withholds the tool. The capability is admitted
         // by its own id, as the Assistant API admits it, so it stays.
         Assert.Equal("allowed", reported.GetProperty("manage").GetString());
@@ -268,7 +268,7 @@ public sealed class WorkflowTruthSeamTests
     {
         var policy = AssistantPolicy.Default with { DeniedCapabilityIds = [denied] };
         using var host = Host.Create(policy: policy);
-        var reported = Content(Single(await host.CollectAsync(), DefaultWorkflowAssistantContextProvider.PermissionsContentType));
+        var reported = Content(Single(await host.CollectAsync(), WorkflowDraftServerReads.PermissionsContentType));
 
         var policies = host.Services.GetRequiredService<IAssistantPolicyEvaluator>();
         // The API's rule for a requested capability: installed, and its own id allowed by the session's policy.
@@ -293,7 +293,7 @@ public sealed class WorkflowTruthSeamTests
 
         // The read tool's own host decision is the read this context is disclosed on, so the context is withheld and no
         // permissions are reported; the engine would not offer the tool either.
-        Assert.DoesNotContain(contribution.Attachments, item => item.ContentType == DefaultWorkflowAssistantContextProvider.PermissionsContentType);
+        Assert.DoesNotContain(contribution.Attachments, item => item.ContentType == WorkflowDraftServerReads.PermissionsContentType);
         Assert.Equal("assistant.workflow.permission_denied", Assert.Single(contribution.Diagnostics).Code);
         var read = Assert.Single(await host.Services.GetRequiredService<IAssistantToolRegistry>().ListAsync(), tool => tool.Descriptor.Name == WorkflowReadGraphTool.ToolName);
         Assert.False((await AssistantToolAccess.AuthorizeAsync(read, host.Services.GetRequiredService<IAssistantToolAuthorizer>(), "actor-1", "tenant-1",
@@ -304,7 +304,7 @@ public sealed class WorkflowTruthSeamTests
     public async Task A_host_authorizer_that_withholds_the_layout_tool_still_reports_the_batch_tool_the_engine_offers()
     {
         using var host = Host.Create(hostAuthorizer: new DenyTool(WorkflowSetDesignerPositionTool.ToolName));
-        var reported = Content(Single(await host.CollectAsync(), DefaultWorkflowAssistantContextProvider.PermissionsContentType));
+        var reported = Content(Single(await host.CollectAsync(), WorkflowDraftServerReads.PermissionsContentType));
 
         // manage reports the layout tool's host decision; each tool follows its own host decision and the owner's answer.
         Assert.Equal("denied", reported.GetProperty("manage").GetString());
@@ -316,7 +316,7 @@ public sealed class WorkflowTruthSeamTests
     public async Task A_host_authorizer_that_withholds_the_batch_tool_reports_the_layout_tool_only()
     {
         using var host = Host.Create(hostAuthorizer: new DenyTool(WorkflowApplyOperationBatchTool.ToolName));
-        var reported = Content(Single(await host.CollectAsync(), DefaultWorkflowAssistantContextProvider.PermissionsContentType));
+        var reported = Content(Single(await host.CollectAsync(), WorkflowDraftServerReads.PermissionsContentType));
 
         Assert.Equal("allowed", reported.GetProperty("manage").GetString());
         Assert.Equal([WorkflowReadGraphTool.ToolName, WorkflowSetDesignerPositionTool.ToolName], Strings(reported, "tools"));
@@ -337,7 +337,7 @@ public sealed class WorkflowTruthSeamTests
     public async Task A_policy_that_lists_only_the_older_workflow_kinds_keeps_explanation_and_older_disclosures_working(bool allowCatalog, bool allowPermissions)
     {
         string[] kinds = ["workflow.definition", "workflow.request", "workflow.guidance",
-            .. allowCatalog ? new[] { WorkflowActivityCatalog.ContentType } : [], .. allowPermissions ? new[] { DefaultWorkflowAssistantContextProvider.PermissionsContentType } : []];
+            .. allowCatalog ? new[] { WorkflowActivityCatalog.ContentType } : [], .. allowPermissions ? new[] { WorkflowDraftServerReads.PermissionsContentType } : []];
         using var host = Host.Create(policy: AssistantPolicy.Default with { AllowedContextKinds = kinds });
 
         var collected = await host.CollectThroughEngineAsync();
@@ -346,12 +346,12 @@ public sealed class WorkflowTruthSeamTests
         var attachments = collected.Value!.Attachments;
         Assert.Contains(attachments, item => item.ContentType == "workflow.definition");
         Assert.Equal(allowCatalog, attachments.Any(item => item.ContentType == WorkflowActivityCatalog.ContentType));
-        Assert.Equal(allowPermissions, attachments.Any(item => item.ContentType == DefaultWorkflowAssistantContextProvider.PermissionsContentType));
+        Assert.Equal(allowPermissions, attachments.Any(item => item.ContentType == WorkflowDraftServerReads.PermissionsContentType));
         // A withheld kind is never read and never fails the turn; an optional diagnostic says it was not contributed.
         Assert.Equal(allowCatalog ? 1 : 0, host.Catalog.ListCalls);
         Assert.DoesNotContain(collected.Value.Diagnostics, item => item.Required);
         Assert.Equal((allowCatalog ? 0 : 1) + (allowPermissions ? 0 : 1),
-            collected.Value.Diagnostics.Count(item => item.Code == DefaultWorkflowAssistantContextProvider.WithheldDiagnostic));
+            collected.Value.Diagnostics.Count(item => item.Code == WorkflowDraftServerReads.WithheldDiagnostic));
 
         // A disclosure recorded before the module produced server reads is admitted again unchanged, with none added.
         var older = attachments.Where(item => item.ContentType is "workflow.definition" or "workflow.guidance").ToArray();
@@ -390,9 +390,9 @@ public sealed class WorkflowTruthSeamTests
         var collected = await host.CollectThroughEngineAsync(WorkflowAssistantTests.Snapshot() with { Sensitivity = caller });
         Assert.True(collected.Succeeded, collected.Error?.Message);
         var attachments = collected.Value!.Attachments;
-        Assert.Equal(expected, Single(collected.Value, DefaultWorkflowAssistantContextProvider.PermissionsContentType).Sensitivity);
+        Assert.Equal(expected, Single(collected.Value, WorkflowDraftServerReads.PermissionsContentType).Sensitivity);
         if (expected == AssistantContextSensitivity.SecretRedacted)
-            Assert.DoesNotContain("wf-1", JsonSerializer.Serialize(Single(collected.Value, DefaultWorkflowAssistantContextProvider.PermissionsContentType)));
+            Assert.DoesNotContain("wf-1", JsonSerializer.Serialize(Single(collected.Value, WorkflowDraftServerReads.PermissionsContentType)));
 
         var readmitted = await host.ReadmitThroughEngineAsync(attachments);
 
@@ -454,7 +454,7 @@ public sealed class WorkflowTruthSeamTests
         internal static Host Create(bool installCatalog = true, AssistantPolicy? policy = null, bool ambiguous = false,
             IAssistantToolAuthorizer? hostAuthorizer = null) => new(installCatalog, policy, ambiguous, hostAuthorizer);
 
-        private DefaultWorkflowAssistantContextProvider Source => Services.GetServices<IAssistantContextProvider>().OfType<DefaultWorkflowAssistantContextProvider>().Single();
+        private WorkflowDraftContextProvider Source => Services.GetServices<IAssistantContextProvider>().OfType<WorkflowDraftContextProvider>().Single();
 
         private async Task<AssistantSession> SessionAsync() => session ??= await Services.GetRequiredService<IAssistantSessionService>().CreateAsync(new("tenant-1",
             "actor-1", "conversation-1", "test-provider", "build", null, policy, new Dictionary<string, string>()));

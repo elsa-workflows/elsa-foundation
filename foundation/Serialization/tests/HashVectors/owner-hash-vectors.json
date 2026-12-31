@@ -175,8 +175,8 @@
   },
   {
     "name": "dashboard-resource/base",
-    "assembly": "Elsa.Studio.Dashboard.Management",
-    "type": "Elsa.Studio.Dashboard.Management.Resources.DashboardResourceService",
+    "assembly": "Elsa.Studio.Dashboard.Core",
+    "type": "Elsa.Studio.Dashboard.Core.Resources.DashboardResourceService",
     "method": "Fingerprint",
     "arguments": [
       {
@@ -188,8 +188,8 @@
   },
   {
     "name": "dashboard-resource/spelling",
-    "assembly": "Elsa.Studio.Dashboard.Management",
-    "type": "Elsa.Studio.Dashboard.Management.Resources.DashboardResourceService",
+    "assembly": "Elsa.Studio.Dashboard.Core",
+    "type": "Elsa.Studio.Dashboard.Core.Resources.DashboardResourceService",
     "method": "Fingerprint",
     "arguments": [
       {
@@ -201,8 +201,8 @@
   },
   {
     "name": "dashboard-resource/missing",
-    "assembly": "Elsa.Studio.Dashboard.Management",
-    "type": "Elsa.Studio.Dashboard.Management.Resources.DashboardResourceService",
+    "assembly": "Elsa.Studio.Dashboard.Core",
+    "type": "Elsa.Studio.Dashboard.Core.Resources.DashboardResourceService",
     "method": "Fingerprint",
     "arguments": [
       {
@@ -214,8 +214,8 @@
   },
   {
     "name": "dashboard-resource/null",
-    "assembly": "Elsa.Studio.Dashboard.Management",
-    "type": "Elsa.Studio.Dashboard.Management.Resources.DashboardResourceService",
+    "assembly": "Elsa.Studio.Dashboard.Core",
+    "type": "Elsa.Studio.Dashboard.Core.Resources.DashboardResourceService",
     "method": "Fingerprint",
     "arguments": [
       {
@@ -227,8 +227,8 @@
   },
   {
     "name": "dashboard-resource/order",
-    "assembly": "Elsa.Studio.Dashboard.Management",
-    "type": "Elsa.Studio.Dashboard.Management.Resources.DashboardResourceService",
+    "assembly": "Elsa.Studio.Dashboard.Core",
+    "type": "Elsa.Studio.Dashboard.Core.Resources.DashboardResourceService",
     "method": "Fingerprint",
     "arguments": [
       {
@@ -240,8 +240,8 @@
   },
   {
     "name": "dashboard-resource/number",
-    "assembly": "Elsa.Studio.Dashboard.Management",
-    "type": "Elsa.Studio.Dashboard.Management.Resources.DashboardResourceService",
+    "assembly": "Elsa.Studio.Dashboard.Core",
+    "type": "Elsa.Studio.Dashboard.Core.Resources.DashboardResourceService",
     "method": "Fingerprint",
     "arguments": [
       {

@@ -1,7 +1,7 @@
 # Connections EF persistence
 
 `Elsa.Connections.Persistence.EntityFrameworkCore` replaces the default in-memory
-`IConnectionRepository`. It stores tenant-scoped connection documents, their versions and
+`IConnectionStore`. It stores tenant-scoped connection documents, their versions and
 secret-reference lookup projections. Credentials remain owned by Secrets; select its durable
 backend separately. Connection settings are metadata, so put credential values in Secrets.
 
@@ -23,7 +23,7 @@ migration inventory tooling. Consumer-owned contexts retain their own migration 
 ## Consumer-owned contexts
 
 Inheritance from `ConnectionsDbContext` is optional. Install the mappings in an existing context,
-then register the repository over that context:
+then register the store over that context:
 
 ```csharp
 public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
@@ -39,17 +39,17 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
 
 services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(connectionString));
 services.AddConnections();
-services.AddConnectionsRepository<ApplicationDbContext>();
+services.AddConnectionsStore<ApplicationDbContext>();
 ```
 
 The host owns migrations for this combined model. The mappings add only the connection document and
 reference entities; their ordinal collation declarations leave other application entities alone.
 The context must have a public constructor accepting its own `DbContextOptions<TContext>`.
-Each repository write creates fresh contexts from those options and commits independently. It does
+Each store write creates fresh contexts from those options and commits independently. It does
 not flush the caller's tracked changes or enlist in the caller's transaction. Resolve a scoped
-repository for each concurrent operation.
+store for each concurrent operation.
 
-## Repository behavior
+## Store behavior
 
 Tenant identity uses ordinal equality, including meaningful trailing spaces. A private terminated
 lookup projection prevents SQL Server's padded equality from collapsing those IDs; the raw tenant
@@ -62,7 +62,7 @@ version and replaces references in one transaction. Conditional delete checks th
 database and removes references in the same owned transaction, including with SQLite foreign keys
 disabled. Unsupported document schemas refuse reads; unsupported reference schemas refuse reference
 inspection. An older host cannot replace or delete either kind of unreadable record. Provider failures retain their cause in
-`ConnectionStoreException`; cancellation propagates. The repository does not resolve the connection
+`ConnectionStoreException`; cancellation propagates. The store does not resolve the connection
 manager's separately tracked credential/unknown-commit recovery limits (#2855 and #3153).
 
 `GetCapabilitiesAsync` reports the configured metadata backend. File-backed SQLite and the other
@@ -71,7 +71,7 @@ VFS profiles do not. This describes the configured storage profile, not database
 credential-store durability. Existing contributions default to an unspecified, non-durable profile
 until they implement the capability explicitly.
 
-The focused tests include the shared repository contract, simultaneous writers, schema/refusal
+The focused tests include the shared store contract, simultaneous writers, schema/refusal
 controls, a consumer-owned context with unsaved unrelated changes, separate writer/reader processes,
 normal shell activation/reload, encrypted credential resolution and all four migration sets.
 Full-tier CI sets `ELSA_CONNECTIONS_EF_REQUIRE_NATIVE_PROVIDERS=1`, so an unavailable required

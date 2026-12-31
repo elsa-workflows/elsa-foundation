@@ -1,5 +1,4 @@
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Agent.Core;
 using Elsa.Agent.JsonSchema;
 using Elsa.Primitives.Models;
 

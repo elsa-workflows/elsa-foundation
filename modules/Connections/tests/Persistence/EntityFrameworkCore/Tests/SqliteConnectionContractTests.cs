@@ -3,11 +3,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Connections.Persistence.EntityFrameworkCore.Tests;
 
-public sealed class SqliteConnectionContractTests : Elsa.Connections.Tests.ConnectionRepositoryContractTests, IDisposable
+public sealed class SqliteConnectionContractTests : Elsa.Connections.Tests.ConnectionStoreContractTests, IDisposable
 {
     private readonly ConnectionsSqliteDbContext context;
     public SqliteConnectionContractTests() : this(NewContext()) { }
-    private SqliteConnectionContractTests(ConnectionsSqliteDbContext context) : base(new EfConnectionRepository(context)) => this.context = context;
+    private SqliteConnectionContractTests(ConnectionsSqliteDbContext context) : base(new EfConnectionStore(context)) => this.context = context;
     private static ConnectionsSqliteDbContext NewContext()
     {
         var path = Path.Combine(Path.GetTempPath(), "connections-contract-" + Guid.NewGuid().ToString("N") + ".db");

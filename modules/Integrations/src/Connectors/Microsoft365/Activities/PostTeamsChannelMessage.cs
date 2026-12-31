@@ -14,8 +14,9 @@ namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 [RefusesSecretBinding(nameof(Attachments), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class PostTeamsChannelMessage(
     IHttpClientFactory httpClientFactory,
-    IHttpConnectionApplicator connectionApplicator)
-    : Microsoft365Activity<GraphChatMessage>(httpClientFactory, connectionApplicator)
+    IHttpConnectionApplicator connectionApplicator,
+    ConnectorRetryPolicy? retryPolicy = null)
+    : Microsoft365Activity<GraphChatMessage>(httpClientFactory, connectionApplicator, retryPolicy)
 {
     [ActivityInput(Key = nameof(TeamId), DisplayName = "Team id", Tier = InputTier.Essential, Description = "Requires ChannelMessage.Send.")]
     [Required]
@@ -56,10 +57,10 @@ public sealed class PostTeamsChannelMessage(
             };
 
             var client = CreateClient();
-            return await DeliverAsync(context, IfUncertain, client.Delivery, async token =>
+            return await client.Delivery.DeliverAsync(context, IfUncertain, async cancellationToken =>
             {
-                var item = await client.ExecuteGraphAsync(Connection, Microsoft365Scopes.ChannelMessageSend, token,
-                    graph => graph.Teams[TeamId.Trim()].Channels[ChannelId.Trim()].Messages.PostAsync(body, cancellationToken: token))
+                var item = await client.ExecuteGraphAsync(Connection, Microsoft365Scopes.ChannelMessageSend, cancellationToken,
+                    graph => graph.Teams[TeamId.Trim()].Channels[ChannelId.Trim()].Messages.PostAsync(body, cancellationToken: cancellationToken))
                     ?? throw new Microsoft365ApiException(Microsoft365ErrorCodes.InvalidResponse, "Microsoft Graph returned no message.");
                 return Complete(new GraphChatMessage { Id = item.Id, WebUrl = item.WebUrl });
             });

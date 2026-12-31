@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using CShells.AspNetCore.Features;
 using CShells.Features;
 using Elsa.Api.AspNetCore;
@@ -7,7 +6,6 @@ using Elsa.Api.Capabilities.Extensions;
 using Elsa.Api.Capabilities.Models;
 using Elsa.Decisions.Design;
 using Elsa.Decisions.Core;
-using Elsa.Decisions.Persistence.Core;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Extensions;
@@ -15,7 +13,6 @@ using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
 namespace Elsa.Decisions.Api;
@@ -29,12 +26,14 @@ public class DecisionsApiFeature : IWebShellFeature
 {
     public virtual void ConfigureServices(IServiceCollection services)
     {
-        services.AddElsaEndpoints(); services.AddDecisionsDesign(); services.AddHttpContextAccessor();
+        services.AddElsaEndpoints();
+        services.AddDecisionsDesign<HttpDecisionAccessPolicy>();
+        services.AddHttpContextAccessor();
         services.AddApiCapability(new ApiCapabilityDeclaration("elsa.api.decisions", 1,
             [new("decisions", "decisions")], "DecisionsApi"));
         services.AddPermissionContributor<DecisionsPermissionContributor>();
-        services.UseDecisionsAccessPolicy<HttpDecisionAccessPolicy>();
     }
+
     public virtual void MapEndpoints(IEndpointRouteBuilder endpoints, IHostEnvironment? environment) => endpoints.MapDecisionsApi();
 }
 

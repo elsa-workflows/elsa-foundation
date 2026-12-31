@@ -7,7 +7,7 @@ Domain: `Elsa.AI.Workflows`
 
 The module contributes to [Elsa AI](../../Core/EXTENSION_POINTS.md) through contracts in `Elsa.AI.Core`.
 
-- `IAssistantContextProvider`: `DefaultWorkflowAssistantContextProvider` (`internal sealed`) admits `workflow.definition` schema `1` for exact `workflow-definition` targets. It whitelists bounded activity identities, connections and positions, stamps caller material as `ClientSnapshot`, and emits installed guidance separately. Caller permission claims, arbitrary fields and every property value outside the selected activity's bounded property context are excluded; the designer's diagnostics and that property context are admitted strictly, as described under [Explain and troubleshoot](#explain-and-troubleshoot-spec-1193-slice-d). A separate `workflow.request` schema `1` admits only bounded intent/name/description/reference metadata with no target, client binding or tool scopes; it never supplies graph authority. Other workflow kinds and versions produce explicit diagnostics. With admitted workflow context it also contributes two server-produced kinds, described under [Truth seams](#truth-seams-spec-1193); a caller cannot supply either.
+- `IAssistantContextProvider`: `WorkflowDraftContextProvider` (`internal sealed`) admits `workflow.definition` schema `1` for exact `workflow-definition` targets. It whitelists bounded activity identities, connections and positions, stamps caller material as `ClientSnapshot`, and emits installed guidance separately. Caller permission claims, arbitrary fields and every property value outside the selected activity's bounded property context are excluded; the designer's diagnostics and that property context are admitted strictly, as described under [Explain and troubleshoot](#explain-and-troubleshoot-spec-1193-slice-d). A separate `workflow.request` schema `1` admits only bounded intent/name/description/reference metadata with no target, client binding or tool scopes; it never supplies graph authority. Other workflow kinds and versions produce explicit diagnostics. With admitted workflow context it also contributes two server-produced kinds, described under [Truth seams](#truth-seams-spec-1193); a caller cannot supply either.
 - `IAssistantCapabilityProvider`: `WorkflowAssistantCapabilityProvider` (`internal sealed`) declares explanation of the admitted graph and a reviewed change journey (a position change or one Operation Batch, below). It does not advertise runtime investigation, save or publish.
 - `IAssistantTool`: `WorkflowReadGraphTool` returns a typed `workflows.graph` result: the admitted snapshot plus each activity's scope-path address (slice D). `WorkflowSetDesignerPositionTool` prepares exact `activityId`, finite `x`/`y`, target revision and originating client generation; it requires current `workflows/design:manage` permission and explicit review even under FullAuto.
 - `IAssistantClientTool`: the same layout tool admits the owning editor's observed result as `workflows.layout-change` schema `1`, renderer `workflows.assistant.layout-result`. The receipt proves unsaved local state only. Native editor application and whole-batch undo remain module-owned; save and publish remain explicit.
@@ -354,32 +354,9 @@ owner.") and no Executable tool is offered; in a Runtime-only host the same hold
 **SemVer: Minor, additive**: the context source and its two kinds, the tool and its result kind, the capability, and
 `IWorkflowVersionReader` with `WorkflowVersionDetails` in Workflows Design Core.
 
-## Removed legacy seams
-
-The seven public legacy contracts, their default implementations, their registrations and the models only they used are
-removed (spec 1193 D3): `IWorkflowAgentContextProvider`, `IWorkflowActivityCatalogProvider`
-(`DefaultWorkflowActivityCatalogProvider`, empty), `IWorkflowRevisionProvider` (`DefaultWorkflowRevisionProvider`,
-`unknown`), `IWorkflowChangePermissionEvaluator` (`DenyAllWorkflowChangePermissionEvaluator`),
-`IWorkflowChangeProposalService` (`DefaultWorkflowChangeProposalService`), `IWorkflowGraphOperationBatchRiskClassifier`
-(`DefaultWorkflowGraphOperationBatchRiskClassifier`, direct apply) and `IWorkflowAuthoringAuditService`
-(`DefaultWorkflowAuthoringAuditService`), with `WorkflowAgentContext`, its permission, constraint, selection, diagnostic
-and catalog-item records, the operation-batch, risk, clarification, audit and proposal-request records. None had a
-production consumer. Their replacements: the catalog and permissions above; the assistant's own tool-invocation review for
-proposals; the assistant's tool-invocation audit for every workflow tool invocation and outcome; and, from slice C, an internal
-classifier that never grants direct apply. `WorkflowAssistantGraph` and its activity and connection summaries stay.
-
-`WorkflowAssistantNativeAuthorityTests` asserts placeholder absence (SC-003) on the source-composed host: no legacy type
-in this assembly or its registrations, the real `HttpActivityAuthoringCatalog` and `HttpWorkflowDefinitionAuthorizer`, and
-catalog entries equal to the designer's catalog route.
-
-**SemVer: Major**, classed as pre-GA cleanup (constitution §4.2, ADR 0080 D4). `DefaultWorkflowAssistantContextProvider`
-and `WorkflowAssistantCapabilityProvider` are now `internal sealed` (ADR 0080 D3), also Major for any Preview consumer that
-named them; hosts compose the feature instead. The new context kinds are Minor.
-
-
 ## Current disclosure ownership (#3439)
 
-`DefaultWorkflowAssistantContextProvider` implements `AdmitDisclosureAsync` on the existing source
+`WorkflowDraftContextProvider` implements `AdmitDisclosureAsync` on the existing source
 `workflows.context`. Initial collection and retained disclosure use the current native actor/tenant
 and the owning read descriptor's `workflows/design:read` permission against the exact target.
 An unsaved working-state revision is not compared with a persisted database revision. Both graph
@@ -397,8 +374,6 @@ Null-target supplemental caller metadata and public guidance retain their existi
 checks and acquire no concrete tool authority. Tool advertisement cannot infer resource authority
 from guidance alone.
 
-Preview consumers must rebuild for the added optional owner-authorizer constructor parameter on
-`WorkflowReadGraphTool`; `DefaultWorkflowAssistantContextProvider` is no longer public. A metadata-only
-`new WorkflowReadGraphTool().Descriptor` remains source-compatible, while actual tool authorization
+The tools, the context sources and their models are internal (Major, pre-GA cleanup): `AddAssistantWorkflows()` registers them. Tool authorization
 fails closed without a concrete target and one current owner implementation. Workflow Design Core
 adds the two-method public owner contract; Workflow Design API supplies its default HTTP adapter.

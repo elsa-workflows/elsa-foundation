@@ -50,7 +50,7 @@ public static class ConnectionsServiceCollectionExtensions
 
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IConfiguration>(_ => configuration ?? EmptyConfiguration.Instance);
-        services.TryAddSingleton<IConnectionRepository, InMemoryConnectionRepository>();
+        services.TryAddSingleton<IConnectionStore, InMemoryConnectionStore>();
         if (!services.Any(descriptor => descriptor.ServiceType == typeof(ConnectionSecrets)))
             services.AddManagedSecrets(ConnectionSecrets.Prefix, ConnectionsPermissions.Manage, ConnectionsPermissions.BindSecret,
                 credentials => new ConnectionSecrets(credentials));

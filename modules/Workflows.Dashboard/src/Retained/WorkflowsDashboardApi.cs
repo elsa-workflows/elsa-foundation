@@ -1,12 +1,15 @@
-using Elsa.Api.AspNetCore;
 using System.Globalization;
-using MinimalEndpoints;
+using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Workflows.Dashboard.Core.Portfolio;
+using Elsa.Workflows.Dashboard.Core.RunHealth;
+using Elsa.Workflows.Dashboard.Core;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using MinimalEndpoints;
 
 namespace Elsa.Workflows.Dashboard;
 
@@ -68,19 +71,19 @@ internal static class WorkflowsDashboardApi
         {
             var request = context.Request.Query;
             if (!DateTimeOffset.TryParse(request["from"], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var from))
-                throw new WorkflowRunHealthQueryException("A valid ISO-8601 'from' instant is required.");
+                throw new WorkflowDashboardQueryException("A valid ISO-8601 'from' instant is required.");
             if (!DateTimeOffset.TryParse(request["to"], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var to))
-                throw new WorkflowRunHealthQueryException("A valid ISO-8601 'to' instant is required.");
+                throw new WorkflowDashboardQueryException("A valid ISO-8601 'to' instant is required.");
             if (!Enum.TryParse<WorkflowRunHealthBucketSize>(request["bucket"], true, out var bucket))
-                throw new WorkflowRunHealthQueryException("Bucket must be 'hour' or 'day'.");
+                throw new WorkflowDashboardQueryException("Bucket must be 'hour' or 'day'.");
 
             var tenantId = context.User.FindFirst(IdentityClaimTypes.TenantId)?.Value;
             if (string.IsNullOrWhiteSpace(tenantId))
-                throw new WorkflowRunHealthQueryException("An authenticated tenant scope is required.");
+                throw new WorkflowDashboardQueryException("An authenticated tenant scope is required.");
 
             var includeTestRunsValue = request["includeTestRuns"].ToString();
             if (!string.IsNullOrEmpty(includeTestRunsValue) && !bool.TryParse(includeTestRunsValue, out _))
-                throw new WorkflowRunHealthQueryException("'includeTestRuns' must be true or false when provided.");
+                throw new WorkflowDashboardQueryException("'includeTestRuns' must be true or false when provided.");
 
             var includeTestRuns = bool.TryParse(includeTestRunsValue, out var include) && include;
             var query = new WorkflowRunHealthQuery(
@@ -94,7 +97,7 @@ internal static class WorkflowsDashboardApi
             var snapshot = await service.QueryAsync(query, context.RequestAborted);
             await Results.Json(snapshot, WorkflowsDashboardJsonContext.WireContext.WorkflowRunHealthSnapshot, contentType: "application/json").ExecuteAsync(context);
         }
-        catch (WorkflowRunHealthQueryException exception)
+        catch (WorkflowDashboardQueryException exception)
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             context.Response.ContentType = "text/plain; charset=utf-8";

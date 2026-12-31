@@ -41,10 +41,18 @@ public sealed class DashboardManagementCompositionTests
         services.RemoveAll(contract);
         services.Add(ServiceDescriptor.Scoped(contract, _ => throw new InvalidOperationException("A rejected replacement must never be constructed.")));
         services.Add(ServiceDescriptor.Scoped(contract, _ => throw new InvalidOperationException("A rejected replacement must never be constructed.")));
-        if (before) new DashboardManagementFeature().ConfigureServices(services);
-        using var provider = services.BuildServiceProvider();
-
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => InitializeAsync(provider));
+        InvalidOperationException error;
+        if (before)
+        {
+            var original = services.ToArray();
+            error = Assert.Throws<InvalidOperationException>(() => new DashboardManagementFeature().ConfigureServices(services));
+            Assert.Equal(original, services);
+        }
+        else
+        {
+            using var provider = services.BuildServiceProvider();
+            error = await Assert.ThrowsAsync<InvalidOperationException>(() => InitializeAsync(provider));
+        }
 
         Assert.Contains(contract.Name, error.Message, StringComparison.Ordinal);
         Assert.Contains("found 2", error.Message, StringComparison.Ordinal);

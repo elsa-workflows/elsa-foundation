@@ -1,8 +1,26 @@
 # Decisions Design
 
-`DecisionDesignService` is the host-authorized entry point for reusable assets, immutable publication, cloning, saved expectations, exact evaluation and completed test receipts. `DecisionsDesignFeature` registers it and the options snapshot. The host installs a compiler/evaluator, persistence provider and access policy. Missing authorization or persistence fails explicitly as unavailable; no permissive authorization or synthetic empty store is supplied.
+Resolve the scoped `IDecisionAdministration` service to manage assets, publish decisions and run saved tests.
+Both `DecisionsDesignFeature` and plain DI register the same protected entry point. Register the compiler,
+evaluator, persistence provider and access policy in the host. Missing authority or storage reports unavailability.
 
-`IDecisionAccessPolicy` receives the trusted tenant/persisted subject and the operation/resource. `UseDecisionsAccessPolicy<TPolicy>` installs a provider default while preserving an explicit host replacement; competing policies fail during registration. HTTP uses Foundation's normalized principal and canonical permission evaluator. Identity-free applications using supplied artifacts call Core/evaluator directly instead of this protected authoring entry point.
+Each method checks entry permissions before calling the selected implementation. Use `administration.Can`
+to preview that entry decision. Calling the method checks current grants again. Access to sensitive data still depends on the loaded record and current grants.
+
+## Selecting an access policy
+
+`IDecisionAccessPolicy` receives a trusted caller, the operation and its resource. The HTTP adapter supplies a default through `AddDecisionsDesign<HttpDecisionAccessPolicy>()`. It checks the normalized principal and the current permission. A host can select its own scoped policy before or after adding the adapter.
+
+```csharp
+services.AddDecisions();
+services.AddDecisionsDesign();
+services.UseDecisionsAccessPolicy<HostDecisionPolicy>();
+services.ValidateDecisionsDesign();
+```
+
+Use `UseDecisionsAccessPolicy<TPolicy>()` once. It accepts either order. If you register an unkeyed policy directly, do so before adding Design or replace its descriptor explicitly. Adding another policy leaves two registrations and fails validation. Keyed policies are independent. An application evaluating an artifact without protected asset access can call the Core evaluator directly.
+
+## Source and evaluation
 
 Source is authoritative XML retained verbatim. An update supplies a complete expected-revision source replacement; the normal table editor patches the retained document instead of rebuilding a reduced model. Well-formed unsupported XML can be retained and downloaded with source permission, while compiler eligibility remains separate and publication refuses unsupported semantics. Malformed XML, DTDs, excessive size/depth and invalid source revisions are refused. Metadata-only edits retain the supplied original source bytes.
 

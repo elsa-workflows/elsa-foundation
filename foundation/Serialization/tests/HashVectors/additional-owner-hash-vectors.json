@@ -7123,7 +7123,7 @@
   {
     "name": "user-task-identity/base",
     "assembly": "Elsa.UserTasks",
-    "type": "Elsa.UserTasks.UserTaskWork",
+    "type": "Elsa.UserTasks.UserTaskKeys",
     "method": "Identity",
     "arguments": [
       {
@@ -7139,7 +7139,7 @@
   {
     "name": "user-task-identity/effect",
     "assembly": "Elsa.UserTasks",
-    "type": "Elsa.UserTasks.UserTaskWork",
+    "type": "Elsa.UserTasks.UserTaskKeys",
     "method": "Identity",
     "arguments": [
       {

@@ -1,5 +1,5 @@
 using Elsa.Agent.Api.Sources;
-using Elsa.Agent.Core;
+using Elsa.Agent.Core.Sources;
 using Elsa.Agent.Persistence.EntityFrameworkCore.Stores;
 using Xunit;
 

@@ -10,7 +10,7 @@ namespace Elsa.Connections;
 [ShellFeature(
     name: "Connections",
     DisplayName = "Connections",
-    Description = "Provides service connections: types, repository, manager, resolver, and the built-in http connection type.",
+    Description = "Registers connection types, storage, management, resolution and the built-in HTTP connection type.",
     DependsOn = new object[] { "Secrets" }
 )]
 public class ConnectionsFeature : IShellFeature

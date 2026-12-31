@@ -387,7 +387,7 @@ public sealed class WorkflowAssistantNativeAuthorityTests
         internal AssistantSession Session { get; private set; } = null!;
         internal IAssistantSessionService Sessions => Services.GetRequiredService<IAssistantSessionService>();
         internal IAssistantProposalService Proposals => Services.GetRequiredService<IAssistantProposalService>();
-        internal DefaultWorkflowAssistantContextProvider Source => Services.GetServices<IAssistantContextProvider>().OfType<DefaultWorkflowAssistantContextProvider>().Single();
+        internal WorkflowDraftContextProvider Source => Services.GetServices<IAssistantContextProvider>().OfType<WorkflowDraftContextProvider>().Single();
         internal CatalogReader Catalog { get; } = new();
         private readonly ClaimsPrincipal principal;
 
@@ -399,7 +399,7 @@ public sealed class WorkflowAssistantNativeAuthorityTests
                 ..permissions.Select(permission => new Claim(IdentityClaimTypes.Permission, permission))], "WorkflowNativeAuthority"));
             var services = new ServiceCollection();
             services.AddLogging();
-            services.AddRouting().AddElsaEndpoints();
+            services.AddRouting().AddAssistantEndpoints();
             new EventsFeature().ConfigureServices(services);
             services.AddAssistant();
             services.AddFoundationIdentityAbstractions(options => options.NormalizedAuthenticationTypes = new HashSet<string>(["WorkflowNativeAuthority"], StringComparer.Ordinal));

@@ -1,5 +1,6 @@
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
+using Elsa.Integrations.Sdk.Delivery;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
@@ -7,8 +8,9 @@ namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 [Version("1.0.1")]
 public sealed class ListEvents(
     IHttpClientFactory httpClientFactory,
-    IHttpConnectionApplicator connectionApplicator)
-    : Microsoft365Activity<IReadOnlyList<GraphEvent>>(httpClientFactory, connectionApplicator)
+    IHttpConnectionApplicator connectionApplicator,
+    ConnectorRetryPolicy? retryPolicy = null)
+    : Microsoft365Activity<IReadOnlyList<GraphEvent>>(httpClientFactory, connectionApplicator, retryPolicy)
 {
     [ActivityInput(Key = nameof(StartDateTime), DisplayName = "Start date time", Tier = InputTier.Essential, Description = "calendarView start, converted to UTC. Requires Calendars.Read.")]
     [Required]

@@ -1,6 +1,7 @@
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.AI.Core.Context;
 using Elsa.AI.Core.Policy;
+using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Tools;
 using Microsoft.AspNetCore.Http;
 
@@ -15,7 +16,7 @@ internal sealed class HttpAssistantToolAuthorizer(
         AssistantResourceTarget? target, CancellationToken cancellationToken = default)
     {
         var context = accessor.HttpContext;
-        if (context is null || !AssistantEndpointActor.CanAccess(actorId, tenantId, context.User))
+        if (context is null || context.User.FindAssistantCaller() != new AssistantSessionOwner(actorId, tenantId))
             return Denied("assistant.tool.actor_denied", "The current authenticated actor and tenant do not own this invocation.");
         if (target is not null && target.ModuleId != tool.ModuleId)
             return Denied("assistant.tool.owner_mismatch", "The tool does not own the prepared resource target.");

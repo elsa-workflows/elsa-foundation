@@ -4,6 +4,7 @@ using Elsa.AI.Core.Context;
 using Elsa.AI.Core.Contributions;
 using Elsa.AI.Core.Feedback;
 using Elsa.AI.Core.Policy;
+using Elsa.AI.Core.Prompts;
 using Elsa.AI.Core.Proposals;
 using Elsa.AI.Core.Providers;
 using Elsa.AI.Core.Sessions;
@@ -69,6 +70,7 @@ public static class AssistantCoreServiceCollectionExtensions
             && options.SourceTimeout <= TimeSpan.FromMilliseconds(uint.MaxValue - 1),
             "The context source timeout must be positive and within the supported finite timer range.");
         services.TryAddScoped<IAssistantToolInvoker>(AssistantRegistrationValidator.Create<DefaultAssistantToolInvoker>);
+        services.TryAddScoped<AssistantPromptDelivery>();
         services.TryAddScoped<AssistantTurnAdmission>();
         services.TryAddScoped<AssistantTurnJournal>();
         services.TryAddScoped<AssistantTurnPreparation>();

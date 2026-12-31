@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Elsa.Studio.Dashboard.Core;
 using Elsa.Studio.Dashboard.Core.Query;
 using Elsa.Events;
 using Elsa.Studio.Dashboard.Core.Authoring;
@@ -37,14 +38,17 @@ internal sealed class DashboardAssistantHost : IAsyncDisposable
     internal IAssistantSessionService Sessions => Services.GetRequiredService<IAssistantSessionService>();
     internal IAssistantContextCollector Collector => Services.GetRequiredService<IAssistantContextCollector>();
 
-    internal DashboardAssistantHost(FixtureSource? source = null, bool providerAvailable = true)
+    internal DashboardAssistantHost(FixtureSource? source = null, bool providerAvailable = true, bool useShell = true)
     {
         Source = source ?? new();
         Model.Available = providerAvailable;
         var services = new ServiceCollection();
         services.AddLogging();
         new EventsFeature().ConfigureServices(services);
-        new DashboardManagementFeature().ConfigureServices(services);
+        if (useShell)
+            new DashboardManagementFeature().ConfigureServices(services);
+        else
+            services.AddDashboardManagement();
         services.AddSingleton<IDashboardDatasetExtension>(Source);
         services.AddSingleton<IDashboardQueryValidationExtension>(Source);
         services.AddSingleton<IDashboardQueryExecutionExtension>(Source);
@@ -52,7 +56,10 @@ internal sealed class DashboardAssistantHost : IAsyncDisposable
         services.AddSingleton<IHostEnvironment>(new FixtureEnvironment());
         services.AddSingleton<IDashboardAudienceDirectory, FixtureDirectory>();
         services.AddDashboardResourcesEntityFrameworkCore(new() { ConnectionString = "Data Source=" + database + ";Pooling=False" });
-        new DashboardAssistantFeature().ConfigureServices(services);
+        if (useShell)
+            new DashboardAssistantFeature().ConfigureServices(services);
+        else
+            services.AddAssistantCore().AddDashboardAuthoring().ValidateDashboardAuthoring();
         services.Replace(ServiceDescriptor.Singleton<IAssistantToolAuthorizer>(new FixtureAuthority(Actors)));
         services.AddSingleton<IAssistantProvider>(Model);
         provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });

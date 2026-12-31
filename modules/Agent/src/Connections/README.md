@@ -60,8 +60,8 @@ controls and carry actual physical-request tests. Contributors extending beyond 
 can instead implement the existing Core ports directly.
 
 `AgentModelConnectionTypeProvider` supplies the corresponding immutable connection-type
-definition. Register it as a singleton in the existing Connections type registry, separately from the
-scoped model owner. Holding a scoped model owner in that registry creates a resolver/registry cycle.
+definition. `AddAgentModelProvider` registers it as a singleton in the existing Connections type registry,
+separately from the scoped model owner. Holding a scoped model owner in that registry creates a resolver/registry cycle.
 
 Lease authorization binds the connection's opaque creation identity as well as its revision. Deleting
 and recreating a name invalidates old leases even when version numbers repeat. Unknown legacy creation

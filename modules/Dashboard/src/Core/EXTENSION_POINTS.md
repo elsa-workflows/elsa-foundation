@@ -1,6 +1,6 @@
-# Dashboard contracts
+# Dashboard contracts and defaults
 
-Dashboard defines validated questions, saved resources and model-independent authoring. This package contains contracts only; later feature slices register their implementations.
+Dashboard defines validated questions, saved resources and model-independent authoring. The [embedding guide](../README.md#embedding-without-a-shell) describes the default services, their host dependencies and the available replacements.
 
 ## Replacements
 
@@ -27,7 +27,7 @@ Actor/scope values are server-owned inputs. The native boundary resolves one can
 | `DashboardQueryExecuting` | `IDashboardQueryExecutionExtension` | Current-viewer native query result |
 | `DashboardQueryDrilling` | `IDashboardQueryDrillExtension` | Current-viewer source records |
 
-The management feature publishes through Elsa Events using Sequential dispatch and one aggregating handler per event. It reads contributions back, so Background dispatch is unsuitable. Contributors declare dataset/schema ownership; duplicate or missing owners fail closed. Validation, execution and drill select the matching owner; unrelated contributors cannot supply a replacement result. Source modules own field/record/aggregate authorization, metric meaning, coverage and bounded reads. No contributor receives permission to execute arbitrary SQL, scripts or generated widget code.
+The query service publishes through `IInlineEventPublisher`. The shell uses sequential dispatch with one aggregating handler per event. It reads contributions back, so Background dispatch is unsuitable. Contributors declare dataset/schema ownership; duplicate or missing owners fail closed. Validation, execution and drill select the matching owner; unrelated contributors cannot supply a replacement result. Source modules own field/record/aggregate authorization, metric meaning, coverage and bounded reads. No contributor receives permission to execute arbitrary SQL, scripts or generated widget code.
 
 See the [query contract](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1217-ai-dashboards/contracts/query.md), [resource contract](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1217-ai-dashboards/contracts/resources.md) and [authoring contract](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1217-ai-dashboards/contracts/weaver.md) for admission and failure semantics.
 

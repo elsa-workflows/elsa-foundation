@@ -13,10 +13,10 @@ namespace Elsa.AI.Workflows.Drafts;
 /// addresses, connections, positions, the designer's current diagnostics, graph activity references by definition and
 /// version, and the selected activity's bounded property context, all at the snapshot's revision.
 /// </summary>
-public sealed class WorkflowReadGraphTool(IEnumerable<IWorkflowDefinitionAuthorizer>? resourceAuthorizers = null) : IAssistantTool, IAssistantToolAuthorization
+internal sealed class WorkflowReadGraphTool(IEnumerable<IWorkflowDefinitionAuthorizer>? resourceAuthorizers = null) : IAssistantTool, IAssistantToolAuthorization
 {
     public const string ToolName = "workflow_read_graph";
-    public AssistantToolDescriptor Descriptor { get; } = new(ToolName, "Read open workflow graph",
+    internal static AssistantToolDescriptor Contract { get; } = new(ToolName, "Read open workflow graph",
         "Returns the open workflow's admitted working state at its revision: activity identities with their scope paths through nested containers, " +
         "connections, positions, the designer's current validation diagnostics, graph activities by definition and version (never their bodies), and the " +
         "selected activity's declared properties with expression types and bounded content. Credential values are never included.",
@@ -24,8 +24,10 @@ public sealed class WorkflowReadGraphTool(IEnumerable<IWorkflowDefinitionAuthori
         ["workflows/design:read"], ["/workflows"])
     {
         ModuleId = WorkflowAssistantSnapshot.ModuleId, ResultType = "workflows.graph", ResultSchemaVersion = "1",
-        DisclosureSourceId = "workflows.context"
+        DisclosureSourceId = WorkflowDraftContextProvider.SourceId
     };
+
+    public AssistantToolDescriptor Descriptor => Contract;
 
     public ValueTask<AssistantPolicyDecision> AuthorizeAsync(string actorId, string tenantId, AssistantResourceTarget? target,
         CancellationToken cancellationToken = default)

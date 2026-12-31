@@ -20,6 +20,8 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Locking.Core;
 using Elsa.Serialization.SystemText;
 using Elsa.Tasks;
+using Elsa.Workflows.Dashboard.Core.Portfolio;
+using Elsa.Workflows.Dashboard.Core.RunHealth;
 using Elsa.Workflows.Dashboard;
 using Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Design.Api;

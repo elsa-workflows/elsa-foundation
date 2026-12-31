@@ -58,7 +58,7 @@ Set `WorkflowsRuntimeHosting:ConnectionString` to a different database and the e
 |---|---|---|
 | `AtomicAdmission` | On when the connection is shared, off otherwise | `false` turns it off. `true` refuses to start when the connection is not shared. |
 | `AtomicFirstTurn` | Follows atomic admission | `false` turns it off. `true` requires atomic admission. |
-| `AtomicFirstTurnOwners` | 4 with the atomic first turn, otherwise 1 | One to four. More than one requires the atomic first turn. Four owners also served two-core hosts best when measured. Each owner is a node with connections of its own: on a database with a low connection limit (a small managed tier), set 1 or 2. |
+| `AtomicFirstTurnOwners` | 4 with the atomic first turn, otherwise 1 | One to eight. More than one requires the atomic first turn. Four owners also served two-core hosts best when measured. More than four can help a host that has processor time left while it waits for a database on another server. Each owner is a node with connections of its own, two of them always open for signals: on a database with a low connection limit (a small managed tier), set 1 or 2. |
 | `AtomicGroupCommit` | On | With more than one owner, the owners' first turns that queue behind two commits in flight go in one transaction. A host under light load commits each first turn at once. `false` commits each owner's first turns on their own. |
 | `JobsPerHost` | 64 | Background jobs this host runs at once. A running job holds no connection, but starting, renewing and finishing one uses some: a host under a full load of jobs had 58 connections open at its peak. |
 | `JobsPerWorkflow` | 2 | Background jobs of one workflow that run at once, over all hosts. |

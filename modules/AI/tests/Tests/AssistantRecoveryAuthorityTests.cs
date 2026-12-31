@@ -137,7 +137,7 @@ public sealed class AssistantRecoveryAuthorityTests
     {
         var harness = new AssistantRestartHarness(configure: services =>
         {
-            services.AddRouting().AddElsaEndpoints();
+            services.AddRouting().AddAssistantEndpoints();
             services.AddAssistantApi();
             services.AddSingleton<IPermissionAuthorizationService>(permissions);
             if (disclosures is not null) services.AddSingleton<IAssistantContextProvider>(disclosures);

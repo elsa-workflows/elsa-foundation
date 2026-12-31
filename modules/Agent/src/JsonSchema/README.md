@@ -1,7 +1,7 @@
 # Agent JSON profile
 
-This helper library contains the internal shared validator used by Design and Runtime. Each consuming
-feature registers its own scoped validator; the helper has no feature or Design dependency. Its pinned engine is JsonSchema.Net 9.2.0 and its explicit dialect is draft 2020-12.
+This helper library contains the internal validator that Design uses to check schemas and values. It has no
+feature or Design dependency. Its pinned engine is JsonSchema.Net 9.2.0 and its explicit dialect is draft 2020-12.
 
 `elsa.agent.json/1` accepts `type`, `properties`, `required`, `additionalProperties`, `items`,
 `enum`, `const`, numeric bounds/`multipleOf`, string/collection/object length bounds, annotations and

@@ -1,3 +1,5 @@
+using Elsa.Workflows.Dashboard.Core.Portfolio;
+using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Runtime.Core.Models;
 
@@ -10,7 +12,7 @@ internal sealed class InMemoryWorkflowPortfolioDataSource(
 {
     public bool IsAvailable => true;
 
-    public ValueTask<WorkflowPortfolioBaseCounts> QueryBaseCountsAsync(
+    public Task<WorkflowPortfolioBaseCounts> QueryBaseCountsAsync(
         string tenantId,
         DateTimeOffset asOf,
         CancellationToken cancellationToken = default)
@@ -21,13 +23,13 @@ internal sealed class InMemoryWorkflowPortfolioDataSource(
             .Where(x => x.Scope == WorkflowExecutableReferenceScope.Published && x.IsLive(asOf))
             .Select(x => x.DefinitionId)
             .ToHashSet(StringComparer.Ordinal);
-        return ValueTask.FromResult(new WorkflowPortfolioBaseCounts(
+        return Task.FromResult(new WorkflowPortfolioBaseCounts(
             activeIds.Count,
             activeIds.Count(publishedIds.Contains),
             currentDrafts.Length));
     }
 
-    public async IAsyncEnumerable<WorkflowDefinitionDraft> StreamCurrentDraftsAsync(
+    public async IAsyncEnumerable<IWorkflowDefinitionDraft> StreamCurrentDraftsAsync(
         string tenantId,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {

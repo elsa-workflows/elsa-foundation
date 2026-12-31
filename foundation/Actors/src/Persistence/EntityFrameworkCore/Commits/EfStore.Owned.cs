@@ -132,7 +132,7 @@ internal sealed partial class EfStore
         foreach (var key in batch.Trial) Keyed(RowGroups.Kind.MessageTrial, key);
         rows.Flush(c, Bound, MarkEpoch);
 
-        var (landed, fenceHeld, now, seqs) = await RunAsync(db, dialect, c, cancellationToken);
+        var (landed, fenceHeld, now, seqs) = await RunAsync(db, dialect, c, FenceIgnoresCount, cancellationToken);
         if (!landed)
         {
             // A count that did not match while every fence held, in an owned batch with bound keys: a key outside the
@@ -173,7 +173,7 @@ internal sealed partial class EfStore
         if (borrowed is null) await transaction.CommitAsync(cancellationToken);
         return new Committed(true, now, seqs)
         {
-            RetiredReplies = db.RetiredReplies ?? [], InboxWrites = db.InboxWrites
+            RetiredReplies = db.RetiredReplies ?? [], InboxWrites = db.InboxWrites, StartedJobs = db.StartedJobs
         };
     }
 
@@ -203,10 +203,10 @@ internal sealed partial class EfStore
     }
 
     /// <summary>What one command said: landed, or not; and whether the fence had held when it did not (a later count failed).</summary>
-    private readonly record struct Ran(bool Landed, bool FenceHeld, long Now, List<long> Seqs);
+    internal readonly record struct Ran(bool Landed, bool FenceHeld, long Now, List<long> Seqs);
 
     /// <summary>Runs one command and reads its result sets in order. Not landed when a count did not match.</summary>
-    private async Task<Ran> RunAsync(ActorDb db, CommitDialect dialect, OwnedCommand command, CancellationToken cancellationToken)
+    internal static async Task<Ran> RunAsync(ActorDb db, CommitDialect dialect, OwnedCommand command, bool fenceIgnoresCount, CancellationToken cancellationToken)
     {
         var (relational, parameters) = command.Build(db);
         var (now, seqs, landed, held) = (0L, new List<long>(), true, false);
@@ -222,7 +222,7 @@ internal sealed partial class EfStore
                 first = false;
                 var (rows, got) = await dialect.ReadAsync(data, kind, count, cancellationToken);
                 if (kind == Expect.Fence) now = got.Count > 0 ? got[0] : 0;
-                if (rows != count && (kind != Expect.Fence || !FenceIgnoresCount) && kind != Expect.Skip) { landed = false; break; }      // a count that did not match: not landed, whatever the later statements say
+                if (rows != count && (kind != Expect.Fence || !fenceIgnoresCount) && kind != Expect.Skip) { landed = false; break; }      // a count that did not match: not landed, whatever the later statements say
                 held |= kind == Expect.Fence;
                 if (kind == Expect.Seq) seqs.AddRange(got);
             }

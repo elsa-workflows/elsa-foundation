@@ -1,4 +1,4 @@
-using Elsa.Agent.Core;
+using Elsa.Agent.Core.Sources;
 using Elsa.Foundation.Identity.Authorization;
 using MinimalEndpoints;
 
@@ -11,5 +11,6 @@ internal sealed record AgentSourceList(string? Search = null, int Skip = 0, int 
 internal sealed class ListAgentSources(IAgentSourceReader sources) : ApiEndpoint<AgentSourceList, AgentDefinitionPage>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "AgentSourcesList";
+
     public override Task<AgentDefinitionPage> HandleAsync(AgentSourceList request, CancellationToken cancellationToken) => sources.ListDefinitionsAsync(request.Search, request.Skip, request.Take, cancellationToken);
 }

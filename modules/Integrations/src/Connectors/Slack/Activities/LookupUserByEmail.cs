@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
+using Elsa.Integrations.Sdk.Delivery;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Integrations.Connectors.Slack.Activities;
@@ -10,8 +11,9 @@ namespace Elsa.Integrations.Connectors.Slack.Activities;
 public sealed class LookupUserByEmail(
     IHttpClientFactory httpClientFactory,
     IHttpConnectionApplicator connectionApplicator,
-    ILoggerFactory loggerFactory)
-    : SlackActivity<SlackUserLookupResult>(httpClientFactory, connectionApplicator, loggerFactory)
+    ILoggerFactory loggerFactory,
+    ConnectorRetryPolicy? retryPolicy = null)
+    : SlackActivity<SlackUserLookupResult>(httpClientFactory, connectionApplicator, loggerFactory, retryPolicy)
 {
     [ActivityInput(Tier = InputTier.Essential, Description = "Requires users:read and users:read.email.")]
     [Required]

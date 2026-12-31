@@ -1,4 +1,4 @@
-using Elsa.Agent.Core;
+using Elsa.Agent.Core.Sources;
 using Elsa.Agent.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Core.Contracts;
@@ -50,27 +50,5 @@ public static class AgentEntityFrameworkCoreRegistration
         Binding.AddContext<TContext>(services, options.Pooling, (provider, builder) => Binding.Apply(builder, provider,
             options.Provider, options.ConnectionString, options.ConnectionName, options.Schema));
         services.AddScoped<AgentDbContext>(provider => provider.GetRequiredService<TContext>());
-    }
-}
-
-public sealed class AgentEntityFrameworkCoreOptions
-{
-    public string Provider { get; set; } = "Sqlite";
-    public string? ConnectionString { get; set; }
-    public string? ConnectionName { get; set; }
-    public string? Schema { get; set; }
-    public bool Pooling { get; set; }
-}
-
-internal sealed class AgentSourceRegistrationStartupTask(IServiceCollection services, ServiceDescriptor reader, ServiceDescriptor writer) : IStartupTask
-{
-    public Task ExecuteAsync(CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var readers = services.Where(x => x.ServiceType == typeof(IAgentSourceReader)).ToArray();
-        var writers = services.Where(x => x.ServiceType == typeof(IAgentSourceWriter)).ToArray();
-        if (readers.Length != 1 || writers.Length != 1 || !ReferenceEquals(readers[0], reader) || !ReferenceEquals(writers[0], writer))
-            throw new InvalidOperationException("Agent source persistence requires exactly one selected reader/writer backend; registrations changed outside its selection boundary.");
-        return Task.CompletedTask;
     }
 }

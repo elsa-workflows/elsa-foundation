@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Elsa.Events;
 using Elsa.Studio.Dashboard.Core.Query;
+using Elsa.Studio.Dashboard.Core.Resources;
 using Elsa.Studio.Dashboard.Management;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -29,6 +30,28 @@ public sealed class DashboardQueryTests
     }
 
     private static readonly DashboardRequestScope Caller = new("tenant-a", "reader-a", "studio");
+
+    [Fact]
+    public async Task Registering_queries_twice_discovers_each_dataset_once_without_resource_services()
+    {
+        var source = new ExampleSource();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        new EventsFeature().ConfigureServices(services);
+        services.AddSingleton<IDashboardDatasetExtension>(source);
+        services.AddDashboardQueries();
+        services.AddDashboardQueries();
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var queries = Assert.Single(scope.ServiceProvider.GetServices<IDashboardQueryService>());
+
+        var datasets = await queries.DiscoverAsync(Caller);
+
+        Assert.Equal(source.Declaration.Id, Assert.Single(datasets).Id);
+        Assert.Equal(1, source.DiscoveryCalls);
+        Assert.Null(scope.ServiceProvider.GetService<IDashboardResourceService>());
+        Assert.Null(scope.ServiceProvider.GetService<IDashboardResourceStore>());
+    }
 
     [Fact]
     public async Task Native_execution_dispatches_module_contracts_and_never_reuses_a_result()

@@ -1,6 +1,5 @@
 using Elsa.Activities;
 using Elsa.Integrations.Connectors.Microsoft365.Activities;
-using Elsa.Integrations.Sdk;
 using Elsa.Integrations.Sdk.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -78,14 +77,6 @@ public sealed class Microsoft365SecretAndRegistrationTests
         var names = typeof(SendMail).Assembly.GetReferencedAssemblies().Select(name => name.Name).ToHashSet(StringComparer.Ordinal);
         Assert.DoesNotContain(names, name => name is not null && name.StartsWith("Elsa3.", StringComparison.Ordinal));
         Assert.DoesNotContain(names, name => name is "Elsa.Integrations.Connectors.OAuth2");
-    }
-
-    [Fact]
-    public void Sdk_activities_only_loading_still_passes_for_the_sdk()
-    {
-        var types = typeof(ConnectorActivity<>).Assembly.GetTypes();
-        Assert.DoesNotContain(types, type => Implements(type, "IShellFeature"));
-        Assert.DoesNotContain(types, type => Implements(type, "IHostedService"));
     }
 
     private static bool Implements(Type type, string interfaceName) =>

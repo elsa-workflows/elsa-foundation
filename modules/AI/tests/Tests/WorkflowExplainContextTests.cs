@@ -400,7 +400,7 @@ public sealed partial class WorkflowExplainContextTests
 
         var draft = Assert.Single(contribution.Attachments, item => item.ContentType == "workflow.definition");
         Assert.False(Assert.IsType<JsonElement>(draft.Content).TryGetProperty("selectedActivity", out _));
-        var diagnostic = Assert.Single(contribution.Diagnostics, item => item.Code == DefaultWorkflowAssistantContextProvider.PropertyContextUnverified);
+        var diagnostic = Assert.Single(contribution.Diagnostics, item => item.Code == WorkflowDraftContextProvider.PropertyContextUnverified);
         Assert.False(diagnostic.Required);
         // The catalog was read once for this collection, for both the check and the attachment.
         Assert.Equal(1, host.Catalog.ListCalls);
@@ -520,7 +520,7 @@ public sealed partial class WorkflowExplainContextTests
         });
         using var scope = root.CreateScope();
         var moduleId = fixture["moduleId"]!.GetValue<string>();
-        var source = scope.ServiceProvider.GetServices<IAssistantContextProvider>().OfType<DefaultWorkflowAssistantContextProvider>().Single();
+        var source = scope.ServiceProvider.GetServices<IAssistantContextProvider>().OfType<WorkflowDraftContextProvider>().Single();
         var tools = (await scope.ServiceProvider.GetRequiredService<IAssistantToolRegistry>().ListAsync()).Where(tool => tool.Descriptor.ModuleId == moduleId)
             .Select(tool => tool.Descriptor).ToArray();
         var capabilities = (await scope.ServiceProvider.GetServices<IAssistantCapabilityProvider>().OfType<WorkflowAssistantCapabilityProvider>().Single()
@@ -580,7 +580,7 @@ public sealed partial class WorkflowExplainContextTests
         using var scope = root.CreateScope();
         var session = scope.ServiceProvider.GetRequiredService<IAssistantSessionService>().CreateAsync(new("tenant-1", "actor-1", "conversation-1", "test-provider",
             "build", null, AssistantPolicy.Default, new Dictionary<string, string>())).GetAwaiter().GetResult();
-        var source = scope.ServiceProvider.GetServices<IAssistantContextProvider>().OfType<DefaultWorkflowAssistantContextProvider>().Single();
+        var source = scope.ServiceProvider.GetServices<IAssistantContextProvider>().OfType<WorkflowDraftContextProvider>().Single();
         var contribution = source.CollectAsync(new(session.Id, "workflow", new Dictionary<string, string>())).AsTask().GetAwaiter().GetResult();
         return Assert.Single(contribution.Attachments, item => item.Origin == AssistantContextOrigin.InstalledGuidance).Summary;
     }
@@ -684,7 +684,7 @@ public sealed partial class WorkflowExplainContextTests
             scope = root.CreateScope();
         }
 
-        internal DefaultWorkflowAssistantContextProvider Source => scope.ServiceProvider.GetServices<IAssistantContextProvider>().OfType<DefaultWorkflowAssistantContextProvider>().Single();
+        internal WorkflowDraftContextProvider Source => scope.ServiceProvider.GetServices<IAssistantContextProvider>().OfType<WorkflowDraftContextProvider>().Single();
         internal string SessionId => (session ??= scope.ServiceProvider.GetRequiredService<IAssistantSessionService>().CreateAsync(new("tenant-1", "actor-1",
             "conversation-1", "test-provider", "build", null, AssistantPolicy.Default, new Dictionary<string, string>())).GetAwaiter().GetResult()).Id;
 

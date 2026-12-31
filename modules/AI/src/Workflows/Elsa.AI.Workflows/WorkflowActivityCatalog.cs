@@ -64,6 +64,29 @@ internal static class WorkflowActivityCatalog
         }
     }
 
+    /// <summary>
+    /// Whether the selected activity's property context agrees with the owning catalog's declared inputs: true when the
+    /// exact version's entry is of the activity's own type, and every disclosed property is a declared input of it with the
+    /// same credential flag, reported masked whenever the designer masks it (sensitive, a credential or hinted as a
+    /// password; the editor may mask more, never less); false on any disagreement; null when the catalog cannot answer for
+    /// that version (denied, unavailable or not listed).
+    /// </summary>
+    internal static bool? Declares(Read catalog, WorkflowAssistantSelectedActivity selected, string activityType)
+    {
+        if (catalog.Status != Status.Available) return null;
+        var entries = catalog.Entries.Where(entry => entry.ActivityVersionId == selected.ActivityVersionId).ToArray();
+        if (entries.Length != 1) return null;
+        // A version id of another activity type would carry another activity's declared inputs.
+        if (entries[0].ActivityTypeKey != activityType) return false;
+        foreach (var property in selected.Properties)
+        {
+            var input = entries[0].Inputs.FirstOrDefault(item => item.ReferenceKey == property.ReferenceKey);
+            if (input is null || input.IsCredential != property.IsCredential || input.IsMasked && !property.IsSensitive)
+                return false;
+        }
+        return true;
+    }
+
     /// <summary>Whether a retained catalog attachment disclosed catalog entries; an unreadable one counts as disclosed (fail closed).</summary>
     internal static bool DisclosedEntries(AssistantContextAttachment attachment) =>
         attachment.Content is not JsonElement { ValueKind: JsonValueKind.Object } content

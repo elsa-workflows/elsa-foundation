@@ -15,8 +15,9 @@ namespace Elsa.Integrations.Connectors.Slack.Activities;
 public sealed class SendMessage(
     IHttpClientFactory httpClientFactory,
     IHttpConnectionApplicator connectionApplicator,
-    ILoggerFactory loggerFactory)
-    : SlackActivity<SlackMessageResult>(httpClientFactory, connectionApplicator, loggerFactory)
+    ILoggerFactory loggerFactory,
+    ConnectorRetryPolicy? retryPolicy = null)
+    : SlackActivity<SlackMessageResult>(httpClientFactory, connectionApplicator, loggerFactory, retryPolicy)
 {
     [ActivityInput(Tier = InputTier.Essential, Description = "Channel ID or name.")]
     [Required]
@@ -43,8 +44,8 @@ public sealed class SendMessage(
         {
             var body = SlackMessageBody.Create(Channel, Text, Blocks, threadTs: null, replyBroadcast: null, UnfurlLinks, UnfurlMedia);
             var client = CreateClient();
-            return await DeliverAsync(context, IfUncertain, client.Delivery, async token => Complete(SlackMessageBody.ReadResult(
-                await client.PostJsonAsync(SlackApi.PostMessage, body, Connection, token).ConfigureAwait(false))));
+            return await client.Delivery.DeliverAsync(context, IfUncertain, async cancellationToken => Complete(SlackMessageBody.ReadResult(
+                await client.PostJsonAsync(SlackApi.PostMessage, body, Connection, cancellationToken).ConfigureAwait(false))));
         }
         catch (SlackApiException exception)
         {

@@ -14,8 +14,9 @@ namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 [RefusesSecretBinding(nameof(Body), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class SendMail(
     IHttpClientFactory httpClientFactory,
-    IHttpConnectionApplicator connectionApplicator)
-    : Microsoft365Activity<ActivityUnit>(httpClientFactory, connectionApplicator)
+    IHttpConnectionApplicator connectionApplicator,
+    ConnectorRetryPolicy? retryPolicy = null)
+    : Microsoft365Activity<ActivityUnit>(httpClientFactory, connectionApplicator, retryPolicy)
 {
     [ActivityInput(Key = nameof(To), DisplayName = "To", Tier = InputTier.Essential, Description = "Comma-separated addresses, or a JSON array. Requires Mail.Send.")]
     [Required]
@@ -67,13 +68,13 @@ public sealed class SendMail(
             };
 
             var client = CreateClient();
-            return await DeliverAsync(context, IfUncertain, client.Delivery, async token => Complete(
-                await client.ExecuteGraphAsync(Connection, Microsoft365Scopes.MailSend, token, async graph =>
+            return await client.Delivery.DeliverAsync(context, IfUncertain, async cancellationToken => Complete(
+                await client.ExecuteGraphAsync(Connection, Microsoft365Scopes.MailSend, cancellationToken, async graph =>
                 {
                     if (string.IsNullOrWhiteSpace(UserId))
-                        await graph.Me.SendMail.PostAsync(new() { Message = message, SaveToSentItems = SaveToSentItems }, cancellationToken: token);
+                        await graph.Me.SendMail.PostAsync(new() { Message = message, SaveToSentItems = SaveToSentItems }, cancellationToken: cancellationToken);
                     else
-                        await graph.Users[UserId.Trim()].SendMail.PostAsync(new() { Message = message, SaveToSentItems = SaveToSentItems }, cancellationToken: token);
+                        await graph.Users[UserId.Trim()].SendMail.PostAsync(new() { Message = message, SaveToSentItems = SaveToSentItems }, cancellationToken: cancellationToken);
                     return ActivityUnit.Value;
                 })));
         }

@@ -1,4 +1,3 @@
-using System.Numerics;
 using Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using StoredActor = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.InstanceEntity;
@@ -46,12 +45,7 @@ public static class EventWaits
             var held = new Dictionary<string, long>(StringComparer.Ordinal);
             foreach (var actors in found.Select(row => row.Wait.Actor).Distinct(StringComparer.Ordinal).Chunk(HeldAtOnce))
             {
-                // Repeating the last one gives a statement with one of a few lengths, which the database and EF can reuse.
-                var ids = new object[BitOperations.RoundUpToPowerOf2((uint)actors.Length)];
-                Array.Fill(ids, actors[^1]);
-                actors.CopyTo(ids, 0);
-                var names = string.Join(", ", ids.Select((_, index) => $"{{{index}}}"));
-                foreach (var workflow in await EngineDialect.For(db).HoldShared<StoredActor>(engine, $"\"Id\" IN ({names})", ids)
+                foreach (var workflow in await EngineDialect.For(db).HoldWorkflowsShared(engine, actors)
                              .Select(row => new { row.Id, row.Revision }).ToListAsync(token))
                     held.Add(workflow.Id, workflow.Revision);
             }

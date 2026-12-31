@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Elsa.AI.Api;
+using Elsa.AI.Api.Messages;
 using Elsa.AI.Core.Context;
 using Elsa.AI.Core;
 using Elsa.AI.Core.Proposals;
@@ -23,13 +24,13 @@ public sealed class AssistantJsonIntegrityTests
         const string raw = """{ "OrderID":9007199254740993, "nil":null, "text":"Ren\u00e9 <+>", "amount":1.00 }""";
         AssistantContextAttachment attachment;
         using (var source = JsonDocument.Parse(raw))
-            attachment = new AssistantContextAttachmentRequest { Id = "context", Content = source.RootElement }.ToDomain();
+            attachment = new AssistantContextAttachmentRequest { Id = "context", Content = source.RootElement }.ToAttachment();
         Assert.Equal(raw, attachment.Content!.Value.GetRawText());
-        Assert.Equal(raw, attachment.ToResponse().Content!.Value.GetRawText());
+        Assert.Equal(raw, AssistantContextAttachmentResponse.From(attachment).Content!.Value.GetRawText());
         var context = new AssistantJsonContext(Elsa.Serialization.Core.JsonBaseline.CreateCopy());
-        var wire = JsonSerializer.SerializeToElement(attachment.ToResponse(), context.AssistantContextAttachmentResponse);
+        var wire = JsonSerializer.SerializeToElement(AssistantContextAttachmentResponse.From(attachment), context.AssistantContextAttachmentResponse);
         Assert.Equal(raw, wire.GetProperty("content").GetRawText());
-        Assert.Equal("summary fallback", new AssistantContextAttachmentRequest { Summary = "summary fallback" }.ToDomain().Content!.Value.GetString());
+        Assert.Equal("summary fallback", new AssistantContextAttachmentRequest { Summary = "summary fallback" }.ToAttachment().Content!.Value.GetString());
     }
 
     [Fact]
@@ -102,7 +103,7 @@ public sealed class AssistantJsonIntegrityTests
         var request = Assert.IsType<AssistantContextAttachmentRequest>(JsonSerializer.Deserialize(body,
             context.GetTypeInfo(typeof(AssistantContextAttachmentRequest))!));
         Assert.Equal(raw, request.Content!.Value.GetRawText());
-        var response = request.ToDomain().ToResponse();
+        var response = AssistantContextAttachmentResponse.From(request.ToAttachment());
         Assert.Equal(raw, response.Content!.Value.GetRawText());
         var wire = JsonSerializer.SerializeToElement(response, Elsa.Serialization.Core.JsonBaseline.Options);
         Assert.Equal(raw, wire.GetProperty("content").GetRawText());

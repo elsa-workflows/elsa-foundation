@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Elsa.AI.Api;
+using Elsa.AI.Api.Messages;
 using Elsa.Api.AspNetCore;
 using Elsa.Testing;
 using Elsa.AI.Core;
@@ -59,8 +60,20 @@ public sealed class AssistantSessionAutonomyApiTests
             "Assistant golden prompt replay count: First-stable hash freeze requires an explicit identity/migration decision.");
     }
 
-    private static AssistantJsonContext WireContext => (AssistantJsonContext)typeof(AssistantJsonContext)
-        .GetProperty("WireContext", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+    [Fact]
+    public async Task A_member_the_client_leaves_out_counts_as_null_in_the_delivery_fingerprint()
+    {
+        using var fixture = new Fixture();
+        var session = await fixture.CreateAsync();
+
+        var (first, _) = await fixture.SendRawAsync("PostMessage", """{"content":"hello","requestId":"r-1"}""", session.Id);
+        var (repeated, _) = await fixture.SendRawAsync("PostMessage",
+            """{"sessionId":null,"message":null,"content":"hello","role":null,"mode":null,"contextAttachmentIds":null,"contextAttachments":null,"requestedCapabilities":null,"requestId":"r-1"}""", session.Id);
+
+        Assert.Equal((200, 200), (first, repeated));
+    }
+
+    private static AssistantJsonContext WireContext => AssistantJsonContext.WireContext;
     private const string Actor = "actor-1";
     private const string Tenant = "tenant-1";
 
@@ -131,11 +144,7 @@ public sealed class AssistantSessionAutonomyApiTests
     }
 
     [Theory]
-    [InlineData("{")]
-    [InlineData("")]
     [InlineData("null")]
-    [InlineData("[]")]
-    [InlineData("\"full-auto\"")]
     [InlineData("{}")]
     [InlineData("{\"expectedRevision\":1}")]
     [InlineData("{\"autonomyMode\":\"full-auto\"}")]
@@ -143,10 +152,7 @@ public sealed class AssistantSessionAutonomyApiTests
     [InlineData("{\"autonomyMode\":\"turbo\",\"expectedRevision\":1}")]
     [InlineData("{\"autonomyMode\":\"\",\"expectedRevision\":1}")]
     [InlineData("{\"autonomyMode\":\"FullAuto\",\"expectedRevision\":1}")]
-    [InlineData("{\"autonomyMode\":2,\"expectedRevision\":1}")]
-    [InlineData("{\"autonomyMode\":\"full-auto\",\"expectedRevision\":\"one\"}")]
-    [InlineData("{\"autonomyMode\":\"full-auto\",\"expectedRevision\":1.5}")]
-    public async Task A_malformed_body_or_undefined_mode_is_invalid_without_state_change(string json)
+    public async Task A_missing_or_undefined_member_is_invalid_without_state_change(string json)
     {
         using var fixture = new Fixture();
         var session = await fixture.CreateAsync();
@@ -154,6 +160,26 @@ public sealed class AssistantSessionAutonomyApiTests
         var (status, body) = await fixture.SendRawAsync("ChangeAutonomy", json, session.Id);
 
         AssertFailure(status, body, 400, "assistant.session.autonomy_invalid");
+        await AssertUnchangedAsync(fixture, session.Id);
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("")]
+    [InlineData("[]")]
+    [InlineData("\"full-auto\"")]
+    [InlineData("{\"autonomyMode\":2,\"expectedRevision\":1}")]
+    [InlineData("{\"autonomyMode\":\"full-auto\",\"expectedRevision\":\"one\"}")]
+    [InlineData("{\"autonomyMode\":\"full-auto\",\"expectedRevision\":1.5}")]
+    public async Task An_unreadable_body_is_a_bad_request_without_state_change(string json)
+    {
+        using var fixture = new Fixture();
+        var session = await fixture.CreateAsync();
+
+        var (status, body) = await fixture.SendRawAsync("ChangeAutonomy", json, session.Id);
+
+        Assert.Equal(400, status);
+        Assert.NotEmpty(body.RootElement.GetProperty("errors").EnumerateObject());
         await AssertUnchangedAsync(fixture, session.Id);
     }
 
@@ -406,7 +432,7 @@ public sealed class AssistantSessionAutonomyApiTests
 
         var domain = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(message, domainOptions))!.AsObject();
         var response = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(
-            AssistantApiResponse<AssistantMessageAcceptedResponse>.Success(message.ToAcceptedResponse([])),
+            AssistantApiResponse.Success(AssistantMessageAcceptedResponse.From(new(message, []))),
             WireContext.AssistantApiResponseAssistantMessageAcceptedResponse))!["data"]!["message"]!.AsObject();
 
         Assert.Equal(domain.Select(x => x.Key).ToArray(), response.Select(x => x.Key).ToArray());
@@ -419,7 +445,7 @@ public sealed class AssistantSessionAutonomyApiTests
     public void An_accepted_message_without_owner_attribution_serializes_a_null_accepted_policy()
     {
         var message = new AssistantMessage("m", "s", AssistantMessageRole.User, "c", AssistantMessageStatus.Pending, null, DateTimeOffset.UtcNow, null, null, [], [], []);
-        var json = JsonSerializer.Serialize(AssistantApiResponse<AssistantMessageAcceptedResponse>.Success(message.ToAcceptedResponse([])),
+        var json = JsonSerializer.Serialize(AssistantApiResponse.Success(AssistantMessageAcceptedResponse.From(new(message, []))),
             WireContext.AssistantApiResponseAssistantMessageAcceptedResponse);
 
         using var document = JsonDocument.Parse(json);
@@ -429,8 +455,7 @@ public sealed class AssistantSessionAutonomyApiTests
     [Fact]
     public void A_message_without_owner_attribution_reads_back_a_null_accepted_revision()
     {
-        var view = new AssistantMessage("m", "s", AssistantMessageRole.User, "c", AssistantMessageStatus.Completed, null, DateTimeOffset.UtcNow, null, null, [], [], [])
-            .ToViewModel();
+        var view = AssistantMessageViewModelResponse.From(new("m", "s", AssistantMessageRole.User, "c", AssistantMessageStatus.Completed, null, DateTimeOffset.UtcNow, null, null, [], [], []));
         var json = JsonSerializer.Serialize(view, WireContext.AssistantMessageViewModelResponse);
 
         using var document = JsonDocument.Parse(json);
@@ -502,7 +527,7 @@ public sealed class AssistantSessionAutonomyApiTests
         {
             Root = AssistantTestServices.Create(services =>
             {
-                services.AddRouting().AddElsaEndpoints();
+                services.AddRouting().AddAssistantEndpoints();
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));
                 services.AddSingleton<IAssistantProvider, DeterministicAssistantProvider>();
                 configure?.Invoke(services);

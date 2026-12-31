@@ -49,7 +49,7 @@ public sealed class WorkflowBatchConformanceTests
         else
         {
             Assert.False(result.Succeeded);
-            Assert.Equal(WorkflowOperationBatch.ReferenceInvalid, result.Error?.Code);
+            Assert.Equal(WorkflowBatchRefusedException.ReferenceInvalid, result.Error?.Code);
             Assert.Contains(item["serverReason"]!.GetValue<string>(), result.Error!.Message, StringComparison.Ordinal);
         }
     }

@@ -62,9 +62,9 @@ public sealed partial class EnginePublishedExecuteTests
 {
     [Theory]
     [InlineData(false, true, 1, "requires atomic admission")]
-    [InlineData(true, false, 2, "One to four local owners")]
-    [InlineData(true, true, 0, "One to four local owners")]
-    [InlineData(true, true, 5, "One to four local owners")]
+    [InlineData(true, false, 2, "One to eight local owners")]
+    [InlineData(true, true, 0, "One to eight local owners")]
+    [InlineData(true, true, 9, "One to eight local owners")]
     public void Atomic_first_turn_settings_are_refused_at_composition(bool admission, bool firstTurn, int owners, string reason)
     {
         var refused = Assert.Throws<InvalidOperationException>(() => new WorkflowsRuntimeHostingFeature

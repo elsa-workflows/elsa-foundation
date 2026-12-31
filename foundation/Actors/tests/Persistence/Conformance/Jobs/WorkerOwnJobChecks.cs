@@ -17,7 +17,7 @@ public static partial class WorkerStagedWakeChecks
         var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key);
         var errors = new ConcurrentQueue<Exception>();
         var lookupHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var pump = new JobWorkers([Tenant], stateForActorType: null, FindAsync, jobsPerHost: 1, jobsPerWorkflow: 1);
+        var pump = new JobWorkers([Tenant], stateForActorType: "with-state", FindAsync, jobsPerHost: 1, jobsPerWorkflow: 1);
         var loop = pump.RunAsync(store, adapter, store.AcceptAsync, 8, store.Owns, () => stop.IsCancellationRequested,
             errors.Enqueue, TimeSpan.FromMinutes(1), token);
         var starter = pump.OwnJobs;
@@ -27,20 +27,28 @@ public static partial class WorkerStagedWakeChecks
 
             starter.Withdraw(await ReserveAsync("withdrawn"));
 
-            starter.Start(await ReserveAsync("c"));
+            starter.Start(await ReserveAsync("c"), null);
             await store.AppliedC.Task.WaitAsync(token);
             Check(actor.Entries == 1 && store.Reads(1) == 0 && store.Returned.IsEmpty, "an own job runs once without a search for it");
 
-            starter.Start(await ReserveAsync("given-elsewhere"));
+            var told = await ReserveAsync("told");
+            starter.Start(told, store.Started(told, Model));
+            var withState = await ReserveAsync("told-without-state");
+            starter.Start(withState, store.Started(withState, "with-state"));
+
+            var elsewhere = await ReserveAsync("given-elsewhere");
+            Check(actor.Entries == 3 && store.StartedReads.ToArray() is ["c", "told-without-state"],
+                "a job that the commit reported runs without a read, unless its code needs the state of the workflow");
+            starter.Start(elsewhere, null);
             var next = await ReserveAsync("unreadable");
             Check(store.Returned.IsEmpty, "a job that the commit did not give to the host is not given back");
 
-            starter.Start(next);
-            starter.Start(await ReserveAsync("broken-lookup"));
-            starter.Start(await ReserveAsync("held-lookup"));
+            starter.Start(next, null);
+            starter.Start(await ReserveAsync("broken-lookup"), null);
+            starter.Start(await ReserveAsync("held-lookup"), null);
             await lookupHeld.Task.WaitAsync(token);
             Check(await pump.DrainAsync(TimeSpan.FromSeconds(5), token) == 0, "a closing host does not wait for the lookup of a job");
-            Check(actor.Entries == 1 && store.Returned.ToArray() is ["unreadable", "broken-lookup", "held-lookup"] && errors.Count == 2,
+            Check(actor.Entries == 3 && store.Returned.ToArray() is ["unreadable", "broken-lookup", "held-lookup"] && errors.Count == 2,
                 "a job whose code did not run is given back without a counted attempt");
         }
         finally

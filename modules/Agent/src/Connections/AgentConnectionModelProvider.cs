@@ -1,13 +1,12 @@
 using System.Net;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Elsa.Agent.Core;
+using Elsa.Agent.Core.ModelClients;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Resolution;
-using Elsa.Connections.Core.Types;
 using Elsa.Persistence.Core.Contracts;
+using Elsa.Serialization.Core;
 using Microsoft.Extensions.AI;
 
 namespace Elsa.Agent.Connections;
@@ -72,14 +71,14 @@ public abstract class AgentConnectionModelProvider(
         if (profile.Capabilities.Fingerprint != request.Descriptor.CapabilitiesFingerprint || !profile.Capabilities.SupportsJsonSchema ||
             request.Descriptor.Limits.MaximumOutputTokens is { } tokens && tokens > profile.Capabilities.MaximumOutputTokens ||
             !AgentProviderSchema.Supports(request.Descriptor.ResultSchema))
-            throw Unavailable();
-        var settings = ReadSettings(request.Descriptor.Settings);
-        if (settings is not null && !profile.TemperatureSupported) throw Unavailable();
+            throw AgentConnectionProfile.Unavailable();
+        var temperature = AgentModelSettings.ReadTemperature(request.Descriptor.Settings);
+        if (temperature is not null && !profile.TemperatureSupported) throw AgentConnectionProfile.Unavailable();
         // Resolve credential material only after every authority, metadata and schema check succeeds.
         var key = await connection.GetSensitiveAsync(HttpConnectionSecretFields.ApiKey, cancellationToken);
-        CheckCredential(key);
+        AgentConnectionProfile.CheckCredential(key);
         var version = connection.Version;
-        var http = new HttpClient(new ModelRequestGuard(profile.Endpoint, connection.Hosts,
+        var http = new HttpClient(new AgentModelRequestGuard(profile.Endpoint, connection.Hosts,
             async ct =>
             {
                 if (request.DispatchAuthority is { } authority)
@@ -95,7 +94,7 @@ public abstract class AgentConnectionModelProvider(
         {
             return new(CreateClient(profile.Endpoint, model.ModelId, key, http), new ChatOptions
             {
-                Temperature = settings,
+                Temperature = temperature,
                 MaxOutputTokens = profile.Capabilities.MaximumOutputTokens
             }, profile.Capabilities.Fingerprint, version, new OwnedHttpClient(http))
             { EnforcesDispatchAuthority = SupportsPhysicalRequestReservations && request.DispatchAuthority is not null, SupportsStreaming = SupportsStreaming };
@@ -107,10 +106,10 @@ public abstract class AgentConnectionModelProvider(
     {
         await using var current = await ResolveAsync(model, invocation, cancellationToken);
         var profile = Read(current, model);
-        if (profile.IncarnationId != incarnationId || current.Version != version || profile.Capabilities.Fingerprint != fingerprint) throw Unavailable();
+        if (profile.IncarnationId != incarnationId || current.Version != version || profile.Capabilities.Fingerprint != fingerprint) throw AgentConnectionProfile.Unavailable();
         var currentCredential = await current.GetSensitiveAsync(HttpConnectionSecretFields.ApiKey, cancellationToken);
-        CheckCredential(currentCredential);
-        if (currentCredential != credential) throw Unavailable();
+        AgentConnectionProfile.CheckCredential(currentCredential);
+        if (currentCredential != credential) throw AgentConnectionProfile.Unavailable();
     }
 
     private async ValueTask<IResolvedConnection> ResolveAsync(AgentModelReference model, AgentInvocationIdentity? invocation, CancellationToken cancellationToken)
@@ -120,14 +119,14 @@ public abstract class AgentConnectionModelProvider(
         if (invocation is not null)
         {
             context.EnsureTenantScope(invocation.TenantId);
-            if (!StringComparer.Ordinal.Equals(invocation.PersistencePartition, scope.Value)) throw Unavailable();
+            if (!StringComparer.Ordinal.Equals(invocation.PersistencePartition, scope.Value)) throw AgentConnectionProfile.Unavailable();
         }
-        if (model.ProviderKey != ProviderKey || string.IsNullOrWhiteSpace(model.ModelId)) throw Unavailable();
+        if (model.ProviderKey != ProviderKey || string.IsNullOrWhiteSpace(model.ModelId)) throw AgentConnectionProfile.Unavailable();
         var connection = await resolver.ResolveAsync(new() { TenantId = scope.Value, Name = model.ConnectionName, RequiredType = ConnectionTypeName }, cancellationToken);
         if (!StringComparer.Ordinal.Equals(connection.TenantId, scope.Value))
         {
             await connection.DisposeAsync();
-            throw Unavailable();
+            throw AgentConnectionProfile.Unavailable();
         }
         return connection;
     }
@@ -137,61 +136,15 @@ public abstract class AgentConnectionModelProvider(
         var configuration = AgentConnectionProfile.Read(connection, ConnectionTypeName, model);
         // Serialize framed values rather than concatenate delimiters. The operational incarnation
         // and revision bind each lease separately, so re-created support metadata can be republished.
-        var fingerprint = Elsa.Serialization.Core.JsonHashInput.Hash(new object[]
+        var fingerprint = JsonHashInput.Hash(new object[]
         {
             ProviderKey, ProtocolProfile, AgentProviderSchema.Profile, configuration.Endpoint.AbsoluteUri,
             configuration.ModelId, configuration.MaximumOutputTokens, configuration.StructuredResults, configuration.TemperatureSupported,
             connection.Hosts.Kind, connection.Hosts.Hosts.Order(StringComparer.Ordinal).ToArray()
         }).ToUpperInvariant();
-        return new(configuration.Endpoint, new(fingerprint, configuration.TemperatureSupported ? SettingsSchema : EmptySettingsSchema,
+        return new(configuration.Endpoint, new(fingerprint, configuration.TemperatureSupported ? AgentModelSettings.Schema : AgentModelSettings.EmptySchema,
             configuration.StructuredResults, configuration.MaximumOutputTokens), configuration.TemperatureSupported, configuration.IncarnationId);
     }
 
-    private static float? ReadSettings(JsonElement settings)
-    {
-        if (settings.ValueKind != JsonValueKind.Object) throw Unavailable();
-        float? temperature = null;
-        var count = 0;
-        foreach (var property in settings.EnumerateObject())
-        {
-            if (++count > 1 || property.Name != "temperature" || !property.Value.TryGetSingle(out var value) || !float.IsFinite(value) || value is < 0 or > 1) throw Unavailable();
-            temperature = value;
-        }
-        return temperature;
-    }
-
-    private static void CheckCredential(SensitiveValue key)
-    {
-        if (key.IsEmpty || key.Reveal().Any(x => x < ' ' || x > '~')) throw Unavailable();
-    }
-
-    private static readonly JsonElement SettingsSchema = JsonSerializer.SerializeToElement(new
-    {
-        type = "object", additionalProperties = false,
-        properties = new { temperature = new { type = "number", minimum = 0, maximum = 1 } }
-    }, Elsa.Serialization.Core.JsonBaseline.Options);
-    private static readonly JsonElement EmptySettingsSchema = JsonSerializer.SerializeToElement(new { type = "object", additionalProperties = false, properties = new { } }, Elsa.Serialization.Core.JsonBaseline.Options);
-    private static InvalidOperationException Unavailable() => new("The model connection does not satisfy the authorized agent profile.");
     private sealed record Profile(Uri Endpoint, AgentModelCapabilities Capabilities, bool TemperatureSupported, string IncarnationId);
-    private sealed class OwnedHttpClient(HttpClient client) : IAsyncDisposable
-    {
-        public ValueTask DisposeAsync() { client.Dispose(); return ValueTask.CompletedTask; }
-    }
-
-    private sealed class ModelRequestGuard(Uri endpoint, AllowedHostsPolicy hosts, Func<CancellationToken, ValueTask> authorize, HttpMessageHandler inner) : DelegatingHandler(inner)
-    {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var uri = request.RequestUri;
-            if (uri is null || uri.Scheme != endpoint.Scheme || uri.IdnHost != endpoint.IdnHost || uri.Port != endpoint.Port ||
-                !hosts.Allows(uri) || uri.UserInfo.Length != 0 || request.Method != HttpMethod.Post)
-                throw Unavailable();
-            request.Version = HttpVersion.Version11;
-            request.VersionPolicy = HttpVersionPolicy.RequestVersionExact;
-            request.Headers.ExpectContinue = false;
-            await authorize(cancellationToken);
-            return await base.SendAsync(request, cancellationToken);
-        }
-    }
 }

@@ -1,12 +1,12 @@
 # Dashboard authoring with assistant extension points
 
-`DashboardAssistantFeature` (`StudioDashboardAssistant`) composes one model-agnostic `IDashboardAuthoringService` over the existing assistant context/session/streaming/tool services. It depends on Assistant API and native Dashboard API support. The [module guide](README.md) describes disclosure and composition; [the assistant's catalog](../Core/EXTENSION_POINTS.md) owns generic contracts and event semantics.
+`DashboardAssistantFeature` (`StudioDashboardAssistant`) composes one model-agnostic `IDashboardAuthoringService` over the existing assistant context/session/streaming/tool services. Only the shell feature depends on the Assistant and Dashboard APIs. The [plain DI path](README.md#embedding) uses the same service and contributions without HTTP. The [module guide](README.md) describes disclosure and composition; [the assistant's catalog](../Core/EXTENSION_POINTS.md) owns generic contracts and event semantics.
 
 ## Owned replacement
 
 | Contract / layer | Default / registration | Consumer and replacement boundary |
 | --- | --- | --- |
-| `IDashboardAuthoringService`, Dashboard Core | Internal `AssistantDashboardAuthoringService`, scoped `TryAddScoped`; exactly one enforced at shell initialization | Native authoring prepares current canonical-viewer draft/declarations and streams through the installed assistant provider. A replacement owns the same current-access, exact target/editor/revision, bounded disclosure and explicit native preview boundary. No SDK/credential types enter Core. |
+| `IDashboardAuthoringService`, Dashboard Core | Internal `AssistantDashboardAuthoringService`, scoped default. Select with `UseDashboardAuthoringService<T>()`. The shell checks for exactly one at initialization | Native authoring prepares current canonical-viewer draft/declarations and streams through the installed assistant provider. A replacement owns the same current-access, exact target/editor/revision, bounded disclosure and explicit native preview boundary. No SDK/credential types enter Core. |
 
 ## Cross-domain contributions
 

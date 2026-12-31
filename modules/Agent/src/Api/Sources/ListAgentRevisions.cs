@@ -1,4 +1,4 @@
-using Elsa.Agent.Core;
+using Elsa.Agent.Core.Sources;
 using Elsa.Foundation.Identity.Authorization;
 using MinimalEndpoints;
 
@@ -11,6 +11,7 @@ internal sealed record AgentSourceAllHistory(string AgentId, int Skip = 0, int T
 internal sealed class ListAgentRevisions(IAgentSourceReader sources) : ApiEndpoint<AgentSourceAllHistory, AgentRevisionPage>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "AgentSourceRevisionsList";
+
     public override Task<AgentRevisionPage> HandleAsync(AgentSourceAllHistory request, CancellationToken cancellationToken) =>
         sources.SourceHistoryAsync(request.AgentId, request.Skip, request.Take, cancellationToken);
 }

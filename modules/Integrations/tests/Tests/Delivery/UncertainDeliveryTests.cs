@@ -120,11 +120,11 @@ public sealed class UncertainDeliveryTests
         protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
         {
             var delivery = new DeliveryTracker();
-            return DeliverAsync(context, IfUncertain, delivery, async token =>
+            return delivery.DeliverAsync(context, IfUncertain, async cancellationToken =>
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, "https://example.com/notes");
-                using var response = await delivery.SendAsync(Client ?? CreateHttpClient(), request, token);
-                return Complete(await response.EnsureSuccessStatusCode().Content.ReadAsStringAsync(token));
+                using var response = await delivery.SendAsync(Client ?? CreateHttpClient(), request, cancellationToken);
+                return Complete(await response.EnsureSuccessStatusCode().Content.ReadAsStringAsync(cancellationToken));
             }, AnswerTimeout);
         }
     }

@@ -322,27 +322,27 @@ Elsa.Connections.Core.OAuth.OAuthCallbackResponse.Status.init -> void
 Elsa.Connections.Core.OAuth.OAuthCallbackResponse.StatusCode.get -> int
 Elsa.Connections.Core.OAuth.OAuthCallbackResponse.StatusCode.init -> void
 Elsa.Connections.Core.OAuth.OAuthGrantFields
-Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities
-Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.<Clone>$() -> Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities!
-Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.ConnectionRepositoryCapabilities(string! Provider, bool IsDurable) -> void
-Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.Deconstruct(out string! Provider, out bool IsDurable) -> void
-Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.Equals(Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities? other) -> bool
-Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.IsDurable.get -> bool
-Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.IsDurable.init -> void
-Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.Provider.get -> string!
-Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.Provider.init -> void
+Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities
+Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities.<Clone>$() -> Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities!
+Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities.ConnectionStoreCapabilities(string! Provider, bool IsDurable) -> void
+Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities.Deconstruct(out string! Provider, out bool IsDurable) -> void
+Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities.Equals(Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities? other) -> bool
+Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities.IsDurable.get -> bool
+Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities.IsDurable.init -> void
+Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities.Provider.get -> string!
+Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities.Provider.init -> void
 Elsa.Connections.Core.Persistence.ConnectionStoreException
 Elsa.Connections.Core.Persistence.ConnectionStoreException.ConnectionName.get -> string!
 Elsa.Connections.Core.Persistence.ConnectionStoreException.ConnectionStoreException(string! connectionName, string! message, System.Exception! innerException) -> void
-Elsa.Connections.Core.Persistence.IConnectionRepository
-Elsa.Connections.Core.Persistence.IConnectionRepository.DeleteAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
-Elsa.Connections.Core.Persistence.IConnectionRepository.DeleteAsync(string! tenantId, string! name, int expectedVersion, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
-Elsa.Connections.Core.Persistence.IConnectionRepository.FindAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.ConnectionDocument?>
-Elsa.Connections.Core.Persistence.IConnectionRepository.GetCapabilitiesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities!>
-Elsa.Connections.Core.Persistence.IConnectionRepository.IsSecretReferencedAsync(string! tenantId, string! secretName, string? excludedConnectionName = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
-Elsa.Connections.Core.Persistence.IConnectionRepository.ListAsync(string! tenantId, Elsa.Connections.Core.Management.ConnectionQuery? query = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Connections.Core.ConnectionDocument!>!>
-Elsa.Connections.Core.Persistence.IConnectionRepository.SaveAsync(Elsa.Connections.Core.ConnectionDocument! document, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Connections.Core.Persistence.IConnectionRepository.TryAddAsync(Elsa.Connections.Core.ConnectionDocument! document, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Connections.Core.Persistence.IConnectionStore
+Elsa.Connections.Core.Persistence.IConnectionStore.DeleteAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Connections.Core.Persistence.IConnectionStore.DeleteAsync(string! tenantId, string! name, int expectedVersion, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Connections.Core.Persistence.IConnectionStore.FindAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.ConnectionDocument?>
+Elsa.Connections.Core.Persistence.IConnectionStore.GetCapabilitiesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities!>
+Elsa.Connections.Core.Persistence.IConnectionStore.IsSecretReferencedAsync(string! tenantId, string! secretName, string? excludedConnectionName = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Connections.Core.Persistence.IConnectionStore.ListAsync(string! tenantId, Elsa.Connections.Core.Management.ConnectionQuery? query = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Connections.Core.ConnectionDocument!>!>
+Elsa.Connections.Core.Persistence.IConnectionStore.SaveAsync(Elsa.Connections.Core.ConnectionDocument! document, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Connections.Core.Persistence.IConnectionStore.TryAddAsync(Elsa.Connections.Core.ConnectionDocument! document, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Connections.Core.Resolution.ConnectionResolveRequest
 Elsa.Connections.Core.Resolution.ConnectionResolveRequest.AllowNeedsAuthorization.get -> bool
 Elsa.Connections.Core.Resolution.ConnectionResolveRequest.AllowNeedsAuthorization.init -> void
@@ -515,9 +515,9 @@ override Elsa.Connections.Core.OAuth.OAuthCallbackRequest.ToString() -> string!
 override Elsa.Connections.Core.OAuth.OAuthCallbackResponse.Equals(object? obj) -> bool
 override Elsa.Connections.Core.OAuth.OAuthCallbackResponse.GetHashCode() -> int
 override Elsa.Connections.Core.OAuth.OAuthCallbackResponse.ToString() -> string!
-override Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.Equals(object? obj) -> bool
-override Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.GetHashCode() -> int
-override Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.ToString() -> string!
+override Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities.Equals(object? obj) -> bool
+override Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities.GetHashCode() -> int
+override Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities.ToString() -> string!
 override Elsa.Connections.Core.SensitiveValue.Equals(object? obj) -> bool
 override Elsa.Connections.Core.SensitiveValue.GetHashCode() -> int
 override Elsa.Connections.Core.SensitiveValue.ToString() -> string!
@@ -552,8 +552,8 @@ static Elsa.Connections.Core.OAuth.OAuthCallbackRequest.operator !=(Elsa.Connect
 static Elsa.Connections.Core.OAuth.OAuthCallbackRequest.operator ==(Elsa.Connections.Core.OAuth.OAuthCallbackRequest? left, Elsa.Connections.Core.OAuth.OAuthCallbackRequest? right) -> bool
 static Elsa.Connections.Core.OAuth.OAuthCallbackResponse.operator !=(Elsa.Connections.Core.OAuth.OAuthCallbackResponse? left, Elsa.Connections.Core.OAuth.OAuthCallbackResponse? right) -> bool
 static Elsa.Connections.Core.OAuth.OAuthCallbackResponse.operator ==(Elsa.Connections.Core.OAuth.OAuthCallbackResponse? left, Elsa.Connections.Core.OAuth.OAuthCallbackResponse? right) -> bool
-static Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.operator !=(Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities? left, Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities? right) -> bool
-static Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.operator ==(Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities? left, Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities? right) -> bool
+static Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities.operator !=(Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities? left, Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities? right) -> bool
+static Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities.operator ==(Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities? left, Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities? right) -> bool
 static Elsa.Connections.Core.SensitiveValue.operator !=(Elsa.Connections.Core.SensitiveValue left, Elsa.Connections.Core.SensitiveValue right) -> bool
 static Elsa.Connections.Core.SensitiveValue.operator ==(Elsa.Connections.Core.SensitiveValue left, Elsa.Connections.Core.SensitiveValue right) -> bool
 static Elsa.Connections.Core.Types.AllowedHostsPolicy.Any.get -> Elsa.Connections.Core.Types.AllowedHostsPolicy!

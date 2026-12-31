@@ -2,6 +2,8 @@ using System.Text.Json;
 using Elsa.Agent.Anthropic;
 using Elsa.Agent.AzureOpenAI;
 using Elsa.Agent.Core;
+using Elsa.Agent.Core.ModelClients;
+using Elsa.Agent.Design;
 using Elsa.Agent.OpenAI;
 using Elsa.Agent.Connections;
 using Elsa.Connections.Core;

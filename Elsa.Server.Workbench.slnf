@@ -171,6 +171,7 @@
       "modules/Secrets/src/Persistence/EntityFrameworkCore/Elsa.Secrets.Persistence.EntityFrameworkCore.csproj",
       "modules/Secrets/src/Workflows/Elsa.Secrets.Workflows.csproj",
       "modules/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj",
+      "modules/Workflows.Dashboard/src/Core/Elsa.Workflows.Dashboard.Core.csproj",
       "modules/Workflows.Dashboard/src/Persistence/EntityFrameworkCore/Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.csproj",
       "modules/Workflows.Dashboard/src/Retained/Elsa.Workflows.Dashboard.Retained.csproj",
       "modules/Workflows/src/Design/Api/Elsa.Workflows.Design.Api.csproj",
