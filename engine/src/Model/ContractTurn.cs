@@ -115,6 +115,13 @@ internal sealed class ContractTurn(Models.ITurn turn, bool structuralJournal = f
                 Details = warning.Details is { Count: > 0 } details ? new SortedDictionary<string, string>(details.ToDictionary(), StringComparer.Ordinal) : null
             });
     }
+    public void RecordRetry(Frame source, string successor, string reason)
+    {
+        if (structuralJournal)
+            turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Retried, StepTime, source.Id, source.Node, source.Parent) with
+                { Successor = successor, Reason = reason });
+        else Record($"retry:{source.Id}:{successor}");
+    }
     public void SetStatus(ActorCore.ActorStatus status, string? subStatus, JsonNode? output) => turn.SetStatus(status, subStatus, output);
     public void SetChildNoticeMetadata(string metadata) => turn.SetChildNoticeMetadata(metadata);
     public void RecordOutput(JsonNode output) => turn.RecordOutput(output);

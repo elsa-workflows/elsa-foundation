@@ -35,6 +35,7 @@ namespace Elsa.Activities.Primitives.Activities;
 [RefusesSecretBinding(nameof(CanStartWorkflow), SecretBindingRefusalReason.FixedAtPublish)]
 [Activity(ActivityType, Icon = "Bell")]
 [TriggerActivity]
+[ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class Event : StatefulActivity<EventResult, EventWaitState, EventReceived>
 {
     /// <summary>The stable activity type key the trigger extractor's provider matches on.</summary>

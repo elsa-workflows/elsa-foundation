@@ -377,9 +377,8 @@ internal sealed partial class ActorAdapter
                     outcome.SavesOnlyFault = true;
                 }
 
-                // A start that must commit with its first turn is durable work: it never waits in memory. A turn of
-                // such a start that did not end is sealed. The store commits it with its timer when it waits on one
-                // timer of its own, and refuses it otherwise, so durable admission takes it.
+                // A start that must commit with its first turn is durable work: it never waits in memory. The store commits
+                // the turn with everything that it waits for.
                 if (_contributions is null && !ended && _input.Spec?.RequiresInlineCommit != true && outcome.Held.Count == 0 && _turn.CanWaitInMemory(until) &&
                     (_roots?.SupportsInlineStarts != true || _turn.CanKeepInlineMailbox()))
                 {

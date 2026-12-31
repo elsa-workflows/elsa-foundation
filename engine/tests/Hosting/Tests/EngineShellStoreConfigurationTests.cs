@@ -49,6 +49,7 @@ public sealed class EngineShellStoreConfigurationTests
     /// <summary>The refusals also show that a shell's configuration reaches these settings.</summary>
     [Theory]
     [InlineData("JobAttempts", "0", "Set JobAttempts, and MaxAttempts under Jobs")]
+    [InlineData("LostJobAttempts", "0", "Set LostJobAttempts to 1 or more")]
     [InlineData("Jobs:Acme.SendInvoice:MaxAttempts", "0", "Set JobAttempts, and MaxAttempts under Jobs")]
     [InlineData("Jobs:Acme.SendInvoice:FirstDelay", "-00:00:01", "Set JobAttempts, and MaxAttempts under Jobs")]
     [InlineData("Jobs:Acme.SendInvoice:Pool", "e mail", "Name at least one pool in JobPools")]

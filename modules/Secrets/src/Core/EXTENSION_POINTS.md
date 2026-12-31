@@ -1,18 +1,30 @@
 # Secrets Core Extension Points
 
-The Secrets core package defines the contracts used by the runtime, API, Studio module, and persistence adapters.
+Use `services.AddSecretsCore()` from `Elsa.Secrets.Core.Management` for storage and runtime resolution in an embedded host.
+Resolve `ISecretValueResolver` and `ISecretNameValidator` inside a scope. Add a scoped `ISecretCaller` to identify the actor for auditing.
+Without a caller, a background read has no actor. The registration adds no HTTP endpoints, shell features or management service.
+
+Each host shares its in-memory records across scopes and builds its store, type and scope catalogs once.
+Store and type providers must be safe for concurrent calls and independent of request services.
+The encrypted store shares its host’s validated key ring and protector. The default audit sink warns once per host.
+
+Use `services.UseSecretValueResolver<MyResolver>()` once to select a scoped replacement. It can run before or after feature registration.
+Use `SecretInventoryScope.GetFilterAsync` after authorizing a tenant read and apply the result before counting or paging.
+If the host cannot supply a required filter, the call throws `SecretInventoryUnavailableException`.
 
 ## Contracts
 
 - `ISecretManager`: what other modules may do with a secret: create, find, rotate and delete. The other operations are HTTP only. Lifecycle only — runtime value resolution lives on `ISecretValueResolver` (the W18 store-vs-resolver split), so the two are separately overridable.
-- `ISecretValueResolver`: runtime boundary for resolving a `SecretReference` into a value at point of use. A replacement that shares these stores can use `SecretLifecyclePolicy` from `Elsa.Secrets` for the revoked, retired, expired, type and scope checks, and `Secret.ToMetadata(now)` for the result. Use the same instant for expiry and metadata.
-- `ISecretNameVisibility` supplies a name filter for the current reader and tenant. Register one scoped policy when a resource handler can hide individual names. Startup rejects multiple policies. Without a policy, startup identifies the handler, list and picker refuse browsing, and Attention reports the contribution as unavailable. A filter never grants the tenant read permission.
+- `ISecretValueResolver` resolves a `SecretReference` at the point of use. A replacement using the same stores can call `SecretLifecyclePolicy` in `Elsa.Secrets.Core.Resolution` to check revocation, retirement, expiry, type and scope. Pass the same instant to the expiry check and `Secret.ToMetadata(now)`.
+- `ISecretNameVisibility` filters names for the current reader and tenant. Register one scoped policy when a resource handler can hide names. Resolving `SecretInventoryScope` rejects multiple policies. The full module reports a missing policy by handler name at startup. Without a required policy, list and picker refuse browsing and Attention reports the contribution as unavailable. A filter never grants read permission.
 - `SecretNameFilter.Only` selects names and `SecretNameFilter.Except` removes them. An empty selection includes nothing. An empty exclusion removes nothing. Both accept up to `SecretNameFilter.MaximumNames` (1,000) names, independently of the 64-value facet limit. Replacement record stores must apply `request.Names` before search limits, counts and paging. In-memory implementations can use `request.Names.Matches`. The caller rejects rows outside the scope and totals larger than an explicit selection. Only the store can compute the correct total across all pages.
 - `ISecretRecordStore`: metadata and version persistence boundary. The default implementation is in-memory; persistence packages can replace it. A name is unique only among secrets that are not deleted: a soft delete frees it, the deleted secret stays stored with its versions, and a secret created under the name afterwards is a new secret with its own id and versions. Lookups by name return the secret holding the name, or a deleted one only when none does. A replacement must keep these semantics; the interface documents them per method.
+- `ISecretStoreRegistry` provides the registered stores to consumers including the OAuth integration. A host that supplies a registry must resolve the same descriptor names for administration, token storage and retrieval. Register individual `ISecretStore` implementations to add providers.
 - `ISecretStore`: storage provider for a version payload. Built-ins are encrypted local storage and host configuration lookup, and both keep the payload inside the version. A store that keeps payloads elsewhere must key them by `Secret.Id`, not by name: a deleted secret's name can be taken by a new secret, which must never read the old one's values. Connection-owned field secrets and OAuth grant and PKCE secrets write to the store named by `WritableSecretStoreOptions.DefaultWritableStoreName` (`Elsa:Secrets:DefaultWritableStoreName`), which defaults to `encrypted`. A host-provided store is selected by that name, not by reusing `encrypted`.
-- `ISecretKeyRing`: resolves the active encryption key and any additional decryption keys by key id, enabling master-key rotation without data loss. The default derives its ring from `SecretsOptions` (legacy `EncryptionKey` plus an optional `Keys`/`ActiveKeyId` set) and validates key ids eagerly at startup. See [`docs/secrets-key-rotation.md`](../../../../docs/secrets-key-rotation.md).
+- `ISecretKeyRing` resolves the active key and previous keys by ID. The default ring reads `SecretsOptions` and validates key IDs when the host first resolves the ring. See [key rotation](../../../../docs/secrets-key-rotation.md) for `EncryptionKey`, `Keys` and `ActiveKeyId`.
+- `SecretTypeRegistry` lists and resolves the contributed type providers.
 - `ISecretTypeProvider`: descriptor and validation provider for secret types.
-- `ISecretScopeRegistry`: read-only catalogue of scope suggestions from the active module composition. Its `List()` result is static metadata, not an allowlist or an inventory of stored Secrets.
+- `SecretScopeRegistry`: read-only catalogue of scope suggestions from the active module composition. Its `List()` result is static metadata, not an allowlist or an inventory of stored Secrets.
 - `ISecretScopeProvider`: static provider of advisory scope suggestions. Suggestions appear in the tenant-independent `/secrets/descriptors` metadata response; they do not constrain stored scopes, runtime resolution, or authorization.
 - `ISecretAuditSink`: audit event sink. The default sink logs each audit record and warns once when auditing is left unconfigured; hosts can replace it (including with the opt-out `NullSecretAuditSink`).
 

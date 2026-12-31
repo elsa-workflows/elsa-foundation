@@ -154,9 +154,25 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
     /// The start itself is not Ephemeral: the outcome is Committed, Refused, Unavailable (nothing ran) or Unknown.
     /// </summary>
     public ValueTask<InlineStartOutcome> StartCommittedAsync(string operationId, ActorCore.StartSpec start, object material,
+        CancellationToken token) => StartCommittedAsync(operationId, InlineStartRules.OneWayOperationDigest(operationId), start, material, token);
+
+    /// <summary>As <see cref="StartCommittedAsync"/>, for a message that otherwise starts the run through the ingress.</summary>
+    /// <param name="messageId">The id of that message. Whichever way takes it first, the other one recognises it.</param>
+    public ValueTask<InlineStartOutcome> StartCommittedMessageAsync(string messageId, ActorCore.StartSpec start, object material,
+        CancellationToken token) => StartCommittedAsync(messageId, FoundationRootCreator.OperationDigest(messageId), start, material, token);
+
+    private ValueTask<InlineStartOutcome> StartCommittedAsync(string operationId, string receipt, ActorCore.StartSpec start, object material,
         CancellationToken token) => AtomicPrimaryProtection is not null && !start.Ephemeral
-        ? StartCoreAsync(scope, operationId, start with { Ephemeral = true }, material, null, token, requiresCommit: true)
+        ? StartCoreAsync(scope, operationId, start with { Ephemeral = true }, material, null, token, receipt)
         : ValueTask.FromResult(new InlineStartOutcome(InlineStartDisposition.Refused));
+
+    /// <summary>As <see cref="StartCommittedMessageAsync"/>, and holds the caller until the run's first response or its end.</summary>
+    /// <remarks>The response leaves after the commit that has it. Without a reply, the start outcome tells what became of the run.</remarks>
+    public ValueTask<InlineHeldStartOutcome> StartCommittedHeldAsync(string messageId, ActorCore.StartSpec start, object material,
+        long deadline, CancellationToken token) => AtomicPrimaryProtection is not null && !start.Ephemeral
+        ? StartHeldCoreAsync(scope, messageId, start with { Ephemeral = true }, material, deadline, null, ValueTask.FromResult, token,
+            FoundationRootCreator.OperationDigest(messageId))
+        : ValueTask.FromResult(new InlineHeldStartOutcome(new(InlineStartDisposition.Refused), null));
 
     /// <summary>Offers an exact start and its trusted local material to the additional scope bound at composition.</summary>
     /// <remarks>Settlement of an accepted owner receipt continues when the caller stops waiting.</remarks>
@@ -189,7 +205,8 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
 
     private async ValueTask<InlineHeldStartOutcome> StartHeldCoreAsync(ActorCore.BoundScope? selectedScope, string operationId,
         ActorCore.StartSpec start, object material, long deadline, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle,
-        Func<InlineStartOutcome, ValueTask<InlineStartOutcome>> settleUnqueued, CancellationToken token)
+        Func<InlineStartOutcome, ValueTask<InlineStartOutcome>> settleUnqueued, CancellationToken token,
+        string? commitReceipt = null)
     {
         HeldRootRequests? replies;
         lock (_gate) replies = _owners.FirstOrDefault()?.Replies;
@@ -246,7 +263,7 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
         Task<ActorCore.Reply?> IssueAsync(HeldRootRequest caller, CancellationToken budget)
         {
             enteredIssue = true;
-            offer = Offer(held, operationId, start, material, settle, budget, caller);
+            offer = Offer(held, operationId, start, material, settle, budget, caller, commitReceipt);
             issued = true;
             if (offer is { Accepted: { } accepted, Receipt: { } receipt }) _ = WatchUnansweredAsync(accepted.Result, receipt);
             return Task.FromResult<ActorCore.Reply?>(offer.Accepted is null ? new(null, null, Error: "not admitted") : null);
@@ -263,9 +280,9 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
 
     private async ValueTask<InlineStartOutcome> StartCoreAsync(ActorCore.BoundScope selectedScope, string operationId,
         ActorCore.StartSpec start, object material, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle, CancellationToken token,
-        bool requiresCommit = false)
+        string? commitReceipt = null)
     {
-        var offer = Offer(selectedScope, operationId, start, material, settle, token, requiresCommit: requiresCommit);
+        var offer = Offer(selectedScope, operationId, start, material, settle, token, commitReceipt: commitReceipt);
         if (offer.Receipt is not { } receipt)
         {
             // Before the queue accepts work, a cancelled caller still has a definite no-actor outcome.
@@ -288,7 +305,7 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
 
     private InlineOffer Offer(ActorCore.BoundScope selectedScope,
         string operationId, ActorCore.StartSpec start, object material, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle,
-        CancellationToken token, HeldRootRequest? held = null, bool requiresCommit = false)
+        CancellationToken token, HeldRootRequest? held = null, string? commitReceipt = null)
     {
         if (token.IsCancellationRequested) return new(new(InlineStartDisposition.Unavailable));
         if (start.Type != actorType || InlineStartRules.CreateInlineSpec(operationId, start) is not { } trusted || !validate(start, material))
@@ -296,7 +313,7 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
         lock (_gate)
         {
             if (token.IsCancellationRequested || _owners.Count == 0) return new(new(InlineStartDisposition.Unavailable));
-            if (requiresCommit && _owners.Count > 1)
+            if (commitReceipt is not null && _owners.Count > 1)
             {
                 var startAt = _nextCommitOwner;
                 _nextCommitOwner = (_nextCommitOwner + 1) % _owners.Count;
@@ -321,7 +338,7 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
                 return new(new(InlineStartDisposition.Unavailable)
                     { RefusalReason = admission.Reason, RetryAfter = admission.RetryAfter });
             }
-            if (owner.Store.QueueInlineRoot(owner.Worker, operationId, trusted with { InlineCommitOperation = requiresCommit ? InlineStartRules.OneWayOperationDigest(operationId) : null }, material, owner.Wake, selectedScope, held) is not { } admitted)
+            if (owner.Store.QueueInlineRoot(owner.Worker, operationId, trusted with { InlineCommitOperation = commitReceipt }, material, owner.Wake, selectedScope, held) is not { } admitted)
                 return new(new(InlineStartDisposition.Unavailable));
             // Queued authored work spends its start permit even if it finishes without a checkpoint.
             attempt.Committed();

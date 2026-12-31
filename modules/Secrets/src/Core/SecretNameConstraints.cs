@@ -22,11 +22,7 @@ public static class SecretNameConstraints
         if (name.Length > MaximumLength)
             throw new InvalidSecretException($"A secret name cannot exceed {MaximumLength} characters.");
 
-        if (name.Any(character => character is not (
-                >= 'a' and <= 'z' or
-                >= 'A' and <= 'Z' or
-                >= '0' and <= '9' or
-                '.' or '-' or '_' or ':')))
+        if (!HasValidCharacters(name))
         {
             throw new InvalidSecretException(
                 "A secret name must be trimmed and contain only letters, numbers, dot, dash, underscore, and colon.");
@@ -48,4 +44,7 @@ public static class SecretNameConstraints
             $"Secret name cannot exceed {Math.Max(available, 0)} characters in this tenant: a secret's tenant id, name " +
             $"and id together cannot exceed {MaximumKeyLength} characters, or the secret could not be deleted.");
     }
+
+    internal static bool HasValidCharacters(string name) =>
+        name.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-' or '_' or ':');
 }

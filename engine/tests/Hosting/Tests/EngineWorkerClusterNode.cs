@@ -53,7 +53,7 @@ internal static class EngineWorkerClusterNode
     /// <param name="ServicePool">The pool that the host sets for the jobs of <see cref="CallService"/> and <see cref="RequestServiceCall"/>.</param>
     /// <param name="EngineDatabase">Where the engine is, when it does not share the Runtime store's database. A path for SQLite.</param>
     internal sealed record Settings(string Name, string Database, int HostCapacity = 2, int? Owners = null,
-        string? Provider = null, string? EngineDatabase = null, int? JobAttempts = null, TimeSpan? ServiceRetryDelay = null,
+        string? Provider = null, string? EngineDatabase = null, int? JobAttempts = null, int? LostJobAttempts = null, TimeSpan? ServiceRetryDelay = null,
         string[]? Pools = null, string? ServicePool = null);
 
     internal static async Task<int> RunAsync(string settings)
@@ -126,6 +126,7 @@ internal static class EngineWorkerClusterNode
             },
             AtomicFirstTurnOwners = settings.Owners
         };
+        if (settings.LostJobAttempts is { } lost) hosting.LostJobAttempts = lost;
         hosting.ConfigureServices(services);
         engine.PostConfigureServices(services);
         api.PostConfigureServices(services);

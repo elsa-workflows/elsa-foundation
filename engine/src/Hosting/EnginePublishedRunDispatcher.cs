@@ -27,7 +27,7 @@ internal delegate ValueTask<InlineStartOutcome> StartPublishedInlineRun(string o
 /// <summary>Admits ordinary published Execute requests through the installed workflow engine.</summary>
 internal sealed class EnginePublishedRunDispatcher(IServiceScopeFactory scopes, EngineServing serving, PersistenceScope persistence,
     StartPublishedEngineRun start, StartPublishedInlineRun? inline = null, bool fencesPublicationAtAdmission = false,
-    StartPublishedInlineRun? durableInline = null, Func<Workflow, bool>? firstTurnEligible = null,
+    StartPublishedInlineRun? durableInline = null,
     EnginePublishedSourceCache? sourceCache = null) : IWorkflowStartDispatcher
 {
     public async ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(WorkflowExecutionStartDispatchRequest request,
@@ -106,17 +106,15 @@ internal sealed class EnginePublishedRunDispatcher(IServiceScopeFactory scopes, 
             var outcome = await inline(operationId, spec, published.Workflow, cancellationToken);
             return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
         }
-        if (durableInline is not null && mode == PersistenceMode.Balanced && published.Workflow.Recording is null &&
-            (firstTurnEligible ?? IsOwnerFirstBurst)(published.Workflow))
+        if (durableInline is not null && mode == PersistenceMode.Balanced && published.Workflow.CanRunBeforeRecord)
         {
             // The outer envelope selects execution on the local owner. The stamped workflow itself remains Balanced.
             var outcome = await durableInline(operationId, spec, published.Workflow, cancellationToken);
-            // Unavailable: nothing ran. Refused: nothing was recorded, although the burst may have run. An eligible
-            // burst has no external effect, so durable admission takes the same operation: it records the run, answers
-            // Duplicate from the receipt of an earlier attempt, or refuses for a reason of its own. A refusal that
-            // names an admission limit stays the answer: the node is shedding load, and a second route would undo that.
-            if (outcome.Disposition is not (InlineStartDisposition.Unavailable or InlineStartDisposition.Refused) ||
-                outcome is { Disposition: InlineStartDisposition.Refused, RefusalReason: not null })
+            // Unavailable: nothing ran. Refused: nothing was recorded, although the turn may have run. An eligible
+            // turn has no external effect, so durable admission takes the same operation: it records the run, answers
+            // Duplicate from the receipt of an earlier attempt, or refuses for a reason of its own. That also holds for an
+            // admission limit, because durable admission can still place the start with an owner that is not behind.
+            if (outcome.Disposition is not (InlineStartDisposition.Unavailable or InlineStartDisposition.Refused))
                 return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
         }
         var receipt = await start(operationId, spec, cancellationToken);
@@ -154,30 +152,6 @@ internal sealed class EnginePublishedRunDispatcher(IServiceScopeFactory scopes, 
         WorkflowExecutableReferenceRejectedException Rejected() => new(request.ArtifactId, requiredScope,
             WorkflowExecutableReferenceRejectionReason.NoLiveReference);
     }
-
-    private const int FirstBurstNodes = 32;
-    private const int FirstBurstLiteralLength = 4_096;
-
-    /// <summary>
-    /// Whether the first burst may run on the local owner before the run is recorded. Every activity declares
-    /// the effect-free or timer-only trait, can be replayed, runs in the foreground and has no credential references.
-    /// Every input is a short literal: the burst evaluates no expression, its only effect outside the workflow's state is a
-    /// timer of its own, and it can run a second time on durable admission without a difference anyone outside can
-    /// observe. It ends Finished, or it waits on a timer that commits with it. A burst that ends otherwise (a literal of
-    /// the wrong kind faults, two branches each wait on a timer) is not committed on the owner and durable admission
-    /// records it. Loops and anything that sends, calls out or waits on something else are not declared and stay out.
-    /// </summary>
-    internal static bool IsOwnerFirstBurst(Workflow workflow) =>
-        workflow.Nodes.Count is > 0 and <= FirstBurstNodes && workflow.Nodes.Values.All(node =>
-            node.CanRunBeforeRecord && node.Inputs.Values.All(IsShortLiteral));
-
-    private static bool IsShortLiteral(Binding binding) => binding is LiteralBinding { Value: var literal } && literal switch
-    {
-        null => true,
-        JsonValue value when value.TryGetValue<string>(out var text) => text.Length <= FirstBurstLiteralLength,
-        JsonValue value => value.ToJsonString().Length <= FirstBurstLiteralLength,
-        _ => false
-    };
 
     internal static WorkflowExecutionStartDispatchResult Result(string operationId, WorkflowExecutableIdentity material,
         WorkflowExecutableSourceProvenance source, Admission admission, DateTimeOffset recordedAt, string? refusal = null,

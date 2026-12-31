@@ -43,7 +43,7 @@ internal sealed class PacedCallsAudit(AuditEventPublisher audit, IHttpContextAcc
         var context = contexts.HttpContext!;
         var user = context.User;
         detail["RequestId"] = context.TraceIdentifier;
-        return audit.PublishAsync(AuditEventCategory.Operation, action, outcome,
+        return audit.PublishAsync(AuditEventCategory.WorkflowOperation, action, outcome,
             user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub") ?? "unidentified",
             target, user.FindFirstValue(IdentityClaimTypes.TenantId), detail);
     }

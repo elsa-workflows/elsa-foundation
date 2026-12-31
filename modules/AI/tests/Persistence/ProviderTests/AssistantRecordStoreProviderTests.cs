@@ -1,6 +1,4 @@
 using System.Security.Cryptography;
-using Elsa.Secrets.Core.Encryption;
-using Elsa.Secrets.Encryption;
 using Elsa.AI.Core;
 using Elsa.AI.Core.Audit;
 using Elsa.AI.Core.Policy;
@@ -11,6 +9,7 @@ using Elsa.AI.Persistence.EntityFrameworkCore;
 using Elsa.AI.Persistence.EntityFrameworkCore.Services;
 using Elsa.AI.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Secrets.Core.Encryption;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

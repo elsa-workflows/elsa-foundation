@@ -949,7 +949,7 @@ Elsa.Foundation.Identity.Core.Security.AuditEventCategory.Authentication = 0 -> 
 Elsa.Foundation.Identity.Core.Security.AuditEventCategory.CredentialLifecycle = 2 -> Elsa.Foundation.Identity.Core.Security.AuditEventCategory
 Elsa.Foundation.Identity.Core.Security.AuditEventCategory.DataAccess = 3 -> Elsa.Foundation.Identity.Core.Security.AuditEventCategory
 Elsa.Foundation.Identity.Core.Security.AuditEventCategory.IdentityChange = 1 -> Elsa.Foundation.Identity.Core.Security.AuditEventCategory
-Elsa.Foundation.Identity.Core.Security.AuditEventCategory.Operation = 4 -> Elsa.Foundation.Identity.Core.Security.AuditEventCategory
+Elsa.Foundation.Identity.Core.Security.AuditEventCategory.WorkflowOperation = 4 -> Elsa.Foundation.Identity.Core.Security.AuditEventCategory
 Elsa.Foundation.Identity.Core.Security.AuditEventOutcome
 Elsa.Foundation.Identity.Core.Security.AuditEventOutcome.Denied = 1 -> Elsa.Foundation.Identity.Core.Security.AuditEventOutcome
 Elsa.Foundation.Identity.Core.Security.AuditEventOutcome.Failure = 2 -> Elsa.Foundation.Identity.Core.Security.AuditEventOutcome

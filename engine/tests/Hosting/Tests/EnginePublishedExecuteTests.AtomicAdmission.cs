@@ -218,7 +218,7 @@ public sealed partial class EnginePublishedExecuteTests
 
     // A null foundation shares the Runtime store's connection; a null setting leaves it to the host's defaults (#6350).
     private static async Task<WebApplication> BuildAtomicHostAsync(string? foundation, string runtime, SlotLockEdge? edge, CancellationToken token,
-        bool? firstTurn = false, int? owners = 1, Func<Elsa.Workflows.Engine.Model.Workflow, bool>? eligible = null,
+        bool? firstTurn = false, int? owners = 1,
         Func<StartPublishedInlineRun, StartPublishedInlineRun>? inlineRoute = null, bool? atomicAdmission = true,
         bool cacheExecutables = false, bool? groupCommit = null, int? groupCommitInFlight = null,
         Action<IServiceCollection>? configureServices = null, Action<WorkflowsRuntimeHostingFeature>? configureHosting = null)
@@ -261,9 +261,9 @@ public sealed partial class EnginePublishedExecuteTests
         engineHosting.ConfigureServices(builder.Services);
         engine.PostConfigureServices(builder.Services);
         retainedApi.PostConfigureServices(builder.Services);
-        if (eligible is not null || inlineRoute is not null)
+        if (inlineRoute is not null)
         {
-            // The feature's own dispatcher, with the test's gate and a wrapper around the route to the local owner.
+            // The feature's own dispatcher, with a wrapper around the route to the local owner.
             var registered = builder.Services.Last(item => item.ServiceType == typeof(IWorkflowExecutionStartService));
             builder.Services.Remove(registered);
             builder.Services.AddScoped<IWorkflowExecutionStartService>(services =>
@@ -272,7 +272,7 @@ public sealed partial class EnginePublishedExecuteTests
                 StartPublishedInlineRun route = shell.StartDurableInlinePublishedAsync;
                 var dispatcher = new EnginePublishedRunDispatcher(services.GetRequiredService<IServiceScopeFactory>(),
                     services.GetRequiredService<EngineServing>(), Scope, shell.StartPublishedAsync, null, fencesPublicationAtAdmission: true,
-                    inlineRoute?.Invoke(route) ?? route, eligible);
+                    inlineRoute(route));
                 return new WorkflowExecutionStartService(dispatcher, services.GetRequiredService<IWorkflowExecutableStore>(),
                     services.GetRequiredService<IHttpContextAccessor>(), services.GetRequiredService<NormalizedPrincipalValidator>());
             });

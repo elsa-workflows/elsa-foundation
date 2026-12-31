@@ -6,7 +6,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 /// <summary>
 /// Saves workflows that start and run their first turn in one commit, which other workflows can share. The commit has already written the turns'
-/// journals and timers.
+/// journals, timers, event waits and jobs.
 /// </summary>
 internal static class SharedStartWriter
 {

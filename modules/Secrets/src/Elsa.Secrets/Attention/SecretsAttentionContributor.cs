@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Elsa.Attention.Core;
 using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Management.List;
 using Elsa.Secrets.Core.Persistence;
 
 namespace Elsa.Secrets.Attention;
@@ -38,9 +39,15 @@ internal sealed class SecretsAttentionContributor(
         if (!TryGetSoonExpiringHorizon(context.Thresholds, out var horizon))
             return Unavailable("SECRETS_ATTENTION_CONFIGURATION_INVALID", "The soon-expiring horizon must be a whole number of days from 0 through 3650.");
 
-        var names = await inventory.GetFilterAsync(context.Query.TenantId, cancellationToken);
-        if (names is null)
+        SecretNameFilter names;
+        try
+        {
+            names = await inventory.GetFilterAsync(context.Query.TenantId, cancellationToken);
+        }
+        catch (SecretInventoryUnavailableException)
+        {
             return Unavailable("SECRETS_ATTENTION_VISIBILITY_UNAVAILABLE", "The host must define which secret names are visible.");
+        }
 
         context.Budget.ConsumeDownstreamCall();
         // Deleted secrets raise no condition, and a name that is deleted and reused leaves one behind each time, so
@@ -55,7 +62,7 @@ internal sealed class SecretsAttentionContributor(
         if (secrets.Any(secret => !string.Equals(secret.TenantId, context.Query.TenantId, StringComparison.Ordinal)))
             return Unavailable("SECRETS_ATTENTION_TENANT_SCOPE_INVALID", "The secret provider returned data outside the requested tenant scope.");
 
-        if (!SecretInventoryScope.CoversLivePage(names, page))
+        if (!names.CoversLivePage(page))
             return Unavailable("SECRETS_ATTENTION_VISIBILITY_UNAVAILABLE", "The secret provider returned data outside the requested name filter.");
 
         var now = timeProvider.GetUtcNow();

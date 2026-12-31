@@ -136,7 +136,7 @@ public sealed class PacedCallsApiTests
 
         Assert.Equal([("paced-calls.pause", "orders"), ("paced-calls.resume", "orders"), ("paced-calls.retry", "call-0"), ("paced-calls.reject", "call-0")],
             host.Audit.Events.Select(change => (change.Action, change.Target)));
-        Assert.All(host.Audit.Events, change => Assert.Equal((AuditEventCategory.Operation, "operator", "tenant"), (change.Category, change.Actor, change.TenantId)));
+        Assert.All(host.Audit.Events, change => Assert.Equal((AuditEventCategory.WorkflowOperation, "operator", "tenant"), (change.Category, change.Actor, change.TenantId)));
         Assert.Equal(("run-0", "orders"), (host.Audit.Events.Last().Detail["WorkflowExecutionId"], host.Audit.Events.Last().Detail["Endpoint"]));
     }
 

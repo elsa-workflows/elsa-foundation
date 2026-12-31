@@ -265,15 +265,17 @@ journal (activity)
   $.Code: string
   $.Details.*: string
   $.Frame: string
-  $.Kind: integer {0 Turn, 1 Scheduled, 2 Started, 3 Completed, 4 Faulted, 5 Cancelled, 6 Incident, 7 Warning}
+  $.Kind: integer {0 Turn, 1 Scheduled, 2 Started, 3 Completed, 4 Faulted, 5 Cancelled, 6 Incident, 7 Warning, 8 Retried}
   $.Message: string
   $.NativeStructure: integer
   $.Node: string
   $.Open: boolean
   $.OutcomeNames[]: string
   $.Parent: string
+  $.Reason: string
   $.Severity: string
   $.StartedAt: integer
+  $.Successor: string
   $.WorkflowStateReceipt: any
 journal (migration plan created)
   $.Deadline: integer

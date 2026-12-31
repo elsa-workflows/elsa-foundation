@@ -19,13 +19,14 @@ internal sealed class WorkflowJournalProjector : IActorJournalProjector
     private static readonly long TimestampHigh = DateTimeOffset.MaxValue.ToUnixTimeMilliseconds();
     private static readonly string[] StructureFields = ["NativeStructure", "Kind", "At", "Frame", "Node", "Parent"];
     private static readonly string[] DiagnosticFields = ["Code", "Message", "Open", "Severity", "Details"];
+    private static readonly string[] RetryFields = ["Successor", "Reason"];
 
     /// <summary>
     /// The Playback facts of one journal row: an array's elements, or the one value, each at its place. An object without a
     /// NativeStructure field is no structure. One that has it is valid when NativeStructure is 1, Kind is an integer, At is a
     /// timestamp, none of the six fields repeats, and Frame, Node and Parent fit the Kind: 0 none, 1 a frame, 2 to 5 (an
-    /// outcome) and 6 or 7 (a diagnostic) a frame, a node and a string or no parent. Frame and Parent fit a key and hold no NUL. Diagnostics
-    /// must also have their known shape. Only the first outcome of each activity is a candidate. The first invalid entry marks the row.
+    /// outcome), 6 or 7 (a diagnostic) and 8 (a retry) a frame, a node and a string or no parent. Frame and Parent fit a key and hold
+    /// no NUL. Diagnostics and retries must also have their known shape. Only the first outcome of each activity is a candidate. The first invalid entry marks the row.
     /// </summary>
     public void Project(ActorJournalRow journal, IActorRowStager rows)
     {
@@ -65,6 +66,7 @@ internal sealed class WorkflowJournalProjector : IActorJournalProjector
             0 => IsAbsent(frame) && IsAbsent(node) && IsAbsent(parentField),
             1 => IsActivity(frame) && IsAbsent(node) && IsAbsent(parentField),
             6 or 7 => HasActivity() && HasDiagnosticShape(cell, warning: kind == 7),
+            8 => HasActivity() && HasRetryShape(cell),
             _ => outcome && HasActivity()
         };
         if (!shaped) return PlaybackEntry.Invalid;
@@ -93,6 +95,9 @@ internal sealed class WorkflowJournalProjector : IActorJournalProjector
         return !warning || message.ValueKind == JsonValueKind.String && open != JsonValueKind.True &&
             severity.ValueKind == JsonValueKind.String && severity.GetString() is "Information" or "Warning";
     }
+
+    private static bool HasRetryShape(JsonElement cell) =>
+        TryReadFields(cell, RetryFields, out var fields) && IsActivity(fields.GetValueOrDefault("Successor")) && IsText(fields.GetValueOrDefault("Reason"));
 
     /// <summary>The named fields of an object. False when one of them repeats.</summary>
     private static bool TryReadFields(JsonElement cell, string[] names, out Dictionary<string, JsonElement> fields)

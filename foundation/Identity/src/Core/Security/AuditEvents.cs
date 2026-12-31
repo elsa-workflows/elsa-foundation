@@ -36,9 +36,7 @@ public enum AuditEventCategory
     IdentityChange,
     CredentialLifecycle,
     DataAccess,
-
-    /// <summary>Someone intervened in running work.</summary>
-    Operation
+    WorkflowOperation
 }
 
 public enum AuditEventOutcome
