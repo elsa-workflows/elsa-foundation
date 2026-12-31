@@ -18851,7 +18851,7 @@
           "path": "foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj"
         },
         {
-          "type": "pinned-transitive",
+          "type": "external",
           "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
           "version": "10.0.12"
         }
@@ -18938,11 +18938,6 @@
       "package_id": "Elsa.Decisions",
       "line": "B",
       "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.Serialization.Core",
-          "path": "foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj"
-        },
         {
           "type": "internal",
           "id": "Elsa.Decisions.Core",

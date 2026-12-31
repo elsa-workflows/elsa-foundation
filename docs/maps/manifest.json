@@ -5,8 +5,8 @@
   "counts": {
     "source_projects": 217,
     "test_projects": 192,
-    "direct_project_references": 2156,
-    "direct_package_references": 1733,
+    "direct_project_references": 2155,
+    "direct_package_references": 1734,
     "feature_classes": 136,
     "specs": 10
   },
