@@ -28,6 +28,8 @@ public sealed class AssistantPromptDelivery(
     /// <summary>Records the prompt, or answers why nothing was recorded. A repeated delivery returns the message it was accepted as.</summary>
     public async Task<AssistantResult<AssistantAcceptedPrompt>> DeliverAsync(AssistantSession session, AssistantPrompt prompt, CancellationToken cancellationToken = default)
     {
+        if (!string.IsNullOrWhiteSpace(prompt.RequestId) && string.IsNullOrWhiteSpace(prompt.Fingerprint))
+            throw new ArgumentException($"A prompt with a {nameof(prompt.RequestId)} needs a {nameof(prompt.Fingerprint)}, or another prompt with the same identity would count as a repetition.", nameof(prompt));
         if (await FindDeliveredAsync(session, prompt, cancellationToken) is { } delivered)
             return await RepeatAsync(delivered, prompt, cancellationToken);
         if (turns.IsActive(session.Id) || await turnStates.FindAsync(session.Id, cancellationToken) is not null)

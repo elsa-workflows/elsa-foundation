@@ -9,7 +9,7 @@ public sealed record AssistantPrompt(string Content)
     /// <summary>The client's identity of this delivery, so a retry is recognized. Without one every delivery is a new prompt.</summary>
     public string? RequestId { get; init; }
 
-    /// <summary>Identifies the delivered input. A repeated <see cref="RequestId"/> with another fingerprint is refused.</summary>
+    /// <summary>Identifies the delivered input. A repeated <see cref="RequestId"/> with another fingerprint is refused, so a prompt with an identity needs one.</summary>
     public string? Fingerprint { get; init; }
 
     public AssistantPromptSource? Source { get; init; }
