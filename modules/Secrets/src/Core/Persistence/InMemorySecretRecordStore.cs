@@ -141,7 +141,7 @@ internal sealed class InMemorySecretRecordStore : ISecretRecordStore
         ArgumentNullException.ThrowIfNull(secret);
         SecretNameConstraints.Validate(secret.Name);
         ValidateTenantId(secret.TenantId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(secret.Id, nameof(secret));
+        SecretNameConstraints.ValidateRecordId(secret.Id);
     }
 
     private static void ValidateTenantId(string tenantId) => ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
