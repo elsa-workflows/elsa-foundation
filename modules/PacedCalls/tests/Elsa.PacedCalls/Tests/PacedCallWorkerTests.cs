@@ -90,13 +90,17 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
     [Fact]
     public async Task A_monitoring_tool_sees_what_waits_for_each_endpoint()
     {
-        var values = new ConcurrentDictionary<(string, string), double>();
+        var values = new ConcurrentDictionary<string, double>();
         using var listener = new MeterListener();
         listener.InstrumentPublished = (instrument, self) =>
         {
             if (instrument.Meter.Name == "Elsa.PacedCalls") self.EnableMeasurementEvents(instrument);
         };
-        listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) => values[(instrument.Name, (string)tags[0].Value!)] = value);
+        // Other tests in this process show their endpoints too.
+        listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) =>
+        {
+            if (tags[0].Value is "able") values[instrument.Name] = value;
+        });
         listener.Start();
         await HandOverAsync("call-1", "able");
         await HandOverAsync("call-2", "able");
@@ -110,9 +114,9 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
             return Task.FromResult(!values.IsEmpty);
         });
 
-        Assert.Equal((2, 0, 0, 1), (values[("elsa.paced_calls.waiting", "able")], values[("elsa.paced_calls.under_way", "able")],
-            values[("elsa.paced_calls.closed", "able")], values[("elsa.paced_calls.paused", "able")]));
-        Assert.InRange(values[("elsa.paced_calls.oldest_age", "able")], 0.001, 60);
+        Assert.Equal((2, 0, 0, 1), (values["elsa.paced_calls.waiting"], values["elsa.paced_calls.under_way"],
+            values["elsa.paced_calls.closed"], values["elsa.paced_calls.paused"]));
+        Assert.InRange(values["elsa.paced_calls.oldest_age"], 0.001, 60);
 
         await Worker.StopAsync(CancellationToken.None);
         values.Clear();
