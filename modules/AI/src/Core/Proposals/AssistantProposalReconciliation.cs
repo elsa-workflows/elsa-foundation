@@ -55,14 +55,6 @@ internal sealed class AssistantProposalReconciliation(InMemoryAssistantProposalS
         return proposal.Status != AssistantActionProposalStatus.Executing ? recorded.Execution : null;
     }
 
-    /// <summary>The single audit record of an execution's recorded outcome.</summary>
-    public Task AuditOutcomeAsync(string proposalId, AssistantResult<AssistantProposalExecutionResult> result, string? actorId,
-        IReadOnlyDictionary<string, string>? metadata = null)
-        => journal.AuditAsync(store.Proposals[proposalId], result.Value?.Executed == true ? AssistantAuditEventKind.ProposalExecuted
-                : result.Value?.Status == "awaiting-client" ? AssistantAuditEventKind.ToolInvoked : AssistantAuditEventKind.ProposalFailed,
-            actorId, result.Value?.Executed == true ? "The owning module supplied an observed effect receipt." : "Execution remains pending, refused or uncertain.",
-            CancellationToken.None, metadata);
-
     /// <summary>
     /// Audits an outcome a reconcile found already recorded. An audit that cannot be emitted leaves the operation unsettled,
     /// so its next access reconciles it again and emits the owed record then (attributed to recovery); it never fails the caller.
@@ -70,7 +62,7 @@ internal sealed class AssistantProposalReconciliation(InMemoryAssistantProposalS
     public async Task AuditOwedOutcomeAsync(string proposalId, AssistantResult<AssistantProposalExecutionResult> outcome, string? actorId,
         IReadOnlyDictionary<string, string>? metadata)
     {
-        try { await AuditOutcomeAsync(proposalId, outcome, actorId, metadata); }
+        try { await journal.AuditOutcomeAsync(proposalId, outcome, actorId, metadata); }
         catch (Exception failure) when (failure is not OperationCanceledException)
         {
             if (store.Proposals.TryGetValue(proposalId, out var proposal)) store.Unsettled[proposalId] = proposal.SessionId;

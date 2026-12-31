@@ -166,4 +166,12 @@ internal sealed class AssistantProposalJournal(InMemoryAssistantProposalStore st
     public Task AuditAsync(AssistantActionProposal proposal, AssistantAuditEventKind kind, string? actorId, string summary, CancellationToken cancellationToken,
         IReadOnlyDictionary<string, string>? outcome = null)
         => auditSink.EmitAsync(AssistantProposalEvents.Create(proposal, kind, actorId, summary, clock.GetUtcNow(), outcome), cancellationToken);
+
+    /// <summary>The single audit record of an execution's recorded outcome.</summary>
+    public Task AuditOutcomeAsync(string proposalId, AssistantResult<AssistantProposalExecutionResult> result, string? actorId,
+        IReadOnlyDictionary<string, string>? metadata = null)
+        => AuditAsync(store.Proposals[proposalId], result.Value?.Executed == true ? AssistantAuditEventKind.ProposalExecuted
+                : result.Value?.Status == "awaiting-client" ? AssistantAuditEventKind.ToolInvoked : AssistantAuditEventKind.ProposalFailed,
+            actorId, result.Value?.Executed == true ? "The owning module supplied an observed effect receipt." : "Execution remains pending, refused or uncertain.",
+            CancellationToken.None, metadata);
 }

@@ -179,7 +179,7 @@ internal sealed class InMemoryAssistantProposalService : IAssistantProposalServi
     }
 
     /// <summary>
-    /// The proposal from the process-local _store. After a restart or eviction, the session that records it is
+    /// The proposal from the process-local store. After a restart or eviction, the session that records it is
     /// hydrated first (which loads and settles its proposals); hydration takes no proposal gate.
     /// </summary>
     private async Task<AssistantActionProposal?> LookupAsync(string proposalId, CancellationToken cancellationToken)
@@ -278,7 +278,7 @@ internal sealed class InMemoryAssistantProposalService : IAssistantProposalServi
                 if (retained.Value?.Status == "awaiting-client")
                 {
                     // Returning this envelope can cause the originating view to apply it for the
-                    // first time. Recheck current authority without rerunning a custom _executor.
+                    // first time. Recheck current authority without rerunning a custom executor.
                     var current = await _preparedResolver.ResolveAsync(proposal, cancellationToken);
                     if (current.Error is not null)
                         return await _journal.SettlePendingClientAsync(proposal, version, actorId, current.Error.Code == "assistant.proposal.expired",
@@ -298,7 +298,7 @@ internal sealed class InMemoryAssistantProposalService : IAssistantProposalServi
             if (proposal.RequiresApproval && proposal.Status != AssistantActionProposalStatus.Approved)
                 return AssistantResult<AssistantProposalExecutionResult>.Failure("assistant.proposal.approval_required", "The exact operation requires approval before execution.", 409);
             if (proposal.PreparedInvocation is null)
-                return AssistantResult<AssistantProposalExecutionResult>.Failure("assistant.proposal.executor_unavailable", "This proposal has no concrete prepared _executor.", 409);
+                return AssistantResult<AssistantProposalExecutionResult>.Failure("assistant.proposal.executor_unavailable", "This proposal has no concrete prepared executor.", 409);
             // Story 2.3: the approval basis must still be the session's current policy revision. A stale basis is a
             // recorded zero-effect refusal; the executor and resolver then recheck everything else before dispatch.
             if (_owner is not null && proposal.PolicyRevision is { } stamped
@@ -379,7 +379,7 @@ internal sealed class InMemoryAssistantProposalService : IAssistantProposalServi
                 return AssistantResult<AssistantProposalExecutionResult>.Success(DefaultAssistantActionProposalExecutor.Uncertain(executing,
                     "The operation was dispatched, but its outcome could not be recorded. Its effect is uncertain and will not be replayed; read its current state."));
             }
-            await _reconciliation.AuditOutcomeAsync(proposalId, result, actorId);
+            await _journal.AuditOutcomeAsync(proposalId, result, actorId);
             return result;
         }
         catch (AssistantProposalConflictException) { return Conflict<AssistantProposalExecutionResult>(); }
