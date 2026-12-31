@@ -10,9 +10,24 @@ Tool results contain definitions and declarations. They contain no native query 
 
 The [backend tests](../../tests/Dashboard/Tests/DashboardAssistantTests.cs) run the registered generic collector, registry, tool invoker, session store and turn engine with the native query service and a migrated owned SQLite resource store. Only the model, installed data source, identity and host authorization boundaries are deterministic fixtures. These tests establish backend contract behavior and data-disclosure boundaries; they are not live-model or composed Studio UX acceptance.
 
+## Embedding
+
+A host can use the assistant to prepare and preview a question without a web server. Import `Elsa.AI.Core`, `Elsa.AI.Dashboard` and `Elsa.Studio.Dashboard.Core`. The host supplies logging, a host environment, inline events, a trusted Dashboard actor, a store, source contributors and an assistant provider.
+
+```csharp
+services.AddAssistantCore();
+services.AddDashboardManagement();
+services.AddDashboardAuthoring();
+services.ValidateDashboardAuthoring();
+```
+
+Supply an `IAssistantToolAuthorizer` to allow tools under the host's policy. The assistant default denies tool use. The [Dashboard services](../../../Dashboard/src/README.md#embedding-without-a-shell) still enforce current access and definition validation. Call `UseDashboardAuthoringService<T>()` once before or after adding the default to select another scoped implementation. Validate after all registrations. Validation checks the Dashboard contracts without constructing a service.
+
+The `StudioDashboardAssistant` shell feature calls the same registration and adds the bootstrap and session links. Plain DI advertises no HTTP routes.
+
 ## Cross-domain contributions
 
-`DashboardAssistantFeature.ConfigureServices` registers `DashboardAuthoringContextProvider` through `TryAddEnumerable<IAssistantContextProvider>` for the generic `AssistantContextCollecting` / `CollectAssistantContext` fan-in. It admits Dashboard-owned declarations/drafts and re-admits retained evidence under current native authority.
+`AddDashboardAuthoring()` registers `DashboardAuthoringContextProvider` through `TryAddEnumerable<IAssistantContextProvider>` for the generic `AssistantContextCollecting` / `CollectAssistantContext` fan-in. It admits Dashboard-owned declarations/drafts and re-admits retained evidence under current native authority.
 
 `DashboardDatasetTool`, `DashboardQuestionTool` and `DashboardClarificationTool` register through `TryAddEnumerable<IAssistantTool>` for `AssistantToolsCollecting` / `CollectAssistantTools`. Their common `DashboardAuthoringTool` also implements `IAssistantToolAuthorization`; the existing invoker/executor calls that companion with current host policy, with no second authorization registry. The [canonical assistant catalog](../Core/EXTENSION_POINTS.md) owns the public signatures, lifetimes and event payload/publication contracts. `DashboardAssistantCapabilityProvider` advertises the matching `dashboards.authoring` build capability through the existing `AssistantCapabilitiesCollecting` / `CollectAssistantCapabilities` fan-in. Its declared permission is independently enforced during current-authority context/tool admission; bootstrap discovery grants no authority. Dashboard adds no aggregator or model orchestration loop. See the [owning catalog](EXTENSION_POINTS.md).
 
