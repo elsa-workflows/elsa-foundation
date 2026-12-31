@@ -41,6 +41,9 @@ namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.
                     b.Property<int>("ParallelCalls")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("PausedAt")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("SchemaVersion")
                         .IsRequired()
                         .HasMaxLength(32)

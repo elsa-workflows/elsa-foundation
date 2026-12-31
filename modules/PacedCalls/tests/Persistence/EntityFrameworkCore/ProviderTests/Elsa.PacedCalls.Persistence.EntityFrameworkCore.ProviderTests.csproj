@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <Compile Include="../Tests/PacedCallStoreTests.cs" Link="PacedCallStoreTests.cs" />
+    <Compile Include="../Tests/PacedCallStoreTests.Backlog.cs" Link="PacedCallStoreTests.Backlog.cs" />
     <Compile Include="../../../../../../foundation/Persistence/tests/EntityFrameworkCore/Migrations/ProviderTests/ProviderDatabase.cs" Link="ProviderDatabase.cs" />
   </ItemGroup>
 

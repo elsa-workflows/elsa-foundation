@@ -1,0 +1,71 @@
+using Elsa.PacedCalls.Core;
+using Elsa.Persistence.Core.Contracts;
+using Microsoft.EntityFrameworkCore;
+
+namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore;
+
+internal sealed class EfPacedCallBacklog<TContext>(IDbContextFactory<TContext> contexts, IPersistenceAccessContextAccessor access)
+    : EfPacedCallAccess<TContext>(contexts, access), IPacedCallBacklog where TContext : PacedCallsDbContext
+{
+    public Task<IReadOnlyList<EndpointBacklog>> GetEndpointsAsync(CancellationToken cancellationToken = default) =>
+        RunAsync<IReadOnlyList<EndpointBacklog>>(async db =>
+        {
+            var gates = await Gates(db).AsNoTracking().ToListAsync(cancellationToken);
+            var held = await Calls(db).Where(call => call.Status != PacedCallStatus.Done).GroupBy(call => call.Endpoint).Select(calls => new
+            {
+                Endpoint = calls.Key,
+                Waiting = calls.Count(call => call.Status == PacedCallStatus.Waiting),
+                UnderWay = calls.Count(call => call.Status == PacedCallStatus.UnderWay),
+                OldestAt = calls.Min(call => call.CreatedAt)
+            }).ToDictionaryAsync(calls => calls.Endpoint, StringComparer.Ordinal, cancellationToken);
+            return gates.OrderBy(gate => gate.Endpoint, StringComparer.Ordinal).Select(gate =>
+            {
+                var calls = held.GetValueOrDefault(gate.Endpoint);
+                return new EndpointBacklog(gate.Endpoint, gate.ClosedAt, gate.PausedAt, calls?.Waiting ?? 0, calls?.UnderWay ?? 0, calls?.OldestAt);
+            }).ToList();
+        }, cancellationToken);
+
+    public Task<IReadOnlyList<WaitingCall>> GetWaitingAsync(string endpoint, int count, WaitingCall? after = null, CancellationToken cancellationToken = default) =>
+        RunAsync<IReadOnlyList<WaitingCall>>(async db =>
+        {
+            var calls = Calls(db).Where(call => call.Status == PacedCallStatus.Waiting && call.Endpoint == endpoint);
+            if (after is not null)
+                calls = calls.Where(call => call.DueAt > after.DueAt || call.DueAt == after.DueAt && string.Compare(call.Id, after.Id) > 0);
+            return await calls.OrderBy(call => call.DueAt).ThenBy(call => call.Id).Take(count)
+                .Select(call => new WaitingCall(call.Id, call.Endpoint, call.RunId, call.CreatedAt, call.ExpiresAt, call.DueAt, call.Attempt, call.MayHaveArrived, call.Reason))
+                .ToListAsync(cancellationToken);
+        }, cancellationToken);
+
+    public Task<bool> PauseAsync(string endpoint, CancellationToken cancellationToken = default) =>
+        ChangeGateAsync(endpoint, (gate, now) => gate with { PausedAt = gate.PausedAt ?? now }, cancellationToken);
+
+    public Task<bool> ResumeAsync(string endpoint, CancellationToken cancellationToken = default) =>
+        ChangeGateAsync(endpoint, (gate, _) => gate with { PausedAt = null }, cancellationToken);
+
+    public Task<CallChange> RetryNowAsync(string callId, CancellationToken cancellationToken = default) =>
+        ChangeCallAsync(callId, (call, now) => call.RetryNow(now), cancellationToken);
+
+    public Task<CallChange> RejectAsync(string callId, string reason, CancellationToken cancellationToken = default) =>
+        ChangeCallAsync(callId, (call, now) => call.Reject(reason, now), cancellationToken);
+
+    private Task<bool> ChangeGateAsync(string endpoint, Func<EndpointGate, DateTimeOffset, EndpointGate> change, CancellationToken cancellationToken) =>
+        RunAsync(db => WithGateAsync(db, endpoint, (gate, now) =>
+        {
+            Update(db, gate, change(gate, now));
+            return Task.FromResult(true);
+        }, cancellationToken), cancellationToken);
+
+    private Task<CallChange> ChangeCallAsync(string callId, Func<PacedCall, DateTimeOffset, PacedCall> change, CancellationToken cancellationToken) =>
+        RunAsync(async db =>
+        {
+            if (await Calls(db).Where(call => call.Id == callId).Select(call => call.Endpoint).FirstOrDefaultAsync(cancellationToken) is not { } endpoint)
+                return CallChange.NotFound;
+            return await WithGateAsync(db, endpoint, async (_, now) =>
+            {
+                if (await FindCallAsync(db, callId, cancellationToken) is not { } call) return CallChange.NotFound;
+                if (call.Status != PacedCallStatus.Waiting) return CallChange.NotWaiting;
+                Update(db, call, change(call, now));
+                return CallChange.Changed;
+            }, cancellationToken);
+        }, cancellationToken);
+}
