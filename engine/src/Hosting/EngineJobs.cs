@@ -25,6 +25,13 @@ internal sealed class EngineJobs(EngineJobSettings settings, IEnumerable<JobRegi
         return null;
     }
 
+    /// <summary>The jobs of a published workflow wait for a host that has every activity it uses.</summary>
+    internal void ReportMissingActivity(string executable, string reason)
+    {
+        if (_reportedMissing.TryAdd(executable, 0))
+            logger.LogWarning("This host cannot run the background jobs of the published workflow {Executable}. They wait for a host that can. {Reason}", executable, reason);
+    }
+
     /// <summary>The workflow learns only that its job failed, so this is where the cause can be read.</summary>
     internal void ReportFailure(string job, string runId, Exception failure) =>
         logger.LogWarning(failure, "Background job {Job} of workflow run {RunId} failed.", job, runId);
@@ -52,7 +59,7 @@ internal sealed class EngineJobs(EngineJobSettings settings, IEnumerable<JobRegi
         var longest = first > LongestDoubledDelay ? first : LongestDoubledDelay;
         var doubled = first.TotalMilliseconds * Math.Pow(2, earlierFailures);
         var delay = doubled < longest.TotalMilliseconds ? TimeSpan.FromMilliseconds(doubled) : longest;
-        logger.LogWarning("Background job {Job} failed {Failures} of at most {Attempts} times. It runs again after {Delay}, unless its workflow or its deadline ends first.",
+        logger.LogWarning("Background job {Job} failed {Failures} of at most {Attempts} times. It runs again after {Delay}, unless its workflow ends first.",
             job, failures, attempts, delay);
         return delay;
     }

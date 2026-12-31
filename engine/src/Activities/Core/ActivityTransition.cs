@@ -154,8 +154,8 @@ public abstract record Wait
     public static Wait ForRun(RunRequest request) => new Run(request);
     /// <summary>Starts a background job and waits for its result, which <see cref="JobType{TArguments,TResult}.ReadResult"/> reads.</summary>
     /// <param name="timeout">
-    /// The time from now until the job must have finished, five minutes by default. It includes the time in the queue, every retry, and
-    /// the time that no host runs. The activity faults when it passes, so choose more than an outage can last.
+    /// How long each attempt may run, five minutes by default. The activity faults when it passes. The job waits for a host for any time,
+    /// so add <see cref="For"/> or <see cref="Until"/> as a second wait to limit how long the activity waits. That does not stop the job.
     /// </param>
     /// <param name="opensTrackedWait">See <see cref="Job.OpensTrackedWait"/>.</param>
     public static Wait ForJob<TArguments, TResult>(JobType<TArguments, TResult> type, TArguments arguments, TimeSpan? timeout = null,

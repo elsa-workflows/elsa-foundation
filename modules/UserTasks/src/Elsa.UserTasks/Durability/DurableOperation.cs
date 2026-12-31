@@ -9,13 +9,10 @@ internal sealed record OperationResult<T>(T? Value, bool Retry = false);
 internal sealed class DurableOperation<TRequest, TResult>(string name, TimeSpan attemptTimeout,
     Func<Exception, CancellationToken, bool> isTransient) where TRequest : class
 {
-    // This deadline also runs while no host does, and the workflow fails when it passes. An attempt ends much sooner, and the activity asks again.
-    private static readonly TimeSpan LongestWait = TimeSpan.FromDays(365);
-
     internal Activities.JobType<TRequest, OperationResult<TResult>> Job { get; } = new(name);
 
     internal Activities.Wait Schedule(TRequest request, bool opensTrackedWait = false) =>
-        Activities.Wait.ForJob(Job, request, LongestWait, opensTrackedWait);
+        Activities.Wait.ForJob(Job, request, opensTrackedWait: opensTrackedWait);
 
     internal OperationResult<TResult>? Read(JsonElement? payload) => Job.ReadResult(payload);
 

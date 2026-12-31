@@ -823,7 +823,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         var workDone = wait.Kind == RegisteredWork.Kind ? Values.To<Contract.JobFinished>(work.Payload) : null;
         if (workDone?.Error is { } workError)
         {
-            var timedOut = workError == "timeout";
+            var timedOut = workError == RegisteredWork.TimeoutError;
             Fail(frame, new ActivityFault(timedOut ? "hosted.work-timeout" : "hosted.work-failed",
                 timedOut ? "The activity's background work did not finish in time." : "The activity's background work failed."));
             return;
@@ -1344,7 +1344,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         turn.Record(entry);
     }
 
-    // The stores keep a deadline with every job. No run reaches this one: a background activity has a time limit instead.
+    // The stores keep a deadline with every job. No run reaches this one: a time limit for each attempt takes its place.
     internal static readonly TimeSpan NoDeadline = TimeSpan.FromDays(36_500);
 
     // The time limit a background activity takes from one of its inputs, else its declared default.
@@ -1476,8 +1476,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     private void StartDetachedActivityWork(Frame frame, DetachedRegisteredWorkEffect work, string effectKey)
     {
         var id = NewId("work");
-        turn.StartDetachedWork(new(turn.Actor.Id, new(work.Name, work.Arguments, frame.Node, id, effectKey + "/work/" + id),
-            work.Timeout ?? RegisteredWork.DefaultTimeout));
+        turn.StartDetachedWork(new(turn.Actor.Id, new(work.Name, work.Arguments, frame.Node, id, effectKey + "/work/" + id,
+            work.Timeout ?? RegisteredWork.DefaultTimeout)));
     }
 
     private void CancelChildren(string frame)

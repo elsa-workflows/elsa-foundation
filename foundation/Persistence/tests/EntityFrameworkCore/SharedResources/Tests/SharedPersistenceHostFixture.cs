@@ -17,6 +17,8 @@ public sealed class SharedPersistenceHostFixture : IAsyncDisposable
             [DefaultResourceKey] = "primary",
             ["Elsa:Persistence:Resources:primary:Provider"] = "PostgreSql",
             ["Elsa:Persistence:Resources:primary:ConnectionName"] = "Shared",
+            // Next to a database server, the Workbench accepts a lock folder only when it is configured.
+            ["CShells:Shells:default:Features:FileSystemDistributedLocking:LocksFolderPath"] = "App_Data/locks",
             // The diagnostics stores have stock SQLite targets. The separate diagnostics fixture below enables both
             // stores and removes those targets.
             ["CShells:Shells:default:Features:DiagnosticsOpenTelemetryEntityFrameworkCore"] = "false",
