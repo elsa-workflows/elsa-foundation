@@ -641,6 +641,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             var transition = await RegisteredLeaf.ExecuteAsync(node.Hosted, inputs, context, waitCallback);
             if (waitCallback is not null && transition.Kind == TransitionKind.Suspend)
             {
+                frame.HandlesStart = false;
                 frame.RegisteredWaitIterationPath = context.IterationPath;
                 if (frame.RecoveryInputs is null) frame.RegisteredWaitInputs = (JsonObject)inputs.DeepClone();
             }

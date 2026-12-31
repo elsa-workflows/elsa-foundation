@@ -89,6 +89,19 @@ public sealed class WaitForRetryStrategyTests
         Assert.Equal((Contract.ActorStatus.Faulted, code), (turn.Status, turn.SubStatus));
     }
 
+    [Theory]
+    [InlineData(true, Contract.ActorStatus.Faulted)]
+    [InlineData(false, Contract.ActorStatus.Running)]
+    public async Task A_background_activity_that_reports_a_final_fault_is_not_held(bool final, Contract.ActorStatus status)
+    {
+        using var host = new Host(Sequence("root", Node("down", "Tests.BackgroundItem", descriptorType: Activities.ActivityRegistry.CatalogConsumer))) { Final = final };
+
+        var turn = await host.FinishJobsAsync(await host.StartAsync());
+
+        Assert.Equal(["down"], host.Calls);
+        Assert.Equal(status, turn.Status);
+    }
+
     // A retry would not get the event that started the run again.
     [Theory]
     [InlineData(true, Contract.ActorStatus.Faulted)]
@@ -158,6 +171,7 @@ public sealed class WaitForRetryStrategyTests
         private readonly ServiceProvider _services = RegisteredParallelTests.Host.BuildServices(services =>
         {
             new Activities.Flowchart.ActivitiesFlowchartFeature().ConfigureServices(services);
+            Activities.ActivityServiceCollectionExtensions.AddActivity<SelectiveItemRetryTests.BackgroundItem>(services);
             Activities.ActivityServiceCollectionExtensions.AddActivityKeys(services, "orders");
             Activities.ActivityServiceCollectionExtensions.AddActivity<InstalledActivityTests.CancellationWait>(services, options => options.UsesKeys("orders"));
         });
@@ -168,10 +182,13 @@ public sealed class WaitForRetryStrategyTests
             activityRegistry: _services.GetRequiredService<Activities.IActivityRegistry>());
 
         public bool Down { get; set; } = true;
+        public bool Final { get; init; }
         public List<string> Calls { get; } = [];
 
         public async Task<NativeTurn> StartAsync(string? trigger = null) =>
             await DrainAsync(await NativeTurn.StartAsync(Open(), _workflow, triggerNode: trigger, trigger: trigger is null ? null : "delivered"));
+
+        public async Task<NativeTurn> FinishJobsAsync(NativeTurn turn) => await DrainAsync(await turn.FinishJobsAsync(Open()));
 
         public Task<NativeTurn> CancelAsync(NativeTurn turn) =>
             turn.DeliverAsync(Open(), new Contract.Message("cancel", Native.NativeKinds.Cancel));
@@ -193,7 +210,7 @@ public sealed class WaitForRetryStrategyTests
             {
                 Calls.Add(call.Node);
                 return ValueTask.FromResult(Down && call.Node == "down"
-                    ? new Native.Transition(Native.TransitionKind.Fault, Fault: new("item.failed", "The service is down."))
+                    ? new Native.Transition(Native.TransitionKind.Fault, Fault: new("item.failed", "The service is down.") { IsFinal = Final })
                     : new Native.Transition(Native.TransitionKind.Complete, Outcome: "Done"));
             }
         });

@@ -169,7 +169,9 @@ internal sealed partial class Burst
 
     private bool CaptureIntervention(Frame frame, ActivityFault fault)
     {
-        if (fault.IsFinal || frame.HandlesStart || frame.RecoveryInputs is null && frame.InputEvaluation is null ||
+        // A composite that holds its own failed children, such as Bulk Dispatch Workflows, holds these too: its other children go on.
+        if (_wf.IncidentStrategy == IncidentStrategy.WaitForRetry && (fault.IsFinal || frame.HandlesStart)) return false;
+        if (frame.RecoveryInputs is null && frame.InputEvaluation is null ||
             frame.InputEvaluation is { Version: NativeInputEvaluation.CompositeVersion, Completed: true } ||
             !InterventionParent(frame)) return false;
         frame.Intervention = new(NewId("i"), fault);
