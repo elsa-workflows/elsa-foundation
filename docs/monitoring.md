@@ -61,7 +61,7 @@ The Elsa libraries only use the metrics API of .NET. What sends them is a choice
 
 ## What to watch
 
-The host sends all metrics of Elsa, the HTTP requests of ASP.NET Core, and memory, processor and thread pool of .NET. No metric carries workflow data or the id of a run. These few tell most. Prometheus writes their names with underscores, and adds the unit.
+The host sends all metrics of Elsa, the HTTP requests of ASP.NET Core, and memory, processor and thread pool of .NET. No metric carries workflow data or the id of a run. The metrics about starts and ended workflows have a tag `workload_class` for work in a [workload class](workload-classes.md). These few tell most. Prometheus writes their names with underscores, and adds the unit.
 
 | Question | Metric | Meaning |
 |---|---|---|
@@ -75,8 +75,8 @@ The host sends all metrics of Elsa, the HTTP requests of ASP.NET Core, and memor
 | | `elsa.engine.commit.duration` | How long the database takes to save a step. |
 | Do jobs wait for a host that can run them? | `elsa.engine.jobs.skipped` | Times that this host left a waiting job in the queue because it doesn't have the job's code. It rises on every look at the queue while the job waits, as long as the host has a free slot. The log names the job, or the workflow and the activity that the host lacks. |
 | | `elsa.engine.jobs.stranded` | Jobs that wait in a [worker pool](architecture/job-workers.md#worker-pools) that this host is not in, by `pool`, while none has run there for a minute. |
-| Is the cluster healthy? | `elsa.engine.partitions.owned` | This host's share of the work. All hosts together own all partitions, 1024 by default. |
-| | `elsa.engine.nodes` | How many nodes of the host take work (`state` is `running`), and how many finish what they started (`stopping`). A host runs four nodes by default, or one when the engine has a database of its own. |
+| Is the cluster healthy? | `elsa.engine.partitions.owned` | This host's share of the work. All hosts together own all partitions: 1024 on a database server, and 64 more for each number up to the highest one that a [workload class](workload-classes.md) ever had. |
+| | `elsa.engine.nodes` | How many nodes of the host take work (`state` is `running`), and how many finish what they started (`stopping`). A host runs four nodes by default, or one when the engine has a database of its own, and one more for each worker of a workload class. |
 | | `elsa.engine.heartbeats.missed` | Times that a node could not renew its lease, because the database didn't answer or the host hung. Each node tries every second. |
 | | `elsa.engine.lease.takeovers` | Partitions taken from a host that died, hung or was cut off. A normal stop hands them over and doesn't count. |
 | | `elsa.engine.node.forced_stops` | Stops that ran out of time. |

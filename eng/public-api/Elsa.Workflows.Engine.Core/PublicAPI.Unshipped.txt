@@ -297,6 +297,17 @@ Elsa.Workflows.Engine.Core.WorkflowStart.Model.init -> void
 Elsa.Workflows.Engine.Core.WorkflowStart.Workflow.get -> string!
 Elsa.Workflows.Engine.Core.WorkflowStart.Workflow.init -> void
 Elsa.Workflows.Engine.Core.WorkflowStart.WorkflowStart(string! Model, string! Workflow, string? Input = null, bool Ephemeral = false, Elsa.Actors.Core.History History = Elsa.Actors.Core.History.Full, string? Definition = null) -> void
+Elsa.Workflows.Engine.Core.WorkloadClasses.IWorkloadClassifier
+Elsa.Workflows.Engine.Core.WorkloadClasses.IWorkloadClassifier.Classify(Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart! start) -> string?
+Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart
+Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart.<Clone>$() -> Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart!
+Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart.Deconstruct(out string! DefinitionId, out string? TriggerType) -> void
+Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart.DefinitionId.get -> string!
+Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart.DefinitionId.init -> void
+Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart.Equals(Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart? other) -> bool
+Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart.TriggerType.get -> string?
+Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart.TriggerType.init -> void
+Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart.WorkloadStart(string! DefinitionId, string? TriggerType) -> void
 const Elsa.Workflows.Engine.Core.ActorValueRecord.MaximumTurnBytes = 16777216 -> int
 const Elsa.Workflows.Engine.Core.EffectKey.RootPath = "-" -> string!
 override Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence.Equals(object? obj) -> bool
@@ -335,6 +346,9 @@ override Elsa.Workflows.Engine.Core.WorkflowExecutionSubject.ToString() -> strin
 override Elsa.Workflows.Engine.Core.WorkflowStart.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Core.WorkflowStart.GetHashCode() -> int
 override Elsa.Workflows.Engine.Core.WorkflowStart.ToString() -> string!
+override Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart.GetHashCode() -> int
+override Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart.ToString() -> string!
 static Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence.operator !=(Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence? left, Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence? right) -> bool
 static Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence.operator ==(Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence? left, Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence? right) -> bool
 static Elsa.Workflows.Engine.Core.ActorPlaybackEntry.operator !=(Elsa.Workflows.Engine.Core.ActorPlaybackEntry? left, Elsa.Workflows.Engine.Core.ActorPlaybackEntry? right) -> bool
@@ -360,3 +374,5 @@ static Elsa.Workflows.Engine.Core.WorkflowExecutionSubject.operator !=(Elsa.Work
 static Elsa.Workflows.Engine.Core.WorkflowExecutionSubject.operator ==(Elsa.Workflows.Engine.Core.WorkflowExecutionSubject? left, Elsa.Workflows.Engine.Core.WorkflowExecutionSubject? right) -> bool
 static Elsa.Workflows.Engine.Core.WorkflowStart.operator !=(Elsa.Workflows.Engine.Core.WorkflowStart? left, Elsa.Workflows.Engine.Core.WorkflowStart? right) -> bool
 static Elsa.Workflows.Engine.Core.WorkflowStart.operator ==(Elsa.Workflows.Engine.Core.WorkflowStart? left, Elsa.Workflows.Engine.Core.WorkflowStart? right) -> bool
+static Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart.operator !=(Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart? left, Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart? right) -> bool
+static Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart.operator ==(Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart? left, Elsa.Workflows.Engine.Core.WorkloadClasses.WorkloadStart? right) -> bool

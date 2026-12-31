@@ -5,6 +5,7 @@ using Elsa.Persistence.Core.PostgreSql;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Engine.Serving;
+using Elsa.Workflows.Engine.Hosting.WorkloadClasses;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Actors;
@@ -19,7 +20,8 @@ namespace Elsa.Workflows.Engine.Hosting;
 /// <summary>The engine store this shell selected, with the shell's choices about how starts commit.</summary>
 /// <param name="publisherScope">The tenant whose published Events go to standalone sources, when this host serves them.</param>
 /// <param name="tenantRequestsPerSecond">The host's limit on what one tenant starts and sends.</param>
-internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantRequestsPerSecond)
+/// <param name="workloads">Where the starts of each workload class go, on a host that has classes.</param>
+internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantRequestsPerSecond, WorkloadPlacement? workloads)
 {
     private static readonly Dictionary<string, string> BuiltInNames = new()
     {
@@ -46,9 +48,9 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
     /// feature has registered its <see cref="IEngineStoreProvider"/> (<see cref="SelectRegistered"/>).
     /// </summary>
     internal static EngineShellStorage Create(string? provider, string? sqlitePath, string? connectionString,
-        int tenantRequestsPerSecond, BoundScope? publisherScope = null)
+        int tenantRequestsPerSecond, BoundScope? publisherScope = null, WorkloadPlacement? workloads = null)
     {
-        var storage = new EngineShellStorage(publisherScope, tenantRequestsPerSecond);
+        var storage = new EngineShellStorage(publisherScope, tenantRequestsPerSecond, workloads);
         if (BuiltIn(provider) is not { } database) return storage;
         if (database == SqliteEngineStoreProvider.ProviderName)
         {
@@ -95,8 +97,19 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
 
     private static bool Names(string? setting, string provider) => string.Equals(setting?.Trim(), provider.Trim(), StringComparison.OrdinalIgnoreCase);
 
-    private void Select(IEngineStoreProvider provider) => _store = provider.Create(new($"foundation-engine-{Environment.ProcessId}-{Guid.NewGuid():N}",
-        WorkflowActor.ActorType, ScheduleActor.ActorType, publisherScope, tenantRequestsPerSecond));
+    private void Select(IEngineStoreProvider provider)
+    {
+        _store = provider.Create(new($"foundation-engine-{Environment.ProcessId}-{Guid.NewGuid():N}",
+            WorkflowActor.ActorType, ScheduleActor.ActorType, publisherScope, tenantRequestsPerSecond)
+        {
+            Groups = workloads?.Groups ?? [],
+            SelectGroup = workloads is null ? null : workloads.GroupOf
+        });
+        if (workloads is not null && !_store.TakesSeveralHosts)
+            throw new InvalidOperationException($"The engine store {provider.Name} has no workload classes. Use a database server, or leave WorkloadClasses out.");
+    }
+
+    internal WorkloadPlacement? Workloads => workloads;
 
     /// <summary>A published start commits its executable protection and its birth in one transaction. Decided at start by
     /// <see cref="ResolveAtomicModeAsync"/>: on when the engine shares the Runtime store's connection, unless set.</summary>

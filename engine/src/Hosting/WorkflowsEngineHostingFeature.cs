@@ -20,6 +20,8 @@ using Elsa.Workflows.Engine.Serving.ActivationStrategies;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
+using Elsa.Workflows.Engine.Core.WorkloadClasses;
+using Elsa.Workflows.Engine.Hosting.WorkloadClasses;
 using Elsa.Workflows.Engine.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -128,6 +130,12 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         Category = "Runtime")]
     public IDictionary<string, JobSettings>? Jobs { get; set; }
 
+    /// <summary>Unset: all work is ordinary work.</summary>
+    [ManifestSetting(DisplayName = "Workload classes",
+        Description = "Kinds of work, by name, that get their own part of the engine so that other workflows don't wait behind them: Number, Workers, Workflows and Sources. Every host needs the same classes. Needs a database server.",
+        Category = "Performance")]
+    public IDictionary<string, WorkloadClassSettings>? WorkloadClasses { get; set; }
+
     [ManifestSetting(DisplayName = "Tenant", Description = "The tenant bound to this shell's engine ingress and reads.", Category = "Runtime", DefaultValue = "default")]
     public string Tenant { get; set; } = "default";
 
@@ -187,7 +195,8 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         if (TenantRequestsPerSecond < 1)
             throw new InvalidOperationException("Set TenantRequestsPerSecond to 1 or more.");
         var publisherScope = PreparedStandaloneStarts ? EmbeddedActorTenant.Bind(Tenant) : null;
-        var storage = EngineShellStorage.Create(Provider, SqlitePath, ConnectionString, TenantRequestsPerSecond, publisherScope);
+        var storage = EngineShellStorage.Create(Provider, SqlitePath, ConnectionString, TenantRequestsPerSecond, publisherScope,
+            WorkloadClasses is { Count: > 0 } ? new(WorkloadClasses, EmbeddedActorTenant.Bind(Tenant).Tenant) : null);
         PreparedStandaloneRequestFanOut = storage.ServesStandaloneSources;
         PreparedStandaloneRequestResponses = storage.ServesStandaloneSources;
         if (storage.IsSelected) ConfigureStoreSettings(storage);
@@ -234,6 +243,7 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
             }
         }
         services.TryAddSingleton<IWorkflowExecutableStartPolicy, AllowWorkflowExecutableStartPolicy>();
+        if (WorkloadClasses is { Count: > 0 }) services.TryAddSingleton<IWorkloadClassifier>(new ConfiguredWorkloadClassifier(WorkloadClasses));
         // IRuntimeSecretMask is a replacement contract: this host registers its default with TryAdd, so a host that composes
         // its own first keeps it, and a second registration fails startup here, naming each, instead of the last one winning.
         var masks = ImplementationsOf(services, typeof(IRuntimeSecretMask));
@@ -241,6 +251,8 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
             throw new Elsa.Workflows.Runtime.Core.Exceptions.MultipleRuntimeSecretMasksException(masks);
         if (ImplementationsOf(services, typeof(IJobDispatcher)) is { Length: > 1 } dispatchers)
             throw new InvalidOperationException($"A host can leave its background jobs to one scheduler, but several are registered: {string.Join(", ", dispatchers)}.");
+        if (ImplementationsOf(services, typeof(IWorkloadClassifier)) is { Length: > 1 } classifiers)
+            throw new InvalidOperationException($"A host has one workload classifier, but several are registered: {string.Join(", ", classifiers)}.");
     }
 
     private static string[] ImplementationsOf(IServiceCollection services, Type contract) => services
@@ -350,6 +362,8 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         services.AddSingleton(sp =>
         {
             storage.MigrateOptions = sp.GetRequiredService<IOptions<EfMigrateOptions>>().Value;
+            storage.Workloads?.Use(sp.GetRequiredService<IWorkloadClassifier>(), sp.GetRequiredService<EngineServing>().Registry,
+                sp.GetRequiredService<ILogger<WorkloadPlacement>>());
             // The runtime looks for the dispatcher when it starts, because a dispatcher may use IJobRunner, which needs the runtime.
             return new EngineShellRuntime(storage, sp.GetRequiredService<EngineServing>(), sp.GetRequiredService<PortableNativeExpressions>(),
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILoggerFactory>(),

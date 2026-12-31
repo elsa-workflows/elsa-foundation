@@ -266,9 +266,9 @@ qualified here. Proxies and multi-host connection strings require separate verif
 
 ## Partition groups
 
-A database may have up to four groups of 64 extra partitions behind the ordinary ones (`PartitionGroups`). A group is meant for one
-workload class: a kind of work, such as batches, that gets owners of its own so that other work never waits for it. No host
-setting creates a group yet.
+A database may have up to four groups of 64 extra partitions behind the ordinary ones (`PartitionGroups`). A group belongs to one
+[workload class](../workload-classes.md): a kind of work, such as batches, that gets owners of its own so that other work never waits
+for it. A host adds the groups of its classes when it starts.
 
 - **The address of existing work never changes.** Events, schedules and names that a caller chose are hashed over the ordinary
   partitions, whose number is in the reference issuer's row. So a group only adds rows, at the end, and no start goes there by hash.
@@ -286,8 +286,8 @@ setting creates a group yet.
 
 Every host on a server database keeps room for the groups, so it also takes over a group that was added after it started. A host of a
 release from before groups doesn't start on a database that has one, and ignores the group when it already runs. So every
-host needs a release that knows groups before the first one is added, and going back to an older release means removing the empty
-groups first.
+host needs a release with workload classes before the first class is set up. Elsa never removes a group, so there is no way back to an
+older release after that.
 
 ## What the fence transaction also does
 

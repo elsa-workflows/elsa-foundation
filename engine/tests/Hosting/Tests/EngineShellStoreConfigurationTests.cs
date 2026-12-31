@@ -5,6 +5,8 @@ using Elsa.Modularity.Core.Models;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Hosting;
 using Elsa.Workflows.Engine.Actors;
+using Elsa.Workflows.Engine.Core.WorkloadClasses;
+using Elsa.Workflows.Engine.Hosting.WorkloadClasses;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -55,6 +57,10 @@ public sealed class EngineShellStoreConfigurationTests
     [InlineData("Jobs:Acme.SendInvoice:Pool", "e mail", "Name at least one pool in JobPools")]
     [InlineData("JobPools:0", "", "Name at least one pool in JobPools")]
     [InlineData("TenantRequestsPerSecond", "0", "Set TenantRequestsPerSecond to 1 or more")]
+    [InlineData("WorkloadClasses:batch:Workers", "1", "The engine store SQLite has no workload classes")]
+    [InlineData("WorkloadClasses:batch:Workers", "5", "0 to 4 Workers")]
+    [InlineData("WorkloadClasses:batch:Number", "5", "its own Number from 1 to 4")]
+    [InlineData("WorkloadClasses:a batch:Workers", "1", "The name of a workload class")]
     public async Task A_setting_that_makes_no_sense_is_refused(string setting, string value, string expected)
     {
         const string feature = $"CShells:Shells:{InProcessShellHost.ShellName}:Features:{WorkflowsEngineHostingFeature.FeatureName}";
@@ -72,6 +78,44 @@ public sealed class EngineShellStoreConfigurationTests
         var refused = await Record.ExceptionAsync(() => host.GetRequiredService<IShellRegistry>().GetOrActivateAsync(InProcessShellHost.ShellName));
 
         Assert.Contains(expected, refused?.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1, "report", "its own Number")]
+    [InlineData(2, "nightly", "'nightly' is in the Workflows of the workload classes 'batch' and 'reports'")]
+    public void Two_workload_classes_that_claim_the_same_are_refused(int number, string workflow, string expected)
+    {
+        var refused = Assert.Throws<InvalidOperationException>(() => ComposeWithClasses(new()
+        {
+            ["batch"] = new() { Number = 1, Workflows = ["nightly"] },
+            ["reports"] = new() { Number = number, Workflows = [workflow] }
+        }));
+
+        Assert.Contains(expected, refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_second_workload_classifier_is_refused()
+    {
+        var refused = Assert.Throws<InvalidOperationException>(() => ComposeWithClasses(new() { ["batch"] = new() },
+            services => services.AddSingleton<IWorkloadClassifier, NoClasses>().AddSingleton<IWorkloadClassifier, NoClasses>()));
+
+        Assert.Contains("one workload classifier", refused.Message, StringComparison.Ordinal);
+    }
+
+    private static void ComposeWithClasses(Dictionary<string, WorkloadClassSettings> classes, Action<IServiceCollection>? configure = null)
+    {
+        var services = new ServiceCollection();
+        var feature = CreateFeature("PostgreSql", useWebHost: false);
+        feature.WorkloadClasses = classes;
+        feature.ConfigureServices(services);
+        configure?.Invoke(services);
+        feature.PostConfigureServices(services);
+    }
+
+    private sealed class NoClasses : IWorkloadClassifier
+    {
+        public string? Classify(WorkloadStart start) => null;
     }
 
     [Fact]

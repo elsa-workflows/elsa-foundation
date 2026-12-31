@@ -58,5 +58,17 @@ Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.Tenant.set -> void
 Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.TenantRequestsPerSecond.get -> int
 Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.TenantRequestsPerSecond.set -> void
 Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.WorkflowsEngineHostingFeature() -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.WorkloadClasses.get -> System.Collections.Generic.IDictionary<string!, Elsa.Workflows.Engine.Hosting.WorkloadClasses.WorkloadClassSettings!>?
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.WorkloadClasses.set -> void
+Elsa.Workflows.Engine.Hosting.WorkloadClasses.WorkloadClassSettings
+Elsa.Workflows.Engine.Hosting.WorkloadClasses.WorkloadClassSettings.Number.get -> int
+Elsa.Workflows.Engine.Hosting.WorkloadClasses.WorkloadClassSettings.Number.set -> void
+Elsa.Workflows.Engine.Hosting.WorkloadClasses.WorkloadClassSettings.Sources.get -> string![]?
+Elsa.Workflows.Engine.Hosting.WorkloadClasses.WorkloadClassSettings.Sources.set -> void
+Elsa.Workflows.Engine.Hosting.WorkloadClasses.WorkloadClassSettings.Workers.get -> int
+Elsa.Workflows.Engine.Hosting.WorkloadClasses.WorkloadClassSettings.Workers.set -> void
+Elsa.Workflows.Engine.Hosting.WorkloadClasses.WorkloadClassSettings.Workflows.get -> string![]?
+Elsa.Workflows.Engine.Hosting.WorkloadClasses.WorkloadClassSettings.Workflows.set -> void
+Elsa.Workflows.Engine.Hosting.WorkloadClasses.WorkloadClassSettings.WorkloadClassSettings() -> void
 const Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.FeatureName = "WorkflowsEngineHosting" -> string!
 virtual Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
