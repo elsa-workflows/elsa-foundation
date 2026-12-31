@@ -449,7 +449,7 @@ def generate():
     # The identity of a user task must stay the same when its step is delivered again after an upgrade.
     for label,effect in [('base','effect-1'),('effect','effect-2')]:
         identity=hashlib.sha256(canonical(['user-task','run-é',effect]).encode()).hexdigest()
-        rows.append(dict(name='user-task-identity/' + label,assembly='Elsa.UserTasks',type='Elsa.UserTasks.UserTaskWork',method='Identity',arguments=[dict(text='run-é'),dict(text=effect)],
+        rows.append(dict(name='user-task-identity/' + label,assembly='Elsa.UserTasks',type='Elsa.UserTasks.UserTaskKeys',method='Identity',arguments=[dict(text='run-é'),dict(text=effect)],
             canonical=canonical(['user-task','run-é',effect]),expected='t' + identity[1:]))
     return rows
 
