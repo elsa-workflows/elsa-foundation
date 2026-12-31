@@ -9,7 +9,7 @@ internal static class AttentionPermissions
 
 internal sealed class AttentionPermissionContributor : IPermissionContributor
 {
-    public string OwnerId => "Elsa.Attention.Api";
+    public string OwnerId => AttentionApi.OwnerId;
 
     public IEnumerable<Permission> Contribute() =>
     [

@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Elsa.Testing;
+using MinimalEndpoints;
 
 namespace Elsa.Attention.Api.Tests;
 
@@ -75,6 +76,8 @@ public sealed class GetAttentionItemsEndpointTests
         await GetEndpoint().RequestDelegate!(context);
 
         Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
+        context.Response.Body.Position = 0;
+        Assert.Contains("Contributor IDs cannot be empty.", await new StreamReader(context.Response.Body).ReadToEndAsync());
     }
 
     [Fact]
@@ -125,7 +128,8 @@ public sealed class GetAttentionItemsEndpointTests
         ClaimsPrincipal? principal = null,
         string? queryString = null)
     {
-        var services = new ServiceCollection().AddLogging().AddSingleton(service).AddElsaEndpoints().BuildServiceProvider();
+        var services = new ServiceCollection().AddLogging().AddSingleton(service).AddElsaEndpoints()
+            .AddKeyedSingleton<IEndpointExceptionTranslator, AttentionExceptionTranslator>(AttentionApi.OwnerId).BuildServiceProvider();
         var context = new DefaultHttpContext
         {
             RequestServices = services,

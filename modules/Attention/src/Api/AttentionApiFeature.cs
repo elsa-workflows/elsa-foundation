@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using MinimalEndpoints;
 
 namespace Elsa.Attention.Api;
 
@@ -28,6 +29,7 @@ public sealed class AttentionApiFeature : IWebShellFeature
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddElsaEndpoints();
+        services.TryAddKeyedSingleton<IEndpointExceptionTranslator, AttentionExceptionTranslator>(AttentionApi.OwnerId);
         services.AddApiCapability(new ApiCapabilityDeclaration(
             "elsa.api.attention", 1,
             [new("attention-items", "_elsa/attention/items")],
