@@ -12345,8 +12345,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Api.Capabilities",
-          "path": "foundation/Api/src/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj"
+          "id": "Elsa.Api.Capabilities.Core",
+          "path": "foundation/Api/src/Capabilities/Core/Elsa.Api.Capabilities.Core.csproj"
         },
         {
           "type": "internal",
@@ -12385,11 +12385,6 @@
         },
         {
           "type": "pinned-transitive",
-          "id": "CShells.AspNetCore.Abstractions",
-          "version": "0.0.36"
-        },
-        {
-          "type": "pinned-transitive",
           "id": "Microsoft.Extensions.AI.Abstractions",
           "version": "10.10.1"
         },
@@ -12422,11 +12417,6 @@
           "type": "pinned-transitive",
           "id": "Microsoft.Extensions.Primitives",
           "version": "10.0.12"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "ValenceWorks.MinimalEndpoints",
-          "version": "1.0.0"
         }
       ]
     },
