@@ -49,7 +49,7 @@ describe("HTTP test request dialog", () => {
     }), { status: 202, statusText: "Accepted", headers: { "content-type": "application/json" } }));
 
     const container = await renderDialog();
-    await waitFor(() => expect(container.querySelector("[aria-label='Request body']")).not.toBeNull());
+    await waitFor(() => expect(container.querySelector("[aria-label='Request body'].cm-content")).not.toBeNull());
     expect(requestResponse).not.toHaveBeenCalled();
 
     const mount = container.querySelector<HTMLInputElement>("input[aria-label='Workflow HTTP mount']");
@@ -59,9 +59,9 @@ describe("HTTP test request dialog", () => {
     expect(mount!.disabled).toBe(false);
     const path = container.querySelector<HTMLInputElement>("input[aria-label='Endpoint path']")!;
     expect(path.value).toBe("/orders/1");
-    const body = container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Request body']")!;
-    expect(body.value).toContain("Ada Lovelace");
-    expect(body.disabled).toBe(false);
+    const body = container.querySelector("[aria-label='Request body'].cm-content")!;
+    expect(body.textContent).toContain("Ada Lovelace");
+    expect(body.getAttribute("contenteditable")).toBe("true");
 
     await click(container.querySelector<HTMLButtonElement>("button[type='submit']")!);
     await waitFor(() => expect(container.textContent).toContain("202 Accepted"));
