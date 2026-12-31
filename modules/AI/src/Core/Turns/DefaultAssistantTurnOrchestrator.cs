@@ -12,6 +12,7 @@ using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Tools;
 using Microsoft.Extensions.Options;
 using static Elsa.AI.Core.AssistantIds;
+using static Elsa.AI.Core.Turns.AssistantTurnEvents;
 
 namespace Elsa.AI.Core.Turns;
 
@@ -19,18 +20,15 @@ namespace Elsa.AI.Core.Turns;
 internal sealed class DefaultAssistantTurnOrchestrator(
     IAssistantSessionService sessions,
     IAssistantProviderRegistry providers,
-    IAssistantToolRegistry toolRegistry,
     IAssistantToolInvoker toolInvoker,
     IAssistantTurnRegistry turnRegistry,
     IAssistantTurnStateStore stateStore,
     IAssistantProposalService proposals,
-    IAssistantToolAuthorizer authorizer,
-    IAssistantContextCollector contextCollector,
-    IAssistantPolicyEvaluator policyEvaluator,
-    IOptions<AssistantTurnOptions> options,
-    IAssistantAuditSink? auditSink = null) : IAssistantStreamingService, IAssistantSessionPolicyParticipant
+    AssistantTurnAdmission admission,
+    AssistantTurnJournal journal,
+    AssistantTurnPreparation preparation,
+    IOptions<AssistantTurnOptions> options) : IAssistantStreamingService, IAssistantSessionPolicyParticipant
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
     private readonly InMemoryAssistantSessionService? _owner = sessions as InMemoryAssistantSessionService;
 
     InMemoryAssistantSessionService? IAssistantSessionPolicyParticipant.PolicyOwner => AssistantSessionPolicyParticipation.SameOwner(_owner, toolInvoker, proposals);
@@ -54,7 +52,7 @@ internal sealed class DefaultAssistantTurnOrchestrator(
 
     private async IAsyncEnumerable<AssistantStreamEvent> StreamTurnAsync(string sessionId, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var boundary = new TurnBoundary(sessionId);
+        var boundary = new AssistantTurnBoundary(sessionId);
         var session = await boundary.CallAsync("find-session", () => sessions.FindAsync(sessionId, cancellationToken), cancellationToken);
         if (session is null || session.Status != AssistantSessionStatus.Active || session.ExpiresAt <= DateTimeOffset.UtcNow)
         {
@@ -107,14 +105,14 @@ internal sealed class DefaultAssistantTurnOrchestrator(
         // The status this turn last observed or set on its source prompt. Its final status is a compare-and-set from it, so
         // a status another process recorded meanwhile (for example, interrupted after a takeover) is never overwritten.
         var sourceStatus = AssistantMessageStatus.Pending;
-        PreparedTurn? prepared = null;
+        PreparedAssistantTurn? prepared = null;
         AssistantMessage? preparationSource = null;
         var paused = false;
         var completed = false;
         var assistant = new StringBuilder();
         var observedResults = new List<AssistantToolResult>();
         var disclosures = new AssistantDisclosureHistory();
-        var checkpoint = new DisclosureCheckpoint();
+        var checkpoint = new AssistantDisclosureCheckpoint();
         var providerEntered = false;
         string? pausedProposalId = null;
         var assistantJournaled = false;
@@ -129,7 +127,7 @@ internal sealed class DefaultAssistantTurnOrchestrator(
             var preparationCancelled = false;
             try
             {
-                prepared = await TrackAsync(async () => await PrepareAsync(session, token, (source, continuation, proposalId) =>
+                prepared = await TrackAsync(async () => await preparation.PrepareAsync(session, token, (source, continuation, proposalId) =>
                 {
                     pausedProposalId = proposalId;
                     // Remember lifecycle ownership before a replaceable authority can throw.
@@ -196,62 +194,62 @@ internal sealed class DefaultAssistantTurnOrchestrator(
                 var messages = await TrackAsync(() => sessions.ListMessagesAsync(sessionId, dispatchToken));
                 // One authorization pass, up to the checkpoint write below.
                 var beforeWrite = new AssistantAdmissionPass();
-                var historical = await TrackAsync(async () => await AuthorizeHistoryAsync(session, messages, beforeWrite, dispatchToken));
+                var historical = await TrackAsync(async () => await admission.AuthorizeHistoryAsync(session, messages, beforeWrite, dispatchToken));
                 if (historical is not null) return new(null, historical, true);
-                historical = await TrackAsync(async () => await AuthorizeDisclosuresAsync(session, disclosures.Snapshots, beforeWrite, dispatchToken));
+                historical = await TrackAsync(async () => await admission.AuthorizeDisclosuresAsync(session, disclosures.Snapshots, beforeWrite, dispatchToken));
                 if (historical is not null) return new(null, historical, true);
-                var admission = await TrackAsync(async () => await AdmitAsync(session, source.Context, observedResults, false, false, beforeWrite, dispatchToken));
-                if (!admission.Succeeded || admission.Value is null) return new(null, admission.Error, true);
-                prepared = prepared with { Context = admission.Value.Attachments, Diagnostics = admission.Value.Diagnostics };
-                var admittedTools = await boundary.CallAsync("discover-current-tools", () => GetAdmittedToolsAsync(session, prepared, dispatchToken), dispatchToken);
+                var admitted = await TrackAsync(async () => await admission.AdmitAsync(session, source.Context, observedResults, false, false, beforeWrite, dispatchToken));
+                if (!admitted.Succeeded || admitted.Value is null) return new(null, admitted.Error, true);
+                prepared = prepared with { Context = admitted.Value.Attachments, Diagnostics = admitted.Value.Diagnostics };
+                var admittedTools = await boundary.CallAsync("discover-current-tools", () => admission.GetAdmittedToolsAsync(session, prepared, dispatchToken), dispatchToken);
                 var descriptor = admittedTools.FirstOrDefault(x => string.Equals(x.Descriptor.Name, invocation.ToolName, StringComparison.OrdinalIgnoreCase))?.Descriptor;
                 if (descriptor is null)
                     return new(null, new("assistant.tool.not_admitted", "This tool is not admitted for the current turn.", 403));
                 // An allowed projection can refresh evidence without authorizing this accepted
                 // turn to move to another resource or revision. Fresh intent must establish that.
-                if (OriginalTargetsMissing(descriptor.ModuleId, source.Context, prepared.Context)
-                    || OriginalTargetsMissing(descriptor.ModuleId, invocation.Context, prepared.Context))
+                if (AssistantTurnAdmission.OriginalTargetsMissing(descriptor.ModuleId, source.Context, prepared.Context)
+                    || AssistantTurnAdmission.OriginalTargetsMissing(descriptor.ModuleId, invocation.Context, prepared.Context))
                     return new(null, new("assistant.tool.context_changed", "The admitted resource context changed. Submit fresh context before another operation.", 409));
                 if (boundary.Call("retain-disclosure-snapshot", () => disclosures.Add(prepared.Context, []), dispatchToken) is { } boundError) return new(null, boundError, true);
-                if (await TrackAsync(async () => await CheckpointAsync(sessionId, source, observedResults, disclosures.Snapshots, checkpoint, dispatchToken)) is { } checkpointError)
+                if (await TrackAsync(async () => await journal.CheckpointAsync(sessionId, source, observedResults, disclosures.Snapshots, checkpoint, dispatchToken)) is { } checkpointError)
                     return new(null, checkpointError, true);
                 // Persistence can await arbitrary store I/O. It grants no authority to use the
                 // earlier projection after that await, and cannot silently refresh this intent:
                 // the write ended the pass, and a new one admits everything again.
                 var afterWrite = new AssistantAdmissionPass();
-                var current = await TrackAsync(async () => await AdmitAsync(session, source.Context, observedResults, false, false, afterWrite, dispatchToken));
+                var current = await TrackAsync(async () => await admission.AdmitAsync(session, source.Context, observedResults, false, false, afterWrite, dispatchToken));
                 if (!current.Succeeded || current.Value is null) return new(null, current.Error, true);
-                if (!SameContextBindings(current.Value.Attachments, prepared.Context))
+                if (!AssistantTurnAdmission.SameContextBindings(current.Value.Attachments, prepared.Context))
                     return new(null, new("assistant.tool.context_changed", "The admitted resource context changed. Submit fresh context before another operation.", 409), true);
-                admittedTools = await boundary.CallAsync("discover-current-tools", () => GetAdmittedToolsAsync(session, prepared, dispatchToken), dispatchToken);
+                admittedTools = await boundary.CallAsync("discover-current-tools", () => admission.GetAdmittedToolsAsync(session, prepared, dispatchToken), dispatchToken);
                 if (!admittedTools.Any(tool => string.Equals(tool.Descriptor.Name, invocation.ToolName, StringComparison.OrdinalIgnoreCase)))
                     return new(null, new("assistant.tool.not_admitted", "This tool is not admitted for the current turn.", 403));
-                if (await TrackAsync(async () => await AuthorizeDisclosuresAsync(session, checkpoint.History, afterWrite, dispatchToken)) is { } postWriteDenial)
+                if (await TrackAsync(async () => await admission.AuthorizeDisclosuresAsync(session, checkpoint.History, afterWrite, dispatchToken)) is { } postWriteDenial)
                     return new(null, postWriteDenial, true);
                 return new(invocation with { Context = prepared.Context }, null);
             }, async (invocation, result, dispatchToken) =>
             {
                 // Record the real observation before attempting another disclosure. Cancellation,
                 // provider errors and an empty assistant response cannot erase its provenance.
-                await boundary.CallAsync("record-tool-result", () => RecordToolResultAsync(sessionId, invocation.Context, result));
+                await boundary.CallAsync("record-tool-result", () => journal.RecordToolResultAsync(sessionId, invocation.Context, result));
                 observedResults.Add(result);
                 var messages = await TrackAsync(() => sessions.ListMessagesAsync(sessionId, dispatchToken));
                 // The tool execution and its recorded result ended the earlier pass; this one lasts until the checkpoint write.
                 var beforeWrite = new AssistantAdmissionPass();
-                var historical = await TrackAsync(async () => await AuthorizeHistoryAsync(session, messages, beforeWrite, dispatchToken));
+                var historical = await TrackAsync(async () => await admission.AuthorizeHistoryAsync(session, messages, beforeWrite, dispatchToken));
                 if (historical is not null) return historical;
-                historical = await TrackAsync(async () => await AuthorizeDisclosuresAsync(session, disclosures.Snapshots, beforeWrite, dispatchToken));
+                historical = await TrackAsync(async () => await admission.AuthorizeDisclosuresAsync(session, disclosures.Snapshots, beforeWrite, dispatchToken));
                 if (historical is not null) return historical;
-                var admission = await TrackAsync(async () => await AdmitAsync(session, source.Context, observedResults,
+                var admitted = await TrackAsync(async () => await admission.AdmitAsync(session, source.Context, observedResults,
                     receiptOnly || result.Receipt is not null, false, beforeWrite, dispatchToken));
-                if (!admission.Succeeded || admission.Value is null) return admission.Error;
+                if (!admitted.Succeeded || admitted.Value is null) return admitted.Error;
                 if (boundary.Call("retain-result-snapshot", () => disclosures.Add(invocation.Context, [result]), dispatchToken) is { } boundError) return boundError;
-                if (await TrackAsync(async () => await CheckpointAsync(sessionId, source, observedResults, disclosures.Snapshots, checkpoint, dispatchToken)) is { } checkpointError)
+                if (await TrackAsync(async () => await journal.CheckpointAsync(sessionId, source, observedResults, disclosures.Snapshots, checkpoint, dispatchToken)) is { } checkpointError)
                     return checkpointError;
-                if (await TrackAsync(async () => await AuthorizeDisclosuresAsync(session, checkpoint.History, new AssistantAdmissionPass(), dispatchToken)) is { } postWriteDenial)
+                if (await TrackAsync(async () => await admission.AuthorizeDisclosuresAsync(session, checkpoint.History, new AssistantAdmissionPass(), dispatchToken)) is { } postWriteDenial)
                     return postWriteDenial;
                 receiptOnly |= result.Receipt is not null;
-                prepared = prepared with { Context = admission.Value.Attachments, Diagnostics = admission.Value.Diagnostics, IsContinuation = receiptOnly };
+                prepared = prepared with { Context = admitted.Value.Attachments, Diagnostics = admitted.Value.Diagnostics, IsContinuation = receiptOnly };
                 return null;
             }, failure => boundary.FailCallback(failure), error =>
             {
@@ -266,7 +264,7 @@ internal sealed class DefaultAssistantTurnOrchestrator(
             // request, use the old client snapshot as a fresh read, or acquire another mutation.
             IReadOnlyCollection<IAssistantTool> tools = [];
             var admissionCancelled = false;
-            try { tools = await boundary.CallAsync("discover-current-tools", () => GetAdmittedToolsAsync(session, prepared, token), token); }
+            try { tools = await boundary.CallAsync("discover-current-tools", () => admission.GetAdmittedToolsAsync(session, prepared, token), token); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { admissionCancelled = true; }
             if (admissionCancelled)
             {
@@ -276,7 +274,7 @@ internal sealed class DefaultAssistantTurnOrchestrator(
 
             if (provider is IAssistantHarness harness)
             {
-                var dependencyError = await TrackAsync(async () => await AuthorizeDisclosuresAsync(session, disclosures.Snapshots, new AssistantAdmissionPass(), token))
+                var dependencyError = await TrackAsync(async () => await admission.AuthorizeDisclosuresAsync(session, disclosures.Snapshots, new AssistantAdmissionPass(), token))
                     ?? boundary.Call("retain-provider-snapshot", () => disclosures.Add(prepared.Context, prepared.PendingResults), token);
                 if (dependencyError is not null)
                 {
@@ -286,7 +284,7 @@ internal sealed class DefaultAssistantTurnOrchestrator(
                 var checkpointCancelled = false;
                 AssistantError? checkpointError = null;
                 paused = prepared.IsContinuation;
-                try { checkpointError = await TrackAsync(async () => await CheckpointAsync(sessionId, source, observedResults, disclosures.Snapshots, checkpoint, token)); }
+                try { checkpointError = await TrackAsync(async () => await journal.CheckpointAsync(sessionId, source, observedResults, disclosures.Snapshots, checkpoint, token)); }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { checkpointCancelled = true; }
                 if (checkpointCancelled)
                 {
@@ -302,7 +300,7 @@ internal sealed class DefaultAssistantTurnOrchestrator(
                 // The checkpoint write ended the pass; the provider call ends this one.
                 var harnessPass = new AssistantAdmissionPass();
                 var currentTools = await boundary.CallAsync("discover-current-tools",
-                    () => GetCurrentAdmittedToolsAsync(session, prepared, source, observedResults, harnessPass, token), token);
+                    () => admission.GetCurrentAdmittedToolsAsync(session, prepared, source, observedResults, harnessPass, token), token);
                 if (!currentTools.Succeeded || currentTools.Value is null)
                 {
                     var error = currentTools.Error!;
@@ -310,7 +308,7 @@ internal sealed class DefaultAssistantTurnOrchestrator(
                     yield break;
                 }
                 tools = currentTools.Value;
-                if (await TrackAsync(async () => await AuthorizeDisclosuresAsync(session, checkpoint.History, harnessPass, token)) is { } postWriteDenial)
+                if (await TrackAsync(async () => await admission.AuthorizeDisclosuresAsync(session, checkpoint.History, harnessPass, token)) is { } postWriteDenial)
                 {
                     yield return Error(postWriteDenial);
                     yield break;
@@ -338,14 +336,14 @@ internal sealed class DefaultAssistantTurnOrchestrator(
                     if (item.Kind is AssistantStreamEventKind.Started or AssistantStreamEventKind.Completed)
                         continue;
                     if (item.Payload is AssistantProviderNotice harnessNotice)
-                        await boundary.CallAsync("record-provider-notice", () => RecordNoticeAsync(sessionId, turnId, provider.ProviderId, harnessNotice), token);
+                        await boundary.CallAsync("record-provider-notice", () => journal.RecordNoticeAsync(sessionId, turnId, provider.ProviderId, harnessNotice), token);
                     if (item.Kind == AssistantStreamEventKind.MessageDelta) assistant.Append(item.Content);
                     if (item.Kind == AssistantStreamEventKind.ContributedResult)
                         yield return Lifecycle(AssistantStreamEventKind.ContextAdmitted, new AssistantContextContribution(prepared.Context, prepared.Diagnostics));
                     if (item.Kind == AssistantStreamEventKind.ProposalCreated && item.Payload is AssistantActionProposal proposal)
                     {
                         paused = true;
-                        var pauseError = await TrackPauseAsync(() => SavePauseAsync(sessionId, turnId, source, proposal, prepared.History, prepared.Context, 0, observedResults, disclosures.Snapshots));
+                        var pauseError = await TrackPauseAsync(() => journal.SavePauseAsync(sessionId, turnId, source, proposal, prepared.History, prepared.Context, 0, observedResults, disclosures.Snapshots));
                         if (pauseError is not null)
                         {
                             yield return Error(pauseError);
@@ -362,7 +360,7 @@ internal sealed class DefaultAssistantTurnOrchestrator(
                     if (item.Kind == AssistantStreamEventKind.Error) yield break;
                 }
                 assistantJournaled = true;
-                var journalError = await TrackAsync(async () => await RecordAssistantAsync(sessionId, source, assistant.ToString(), AssistantMessageStatus.Completed, observedResults, checkpoint.History));
+                var journalError = await TrackAsync(async () => await journal.RecordAssistantAsync(sessionId, source, assistant.ToString(), AssistantMessageStatus.Completed, observedResults, checkpoint.History));
                 if (journalError is not null)
                 {
                     disclosureStop = journalError;
@@ -387,10 +385,10 @@ internal sealed class DefaultAssistantTurnOrchestrator(
                 var messages = await TrackAsync(() => sessions.ListMessagesAsync(sessionId, token));
                 // The previous provider call or tool execution ended the earlier pass; this one lasts until the checkpoint write.
                 var stepPass = new AssistantAdmissionPass();
-                var historical = await TrackAsync(async () => await AuthorizeHistoryAsync(session, messages, stepPass, token));
-                historical ??= await TrackAsync(async () => await AuthorizeDisclosuresAsync(session, disclosures.Snapshots, stepPass, token));
+                var historical = await TrackAsync(async () => await admission.AuthorizeHistoryAsync(session, messages, stepPass, token));
+                historical ??= await TrackAsync(async () => await admission.AuthorizeDisclosuresAsync(session, disclosures.Snapshots, stepPass, token));
                 var refreshed = historical is null
-                    ? await TrackAsync(async () => await AdmitAsync(session, source.Context, observedResults, prepared.IsContinuation, false, stepPass, token))
+                    ? await TrackAsync(async () => await admission.AdmitAsync(session, source.Context, observedResults, prepared.IsContinuation, false, stepPass, token))
                     : new AssistantResult<AssistantContextContribution>(null, historical);
                 if (!refreshed.Succeeded || refreshed.Value is null)
                 {
@@ -400,7 +398,7 @@ internal sealed class DefaultAssistantTurnOrchestrator(
                     yield break;
                 }
                 prepared = prepared with { Context = refreshed.Value.Attachments, Diagnostics = refreshed.Value.Diagnostics };
-                tools = await boundary.CallAsync("discover-current-tools", () => GetAdmittedToolsAsync(session, prepared, token), token);
+                tools = await boundary.CallAsync("discover-current-tools", () => admission.GetAdmittedToolsAsync(session, prepared, token), token);
                 if (disclosures.Add(prepared.Context, pending) is { } boundError)
                 {
                     yield return Error(boundError);
@@ -409,7 +407,7 @@ internal sealed class DefaultAssistantTurnOrchestrator(
                 var checkpointCancelled = false;
                 AssistantError? checkpointError = null;
                 paused = prepared.IsContinuation;
-                try { checkpointError = await TrackAsync(async () => await CheckpointAsync(sessionId, source, observedResults, disclosures.Snapshots, checkpoint, token)); }
+                try { checkpointError = await TrackAsync(async () => await journal.CheckpointAsync(sessionId, source, observedResults, disclosures.Snapshots, checkpoint, token)); }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { checkpointCancelled = true; }
                 if (checkpointCancelled)
                 {
@@ -425,7 +423,7 @@ internal sealed class DefaultAssistantTurnOrchestrator(
                 // The checkpoint write ended the step's pass; everything is admitted again until the provider call.
                 var providerPass = new AssistantAdmissionPass();
                 var currentTools = await boundary.CallAsync("discover-current-tools",
-                    () => GetCurrentAdmittedToolsAsync(session, prepared, source, observedResults, providerPass, token), token);
+                    () => admission.GetCurrentAdmittedToolsAsync(session, prepared, source, observedResults, providerPass, token), token);
                 if (!currentTools.Succeeded || currentTools.Value is null)
                 {
                     var error = currentTools.Error!;
@@ -433,7 +431,7 @@ internal sealed class DefaultAssistantTurnOrchestrator(
                     yield break;
                 }
                 tools = currentTools.Value;
-                if (await TrackAsync(async () => await AuthorizeDisclosuresAsync(session, checkpoint.History, providerPass, token)) is { } postWriteDenial)
+                if (await TrackAsync(async () => await admission.AuthorizeDisclosuresAsync(session, checkpoint.History, providerPass, token)) is { } postWriteDenial)
                 {
                     yield return Error(postWriteDenial);
                     yield break;
@@ -458,7 +456,7 @@ internal sealed class DefaultAssistantTurnOrchestrator(
                         var item = next.Item!;
                         if (item.Kind is AssistantStreamEventKind.Started or AssistantStreamEventKind.Completed) continue;
                         if (item.Payload is AssistantProviderNotice stepNotice)
-                            await boundary.CallAsync("record-provider-notice", () => RecordNoticeAsync(sessionId, turnId, provider.ProviderId, stepNotice), token);
+                            await boundary.CallAsync("record-provider-notice", () => journal.RecordNoticeAsync(sessionId, turnId, provider.ProviderId, stepNotice), token);
                         if (item.Kind == AssistantStreamEventKind.ToolCallRequested && item.Payload is AssistantToolCallRequest call) calls.Add(call);
                         if (item.Kind == AssistantStreamEventKind.MessageDelta) { stepText.Append(item.Content); assistant.Append(item.Content); }
                         yield return item;
@@ -466,7 +464,7 @@ internal sealed class DefaultAssistantTurnOrchestrator(
                         if (item.Kind == AssistantStreamEventKind.ClarificationRequested)
                         {
                             assistantJournaled = true;
-                            var clarificationJournalError = await TrackAsync(async () => await RecordAssistantAsync(sessionId, source, assistant.ToString(), AssistantMessageStatus.Completed, observedResults, checkpoint.History));
+                            var clarificationJournalError = await TrackAsync(async () => await journal.RecordAssistantAsync(sessionId, source, assistant.ToString(), AssistantMessageStatus.Completed, observedResults, checkpoint.History));
                             if (clarificationJournalError is not null)
                             {
                                 disclosureStop = clarificationJournalError;
@@ -479,11 +477,11 @@ internal sealed class DefaultAssistantTurnOrchestrator(
                         }
                     }
                 yield return Lifecycle(AssistantStreamEventKind.StepCompleted, new AssistantStepDescriptor(step, maxSteps));
-                if (stepText.Length > 0) history = Append(history, new(AssistantMessageRole.Assistant, stepText.ToString()));
+                if (stepText.Length > 0) history = [.. history, new(AssistantMessageRole.Assistant, stepText.ToString())];
                 if (calls.Count == 0)
                 {
                     assistantJournaled = true;
-                    var finalJournalError = await TrackAsync(async () => await RecordAssistantAsync(sessionId, source, assistant.ToString(), AssistantMessageStatus.Completed, observedResults, checkpoint.History));
+                    var finalJournalError = await TrackAsync(async () => await journal.RecordAssistantAsync(sessionId, source, assistant.ToString(), AssistantMessageStatus.Completed, observedResults, checkpoint.History));
                     if (finalJournalError is not null)
                     {
                         disclosureStop = finalJournalError;
@@ -524,7 +522,7 @@ internal sealed class DefaultAssistantTurnOrchestrator(
                     {
                         var proposal = dispatch.Proposal!;
                         paused = true;
-                        var pauseError = await TrackPauseAsync(() => SavePauseAsync(sessionId, turnId, source, proposal, history, prepared.Context, step + 1, observedResults, disclosures.Snapshots));
+                        var pauseError = await TrackPauseAsync(() => journal.SavePauseAsync(sessionId, turnId, source, proposal, history, prepared.Context, step + 1, observedResults, disclosures.Snapshots));
                         if (pauseError is not null)
                         {
                             yield return Error(pauseError);
@@ -536,7 +534,7 @@ internal sealed class DefaultAssistantTurnOrchestrator(
                     }
                     var result = dispatch.Result ?? new AssistantToolResult(call.ToolCallId, call.ToolName, false, dispatch.Error?.Message ?? "Tool refused.");
                     results.Add(result);
-                    history = Append(history, new(AssistantMessageRole.Tool, JsonSerializer.Serialize(result, JsonOptions), result.ToolCallId, result.ToolName));
+                    history = [.. history, ToolResultMessages.Create(result)];
                     if (dispatch.Result is not null)
                         yield return Lifecycle(AssistantStreamEventKind.ContextAdmitted, new AssistantContextContribution(prepared.Context, prepared.Diagnostics));
                     yield return Lifecycle(AssistantStreamEventKind.ToolCallCompleted, new AssistantToolCallOutcome(result.ToolCallId, result.ToolName, result.Succeeded, result.Content, result));
@@ -545,7 +543,7 @@ internal sealed class DefaultAssistantTurnOrchestrator(
                 pending = results;
             }
             assistantJournaled = true;
-            var limitJournalError = await TrackAsync(async () => await RecordAssistantAsync(sessionId, source, assistant.ToString(), AssistantMessageStatus.Completed, observedResults, checkpoint.History));
+            var limitJournalError = await TrackAsync(async () => await journal.RecordAssistantAsync(sessionId, source, assistant.ToString(), AssistantMessageStatus.Completed, observedResults, checkpoint.History));
             if (limitJournalError is not null)
             {
                 disclosureStop = limitJournalError;
@@ -572,7 +570,7 @@ internal sealed class DefaultAssistantTurnOrchestrator(
                         // later. Only the last verified checkpoint can describe prior provider input.
                         if (!assistantJournaled && providerEntered && boundary.Failure is null && (assistant.Length > 0 || checkpoint.History.Count > 0))
                         {
-                            var interruptedJournalError = await TrackAsync(async () => await RecordAssistantAsync(sessionId, source, assistant.ToString(),
+                            var interruptedJournalError = await TrackAsync(async () => await journal.RecordAssistantAsync(sessionId, source, assistant.ToString(),
                                 AssistantMessageStatus.Failed, observedResults, checkpoint.History));
                             disclosureStop ??= interruptedJournalError;
                         }
@@ -626,576 +624,6 @@ internal sealed class DefaultAssistantTurnOrchestrator(
         }
     }
 
-    /// <summary>One foreground feature boundary; delegates include synchronous custom failures.</summary>
-    private sealed class TurnBoundary(string sessionId)
-    {
-        private readonly object gate = new();
-        internal string SessionId = sessionId;
-        internal AssistantContributionException? Failure { get; private set; }
-        internal AssistantContributionException? CallbackFailure { get; private set; }
-
-        internal AssistantContributionException Capture(string operation, Exception cause)
-        {
-            var domain = cause as AssistantContributionException ?? new AssistantContributionException(
-                $"Assistant disclosure '{operation}' for session '{SessionId}' could not complete.", cause);
-            lock (gate)
-            {
-                if (Failure is null) Failure = domain;
-                else if (!Contains(Failure, domain))
-                    Failure = Contains(domain, Failure) ? domain : new AssistantContributionException(
-                        $"Assistant disclosure '{operation}' for session '{SessionId}' encountered multiple failures.",
-                        new AggregateException("Assistant disclosure retained multiple causal failures.", Failure, domain));
-                return Failure;
-            }
-        }
-
-        internal void FailCallback(AssistantContributionException failure)
-        {
-            lock (gate) CallbackFailure = Capture("provider-callback", failure);
-        }
-
-        private static bool Contains(Exception parent, Exception value)
-            => ReferenceEquals(parent, value) || (parent is AggregateException aggregate
-                ? aggregate.InnerExceptions.Any(inner => Contains(inner, value))
-                : parent.InnerException is { } inner && Contains(inner, value));
-
-        internal async Task<T> CallAsync<T>(string operation, Func<Task<T>> action, CancellationToken token = default)
-        {
-            try { return await action(); }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-            catch (Exception cause) { throw Capture(operation, cause); }
-        }
-
-        internal async Task CallAsync(string operation, Func<Task> action, CancellationToken token = default)
-        {
-            try { await action(); }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-            catch (Exception cause) { throw Capture(operation, cause); }
-        }
-
-        internal T Call<T>(string operation, Func<T> action, CancellationToken token = default)
-        {
-            try { return action(); }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-            catch (Exception cause) { throw Capture(operation, cause); }
-        }
-    }
-
-    private sealed class TrackedProviderEnumerator(IAsyncEnumerator<AssistantStreamEvent> inner, TurnBoundary boundary,
-        CancellationToken token) : IAsyncEnumerator<AssistantStreamEvent>
-    {
-        public AssistantStreamEvent Current => boundary.Call("read-provider-event", () => inner.Current, token);
-        public ValueTask<bool> MoveNextAsync() => new(boundary.CallAsync("advance-provider", async () => await inner.MoveNextAsync(), token));
-        public async ValueTask DisposeAsync()
-        {
-            try { await boundary.CallAsync("dispose-provider", async () => await inner.DisposeAsync(), token); }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
-            {
-                // Cancellation during teardown is expected, but must not replace a retained
-                // infrastructure cause from the provider/callback that initiated teardown.
-                if (boundary.Failure is { } failure) ExceptionDispatchInfo.Capture(failure).Throw();
-            }
-        }
-    }
-
-    private sealed class DisclosureCheckpoint
-    {
-        internal string? Fingerprint;
-        internal IReadOnlyList<AssistantDisclosureSnapshot> History = [];
-    }
-
-    private async Task<AssistantError?> CheckpointAsync(string sessionId, AssistantMessage source, IReadOnlyList<AssistantToolResult> results,
-        IReadOnlyList<AssistantDisclosureSnapshot> history, DisclosureCheckpoint checkpoint, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var fingerprint = AssistantDisclosureHistory.MessageFingerprint(string.Empty, source.Context, results, history);
-        if (checkpoint.Fingerprint == fingerprint) return null;
-        var error = await RecordAssistantAsync(sessionId, source, string.Empty, AssistantMessageStatus.Completed, results, history,
-            cancellationToken, recorded =>
-            {
-                checkpoint.Fingerprint = recorded.DeliveryFingerprint;
-                checkpoint.History = recorded.DisclosureHistory!;
-            }, "checkpoint-disclosure");
-        cancellationToken.ThrowIfCancellationRequested();
-        return error;
-    }
-
-    private async Task RecordToolResultAsync(string sessionId, IReadOnlyCollection<AssistantContextAttachment> context, AssistantToolResult result)
-    {
-        var identity = result.Access?.InvocationId;
-        if (string.IsNullOrWhiteSpace(identity))
-            throw new AssistantContributionException("An observed tool outcome has no server preparation identity.");
-        var fingerprint = AssistantInvocationIntegrity.Digest(result);
-        var history = AssistantDisclosureHistory.Freeze([new AssistantDisclosureSnapshot(context, [result])]);
-        var recorded = await sessions.AddMessageAsync(sessionId, new(AssistantMessageRole.Tool, JsonSerializer.Serialize(result, JsonOptions),
-            AssistantMessageStatus.Completed, null, context.Select(x => x.Id).ToArray(), context)
-        {
-            RequestId = identity, DeliveryFingerprint = fingerprint,
-            ToolResults = [result], HasDisclosureProvenance = true, DisclosureHistory = history
-        }, CancellationToken.None);
-        static string ContextDigest(IReadOnlyCollection<AssistantContextAttachment> values)
-            => AssistantInvocationIntegrity.Digest(values.OrderBy(x => x.ContributorId, StringComparer.Ordinal).ThenBy(x => x.Id, StringComparer.Ordinal).ToArray());
-        if (recorded.SessionId != sessionId || recorded.Role != AssistantMessageRole.Tool || !recorded.HasDisclosureProvenance
-            || recorded.RequestId != identity || recorded.DeliveryFingerprint != fingerprint || recorded.ToolResults.Count != 1
-            || AssistantInvocationIntegrity.Digest(recorded.ToolResults[0]) != fingerprint || ContextDigest(recorded.Context) != ContextDigest(context)
-            || recorded.DisclosureHistory is null || AssistantInvocationIntegrity.Digest(recorded.DisclosureHistory) != AssistantInvocationIntegrity.Digest(history))
-            throw new AssistantContributionException("The session store did not retain complete disclosure provenance for the observed outcome.");
-    }
-
-    private async Task<AssistantError?> RecordAssistantAsync(string sessionId, AssistantMessage source, string content,
-        AssistantMessageStatus status, IReadOnlyList<AssistantToolResult> results, IReadOnlyList<AssistantDisclosureSnapshot> history,
-        CancellationToken cancellationToken = default, Action<AssistantMessage>? verified = null, string operation = "record-assistant")
-    {
-        if (content.Length == 0 && history.Count == 0 && results.Count == 0) return null;
-        try
-        {
-            var frozen = AssistantDisclosureHistory.Freeze(history);
-            var fingerprint = AssistantDisclosureHistory.MessageFingerprint(content, source.Context, results, frozen);
-            var recorded = await sessions.AddMessageAsync(sessionId, new(AssistantMessageRole.Assistant, content, status,
-                null, source.ContextAttachmentIds, source.Context)
-            {
-                ToolResults = results.ToArray(), HasDisclosureProvenance = true, DisclosureHistory = frozen,
-                DeliveryFingerprint = fingerprint
-            }, cancellationToken);
-            if (recorded.SessionId == sessionId && recorded.Role == AssistantMessageRole.Assistant && recorded.HasDisclosureProvenance
-                && recorded.DisclosureHistory is not null && recorded.DeliveryFingerprint == fingerprint
-                && AssistantDisclosureHistory.MessageFingerprint(recorded.Content, recorded.Context, recorded.ToolResults, recorded.DisclosureHistory) == fingerprint)
-            {
-                verified?.Invoke(recorded);
-                return null;
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (AssistantContributionException) { throw; }
-        catch (Exception cause)
-        {
-            throw new AssistantContributionException($"Assistant disclosure '{operation}' for session '{sessionId}' could not be recorded.", cause);
-        }
-        return new("assistant.history.provenance_unavailable", "The assistant transcript could not retain complete disclosure history. Its recorded effects remain unchanged; start a fresh supported session.", 503);
-    }
-
-    private static bool OriginalTargetsMissing(string moduleId, IReadOnlyCollection<AssistantContextAttachment> original,
-        IReadOnlyCollection<AssistantContextAttachment> current)
-    {
-        var before = original.Where(x => x.ModuleId == moduleId && x.Target is not null).Select(x => x.Target).ToArray();
-        var after = current.Where(x => x.ModuleId == moduleId && x.Target is not null).Select(x => x.Target).ToArray();
-        // Authorized detail may add targets without moving the operation's original binding.
-        return before.Any(x => !after.Any(y => AssistantInvocationIntegrity.SameTarget(x, y)));
-    }
-
-    private static bool SameContextBindings(IReadOnlyCollection<AssistantContextAttachment> left,
-        IReadOnlyCollection<AssistantContextAttachment> right)
-    {
-        static AssistantContextAttachment[] Ordered(IReadOnlyCollection<AssistantContextAttachment> attachments) => attachments
-            .OrderBy(item => item.ContributorId, StringComparer.Ordinal).ThenBy(item => item.Id, StringComparer.Ordinal).ToArray();
-        static object[] Envelopes(IEnumerable<AssistantContextAttachment> attachments) => attachments.Select(item => new
-        {
-            item.Id, item.Source, item.SourceId, item.ContributorId, item.ModuleId, item.ContentType,
-            item.SchemaVersion, item.Origin, item.Client, item.Sensitivity,
-            AssistantScopes = item.AssistantScopes.Distinct(StringComparer.Ordinal).OrderBy(scope => scope, StringComparer.Ordinal).ToArray()
-        }).Cast<object>().ToArray();
-        var before = Ordered(left);
-        var after = Ordered(right);
-        // Targets use the same canonical identity as preparation/receipts; presentation labels
-        // and routes, like opaque summaries/content/references, do not retarget the operation.
-        return before.Length == after.Length && before.Zip(after).All(pair => AssistantInvocationIntegrity.SameTarget(pair.First.Target, pair.Second.Target))
-            && AssistantInvocationIntegrity.Digest(Envelopes(before)) == AssistantInvocationIntegrity.Digest(Envelopes(after));
-    }
-
-    private sealed record ToolInvocationAdmission(AssistantToolInvocation? Invocation, AssistantError? Error, bool StopProvider = false);
-
-    /// <summary>One foreground dispatch boundary shared by host-driven and delegated provider loops.</summary>
-    private sealed class ProviderToolInvoker(IAssistantToolInvoker inner, Func<bool> receiptOnly,
-        Func<AssistantToolInvocation, CancellationToken, Task<ToolInvocationAdmission>> beforeDispatch,
-        Func<AssistantToolInvocation, AssistantToolResult, CancellationToken, Task<AssistantError?>> admit,
-        Action<AssistantContributionException> fail, Action<AssistantError> stop) : IAssistantToolInvoker
-    {
-        // The SDK may request concurrent calls. Serialize their effect/admission transitions; this
-        // turn-owned gate never creates a WaitHandle and is not disposed beneath an active callback.
-        private readonly SemaphoreSlim _gate = new(1, 1);
-
-        public async Task<AssistantToolDispatch> DispatchAsync(AssistantToolInvocation invocation, AssistantPolicy policy, CancellationToken cancellationToken = default)
-        {
-            await _gate.WaitAsync(cancellationToken);
-            try
-            {
-                if (receiptOnly()) return AssistantToolDispatch.Denied(new("assistant.turn.receipt_only", "The observed effect is recorded; this continuation cannot acquire another tool operation.", 403));
-                ToolInvocationAdmission current;
-                try { current = await beforeDispatch(invocation, cancellationToken); }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-                catch (AssistantContributionException expected) when (expected.InnerException is null)
-                {
-                    current = new(null, new("assistant.tool.admission_unavailable", "Current tool admission could not be established.", 503), true);
-                }
-                catch (Exception cause)
-                {
-                    fail(cause as AssistantContributionException ?? new AssistantContributionException(
-                        $"Assistant disclosure 'admit-tool' for session '{invocation.SessionId}' could not be established.", cause));
-                    current = new(null, new("assistant.tool.admission_unavailable", "Current tool admission could not be established.", 503), true);
-                }
-                if (current.Error is { } refusal)
-                {
-                    if (!current.StopProvider) return AssistantToolDispatch.Denied(refusal);
-                    stop(refusal);
-                    throw new OperationCanceledException("Provider disclosure stopped before tool dispatch.", cancellationToken);
-                }
-                invocation = current.Invocation!;
-                AssistantToolDispatch dispatch;
-                try { dispatch = await inner.DispatchAsync(invocation, policy, cancellationToken); }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-                catch (Exception cause)
-                {
-                    fail(cause as AssistantContributionException ?? new AssistantContributionException(
-                        $"Assistant disclosure 'dispatch-tool' for session '{invocation.SessionId}' could not complete.", cause));
-                    stop(new("assistant.tool.admission_unavailable", "The current tool operation could not complete safely.", 503));
-                    throw new OperationCanceledException("Provider disclosure stopped during tool dispatch.", cancellationToken);
-                }
-                if (dispatch.Outcome == AssistantToolDispatchOutcome.Executed && dispatch.Result is { } result)
-                {
-                    AssistantError? denied;
-                    try { denied = await admit(invocation, result, cancellationToken); }
-                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-                    catch (AssistantContributionException expected) when (expected.InnerException is null)
-                    {
-                        denied = new("assistant.result.disclosure_unavailable", "The observed outcome could not retain complete disclosure provenance. Its effect is retained and will not be repeated.", 503);
-                    }
-                    catch (Exception cause)
-                    {
-                        fail(cause as AssistantContributionException ?? new AssistantContributionException(
-                            $"Assistant disclosure 'admit-result' for session '{invocation.SessionId}' could not be established.", cause));
-                        denied = new("assistant.result.disclosure_unavailable", "The observed outcome could not be admitted for provider disclosure. Its effect is retained and will not be repeated.", 503);
-                    }
-                    if (denied is not null)
-                    {
-                        stop(denied);
-                        throw new OperationCanceledException("Provider disclosure stopped; the observed effect remains recorded.", cancellationToken);
-                    }
-                }
-                return dispatch;
-            }
-            finally { _gate.Release(); }
-        }
-    }
-
-    private async Task<PreparedTurn> PrepareAsync(AssistantSession session, CancellationToken cancellationToken,
-        Action<AssistantMessage, bool, string?> rememberSource)
-    {
-        var messages = await sessions.ListMessagesAsync(session.Id, cancellationToken);
-        if (await stateStore.FindAsync(session.Id, cancellationToken) is { } paused)
-        {
-            var source = messages.FirstOrDefault(x => x.Id == paused.SourceMessageId);
-            if (source is null) return PreparedTurn.Fail(Error("assistant.turn.source_missing", "The pending turn's source message is unavailable.", 409));
-            rememberSource(source, true, paused.ProposalId);
-            if (!source.HasDisclosureProvenance)
-                return Rejected(source, "assistant.history.provenance_unavailable", "The retained turn predates complete disclosure provenance. Start a fresh session.", 409);
-            if (!AssistantDisclosureHistory.PauseHistoryMatches(paused))
-                return Rejected(source, "assistant.history.provenance_unavailable", "The paused transcript has incomplete disclosure history. Its accepted operation and receipt remain retained and cannot be replayed.", 409) with { KeepPause = true };
-            // Reading the result also advances an expired dispatched client request to explicit
-            // uncertainty. Do that before checking pending state, including on stream reconnect.
-            var storedResult = await proposals.FindResultAsync(paused.ProposalId, cancellationToken);
-            var proposal = await proposals.FindAsync(paused.ProposalId, cancellationToken);
-            if (proposal is null || proposal.Status is AssistantActionProposalStatus.AwaitingApproval or AssistantActionProposalStatus.Approved or AssistantActionProposalStatus.Executing or AssistantActionProposalStatus.AwaitingClient)
-                return PreparedTurn.Fail(Error("assistant.turn.awaiting_review", "The original turn remains pending; resolve its proposal before continuing.", 409));
-            var result = storedResult
-                ?? new AssistantToolResult(paused.ToolCallId, paused.ToolName, false, $"The reviewed invocation has status {proposal.Status}; no applied result is available.");
-            if (storedResult is not null)
-            {
-                if (proposal.PreparedInvocation is not { } original || original.ToolName != storedResult.ToolName
-                    || original.ToolCallId != storedResult.ToolCallId || original.ActorId != session.ActorId || original.TenantId != session.TenantId)
-                    return Rejected(source, "assistant.result.provenance_unavailable", "The retained result's original preparation cannot be established.", 409);
-                result = AssistantResultProvenance.Stamp(storedResult, original);
-                try { await RecordToolResultAsync(session.Id, paused.Context, result); }
-                catch (AssistantContributionException expected) when (expected.InnerException is null)
-                {
-                    return Rejected(source, "assistant.result.provenance_unavailable", "The observed receipt is retained, but its session provenance could not be recorded. Retry after storage is available.", 503) with { KeepPause = true };
-                }
-            }
-            var results = paused.DisclosureResults.Append(result).ToArray();
-            // Recording the receipt above was a write; the continuation's one pass starts after it.
-            var pass = new AssistantAdmissionPass();
-            var historyError = await AuthorizeHistoryAsync(session, messages.Where(x => x.Id != source.Id), pass, cancellationToken);
-            if (historyError is not null) return Rejected(source, historyError) with { KeepPause = historyError.StatusCode >= 500 };
-            historyError = await AuthorizeDisclosuresAsync(session, paused.DisclosureHistory!, pass, cancellationToken);
-            if (historyError is not null) return Rejected(source, historyError) with { KeepPause = historyError.StatusCode >= 500 };
-            var cumulative = DisclosureHistoryFor(messages, paused.DisclosureHistory);
-            if (cumulative.Error is not null) return Rejected(source, cumulative.Error) with { KeepPause = true };
-            var admission = await AdmitAsync(session, paused.Context, results, true, false, pass, cancellationToken);
-            if (!admission.Succeeded || admission.Value is null) return Rejected(source, admission.Error!) with { KeepPause = admission.Error!.StatusCode >= 500 };
-            var history = Append(paused.History, new(AssistantMessageRole.Tool, JsonSerializer.Serialize(result, JsonOptions), result.ToolCallId, result.ToolName));
-            return new(source, history, [result], 0, admission.Value.Attachments, true, null)
-            { Diagnostics = admission.Value.Diagnostics, DisclosureResults = results, DisclosureHistory = cumulative.History };
-        }
-        var latest = messages.LastOrDefault(x => x.Role == AssistantMessageRole.User && x.Status == AssistantMessageStatus.Pending);
-        if (latest is null) return PreparedTurn.Fail(Error("assistant.message.no_pending", "There is no new prompt or retained receipt continuation to run.", 409));
-        rememberSource(latest, false, null);
-        if (!latest.HasDisclosureProvenance)
-            return Rejected(latest, "assistant.history.provenance_unavailable", "The current message store does not preserve complete disclosure provenance. Start a fresh supported session.", 409);
-        // A new prompt's one pass: its history and its current context, before the start is written.
-        var promptPass = new AssistantAdmissionPass();
-        var priorError = await AuthorizeHistoryAsync(session, messages.Where(x => x.Id != latest.Id), promptPass, cancellationToken);
-        if (priorError is not null) return Rejected(latest, priorError);
-        var inherited = DisclosureHistoryFor(messages);
-        if (inherited.Error is not null) return Rejected(latest, inherited.Error);
-        var current = await AdmitAsync(session, latest.Context, [], false, false, promptPass, cancellationToken);
-        if (!current.Succeeded || current.Value is null) return Rejected(latest, current.Error!);
-        var initial = AcceptedProviderHistory(messages)
-            .Where(x => x.Role != AssistantMessageRole.Assistant || x.Content.Length > 0 || x.DisclosureHistory is null)
-            .Select(x => x.Role == AssistantMessageRole.Tool && x.ToolResults.Count == 1
-                ? new AssistantTurnMessage(x.Role, JsonSerializer.Serialize(x.ToolResults[0], JsonOptions), x.ToolResults[0].ToolCallId, x.ToolResults[0].ToolName)
-                : new AssistantTurnMessage(x.Role, x.Content)).ToList();
-        return new(latest, initial, [], 0, current.Value.Attachments, false, null)
-        { Diagnostics = current.Value.Diagnostics, DisclosureHistory = inherited.History };
-    }
-
-    /// <summary>
-    /// The transcript a provider may treat as accepted conversation (FR-021): a Cancelled prompt (interrupted, withdrawn or
-    /// stopped) and the Failed partial assistant text of its turn are left out; they stay in Elsa's transcript. Recorded
-    /// tool receipts are real accepted outcomes and stay in.
-    /// </summary>
-    private static IEnumerable<AssistantMessage> AcceptedProviderHistory(IEnumerable<AssistantMessage> messages)
-    {
-        var excludedTurn = false;
-        foreach (var message in messages.Where(x => x.Role is AssistantMessageRole.User or AssistantMessageRole.Assistant or AssistantMessageRole.System or AssistantMessageRole.Tool))
-        {
-            if (message.Role == AssistantMessageRole.User)
-            {
-                excludedTurn = message.Status == AssistantMessageStatus.Cancelled;
-                if (excludedTurn) continue;
-            }
-            else if (excludedTurn && message.Role == AssistantMessageRole.Assistant && message.Status == AssistantMessageStatus.Failed)
-                continue;
-            yield return message;
-        }
-    }
-
-    /// <summary>Records an explicit provider outcome on the turn's audit trail, correlated to the session and turn.</summary>
-    private Task RecordNoticeAsync(string sessionId, string turnId, string providerId, AssistantProviderNotice notice)
-        => auditSink?.EmitAsync(new(NewId(), AssistantAuditEventKind.ProviderDiagnostic, sessionId, null, notice.Label, DateTimeOffset.UtcNow,
-            new Dictionary<string, string> { ["code"] = notice.Code, ["turnId"] = turnId, ["providerId"] = providerId }), CancellationToken.None) ?? Task.CompletedTask;
-
-    /// <summary>
-    /// Re-admits the transcript's recorded evidence under current authority within <paramref name="pass"/>: each distinct
-    /// snapshot is admitted once however many recorded histories repeat it.
-    /// </summary>
-    private async Task<AssistantError?> AuthorizeHistoryAsync(AssistantSession session, IEnumerable<AssistantMessage> messages, AssistantAdmissionPass pass, CancellationToken token)
-    {
-        var protectedHistory = false;
-        foreach (var message in messages)
-        {
-            token.ThrowIfCancellationRequested();
-            if (message.Role == AssistantMessageRole.User && !message.HasDisclosureProvenance
-                || message.Role == AssistantMessageRole.Tool && message.ToolResults.Count == 0)
-                return new("assistant.history.provenance_unavailable", "Historical provider evidence has incomplete provenance. Start a fresh supported session.", 409);
-            if (message.Role == AssistantMessageRole.Assistant && protectedHistory && !message.HasDisclosureProvenance && message.Context.Count == 0 && message.ToolResults.Count == 0)
-                return new("assistant.history.provenance_unavailable", "Historical resource-derived text has no disclosure provenance. Start a fresh session.", 409);
-            if (message.Role == AssistantMessageRole.Assistant)
-            {
-                var requiresHistory = protectedHistory || message.Context.Count > 0 || message.ToolResults.Count > 0;
-                if (message.DisclosureHistory is null && requiresHistory || message.DisclosureHistory is not null && !AssistantDisclosureHistory.AssistantHistoryMatches(message))
-                    return new("assistant.history.provenance_unavailable", "Historical assistant content has incomplete disclosure history. Start a fresh supported session.", 409);
-            }
-            if (message.DisclosureHistory is { } disclosures)
-            {
-                if (disclosures.Count > 0) protectedHistory = true;
-                var historyError = await AuthorizeDisclosuresAsync(session, disclosures, pass, token);
-                if (historyError is not null) return historyError;
-            }
-            if (message.Context.Count == 0 && message.ToolResults.Count == 0) continue;
-            protectedHistory = true;
-            var admitted = await AdmitAsync(session, message.Context, message.ToolResults, false, true, pass, token);
-            if (!admitted.Succeeded) return admitted.Error;
-        }
-        return null;
-    }
-
-    private async Task<AssistantError?> AuthorizeDisclosuresAsync(AssistantSession session, IReadOnlyList<AssistantDisclosureSnapshot> history,
-        AssistantAdmissionPass pass, CancellationToken token)
-    {
-        try
-        {
-            foreach (var snapshot in history)
-            {
-                var admitted = await AdmitAsync(session, snapshot.Context, snapshot.ToolResults, false, true, pass, token,
-                    AssistantDisclosureHistory.Identity(snapshot));
-                if (!admitted.Succeeded) return admitted.Error;
-            }
-            return null;
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch (AssistantContributionException) { throw; }
-        catch (Exception cause)
-        {
-            throw new AssistantContributionException($"Assistant disclosure 'authorize-history' for session '{session.Id}' could not be established.", cause);
-        }
-    }
-
-    private static (IReadOnlyList<AssistantDisclosureSnapshot> History, AssistantError? Error) DisclosureHistoryFor(
-        IEnumerable<AssistantMessage> messages, IReadOnlyList<AssistantDisclosureSnapshot>? retained = null)
-    {
-        var history = new AssistantDisclosureHistory();
-        if (retained is not null && history.Add(retained) is { } retainedError) return ([], retainedError);
-        foreach (var message in messages.Where(x => x.Role is AssistantMessageRole.User or AssistantMessageRole.Assistant or AssistantMessageRole.System or AssistantMessageRole.Tool))
-        {
-            var error = message.DisclosureHistory is { } previous
-                ? history.Add(previous) : history.Add(message.Context, message.ToolResults);
-            if (error is not null) return ([], error);
-        }
-        return (history.Snapshots, null);
-    }
-
-    /// <summary>
-    /// Asks the owning sources to admit one snapshot under current authority. Within <paramref name="pass"/> a snapshot
-    /// already admitted with the same flags is not asked again; its admission is returned as obtained. <paramref name="identity"/>
-    /// is the snapshot's known identity, computed here when absent.
-    /// </summary>
-    private async Task<AssistantResult<AssistantContextContribution>> AdmitAsync(AssistantSession session,
-        IReadOnlyCollection<AssistantContextAttachment> context, IReadOnlyList<AssistantToolResult> results,
-        bool continuation, bool historical, AssistantAdmissionPass pass, CancellationToken token, string? identity = null)
-    {
-        identity ??= AssistantDisclosureHistory.TryIdentity(context, results);
-        if (pass.Find(identity, continuation, historical) is { } admitted) return admitted;
-        return pass.Remember(identity, continuation, historical, await AdmitOnceAsync(session, context, results, continuation, historical, token));
-    }
-
-    private async Task<AssistantResult<AssistantContextContribution>> AdmitOnceAsync(AssistantSession session,
-        IReadOnlyCollection<AssistantContextAttachment> context, IReadOnlyList<AssistantToolResult> results,
-        bool continuation, bool historical, CancellationToken token)
-    {
-        try
-        {
-            // Every retained outcome is evaluated before an owner outage is reported: a definite refusal of any of them
-            // (a provenance 409, a denial or a host policy refusal 403) wins over another outcome's unavailable owner.
-            var outcomes = new List<AssistantError?>();
-            foreach (var result in results)
-            {
-                var outcome = await AdmitRetainedOutcomeAsync(session, result, continuation, historical, token);
-                outcomes.Add(outcome);
-                if (outcome is { StatusCode: < 500 }) break;
-            }
-            if (AssistantRetainedOutcomeAdmission.Combine(outcomes) is { } refusal)
-                return new(null, refusal);
-
-            return await contextCollector.CollectAsync(session.Policy, new(session.Id, string.Empty, new Dictionary<string, string>())
-            { Disclosure = new(session.Id, context, results.Where(x => x.Access is not null || x.Succeeded || x.Payload is not null || x.Receipt is not null).ToArray(), continuation) { IsHistorical = historical } }, token);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch (AssistantContributionException) { throw; }
-        catch (Exception cause)
-        {
-            throw new AssistantContributionException($"Assistant disclosure 'admit-evidence' for session '{session.Id}' could not be established.", cause);
-        }
-    }
-
-    /// <summary>One retained outcome's current disclosure decision: null when admitted, otherwise its refusal.</summary>
-    private async Task<AssistantError?> AdmitRetainedOutcomeAsync(AssistantSession session, AssistantToolResult result, bool continuation, bool historical,
-        CancellationToken token)
-    {
-        // Engine-created refusal text has no successful resource payload to disclose.
-        if (!result.Succeeded && result.Payload is null && result.Receipt is null && result.Access is null) return null;
-        var tool = await toolRegistry.FindAsync(result.ToolName, token);
-        if (result.Access is not { } access || tool is null || access.ModuleId != tool.Descriptor.ModuleId
-            || access.ContractVersion != tool.Descriptor.ContractVersion
-            || string.IsNullOrEmpty(access.DisclosureSourceId) || access.DisclosureSourceId != tool.Descriptor.DisclosureSourceId
-            || string.IsNullOrEmpty(access.InvocationId)
-            || result.Receipt is { } receipt && (!AssistantInvocationIntegrity.SameTarget(receipt.Before, access.Target)
-                || receipt.After.ModuleId != access.ModuleId || string.IsNullOrEmpty(receipt.After.ResourceType)
-                || receipt.InvocationId != access.InvocationId))
-            return new("assistant.result.provenance_unavailable", "The original installed result owner or contract is unavailable.", 409);
-        // An engine lifecycle outcome (denied/refused/uncertain, no receipt) discloses no owner result
-        // data, so withdrawn mutation authority cannot withhold it from its originating turn. It still
-        // requires the owning module's current read/disclosure decision for exactly this outcome and target.
-        bool allowed;
-        AssistantError? outage = null;
-        if (DefaultAssistantActionProposalExecutor.IsLifecycleResult(result, tool.Descriptor))
-        {
-            var owner = await contextCollector.CollectAsync(session.Policy, new(session.Id, string.Empty, new Dictionary<string, string>())
-                { Disclosure = new(session.Id, [], [result], continuation) { IsHistorical = historical } }, token);
-            // A collection that could not be established (5xx, such as an owner that could not decide) is not a denial.
-            // It passes through unchanged, as on every other admission path, unless host policy refuses definitely.
-            if (!owner.Succeeded && owner.Error is { StatusCode: >= 500 } unavailable) outage = unavailable;
-            allowed = owner.Succeeded || outage is not null;
-        }
-        else allowed = (await authorizer.AuthorizeAsync(tool.Descriptor, session.ActorId, session.TenantId, access.Target, token)).Allowed;
-        var policy = await policyEvaluator.EvaluateCapabilityAsync(session.Policy, tool.Descriptor.Name, token);
-        if (!allowed || !policy.Allowed)
-            return new("assistant.result.disclosure_denied", "Current authority or host policy withholds the retained outcome details. Its accepted effect remains recorded and will not be repeated.", 403);
-        return outage;
-    }
-
-    private static PreparedTurn Rejected(AssistantMessage source, AssistantError error)
-        => new(source, [], [], 0, [], false, Error(error))
-        { Diagnostics = [new("host", error.Code, error.Message, true)] };
-
-    private static PreparedTurn Rejected(AssistantMessage source, string code, string message, int status)
-        => Rejected(source, new AssistantError(code, message, status));
-
-    private async Task<AssistantResult<IReadOnlyCollection<IAssistantTool>>> GetCurrentAdmittedToolsAsync(AssistantSession session,
-        PreparedTurn prepared, AssistantMessage source, IReadOnlyList<AssistantToolResult> results, AssistantAdmissionPass pass, CancellationToken token)
-    {
-        if (prepared.IsContinuation) return AssistantResult<IReadOnlyCollection<IAssistantTool>>.Success([]);
-        var current = await AdmitAsync(session, source.Context, results, false, false, pass, token);
-        if (!current.Succeeded || current.Value is null)
-            return new(null, current.Error ?? new("assistant.context.incomplete", "Current module tool admission is unavailable.", 409));
-        // The current projection determines tool scopes/authority only. It does not replace the
-        // exact checkpointed evidence sent to the provider or establish a new execution target.
-        return AssistantResult<IReadOnlyCollection<IAssistantTool>>.Success(await GetAdmittedToolsAsync(session,
-            prepared with { Context = current.Value.Attachments }, token));
-    }
-
-    private async Task<IReadOnlyCollection<IAssistantTool>> GetAdmittedToolsAsync(AssistantSession session, PreparedTurn prepared, CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        var tools = new List<IAssistantTool>();
-        if (prepared.IsContinuation) return tools;
-        var scopes = prepared.Context.SelectMany(x => x.AssistantScopes).ToHashSet(StringComparer.Ordinal);
-        foreach (var tool in await toolRegistry.ListAsync(token))
-        {
-            var descriptor = tool.Descriptor;
-            if (descriptor.AssistantScopes.Count > 0 && !descriptor.AssistantScopes.Any(scopes.Contains)) continue;
-            if (!(await policyEvaluator.EvaluateCapabilityAsync(session.Policy, descriptor.Name, token)).Allowed) continue;
-            var targets = prepared.Context.Where(x => x.ModuleId == descriptor.ModuleId && x.Target is not null)
-                .Select(x => x.Target).Distinct().ToList();
-            if (targets.Count == 0) targets.Add(null);
-            foreach (var target in targets)
-                if ((await AssistantToolAccess.AuthorizeAsync(tool, authorizer, session.ActorId, session.TenantId, target, token)).Allowed)
-                {
-                    // Availability is a preflight hint. Preparation/execution recheck the exact
-                    // target; ordering a guidance attachment first cannot suppress a valid target.
-                    tools.Add(tool);
-                    break;
-                }
-        }
-        return tools;
-    }
-
-    private async Task<AssistantError?> SavePauseAsync(string sessionId, string turnId, AssistantMessage source, AssistantActionProposal proposal,
-        IReadOnlyList<AssistantTurnMessage> history, IReadOnlyCollection<AssistantContextAttachment> context, int step,
-        IReadOnlyList<AssistantToolResult> results, IReadOnlyList<AssistantDisclosureSnapshot> disclosures)
-    {
-        try
-        {
-            var current = AssistantDisclosureHistory.Freeze([new AssistantDisclosureSnapshot(context, results)])[0];
-            var state = new AssistantPausedTurn(sessionId, turnId, proposal.Id, proposal.PreparedInvocation?.ToolCallId ?? string.Empty,
-                proposal.PreparedInvocation?.ToolName ?? proposal.CapabilityId, Array.AsReadOnly(history.ToArray()), step)
-            {
-                SourceMessageId = source.Id, Context = current.Context, Client = source.Client, DisclosureResults = current.ToolResults,
-                DisclosureHistory = AssistantDisclosureHistory.Freeze(disclosures)
-            };
-            state = state with { DisclosureHistoryFingerprint = AssistantDisclosureHistory.PauseFingerprint(state) };
-            // The pause is retained whatever happens to the turn's token; a cancelled turn still keeps its paused operation.
-            await stateStore.SaveAsync(state, CancellationToken.None);
-            var retained = await stateStore.FindAsync(sessionId, CancellationToken.None);
-            if (retained is not null && AssistantDisclosureHistory.PauseHistoryMatches(retained)
-                && AssistantInvocationIntegrity.Digest(retained) == AssistantInvocationIntegrity.Digest(state)) return null;
-        }
-        catch (AssistantContributionException) { throw; }
-        catch (Exception cause)
-        {
-            throw new AssistantContributionException($"Assistant disclosure 'save-paused-turn' for session '{sessionId}' could not be retained.", cause);
-        }
-        return new("assistant.history.provenance_unavailable", "The paused transcript could not retain complete disclosure history. Its operation remains retained and cannot be replayed.", 503);
-    }
-
     private static async Task<(bool Moved, AssistantStreamEvent? Item, bool Cancelled)> NextAsync(IAsyncEnumerator<AssistantStreamEvent> enumerator, CancellationToken token)
     {
         try { return await enumerator.MoveNextAsync() ? (true, enumerator.Current, false) : (false, null, false); }
@@ -1218,8 +646,6 @@ internal sealed class DefaultAssistantTurnOrchestrator(
         return false;
     }
 
-    private static IReadOnlyList<AssistantTurnMessage> Append(IReadOnlyList<AssistantTurnMessage> history, AssistantTurnMessage message) => [.. history, message];
-    private static AssistantStreamEvent Lifecycle(AssistantStreamEventKind kind, object? payload, string? proposalId = null) => new(NewId(), kind, null, proposalId, null, DateTimeOffset.UtcNow, null, payload);
     /// <summary>
     /// Records a turn's terminal prompt status; a Cancelled prompt the owner stopped records reason <c>user-stop</c>. With
     /// the default owner it is a compare-and-set from <paramref name="expected"/>, the status this turn last observed.
@@ -1228,19 +654,4 @@ internal sealed class DefaultAssistantTurnOrchestrator(
         => _owner is not null
             ? _owner.TrySetMessageStatusAsync(sessionId, messageId, expected, status, status == AssistantMessageStatus.Cancelled ? reason : null, CancellationToken.None)
             : sessions.SetMessageStatusAsync(sessionId, messageId, status, CancellationToken.None);
-
-    /// <summary>A recorded refusal, passed through whole so its details (such as a session limit) reach the caller.</summary>
-    private static AssistantStreamEvent Error(AssistantError error) => new(NewId(), AssistantStreamEventKind.Error, null, null, error, DateTimeOffset.UtcNow, AssistantResultKind.Error);
-
-    private static AssistantStreamEvent Error(string code, string message, int status) => new(NewId(), AssistantStreamEventKind.Error, null, null, new(code, message, status), DateTimeOffset.UtcNow, AssistantResultKind.Error);
-
-    private sealed record PreparedTurn(AssistantMessage? Source, IReadOnlyList<AssistantTurnMessage> History,
-        IReadOnlyList<AssistantToolResult> PendingResults, int StartStep, IReadOnlyCollection<AssistantContextAttachment> Context, bool IsContinuation, AssistantStreamEvent? Error)
-    {
-        public bool KeepPause { get; init; }
-        public IReadOnlyCollection<AssistantContributionDiagnostic> Diagnostics { get; init; } = [];
-        public IReadOnlyList<AssistantToolResult> DisclosureResults { get; init; } = [];
-        public IReadOnlyList<AssistantDisclosureSnapshot> DisclosureHistory { get; init; } = [];
-        public static PreparedTurn Fail(AssistantStreamEvent error) => new(null, [], [], 0, [], false, error);
-    }
 }

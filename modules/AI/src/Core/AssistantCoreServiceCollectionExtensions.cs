@@ -69,6 +69,9 @@ public static class AssistantCoreServiceCollectionExtensions
             && options.SourceTimeout <= TimeSpan.FromMilliseconds(uint.MaxValue - 1),
             "The context source timeout must be positive and within the supported finite timer range.");
         services.TryAddScoped<IAssistantToolInvoker>(AssistantRegistrationValidator.Create<DefaultAssistantToolInvoker>);
+        services.TryAddScoped<AssistantTurnAdmission>();
+        services.TryAddScoped<AssistantTurnJournal>();
+        services.TryAddScoped<AssistantTurnPreparation>();
         services.TryAddScoped<IAssistantStreamingService>(AssistantRegistrationValidator.Create<DefaultAssistantTurnOrchestrator>);
         // Preview: scoped because participation is checked against the scoped lifecycle services.
         services.TryAddScoped<IAssistantSessionPolicyService>(AssistantRegistrationValidator.Create<DefaultAssistantSessionPolicyService>);
