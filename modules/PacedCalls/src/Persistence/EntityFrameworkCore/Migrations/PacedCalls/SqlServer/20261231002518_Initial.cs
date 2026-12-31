@@ -2,7 +2,7 @@
 
 #nullable disable
 
-namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.PostgreSql
+namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.SqlServer
 {
     /// <inheritdoc />
     public partial class Initial : Migration
@@ -14,9 +14,9 @@ namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.
                 name: "__ElsaDatabaseIdentity_ElsaPacedCalls",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "integer", nullable: false),
-                    DatabaseIdentity = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false)
+                    Id = table.Column<int>(type: "int", nullable: false),
+                    DatabaseIdentity = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false)
                 },
                 constraints: table =>
                 {
@@ -27,16 +27,16 @@ namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.
                 name: "__ElsaSchemaFinalization_ElsaPacedCalls",
                 columns: table => new
                 {
-                    Family = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false, collation: "C"),
-                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
-                    DatabaseIdentity = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    Family = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false),
+                    DatabaseIdentity = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
                     Revision = table.Column<long>(type: "bigint", nullable: false),
-                    FinalizedVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
-                    IntentJson = table.Column<string>(type: "text", nullable: true),
-                    HoldsJson = table.Column<string>(type: "text", nullable: false),
-                    HistoryJson = table.Column<string>(type: "text", nullable: false),
-                    FinishJson = table.Column<string>(type: "text", nullable: true),
-                    FinishHistoryJson = table.Column<string>(type: "text", nullable: false)
+                    FinalizedVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false),
+                    IntentJson = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    HoldsJson = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    HistoryJson = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    FinishJson = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    FinishHistoryJson = table.Column<string>(type: "nvarchar(max)", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -47,25 +47,25 @@ namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.
                 name: "elsa_paced_calls",
                 columns: table => new
                 {
-                    Id = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false, collation: "C"),
-                    TenantId = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    Endpoint = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false, collation: "C"),
-                    RunId = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
-                    WaitId = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
-                    Request = table.Column<string>(type: "text", nullable: false),
+                    Id = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    TenantId = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Endpoint = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    RunId = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: false),
+                    WaitId = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: false),
+                    Request = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     CreatedAt = table.Column<long>(type: "bigint", nullable: false),
                     ExpiresAt = table.Column<long>(type: "bigint", nullable: false),
-                    Status = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    Status = table.Column<string>(type: "nvarchar(16)", maxLength: 16, nullable: false),
                     DueAt = table.Column<long>(type: "bigint", nullable: false),
-                    Attempt = table.Column<int>(type: "integer", nullable: false),
-                    FailedAttempts = table.Column<int>(type: "integer", nullable: false),
-                    IsTest = table.Column<bool>(type: "boolean", nullable: false),
+                    Attempt = table.Column<int>(type: "int", nullable: false),
+                    FailedAttempts = table.Column<int>(type: "int", nullable: false),
+                    IsTest = table.Column<bool>(type: "bit", nullable: false),
                     SlotUntil = table.Column<long>(type: "bigint", nullable: true),
-                    MayHaveArrived = table.Column<bool>(type: "boolean", nullable: false),
-                    Outcome = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: true),
-                    Response = table.Column<string>(type: "text", nullable: true),
-                    Reason = table.Column<string>(type: "text", nullable: true),
-                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false)
+                    MayHaveArrived = table.Column<bool>(type: "bit", nullable: false),
+                    Outcome = table.Column<string>(type: "nvarchar(16)", maxLength: 16, nullable: true),
+                    Response = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    Reason = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false)
                 },
                 constraints: table =>
                 {
@@ -76,14 +76,15 @@ namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.
                 name: "elsa_paced_endpoints",
                 columns: table => new
                 {
-                    Endpoint = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false, collation: "C"),
-                    TenantId = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    ParallelCalls = table.Column<int>(type: "integer", nullable: false),
+                    Endpoint = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    TenantId = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    ParallelCalls = table.Column<int>(type: "int", nullable: false),
                     NextStartAt = table.Column<long>(type: "bigint", nullable: false),
-                    FailuresInARow = table.Column<int>(type: "integer", nullable: false),
+                    FailuresInARow = table.Column<int>(type: "int", nullable: false),
                     ClosedAt = table.Column<long>(type: "bigint", nullable: true),
-                    FailedTests = table.Column<int>(type: "integer", nullable: false),
-                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false)
+                    FailedTests = table.Column<int>(type: "int", nullable: false),
+                    PausedAt = table.Column<long>(type: "bigint", nullable: true),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false)
                 },
                 constraints: table =>
                 {

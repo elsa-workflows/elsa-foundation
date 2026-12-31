@@ -55,6 +55,7 @@ public sealed class EndpointFailureMappingGuardTests
         typeof(Elsa.Agent.Api.AgentApiFeature),
         typeof(Elsa.Connections.ConnectionsApiFeature),
         typeof(ModularityApiFeature),
+        typeof(Elsa.PacedCalls.Api.PacedCallsApiFeature),
         typeof(Elsa.Secrets.SecretsApiFeature),
         typeof(WorkflowsDesignApiFeature),
         typeof(WorkflowsPublishingApiFeature),

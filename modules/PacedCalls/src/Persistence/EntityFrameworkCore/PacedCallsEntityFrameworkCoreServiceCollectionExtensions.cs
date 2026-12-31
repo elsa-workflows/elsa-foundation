@@ -24,6 +24,7 @@ public static class PacedCallsEntityFrameworkCoreServiceCollectionExtensions
                 Binding.Apply(options, host, provider, connectionString, connectionName, schema), ServiceLifetime.Scoped);
             services.AddScoped<PacedCallsDbContext>(host => host.GetRequiredService<TContext>());
             services.AddScoped<IPacedCallStore, EfPacedCallStore<TContext>>();
+            services.AddScoped<IPacedCallBacklog, EfPacedCallBacklog<TContext>>();
         }
     }
 }

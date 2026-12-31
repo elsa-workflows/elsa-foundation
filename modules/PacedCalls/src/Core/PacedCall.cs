@@ -91,6 +91,12 @@ public sealed record PacedCall
             : failed.GiveUp(now, $"Gave up after {failed.FailedAttempts} failed attempts. The last one: {result.Reason}");
     }
 
+    /// <summary>Makes a waiting call due now, as if no attempt had failed. A call that is due already keeps its place.</summary>
+    public PacedCall RetryNow(DateTimeOffset now) => this with { FailedAttempts = 0, DueAt = DueAt < now ? DueAt : now };
+
+    /// <summary>Ends a waiting call because a person decided so.</summary>
+    public PacedCall Reject(string reason, DateTimeOffset now) => Finish(now, PacedCallOutcome.Rejected, reason);
+
     /// <summary>Ends a waiting call that may have arrived already, at an endpoint that can't handle a repeat.</summary>
     public PacedCall StopWaiting(DateTimeOffset now) =>
         GiveUp(now, $"An earlier attempt may have arrived, and '{Endpoint}' can neither recognize nor look up a repeated call. The last attempt: {Reason}");
@@ -130,7 +136,7 @@ public enum PacedCallOutcome
     /// <summary>The endpoint did what was asked.</summary>
     Accepted,
 
-    /// <summary>The endpoint refused the call, or its handler did because the request can't be right. With <see cref="PacedCall.MayHaveArrived"/> it refused a repeat, and may have acted on an earlier attempt.</summary>
+    /// <summary>The endpoint refused the call, its handler did because the request can't be right, or a person did. With <see cref="PacedCall.MayHaveArrived"/> it refused a repeat, and may have acted on an earlier attempt.</summary>
     Rejected,
 
     /// <summary>The call ran out of attempts or time. The endpoint certainly did nothing with it.</summary>

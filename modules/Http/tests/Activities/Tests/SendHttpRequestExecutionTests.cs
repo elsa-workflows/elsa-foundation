@@ -82,6 +82,20 @@ public sealed class SendHttpRequestExecutionTests
         Assert.Equal(HttpActivityOutcomes.Failed, run.Outcome);
     }
 
+    [Fact]
+    public async Task Failing_when_the_request_fails_faults_instead_of_selecting_an_outcome()
+    {
+        await using var refused = NewHost(_ => throw new HttpRequestException("no route to host"));
+        await using var late = NewHost(_ => throw new TaskCanceledException());
+        await using var unavailable = NewHost(_ => Respond(HttpStatusCode.ServiceUnavailable, new string('x', 300_000)));
+
+        Assert.Equal("http.request.failed", (await SendAsync(refused, failWhenRequestFails: true)).Fault?.Code);
+        Assert.Equal("http.request.failed", (await SendAsync(late, failWhenRequestFails: true)).Fault?.Code);
+        Assert.Contains("503", (await SendAsync(unavailable, failWhenRequestFails: true)).Fault?.Message, StringComparison.Ordinal);
+        Assert.Contains("503", (await SendAsync(unavailable, expectedStatusCodes: [200], failWhenRequestFails: true)).Fault?.Message, StringComparison.Ordinal);
+        Assert.Equal(HttpActivityOutcomes.ResponseTooLarge, (await SendAsync(unavailable, expectedStatusCodes: [503], failWhenRequestFails: true)).Outcome);
+    }
+
     [Theory]
     [InlineData("authorization")]
     [InlineData("X-Api-Key")]

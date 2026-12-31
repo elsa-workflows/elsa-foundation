@@ -1,4 +1,3 @@
-using System.Data;
 using Elsa.PacedCalls.Core;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.EntityFrameworkCore;
@@ -11,21 +10,16 @@ namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore;
 /// the limits hold however many hosts there are. All times come from the database clock, read after the lock is held.
 /// </summary>
 internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> contexts, IPersistenceAccessContextAccessor access,
-    IPacingRule pacing, IRetryRule retries) : IPacedCallStore where TContext : PacedCallsDbContext
+    IPacingRule pacing, IRetryRule retries) : EfPacedCallAccess<TContext>(contexts, access), IPacedCallStore where TContext : PacedCallsDbContext
 {
     private const int CleanUpBatch = 100;
-
-    private static readonly EfWriteRetry Retry = new(EfWriteRetry.DefaultMaxAttempts, EfWriteConflict.UniqueKey | EfWriteConflict.Transient,
-        attempt => TimeSpan.FromMilliseconds(Random.Shared.Next(5, 25) * attempt));
-
-    private readonly string _tenant = access.Current.RequireScope().Value;
 
     public Task<bool> AddAsync(NewPacedCall call, PacedEndpoint endpoint, CancellationToken cancellationToken = default) =>
         RunAsync(async db =>
         {
             if (await FindCallAsync(db, call.Id, cancellationToken) is not null) return false;
             var now = await EfDatabaseClock.NowAsync(db, cancellationToken);
-            if (await db.Gates.FindAsync([_tenant, endpoint.Name], cancellationToken) is null)
+            if (await db.Gates.FindAsync([Tenant, endpoint.Name], cancellationToken) is null)
                 Insert(db, EndpointGate.Open(endpoint, now));
             Insert(db, new PacedCall
             {
@@ -43,6 +37,7 @@ internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> con
             if (!await Due(await EfDatabaseClock.NowAsync(db, cancellationToken)).AnyAsync(cancellationToken)) return null;
             return await WithGateAsync(db, endpoint.Name, async (gate, now) =>
             {
+                if (gate.PausedAt is not null) return null;
                 var underWay = await CountUnderWayAsync(db, endpoint, cancellationToken);
                 if (pacing.TryStart(gate, underWay, endpoint, now) is not { } nextGate) return null;
                 if (await Due(now).OrderBy(call => call.DueAt).ThenBy(call => call.Id).FirstOrDefaultAsync(cancellationToken) is not { } next)
@@ -72,9 +67,10 @@ internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> con
         RunAsync(async db =>
         {
             var now = await EfDatabaseClock.NowAsync(db, cancellationToken);
-            if (!await Gates(db, endpoint.Name).AnyAsync(gate => gate.ClosedAt != null && gate.NextStartAt <= now, cancellationToken)) return null;
+            if (!await Gates(db, endpoint.Name).AnyAsync(gate => gate.ClosedAt != null && gate.PausedAt == null && gate.NextStartAt <= now, cancellationToken)) return null;
             return await WithGateAsync<DateTimeOffset?>(db, endpoint.Name, async (gate, lockedAt) =>
             {
+                if (gate.PausedAt is not null) return null;
                 if (pacing.TryStartHealthCheck(gate, await CountUnderWayAsync(db, endpoint, cancellationToken), endpoint, lockedAt) is not { } next) return null;
                 Update(db, gate, next);
                 return next.NextStartAt;
@@ -146,48 +142,15 @@ internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> con
     public Task<PacedCall?> FindAsync(string id, CancellationToken cancellationToken = default) =>
         RunAsync(db => FindCallAsync(db, id, cancellationToken), cancellationToken);
 
-    /// <summary>Runs one step while no other host can change the gate or start, settle or end a call of this endpoint.</summary>
-    private async Task<T?> WithGateAsync<T>(TContext db, string endpoint, Func<EndpointGate, DateTimeOffset, Task<T>> step,
-        CancellationToken cancellationToken)
-    {
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-        // An update that changes nothing locks the row on every database, without SQL of our own.
-        await Gates(db, endpoint).ExecuteUpdateAsync(set => set.SetProperty(gate => gate.FailedTests, gate => gate.FailedTests), cancellationToken);
-        if (await db.Gates.FindAsync([_tenant, endpoint], cancellationToken) is not { } gate) return default;
-
-        var result = await step(gate, await EfDatabaseClock.NowAsync(db, cancellationToken));
-        await db.SaveChangesAsync(cancellationToken);
-        // A start that commits while the host shuts down would leave a call that looks sent.
-        await transaction.CommitAsync(CancellationToken.None);
-        return result;
-    }
-
-    private async Task<T> RunAsync<T>(Func<TContext, Task<T>> operation, CancellationToken cancellationToken) =>
-        await Retry.RunAsync(null, async () =>
-        {
-            await using var db = await contexts.CreateDbContextAsync(cancellationToken);
-            return await operation(db);
-        }, conflict => ValueTask.FromException<T>(conflict!), cancellationToken);
-
-    private IQueryable<EndpointGate> Gates(TContext db, string endpoint) =>
-        db.Gates.Where(gate => EF.Property<string>(gate, PacedCallsDbContext.TenantId) == _tenant && gate.Endpoint == endpoint);
-
-    private IQueryable<PacedCall> Calls(TContext db) => db.Calls.Where(call => EF.Property<string>(call, PacedCallsDbContext.TenantId) == _tenant);
-
     private IQueryable<PacedCall> Calls(TContext db, PacedEndpoint endpoint) => Calls(db).Where(call => call.Endpoint == endpoint.Name);
 
     private Task<int> CountUnderWayAsync(TContext db, PacedEndpoint endpoint, CancellationToken cancellationToken) =>
         Calls(db, endpoint).CountAsync(call => call.Status == PacedCallStatus.UnderWay, cancellationToken);
 
-    private async Task<PacedCall?> FindCallAsync(TContext db, string id, CancellationToken cancellationToken) =>
-        await db.Calls.FindAsync([_tenant, id], cancellationToken);
-
     private void Insert<T>(TContext db, T row) where T : class
     {
         var entry = db.Entry(row);
-        entry.Property(PacedCallsDbContext.TenantId).CurrentValue = _tenant;
+        entry.Property(PacedCallsDbContext.TenantId).CurrentValue = Tenant;
         entry.State = EntityState.Added;
     }
-
-    private static void Update<T>(TContext db, T current, T updated) where T : class => db.Entry(current).CurrentValues.SetValues(updated);
 }

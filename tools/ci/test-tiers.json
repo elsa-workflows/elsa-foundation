@@ -436,6 +436,11 @@
       "medianMinutes": 0.0
     },
     {
+      "project": "modules/PacedCalls/tests/Api/Tests/Elsa.PacedCalls.Api.Tests.csproj",
+      "tier": "pr",
+      "medianMinutes": null
+    },
+    {
       "project": "modules/PacedCalls/tests/Core/Tests/Elsa.PacedCalls.Core.Tests.csproj",
       "tier": "pr",
       "medianMinutes": null
@@ -856,6 +861,7 @@
           "modules/Activities/tests/Design/Api/Tests/Elsa.Activities.Design.Api.Tests.csproj",
           "modules/Connections/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Connections.Persistence.EntityFrameworkCore.Tests.csproj",
           "modules/Decisions/tests/Api/Tests/Elsa.Decisions.Api.Tests.csproj",
+          "modules/PacedCalls/tests/Api/Tests/Elsa.PacedCalls.Api.Tests.csproj",
           "modules/PacedCalls/tests/Core/Tests/Elsa.PacedCalls.Core.Tests.csproj",
           "modules/PacedCalls/tests/Elsa.PacedCalls/Tests/Elsa.PacedCalls.Tests.csproj",
           "modules/PacedCalls/tests/Http/Tests/Elsa.PacedCalls.Http.Tests.csproj",

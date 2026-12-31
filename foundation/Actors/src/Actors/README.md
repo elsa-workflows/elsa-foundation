@@ -16,8 +16,8 @@ The store contract includes rows, messages, formats and errors. `InMemoryStore` 
 instances an owner has in memory, each under its id as written, and picks the ones to evict. `Starts` and `Jobs` handle in-process handoffs.
 `Jobs` also has the gate that a stopping host closes so that no further job enters its body, and `JobHandover`, which puts the
 outcome of a job in the owner's process in one order with the job's deadline and its withdrawal.
-`Commit` handles writes, failures and live replies. `Ownership` guards leases, `Partitions` loads actors and routes wake hints,
-and `Nodes` manages the lifetime of a node.
+`Commit` handles writes, failures and live replies. `Ownership` guards leases and decides what the answer to a node's
+heartbeat asks of a worker (`HeartbeatAnswer`; `HeartbeatAnswers` keeps the one that waits for the next pass). `Partitions` loads actors and routes wake hints, and `Nodes` manages the lifetime of a node.
 
 `ActorAdapter.ActorTurn` implements [`IRetainedRootResponseTurn`](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#retained-first-response),
 staging a persisted root's first response with its checkpoint.

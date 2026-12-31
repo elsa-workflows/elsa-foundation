@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore.Tests;
@@ -359,6 +360,28 @@ public sealed class SqliteEfSecretRecordStoreTests
             Assert.Equal("The stored secret does not match the key of its row.", (await Assert.ThrowsAsync<InvalidOperationException>(read)).Message);
     }
 
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(true, " ")]
+    public async Task Reading_a_row_requires_a_stored_identity(bool includeId, string? id)
+    {
+        await using var fixture = await SqliteFixture.CreateAsync();
+        var secret = Secret("tenant-a", "payments.api", "synthetic");
+        var row = SecretRecordMapper.ToRecord(secret);
+        var document = JsonNode.Parse(row.Payload)!.AsObject();
+        if (includeId)
+            document["id"] = id;
+        else
+            Assert.True(document.Remove("id"));
+        row.Payload = document.ToJsonString();
+        fixture.Context.Secrets.Add(row);
+        await fixture.Context.SaveChangesAsync();
+
+        await using var reopened = await fixture.CreateSiblingAsync();
+        await Assert.ThrowsAsync<JsonException>(() => reopened.RecordStore.FindAsync(secret.TenantId, secret.Name).AsTask());
+    }
+
     [Fact]
     public async Task Saving_an_older_document_preserves_the_versions_and_omits_the_derived_copy()
     {
@@ -487,6 +510,7 @@ public sealed class SqliteEfSecretRecordStoreTests
         string? scope = null,
         DateTimeOffset? expiresAt = null) => new()
         {
+            Id = SecretTestIds.Next(),
             TenantId = tenantId,
             Name = name,
             DisplayName = displayName ?? name,

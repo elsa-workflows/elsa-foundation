@@ -136,6 +136,7 @@ public sealed class SqlServerEfSecretRecordStoreTests(SqlServerContainerFixture 
 
     private static Secret Secret(string tenantId, string name, string value, string? scope = null) => new()
     {
+        Id = SecretTestIds.Next(),
         TenantId = tenantId,
         Name = name,
         DisplayName = name,

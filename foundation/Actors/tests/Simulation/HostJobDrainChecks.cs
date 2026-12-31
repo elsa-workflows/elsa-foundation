@@ -1937,7 +1937,7 @@ internal static class HostJobDrainChecks
         var lease = fixture.Options.Lease;
         var window = TimeSpan.FromSeconds(3);
         Worker? worker = null;
-        Worker.HeartbeatSent? sentNew = null, sentNewest = null;
+        HeartbeatSent? sentNew = null, sentNewest = null;
         NodeBeat? answerNew = null, answerNewest = null;
         var deliverNewer = 0;
         var failOnce = 0;
@@ -1957,7 +1957,7 @@ internal static class HostJobDrainChecks
         await store.TakeAsync(1, "put-back", lease);     // listed for this node but not held: the answer waits for a pass
         var sentOld = worker.BeforeHeartbeat();
         worker.HeartbeatAnswered(sentOld, await store.NodeHeartbeatAsync("put-back", lease, window));
-        Check(worker.Owns && worker.PendingAnswerSentAt == sentOld.At, "an older answer that names no loss is recorded");
+        Check(worker.Owns && worker.WaitingAnswerSentAt == sentOld.At, "an older answer that names no loss waits");
         fixture.Advance(TimeSpan.FromSeconds(1));
         var row = store.Partitions[0];
         (row.Owner, row.Epoch) = ("sibling", row.Epoch + 1);     // the newer answer omits partition 0: a loss
@@ -1971,13 +1971,13 @@ internal static class HostJobDrainChecks
         }
         (deliverNewer, failOnce) = (1, 1);
         var kept = await worker.KeepDrainLiveAsync(worker.DrainGeneration, ownedAtStart: true, CancellationToken.None);
-        var pending = worker.PendingAnswerSentAt;
-        Console.WriteLine($"  put-back: kept {kept}, pending answer sent at {pending?.ToString() ?? "none"} (older {sentOld.At}, newer {sentNew.At}, newest {sentNewest?.At.ToString() ?? "none"})");
+        var waiting = worker.WaitingAnswerSentAt;
+        Console.WriteLine($"  put-back: kept {kept}, waiting answer sent at {waiting?.ToString() ?? "none"} (older {sentOld.At}, newer {sentNew.At}, newest {sentNewest?.At.ToString() ?? "none"})");
         if (newerAfterConsumption)
-            Check(!kept && pending == sentNewest!.At,
+            Check(!kept && waiting == sentNewest!.At,
                 "a judgement interrupted by a transient error keeps an answer newer than the one it took, and reports the loss it took");
         else
-            Check(!kept && pending == sentNew.At,
+            Check(!kept && waiting == sentNew.At,
                 "a judgement interrupted by a transient error reports the loss its newer answer names, and puts back that answer, not the older one");
     }
 

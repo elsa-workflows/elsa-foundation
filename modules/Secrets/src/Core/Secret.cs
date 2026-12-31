@@ -1,4 +1,3 @@
-using Elsa.Primitives.Identity;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
 
@@ -6,7 +5,7 @@ namespace Elsa.Secrets.Core;
 
 public sealed class Secret
 {
-    public string Id { get; set; } = ShortIdentityGenerator.Generate(DateTimeOffset.UtcNow);
+    public required string Id { get; init; }
     public string TenantId { get; set; } = "";
     public string Name { get; set; } = "";
     public string DisplayName { get; set; } = "";

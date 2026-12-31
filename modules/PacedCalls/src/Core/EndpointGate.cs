@@ -19,6 +19,9 @@ public sealed record EndpointGate
     /// <summary>How many tests of the closed gate failed since a call was last answered. A good health check counts too until then.</summary>
     public int FailedTests { get; init; }
 
+    /// <summary>Since when a person holds the calls. A store then asks <see cref="IPacingRule"/> for no call and no health check.</summary>
+    public DateTimeOffset? PausedAt { get; init; }
+
     public bool IsClosed => ClosedAt is not null;
 
     public static EndpointGate Open(PacedEndpoint endpoint, DateTimeOffset now) =>

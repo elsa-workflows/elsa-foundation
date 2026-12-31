@@ -154,6 +154,7 @@ public sealed class SecretsPersistenceHostJourneyTests
         var identity = LongNonAsciiIdentity();
         await recordStore.TryAddAsync(new Secret
         {
+            Id = "journey-id",
             TenantId = SecretsHostCatalog.TenantId,
             Name = IdentitySecretName,
             DisplayName = "München identity projection",

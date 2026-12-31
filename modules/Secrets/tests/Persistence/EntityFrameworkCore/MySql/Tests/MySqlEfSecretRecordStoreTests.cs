@@ -7,6 +7,7 @@ using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support;
+using Elsa.Secrets.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -126,6 +127,7 @@ public sealed class MySqlEfSecretRecordStoreTests(MySqlContainerFixture fixture)
 
     private static Secret Secret(string tenant, string name, string value, string? scope = null) => new()
     {
+        Id = SecretTestIds.Next(),
         TenantId = tenant,
         Name = name,
         DisplayName = name == "payments.api" ? "Payments API" : name,

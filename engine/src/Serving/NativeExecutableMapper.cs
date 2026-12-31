@@ -732,7 +732,7 @@ internal static partial class NativeExecutableMapper
         private static Native.NativeBackgroundPlacement? BackgroundPlacement(ExecutableNode source, Elsa.Activities.ActivityDescriptor descriptor)
         {
             if (descriptor.Background is { } declared)
-                return new(declared.TimeoutInput, declared.DefaultTimeoutMilliseconds, declared.TimeoutOutcome);
+                return new(declared.TimeoutInput, declared.DefaultTimeoutMilliseconds, declared.TimeoutOutcome, declared.TimeoutFaultInput);
             if (source.ExecutionPlacement != ActivityExecutionPlacement.Background)
                 return null;
             throw NativeMappingRefusedException.Registration(source.ExecutableNodeId,

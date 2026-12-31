@@ -1,9 +1,11 @@
+using Elsa.Primitives.Contracts;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Auditing;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Secrets.Management.Create;
 
@@ -13,6 +15,7 @@ internal sealed class CreateSecret(
     ISecretStoreRegistry storeRegistry,
     SecretTypeRegistry typeRegistry,
     SecretAuditTrail audit,
+    [FromKeyedServices(typeof(Secret))] IIdentityGenerator identities,
     TimeProvider timeProvider)
 {
     public ValueTask<SecretMetadata> HandleAsync(string tenantId, CreateSecretRequest request, CancellationToken cancellationToken) =>
@@ -36,6 +39,7 @@ internal sealed class CreateSecret(
             var now = timeProvider.GetUtcNow();
             var secret = new Secret
             {
+                Id = identities.Generate(),
                 TenantId = tenantId,
                 Name = request.Name.Trim(),
                 DisplayName = string.IsNullOrWhiteSpace(request.DisplayName) ? request.Name.Trim() : request.DisplayName.Trim(),

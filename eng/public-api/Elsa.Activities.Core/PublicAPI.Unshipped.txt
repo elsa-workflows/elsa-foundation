@@ -566,6 +566,8 @@ Elsa.Activities.BackgroundAttribute.FirstRetryDelayMilliseconds.get -> int
 Elsa.Activities.BackgroundAttribute.FirstRetryDelayMilliseconds.init -> void
 Elsa.Activities.BackgroundAttribute.MaxAttempts.get -> int
 Elsa.Activities.BackgroundAttribute.MaxAttempts.init -> void
+Elsa.Activities.BackgroundAttribute.TimeoutFaultInput.get -> string?
+Elsa.Activities.BackgroundAttribute.TimeoutFaultInput.init -> void
 Elsa.Activities.BackgroundAttribute.TimeoutInput.get -> string?
 Elsa.Activities.BackgroundAttribute.TimeoutInput.init -> void
 Elsa.Activities.BackgroundAttribute.TimeoutOutcome.get -> string?
@@ -581,6 +583,8 @@ Elsa.Activities.BackgroundPlacement.FirstRetryDelayMilliseconds.get -> int
 Elsa.Activities.BackgroundPlacement.FirstRetryDelayMilliseconds.init -> void
 Elsa.Activities.BackgroundPlacement.MaxAttempts.get -> int
 Elsa.Activities.BackgroundPlacement.MaxAttempts.init -> void
+Elsa.Activities.BackgroundPlacement.TimeoutFaultInput.get -> string?
+Elsa.Activities.BackgroundPlacement.TimeoutFaultInput.init -> void
 Elsa.Activities.BackgroundPlacement.TimeoutInput.get -> string?
 Elsa.Activities.BackgroundPlacement.TimeoutInput.init -> void
 Elsa.Activities.BackgroundPlacement.TimeoutOutcome.get -> string?

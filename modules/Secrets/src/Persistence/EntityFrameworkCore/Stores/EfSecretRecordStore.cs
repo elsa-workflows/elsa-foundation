@@ -138,7 +138,8 @@ internal sealed class EfSecretRecordStore(SecretsDbContext context) : ISecretRec
         {
             return new SecretRevisionSaveResult(SecretRevisionSaveStatus.NotFound);
         }
-        else if (!SecretRevisionMapper.SameToken(existing.ConcurrencyToken, expectedToken))
+        else if (!SecretRevisionMapper.SameToken(existing.ConcurrencyToken, expectedToken) ||
+                 !string.Equals(Map(existing, secret.TenantId).Id, secret.Id, StringComparison.Ordinal))
         {
             return new SecretRevisionSaveResult(SecretRevisionSaveStatus.Conflict);
         }
@@ -304,16 +305,11 @@ internal sealed class EfSecretRecordStore(SecretsDbContext context) : ISecretRec
     private static void ValidateIdentity(Secret secret)
     {
         ValidateIdentity(secret.TenantId, secret.Name);
-        if (secret.Status != SecretStatus.Deleted)
-            return;
+        ArgumentException.ThrowIfNullOrWhiteSpace(secret.Id, nameof(secret));
 
-        // A deleted secret's id becomes its row's tombstone, and a blank one would read as the row holding the name.
-        if (!SecretRecordConfiguration.IsTombstone(secret.Id))
-        {
-            throw new ArgumentException(
-                $"A deleted secret needs a non-blank id of at most {SecretRecordConfiguration.TombstoneMaximumLength} characters.",
-                nameof(secret));
-        }
+        // A deleted secret's ID becomes its row's tombstone.
+        if (secret.Status == SecretStatus.Deleted && secret.Id.Length > SecretNameConstraints.MaximumIdLength)
+            throw new ArgumentException($"A tombstone cannot exceed {SecretNameConstraints.MaximumIdLength} characters.", nameof(secret));
     }
 
     private static void ValidateTenantId(string tenantId)

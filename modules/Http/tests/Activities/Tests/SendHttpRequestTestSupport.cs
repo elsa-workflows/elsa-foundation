@@ -39,7 +39,8 @@ internal static class SendHttpRequestTestSupport
     /// <summary>Runs one attempt of the activity with the given inputs, as the host's job does.</summary>
     public static async Task<ActivityTransition> SendAsync(IServiceProvider services,
         Uri? url = null, int[]? expectedStatusCodes = null, ConnectionReference? connection = null,
-        IDictionary<string, string[]>? requestHeaders = null, string? content = null, string? contentType = null)
+        IDictionary<string, string[]>? requestHeaders = null, string? content = null, string? contentType = null,
+        TimeSpan? timeout = null, bool failWhenRequestFails = false)
     {
         using var scope = services.CreateScope();
         var activity = ActivatorUtilities.CreateInstance<SendHttpRequest>(scope.ServiceProvider);
@@ -49,6 +50,8 @@ internal static class SendHttpRequestTestSupport
         activity.RequestHeaders = requestHeaders;
         activity.Content = content;
         activity.ContentType = contentType;
+        activity.Timeout = timeout;
+        activity.FailWhenRequestFails = failWhenRequestFails;
         return await ((IActivity)activity).ExecuteAsync(new("run-http", "send-http", "-", 0, "effect-http"));
     }
 

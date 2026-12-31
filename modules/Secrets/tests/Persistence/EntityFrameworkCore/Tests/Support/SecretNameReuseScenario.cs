@@ -4,6 +4,7 @@ using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
+using Elsa.Secrets.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -77,6 +78,7 @@ internal static class SecretNameReuseScenario
 
     private static Secret Secret(params string[] values) => new()
     {
+        Id = SecretTestIds.Next(),
         TenantId = TenantId,
         Name = Name,
         DisplayName = Name,

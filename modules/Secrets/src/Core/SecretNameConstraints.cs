@@ -7,6 +7,9 @@ public static class SecretNameConstraints
 {
     public const int MaximumLength = 256;
 
+    /// <summary>The longest identifier the deleted row can hold in its tombstone column.</summary>
+    public const int MaximumIdLength = 64;
+
     /// <summary>
     /// The most characters a secret's tenant id, normalized name and id may have together. A store keys a deleted
     /// secret by all three, its id being the tombstone that frees the name, and 450 UTF-16 characters are the 900
@@ -36,6 +39,9 @@ public static class SecretNameConstraints
     /// </summary>
     public static void ValidateKeyLength(string tenantId, string name, string id)
     {
+        if (string.IsNullOrWhiteSpace(id) || id.Length > MaximumIdLength)
+            throw new InvalidOperationException($"A secret identifier must be non-blank and at most {MaximumIdLength} characters long.");
+
         var available = MaximumKeyLength - tenantId.Length - id.Length;
         if (name.Length <= available)
             return;

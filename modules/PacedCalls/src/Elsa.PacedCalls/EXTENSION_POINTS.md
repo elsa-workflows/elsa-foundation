@@ -8,7 +8,8 @@
 A run can wait for 64 calls at the same time: the engine allows no more tracked waits. Send a longer list in batches.
 
 You add an endpoint [over HTTP](../Http/EXTENSION_POINTS.md) or with [your own code](../Core/EXTENSION_POINTS.md) to send
-its calls. The second page also describes the rules you can replace.
+its calls. The second page also describes the rules you can replace. The [API](../Api/EXTENSION_POINTS.md) shows what
+waits and lets an operator step in, and [these metrics](../../../../docs/monitoring.md#what-to-watch) show a backlog.
 
 ## How a call travels
 

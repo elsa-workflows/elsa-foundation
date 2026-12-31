@@ -691,7 +691,7 @@ internal static class NodeLeaseChecks
     /// <summary>The mutation these witnesses run under (sim --node-lease-mutations); None otherwise.</summary>
     internal static Flaw Flaws { get; set; }
 
-    private static async Task<Worker.HeartbeatSent> Beat(InMemoryStore store, Worker worker, Func<NodeBeat, NodeBeat>? alter = null)
+    private static async Task<HeartbeatSent> Beat(InMemoryStore store, Worker worker, Func<NodeBeat, NodeBeat>? alter = null)
     {
         var sent = worker.BeforeHeartbeat();
         var answer = await store.NodeHeartbeatAsync(worker.Node, Lease, Window);
