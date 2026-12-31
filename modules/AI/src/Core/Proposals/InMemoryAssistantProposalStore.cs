@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Elsa.AI.Core.Storage;
 using Elsa.AI.Core.Tools;
 
 namespace Elsa.AI.Core.Proposals;
@@ -16,13 +17,43 @@ internal sealed class InMemoryAssistantProposalStore
     public ConcurrentDictionary<string, AssistantToolResult> Results { get; } = new(StringComparer.Ordinal);
     public ConcurrentDictionary<string, string> Acknowledgements { get; } = new(StringComparer.Ordinal);
     public ConcurrentDictionary<string, SemaphoreSlim> Gates { get; } = new(StringComparer.Ordinal);
-    /// <summary>The recorded version of each proposal record this process read or wrote (<see cref="Core.Storage.AssistantProposalRecord.Version"/>).</summary>
+    /// <summary>The recorded version of each proposal record this process read or wrote (<see cref="AssistantProposalRecord.Version"/>).</summary>
     public ConcurrentDictionary<string, long> Versions { get; } = new(StringComparer.Ordinal);
     /// <summary>
     /// Dispatched operations whose outcome this process could not record, by proposal id (value: session id). Each is brought
     /// in line with its record, and settled Uncertain when the record still says Executing, before anything acts on it again.
     /// </summary>
     public ConcurrentDictionary<string, string> Unsettled { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Loads a session's recorded proposals, outcomes and duplicate-detection keys.</summary>
+    public void Load(AssistantSessionRecord record)
+    {
+        lock (Mutation)
+        {
+            foreach (var recorded in record.Proposals)
+            {
+                var proposal = recorded.Proposal;
+                Proposals[proposal.Id] = proposal;
+                Versions[proposal.Id] = recorded.Version;
+                if (recorded.Execution is { } execution) Executions[proposal.Id] = execution;
+                if (recorded.Result is { } result) Results[proposal.Id] = result;
+                if (recorded.AcknowledgementDigest is { } digest && proposal.PreparedInvocation is { } prepared)
+                    Acknowledgements[prepared.InvocationId] = digest;
+            }
+            foreach (var key in record.Keys)
+            {
+                var index = key.Kind switch
+                {
+                    AssistantSessionKeyKinds.Call => CallProposals,
+                    AssistantSessionKeyKinds.Invocation => InvocationProposals,
+                    AssistantSessionKeyKinds.TurnMutation => TurnMutations,
+                    AssistantSessionKeyKinds.CallInput => CallInputs,
+                    _ => null
+                };
+                index?[key.Key] = key.Value;
+            }
+        }
+    }
 
     /// <summary>
     /// Forgets everything this process loaded for a session it no longer owns, so nothing read before the loss is acted on;
