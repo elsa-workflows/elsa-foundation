@@ -45,10 +45,12 @@ public sealed class DashboardAssistantTests
         Assert.Contains("build", capability.Modes);
     }
 
-    [Fact]
-    public async Task Real_turn_proposes_then_previews_as_canonical_viewer_without_saving_or_disclosing_measured_data()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Real_turn_proposes_then_previews_as_canonical_viewer_without_saving_or_disclosing_measured_data(bool useShell)
     {
-        await using var host = new DashboardAssistantHost();
+        await using var host = new DashboardAssistantHost(useShell: useShell);
         await host.InitializeAsync();
         var events = await ReadAsync(host.Authoring.AuthorAsync(new("Show records and amounts", DashboardAssistantHost.Draft())));
         Assert.DoesNotContain(events, item => item.Kind == "failed");

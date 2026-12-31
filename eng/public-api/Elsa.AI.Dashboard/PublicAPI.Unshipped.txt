@@ -1,4 +1,8 @@
 #nullable enable
 Elsa.AI.Dashboard.DashboardAssistantFeature
 Elsa.AI.Dashboard.DashboardAssistantFeature.DashboardAssistantFeature() -> void
+Elsa.AI.Dashboard.DashboardAuthoringRegistration
 override Elsa.AI.Dashboard.DashboardAssistantFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+static Elsa.AI.Dashboard.DashboardAuthoringRegistration.AddDashboardAuthoring(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.AI.Dashboard.DashboardAuthoringRegistration.UseDashboardAuthoringService<TService>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.AI.Dashboard.DashboardAuthoringRegistration.ValidateDashboardAuthoring(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

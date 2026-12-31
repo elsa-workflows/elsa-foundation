@@ -7,7 +7,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../../Dashboard/src/Core/Elsa.Studio.Dashboard.Core.csproj" />
-    <ProjectReference Include="../../../../foundation/Api/src/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj" />
+    <ProjectReference Include="../../../../foundation/Api/src/Capabilities/Core/Elsa.Api.Capabilities.Core.csproj" />
     <ProjectReference Include="../Core/Elsa.AI.Core.csproj" />
     <ProjectReference Include="../Elsa.AI/Elsa.AI.csproj" />
   </ItemGroup>
