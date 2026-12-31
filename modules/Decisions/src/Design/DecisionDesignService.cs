@@ -20,7 +20,6 @@ internal sealed class DecisionDesignService(
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     private static readonly JsonSerializerOptions Json = new(Elsa.Serialization.Core.JsonBaseline.Options);
-    private static readonly HashSet<string> Statuses = ["Success", "NoMatch", "InvalidInput", "Unsupported", "HitPolicyViolation", "Unavailable"];
 
     public async Task<IReadOnlyList<DecisionAssetView>> ListAsync(DecisionCaller caller, CancellationToken cancellationToken = default)
     {
@@ -212,11 +211,7 @@ internal sealed class DecisionDesignService(
         var existing = caseId is null ? null : await reader.FindCaseAsync(caller.TenantId, id, caseId, cancellationToken) ?? throw Missing();
         if (asset.IsSensitive || existing?.IsSensitive == true || request.IsSensitive)
             await RequirePermissionAsync(caller, DecisionPermissions.SensitiveValues, id, cancellationToken);
-        if (!Statuses.Contains(request.ExpectedStatus))
-            throw new DecisionDesignException("invalid", "The expected decision status is unsupported.");
-        // Error outcomes carry a raw null result; successful and NoMatch outcomes use exact tagged values.
-        if (request.ExpectedResult.ValueKind != JsonValueKind.Null || request.ExpectedStatus is "Success" or "NoMatch")
-            ValidateExpected(request.ExpectedResult);
+        DecisionCaseExpectation.Validate(request.ExpectedStatus, request.ExpectedResult);
         var saved = await writer.SaveCaseAsync(Operation(caller, request.OperationId), new(id, caseId, request.ExpectedRevision, request.Name,
             request.Inputs, request.ExpectedStatus, request.ExpectedResult, asset.IsSensitive || request.IsSensitive), cancellationToken);
         return await CaseViewAsync(caller, await reader.FindCaseAsync(caller.TenantId, id, saved.Id, cancellationToken) ?? throw Missing(), cancellationToken);
@@ -301,10 +296,7 @@ internal sealed class DecisionDesignService(
             remainingOperations -= result.Operations;
             if (result.Status == "BudgetExceeded")
                 throw new DecisionDesignException("budget", "The complete test exceeds its operation budget; no completed receipt was recorded.");
-            var path = item.ExpectedStatus == result.Status ? Difference(item.ExpectedResult, result.Result, "$") : "$.status";
-            comparisons.Add(new(item.Id, item.Name, path is null, result.Status, path, item.ExpectedResult.Clone(), result.Result.Clone(),
-                result.Trace.Where(x => x.Matched).Select(x => x.RuleId).ToArray(),
-                result.Trace.Where(x => x.Selected).Select(x => x.RuleId).ToArray(), result.Trace));
+            comparisons.Add(DecisionCaseExpectation.Compare(item, result));
         }
 
         var runId = "run-" + Elsa.Serialization.Core.JsonHashInput.Hash(new[] { caller.TenantId, caller.SubjectId, request.OperationId });
@@ -467,90 +459,5 @@ internal sealed class DecisionDesignService(
     private static string Fingerprint(object value)
     {
         return Elsa.Serialization.Core.JsonHashInput.Hash(Elsa.Serialization.Core.JsonHashInput.ProjectOpaqueClr(value, _ => null));
-    }
-
-    private static string? Difference(JsonElement expected, JsonElement actual, string path)
-    {
-        if (expected.ValueKind != actual.ValueKind)
-            return path;
-        if (expected.ValueKind == JsonValueKind.Object)
-        {
-            if (expected.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String && kind.GetString() == "number" && expected.TryGetProperty("value", out var number) &&
-                actual.TryGetProperty("kind", out var actualKind) && actualKind.ValueKind == JsonValueKind.String && actualKind.GetString() == "number" && actual.TryGetProperty("value", out var actualNumber))
-                return NormalizeNumber(number.GetString()!) == NormalizeNumber(actualNumber.GetString()!) ? null : path;
-            var left = expected.EnumerateObject().OrderBy(x => x.Name, StringComparer.Ordinal).ToArray();
-            var right = actual.EnumerateObject().OrderBy(x => x.Name, StringComparer.Ordinal).ToArray();
-            if (!left.Select(x => x.Name).SequenceEqual(right.Select(x => x.Name)))
-                return path;
-            for (var index = 0; index < left.Length; index++)
-            {
-                var difference = Difference(left[index].Value, right[index].Value, path + "." + left[index].Name);
-                if (difference is not null)
-                    return difference;
-            }
-            return null;
-        }
-        if (expected.ValueKind == JsonValueKind.Array)
-        {
-            if (expected.GetArrayLength() != actual.GetArrayLength())
-                return path;
-            for (var index = 0; index < expected.GetArrayLength(); index++)
-            {
-                var difference = Difference(expected[index], actual[index], path + "[" + index + "]");
-                if (difference is not null)
-                    return difference;
-            }
-            return null;
-        }
-        return Elsa.Serialization.Core.JsonCanonicalForm.Equals(expected, actual) ? null : path;
-    }
-
-    private static void ValidateExpected(JsonElement value, int depth = 0)
-    {
-        if (depth > 32)
-            throw new DecisionDesignException("invalid", "The expected result exceeds its supported depth.");
-        if (value.ValueKind == JsonValueKind.Array)
-        {
-            if (value.GetArrayLength() > 1000)
-                throw new DecisionDesignException("invalid", "The expected result exceeds its supported size.");
-            foreach (var item in value.EnumerateArray()) ValidateExpected(item, depth + 1);
-            return;
-        }
-        if (value.ValueKind != JsonValueKind.Object)
-            throw new DecisionDesignException("invalid", "Expected results use exact tagged decision values.");
-        if (value.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String &&
-            (kind.GetString() is "null" or "boolean" or "string" or "number") &&
-            value.TryGetProperty("value", out var scalar) && value.EnumerateObject().Count() == 2)
-        {
-            var name = kind.GetString();
-            var valid = name switch
-            {
-                "null" => scalar.ValueKind == JsonValueKind.Null,
-                "boolean" => scalar.ValueKind == JsonValueKind.String && scalar.GetString() is "true" or "false",
-                "string" => scalar.ValueKind == JsonValueKind.String && scalar.GetString()!.Length <= 4096,
-                "number" => scalar.ValueKind == JsonValueKind.String && scalar.GetString()!.Length <= 256 &&
-                    System.Text.RegularExpressions.Regex.IsMatch(scalar.GetString()!, @"^[+-]?[0-9]+(?:\.[0-9]+)?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant),
-                _ => false
-            };
-            if (!valid)
-                throw new DecisionDesignException("invalid", "An expected scalar is malformed or unsupported.");
-            return;
-        }
-        if (value.EnumerateObject().Count() > 16)
-            throw new DecisionDesignException("invalid", "The expected row has too many outputs.");
-        foreach (var property in value.EnumerateObject())
-            ValidateExpected(property.Value, depth + 1);
-    }
-
-    private static string NormalizeNumber(string value)
-    {
-        var negative = value.StartsWith('-');
-        var body = value.TrimStart('+', '-');
-        var pieces = body.Split('.');
-        var whole = pieces[0].TrimStart('0');
-        if (whole.Length == 0)
-            whole = "0";
-        var fraction = pieces.Length == 2 ? pieces[1].TrimEnd('0') : "";
-        return (negative && (whole != "0" || fraction.Length > 0) ? "-" : "") + whole + (fraction.Length > 0 ? "." + fraction : "");
     }
 }

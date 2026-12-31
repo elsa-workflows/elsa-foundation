@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -17,7 +18,23 @@ public interface IDecisionEvaluator
 }
 
 /// <summary>A tagged scalar. Numbers are exact invariant decimal text; booleans are lowercase text.</summary>
-public sealed record DecisionValue([property: JsonPropertyName("kind")] string Kind, [property: JsonPropertyName("value")] string? Value);
+public sealed record DecisionValue([property: JsonPropertyName("kind")] string Kind, [property: JsonPropertyName("value")] string? Value)
+{
+    /// <summary>Validates a tagged scalar using the evaluator's rules and returns its exact canonical value.</summary>
+    public bool TryNormalize([NotNullWhen(true)] out DecisionValue? normalized)
+    {
+        try
+        {
+            normalized = DecisionScalars.Normalize(this);
+            return true;
+        }
+        catch (DecisionLanguageException)
+        {
+            normalized = null;
+            return false;
+        }
+    }
+}
 
 /// <summary>Safe diagnostics contain structural locations and codes, never business-value fragments.</summary>
 public sealed record DecisionDiagnostic(string Code, string Message, string? DecisionId = null, string? RuleId = null, string? ClauseId = null);
