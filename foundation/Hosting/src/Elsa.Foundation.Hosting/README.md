@@ -22,7 +22,7 @@ Configure the package feeds and assembly loading under `Nuplane`, and shell blue
 
 Hosts that want the shared Nuplane feed and loading setup but own their own CShells profile can call `AddNuplaneHostIntegration(configuration)` and configure `NuplaneIntegrationOptions` separately. The optional configuration argument selects the settings root used for Nuplane feeds and reload notifications; when omitted, the builder's configuration is used.
 
-Eager activation and automatic shell reload after package changes are enabled by default. A shell with the workflow engine refuses a reload: see [What needs a restart](../../../../docs/host-feeds/updating-packages.md#what-needs-a-restart). To opt out, set `Elsa:Boot:EagerShellActivation:Enabled` or `Elsa:Shells:ReloadOnPackageChange` to `false`, respectively. The library configures none of the application's authentication, cluster membership, or key storage. While every thread of the .NET thread pool is blocked, for example by a database that doesn't answer, it raises the pool's minimum of threads and lowers it again afterwards. When the host stops, requests in progress get a third of `HostOptions.ShutdownTimeout` before their connections are closed, so that the shells have time to stop too. It maps nothing on its own; a host that wants the Foundation host surface opts in to each piece:
+Eager activation and automatic shell reload after package changes are enabled by default. A shell with the workflow engine on SQLite refuses a reload: see [What needs a restart](../../../../docs/host-feeds/updating-packages.md#what-needs-a-restart). To opt out, set `Elsa:Boot:EagerShellActivation:Enabled` or `Elsa:Shells:ReloadOnPackageChange` to `false`, respectively. The library configures none of the application's authentication, cluster membership, or key storage. While every thread of the .NET thread pool is blocked, for example by a database that doesn't answer, it raises the pool's minimum of threads and lowers it again afterwards. When the host stops, requests in progress get a third of `HostOptions.ShutdownTimeout` before their connections are closed, so that the shells have time to stop too. It maps nothing on its own; a host that wants the Foundation host surface opts in to each piece:
 
 ```csharp
 const string HostOwner = "My.Host";
@@ -34,7 +34,7 @@ var app = builder.Build();
 app.UseDatabaseOutageResponse(); // 503 instead of 500 when the database is away for a moment
 app.MapFoundationHealth(HostOwner); // /health/live and /health/ready
 
-// Reconcile and reload behind a static API key; read once at startup.
+// Reconcile packages, and reload the shells from the current configuration, behind a static API key that is read once at startup.
 var moduleManagement = ModuleManagementOptions.Read(builder.Configuration);
 if (moduleManagement.Enabled)
     app.MapModuleManagementApi(moduleManagement, HostOwner);

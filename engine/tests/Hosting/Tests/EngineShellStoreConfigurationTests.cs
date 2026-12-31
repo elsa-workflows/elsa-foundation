@@ -1,6 +1,7 @@
 using Elsa.Workflows.Engine.Serving;
 using CShells.DependencyInjection;
 using CShells.Lifecycle;
+using Elsa.Modularity.Core.Models;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Hosting;
 using Elsa.Workflows.Engine.Actors;
@@ -29,6 +30,8 @@ public sealed class EngineShellStoreConfigurationTests
 
         var registration = Assert.Single(services, descriptor => descriptor.ServiceType == typeof(EngineShellStorage));
         Assert.True(Assert.IsType<EngineShellStorage>(registration.ImplementationInstance).IsSelected);
+        // A reload runs two engines for a while, and a SQLite file has one owner.
+        Assert.Equal(provider == "SQLite", services.Any(descriptor => descriptor.ServiceType == typeof(ShellRestartRequirement)));
     }
 
     [Theory]

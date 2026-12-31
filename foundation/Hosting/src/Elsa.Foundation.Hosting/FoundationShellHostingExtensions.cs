@@ -1,3 +1,4 @@
+using Elsa.Foundation.Hosting.Reloading;
 using Elsa.Modularity.Core.Contracts;
 using CShells.AspNetCore.Extensions;
 using CShells.DependencyInjection;
@@ -76,7 +77,7 @@ public static class FoundationShellHostingExtensions
             shells.WithConfigurationProvider(builder.Configuration);
         });
 
-        RestartRequiredShellSettingsPreparer.Register(services);
+        ShellReplacementGuard.Register(services);
         services.AddHostedService<BlockedThreadPoolGuard>();
         services.AddShellActivationRunner();
         var tracker = new ShellActivationTracker();

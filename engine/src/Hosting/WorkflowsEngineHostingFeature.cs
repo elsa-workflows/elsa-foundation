@@ -297,7 +297,6 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
             return current => ReferenceEquals(current, admission) ? admission.InvocationId : null;
         });
         services.AddSingleton(retention);
-        services.AddSingleton(new ShellRestartRequirement(SelectedFeatureName));
         services.AddSingleton(sp =>
         {
             var scopes = sp.GetRequiredService<IServiceScopeFactory>();
@@ -348,8 +347,10 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILoggerFactory>(),
             persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, testTenant, sp.GetRequiredService<EngineJobs>(),
             JobStopGrace(sp.GetRequiredService<IOptions<HostOptions>>().Value.ShutdownTimeout), sp.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? default,
-            sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>(), sp.GetService<IJobDispatcher>, sp.GetService<EngineEventPublicationRelay>(), PreparedStandaloneStarts, valueRecording);
+            sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>(), sp.GetService<IJobDispatcher>,
+            sp.GetRequiredService<StuckEngine>().End, sp.GetService<EngineEventPublicationRelay>(), PreparedStandaloneStarts, valueRecording);
         });
+        services.AddSingleton<StuckEngine>();
         services.AddSingleton<IJobRunner, EngineJobRunner>();
         if (storage.ServesStandaloneSources)
             services.AddSingleton<IRuntimeAuthoredStandaloneEventAvailability, EngineStandaloneEventAvailability>();
@@ -405,10 +406,13 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         services.AddShellTerminator<StopEngineShell>(LifecyclePhase.Start, order: 100);
     }
 
-    private static void AddStoreServices(IServiceCollection services, EngineShellStorage storage)
+    private void AddStoreServices(IServiceCollection services, EngineShellStorage storage)
     {
         if (storage.CanSharePublicationState)
             services.AddScoped<IWorkflowActivationRouteGuard, EnginePeerRouteGuard>();
+        else
+            // A reload runs the new engine beside the old one for a while, as two hosts would.
+            services.AddSingleton(new ShellRestartRequirement(SelectedFeatureName));
     }
 
     internal virtual void ConfigureHostServices(IServiceCollection services, EngineShellStorage storage, BoundScope tenant)

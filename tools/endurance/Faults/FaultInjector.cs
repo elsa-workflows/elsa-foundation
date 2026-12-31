@@ -105,8 +105,9 @@ internal sealed class FaultInjector
 
     private static Fault[] HostFaults(ElsaHost host, int index)
     {
-        Fault[] network =
+        Fault[] everyHost =
         [
+            new("reloaded", TimeSpan.Zero, (_, abort) => host.ReloadAsync(abort)),
             new("network cut", TimeSpan.FromSeconds(20), async (duration, _) =>
             {
                 host.Database.Cut();
@@ -122,10 +123,10 @@ internal sealed class FaultInjector
         ];
 
         // No fault takes the first host down: that keeps the cluster reachable, and one process has to live for the whole run to see a leak.
-        if (index == 0) return network;
+        if (index == 0) return everyHost;
         return
         [
-            .. network,
+            .. everyHost,
             new("killed", TimeSpan.FromSeconds(20), (duration, abort) => ReplaceAsync(host, host.KillAsync, duration, abort)),
             new("without power", TimeSpan.FromSeconds(20), (duration, abort) => ReplaceAsync(host, host.LosePowerAsync, duration, abort)),
             new("redeployed", TimeSpan.FromSeconds(5), (duration, abort) => ReplaceAsync(host, host.StopAsync, duration, abort)),

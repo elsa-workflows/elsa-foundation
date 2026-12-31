@@ -3,10 +3,14 @@ using System.Text;
 using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Api.AspNetCore;
+using Elsa.Foundation.Hosting.Reloading;
+using Elsa.Modularity.Api.Reloading;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Nuplane.Abstractions;
 using Nuplane.Admin;
@@ -54,10 +58,21 @@ public static class ModuleManagementEndpoints
         group.MapPost("/reconcile", async (CancellationToken ct) =>
             ReconcileResult(await endpoints.ServiceProvider.GetRequiredService<INuplaneAdminOperations>().TriggerReconcileAsync(ct), logger));
 
-        group.MapPost("/reload", async (IRuntimeFeatureCatalog runtimeFeatureCatalog, IShellRegistry registry, CancellationToken ct) =>
+        group.MapPost("/reload", async (IRuntimeFeatureCatalog runtimeFeatureCatalog, IShellRegistry registry, IHostApplicationLifetime host) =>
         {
-            var snapshot = await runtimeFeatureCatalog.RefreshAsync(ct);
-            var results = await registry.ReloadActiveAsync(null, ct);
+            // The host's configuration, for the reason above: a shell's own is a read-only view.
+            try { new SettingsFiles(endpoints.ServiceProvider.GetRequiredService<IConfiguration>()).Load(); }
+            catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                logger.LogError(error, "The host configuration could not be read, so no shell was reloaded.");
+                return Results.Problem(title: "Configuration not readable", statusCode: StatusCodes.Status500InternalServerError,
+                    detail: "The host configuration could not be read, so no shell was reloaded. The host log names the file.");
+            }
+
+            // A caller that gives up doesn't stop a reload halfway.
+            var stopping = host.ApplicationStopping;
+            var snapshot = await runtimeFeatureCatalog.RefreshAsync(stopping);
+            var results = await registry.ReloadActiveWhenSettledAsync(logger, stopping);
             // CShells reports a shell that could not activate in its ReloadResult and keeps the previous generation
             // serving, so the count of results is not the count of reloads.
             var failures = ShellReloadFailure.From(results, ShellReloadFailure.HostDirectory);

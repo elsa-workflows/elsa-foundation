@@ -1554,6 +1554,7 @@ describe("feature impact review", () => {
     });
     await flushPromises();
     expect(impactReviewRegion(container)).toBeNull();
+    expect(container.querySelector('[data-feature-apply-completion] [data-tone="warning"]')?.textContent).toContain("saved but not in effect");
     await unmount();
   });
 
@@ -1622,10 +1623,10 @@ describe("feature impact review", () => {
     await click(container.querySelector("[aria-label='Disable FeatureA']"));
     const review = await openImpactReview(container);
     await click(buttonByText(review, "Apply"));
-    expect(container.textContent).toContain("Applied 1 descriptor(s); reloaded 0 shell(s).");
+    expect(container.textContent).toContain("Applied 1 descriptor(s). The change is saved but not in effect");
 
     await click(container.querySelector("[aria-label='Enable FeatureA']"));
-    expect(container.textContent).not.toContain("Applied 1 descriptor(s); reloaded 0 shell(s).");
+    expect(container.textContent).not.toContain("Applied 1 descriptor(s). The change is saved but not in effect");
     await unmount();
   });
 
@@ -1679,9 +1680,9 @@ describe("feature impact review", () => {
     await click(buttonByText(review, "Apply"));
 
     const completion = featureCompletion(page.container);
-    expect(page.container.textContent).toContain("Applied 1 descriptor(s); reloaded 0 shell(s).");
+    expect(page.container.textContent).toContain("Applied 1 descriptor(s). The change is saved but not in effect");
     expect(completion).not.toBeNull();
-    expect(completion?.textContent ?? "").toContain("Applied 1 descriptor(s); reloaded 0 shell(s).");
+    expect(completion?.textContent ?? "").toContain("Applied 1 descriptor(s). The change is saved but not in effect");
     expect(completion?.getAttribute("tabindex")).toBe("-1");
     expect(document.activeElement).toBe(completion);
     await page.unmount();
@@ -1867,7 +1868,7 @@ describe("feature impact review", () => {
     await click(buttonByText(review, "Apply"));
 
     const serverCompletion = featureCompletion(page.container);
-    expect(serverCompletion?.textContent ?? "").toContain("Applied 1 descriptor(s); reloaded 0 shell(s).");
+    expect(serverCompletion?.textContent ?? "").toContain("Applied 1 descriptor(s). The change is saved but not in effect");
     expect(document.activeElement).toBe(serverCompletion);
     expect(registryChanges.count).toBe(0);
 
@@ -1884,7 +1885,7 @@ describe("feature impact review", () => {
     page = await renderFeatureManagementPage();
     expect(page.container.textContent).toContain("Server: 0 enabled of 1 available");
     expect(page.container.textContent).not.toContain("Studio: 0 enabled of 1 available");
-    expect(featureCompletion(page.container)?.textContent ?? "").toContain("Applied 1 descriptor(s); reloaded 0 shell(s).");
+    expect(featureCompletion(page.container)?.textContent ?? "").toContain("Applied 1 descriptor(s). The change is saved but not in effect");
     expect(document.activeElement).toBe(featureCompletion(page.container));
     await page.unmount();
   });
