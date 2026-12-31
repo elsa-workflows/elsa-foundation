@@ -69,6 +69,6 @@ internal sealed class EfPacedCallBacklog<TContext>(IDbContextFactory<TContext> c
                 if (call.Status != PacedCallStatus.Waiting) return new CallChange(CallChangeStatus.NotWaiting);
                 Update(db, call, change(call, now));
                 return new CallChange(CallChangeStatus.Changed, View(call));
-            }, cancellationToken);
+            }, cancellationToken) ?? new CallChange(CallChangeStatus.NotFound);
         }, cancellationToken);
 }
