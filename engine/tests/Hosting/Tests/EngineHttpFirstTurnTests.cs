@@ -126,6 +126,21 @@ public sealed class EngineHttpFirstTurnTests
         await fixture.AssertFirstTurnSharedItsCommitAsync(runs: 1, shared: admittedFirst ? 0 : 1);
     }
 
+    [SkippableFact]
+    public async Task A_request_in_a_workload_class_gets_its_answer_from_the_workers_of_the_class()
+    {
+        await using var fixture = await Fixture.StartAsync(classOfRequests: "web");
+        await fixture.Host.PublishAsync(Endpoint("greeting", Respond("hello")));
+        await fixture.UntilAnOwnerTakesStartsAsync("greeting");
+        await fixture.Host.PublishAsync(Endpoint("caller", SendHttp("send",
+            [Literal("Url", fixture.Host.AddressOf("greeting"), "Uri"), Literal("Method", "POST", "String")]), Respond("called")));
+
+        Assert.Equal((HttpStatusCode.OK, "called"), await fixture.Host.AskAsync("caller"));
+
+        await fixture.AssertFirstTurnSharedItsCommitAsync(runs: 2);
+        Assert.All(await fixture.PartitionsAsync(), partition => Assert.InRange(partition, 1024, 1087));
+    }
+
     private static WorkflowExecutable Order() => ExecutableOf("order", "order", Sequence("sequence", Start("order", "Async"),
         Node("approve", Types.HttpEndpoint, [Literal("Path", "approvals"), Literal("SupportedMethods", new[] { "POST" }), Literal("CanStartWorkflow", false, "Boolean")])));
 
@@ -146,11 +161,11 @@ public sealed class EngineHttpFirstTurnTests
 
         internal EngineHttpHost Host { get; }
 
-        internal static async Task<Fixture> StartAsync(int startsPerSecond = 1_000)
+        internal static async Task<Fixture> StartAsync(int startsPerSecond = 1_000, string? classOfRequests = null)
         {
             ServerTestDatabase.RequirePostgreSql();
             var stores = await EngineTestStores.CreateSharedAsync(CancellationToken.None);
-            return new(stores, await EngineHttpHost.StartAsync(stores, startsPerSecond: startsPerSecond));
+            return new(stores, await EngineHttpHost.StartAsync(stores, startsPerSecond: startsPerSecond, classOfRequests: classOfRequests));
         }
 
         /// <summary>An owner that holds no partition yet leaves the start to the ordinary way, so the tests begin after the first one that it took.</summary>
@@ -182,6 +197,12 @@ public sealed class EngineHttpFirstTurnTests
         {
             await using var engine = ServerTestDatabase.OpenEngine(_stores.Runtime);
             return await engine.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM "elsa_engine_actor" WHERE "Status" = {(int)Elsa.Actors.Durable.InstanceStatus.Faulted}""").SingleAsync();
+        }
+
+        internal async Task<int[]> PartitionsAsync()
+        {
+            await using var engine = ServerTestDatabase.OpenEngine(_stores.Runtime);
+            return await engine.RootBirthRows().Select(birth => birth.Partition).ToArrayAsync();
         }
 
         private async Task<(int Runs, int Shared)> CountAsync()
