@@ -16806,7 +16806,28 @@
       "packable": true,
       "package_id": "Elsa.Attention.Core",
       "line": "A",
-      "edges": []
+      "edges": [
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.Options",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Primitives",
+          "version": "10.0.12"
+        }
+      ]
     },
     {
       "path": "modules/Attention/tests/Api/Tests/Elsa.Attention.Api.Tests.csproj",
@@ -16829,6 +16850,11 @@
           "type": "internal",
           "id": "Elsa.Testing",
           "path": "tests/Testing/Elsa.Testing.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.TimeProvider.Testing",
+          "version": "10.8.0"
         },
         {
           "type": "external",
@@ -16868,6 +16894,16 @@
           "type": "internal",
           "id": "Elsa.Attention.Core",
           "path": "modules/Attention/src/Core/Elsa.Attention.Core.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.DependencyInjection",
+          "version": "10.0.10"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.Logging",
+          "version": "10.0.10"
         },
         {
           "type": "external",
