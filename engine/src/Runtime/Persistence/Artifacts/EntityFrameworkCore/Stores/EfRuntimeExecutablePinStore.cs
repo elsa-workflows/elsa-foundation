@@ -253,7 +253,7 @@ internal sealed partial class EfRuntimeExecutablePinStore(RuntimeDbContext conte
             // Stage Foundation admission while publication and material authority stays locked.
             // Allocate retention ordinals just before commit, once creator or checkpoint writes have landed
             // in this transaction. Both admission paths acquire the Foundation locks before the ordinal.
-            if (shared is { } admission && !await WriteAdmissionAsync(transaction, admission, token)) return false;
+            if (shared is { } admission && !await admission.Write(transaction.GetDbTransaction(), token)) return false;
             var pending = missing.Select(Create).OrderBy(row => row.Id, StringComparer.Ordinal).ToArray();
             if (pending.Length > 0)
             {
@@ -281,9 +281,6 @@ internal sealed partial class EfRuntimeExecutablePinStore(RuntimeDbContext conte
             await transaction.CommitAsync(shared?.Caller ?? token);
             return true;
         }
-
-        ValueTask<bool> WriteAdmissionAsync(IDbContextTransaction transaction, SharedAdmission admission, CancellationToken token) =>
-            AdmissionRowLock.For(context).WriteSharedAdmissionAsync(context, transaction, admission.Write, token);
 
         // The artifact of a root start of a published activation, the starts the activation's protection row covers
         // (#6350); null for every other pin, which stays a per-start pin.
@@ -326,7 +323,7 @@ internal sealed partial class EfRuntimeExecutablePinStore(RuntimeDbContext conte
                 }
                 if (!await EfRuntimeExecutableProtections.IsOpenAsync(context, scope.Value, artifact, locks, cancellationToken))
                     return null;
-                if (shared is { } admission && !await WriteAdmissionAsync(transaction, admission, cancellationToken)) return false;
+                if (shared is { } admission && !await admission.Write(transaction.GetDbTransaction(), cancellationToken)) return false;
                 if (!source.IsLive(clock.GetUtcNow()) || shared?.CanCommit?.Invoke() == false) return false;
                 cancellationToken.ThrowIfCancellationRequested();
                 await transaction.CommitAsync(shared?.Caller ?? cancellationToken);

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Elsa.Actors.Addressing;
 using Elsa.Actors.Storage;
 using Elsa.Actors.Commit;
+using Elsa.Actors.Instances;
 using Elsa.Actors.Jobs;
 using Elsa.Actors.Metrics;
 using Elsa.Actors.Ownership;
@@ -3568,7 +3569,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         _replies.ReleaseExplicit(unit, early: false);
         // A load, poll or gate release can encounter any of this actor's jobs while its checkpoint is busy.
         foreach (var ticket in slot.Inbox.Where(i => i.Key is not null).ToArray()) StartJob(ticket, cancellationToken);
-        if (slot.Row is null && slot.Inbox.Count == 0) _memory.Instances.Remove(unit.Instance);
+        // An instance that must be read again is read when its next message comes, which for a finished workflow may be never.
+        if (slot.Row is null && slot.Inbox.Count == 0 || !slot.Loaded && InstanceCache.IsOnlyItsRow(slot)) _memory.Instances.Remove(unit.Instance);
         Evict();
     }
 

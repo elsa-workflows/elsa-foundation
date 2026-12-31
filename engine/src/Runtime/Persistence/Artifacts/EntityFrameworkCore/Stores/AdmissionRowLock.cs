@@ -1,5 +1,4 @@
 using System.Data;
-using System.Data.Common;
 using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -9,14 +8,14 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
 /// <summary>
-/// How an admission transaction holds the Runtime rows that authorise a start until it commits, per engine (#6350), and
-/// how it lends that transaction to the engine's write. A database server reads the slot, source, protection row and
-/// material coordination row under READ COMMITTED with a row lock. SQLite runs SERIALIZABLE: the slot and source
-/// are fenced with an update that leaves them unchanged, and the protection row is read under that isolation.
+/// How an admission transaction holds the Runtime rows that authorise a start until it commits, per engine (#6350). A
+/// database server reads the slot, source, protection row and material coordination row under READ COMMITTED with a row
+/// lock. SQLite runs SERIALIZABLE: the slot and source are fenced with an update that leaves them unchanged, and the
+/// protection row is read under that isolation.
 /// </summary>
 internal sealed class AdmissionRowLock
 {
-    private static readonly AdmissionRowLock Postgres = new() { Share = " FOR SHARE", Update = " FOR UPDATE", RestoresSearchPath = true };
+    private static readonly AdmissionRowLock Postgres = new() { Share = " FOR SHARE", Update = " FOR UPDATE" };
     private static readonly AdmissionRowLock MySql = new() { Share = " FOR SHARE", Update = " FOR UPDATE" };
     private static readonly AdmissionRowLock SqlServer = new()
         { Share = " WITH (REPEATABLEREAD, ROWLOCK)", Update = " WITH (XLOCK, ROWLOCK)", LocksTable = true };
@@ -27,7 +26,6 @@ internal sealed class AdmissionRowLock
 
     // Whether the lock is a hint on the table, and not at the end of the statement.
     private bool LocksTable { get; init; }
-    private bool RestoresSearchPath { get; init; }
 
     private AdmissionRowLock() { }
 
@@ -81,21 +79,5 @@ internal sealed class AdmissionRowLock
     {
         var held = (forUpdate ? Update : Share) ?? throw new NotSupportedException("This engine fences admission rows with updates.");
         return LocksTable ? $"SELECT * FROM {table}{held} WHERE {filter}" : $"SELECT * FROM {table} WHERE {filter}{held}";
-    }
-
-    /// <summary>
-    /// Calls the workflow engine write on the admission transaction. On PostgreSQL the borrowed Actor DbContext pins its
-    /// own namespace with SET LOCAL, so the Runtime path is restored before any Runtime row is resolved again, also when the
-    /// modules use different schemas.
-    /// </summary>
-    internal async ValueTask<bool> WriteSharedAdmissionAsync(DbContext context, IDbContextTransaction transaction,
-        Func<DbTransaction, CancellationToken, ValueTask<bool>> admit, CancellationToken token)
-    {
-        if (!RestoresSearchPath) return await admit(transaction.GetDbTransaction(), token);
-        var path = await context.Database.SqlQueryRaw<string>("""SELECT pg_catalog.current_setting('search_path') AS "Value" """)
-            .SingleAsync(token);
-        if (!await admit(transaction.GetDbTransaction(), token)) return false;
-        await context.Database.ExecuteSqlInterpolatedAsync($"""SELECT pg_catalog.set_config('search_path', {path}, true)""", token);
-        return true;
     }
 }

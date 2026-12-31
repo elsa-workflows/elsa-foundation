@@ -166,9 +166,10 @@ internal sealed class Requests
 
     internal bool HasOpen { get { lock (_gate) return _open.Count > 0; } }
 
-    internal bool HasRegistration(string registration)
+    /// <summary>The deadline of the request that this reply is for. Null when that request is no longer open.</summary>
+    internal long? DeadlineOf(string registration)
     {
-        lock (_gate) return FindReplyRecipient(registration, out _) is not null;
+        lock (_gate) return FindReplyRecipient(registration, out _)?.Deadline;
     }
 
     private Request? FindReplyRecipient(string registration, out int? eventRecipient)

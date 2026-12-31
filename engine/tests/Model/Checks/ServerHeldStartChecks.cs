@@ -366,8 +366,7 @@ internal static class ServerHeldStartChecks
         // A time read that fails while a response waits: its end, sent after the failure, does not overtake it.
         var failures = 0;
         var failing = 0;
-        var readTime = requests.ReplyClock;
-        requests.ReplyClock = token =>
+        ValueTask<long> ReadTimeAsync(CancellationToken token)
         {
             if (Volatile.Read(ref failing) > 0)
             {
@@ -375,14 +374,15 @@ internal static class ServerHeldStartChecks
                 Interlocked.Increment(ref failures);
                 throw new TimeoutException("injected: the reply clock read failed");
             }
-            return readTime(token);
-        };
+            return clock.ReadTimeAsync(token);
+        }
         var overtaken = 0;
         for (var i = 0; i < 20; i++)
         {
             var caller = pending.OpenBound("failing-" + i, now + 120_000, "order", null);
             var before = Volatile.Read(ref failures);
             Volatile.Write(ref failing, 2);
+            requests.ReplyClock = ReadTimeAsync;
             transport.Send(Node, new Reply(caller.Registration, $"f{i}#0", PendingRequest.Response, "response") { Tenant = "order" });
             while (Volatile.Read(ref failures) == before) await Task.Delay(1, stop);
             transport.Send(Node, new Reply(caller.Registration, $"f{i}#end", null, null, InstanceStatus.Finished) { Tenant = "order" });
@@ -392,7 +392,6 @@ internal static class ServerHeldStartChecks
             catch (TimeoutException) { throw new InvalidOperationException($"caller {i} was never answered after a failed time read: a reply was dropped"); }
             if (answer.Channel != PendingRequest.Response) overtaken++;
         }
-        requests.ReplyClock = readTime;
         Require(overtaken == 0 && failures >= 20,
             $"after {failures} failed time reads, each response is still delivered before the end sent after the failure");
 

@@ -102,6 +102,7 @@ internal sealed partial class JobWorkers(IReadOnlyList<string> tenants, string? 
         Action<string> signalRunning = SignalRunning;
         if (Interlocked.CompareExchange(ref adapter.WakeQueued, signalWaiting, null) != null)
             throw new InvalidOperationException("The adapter already has job workers.");
+        Volatile.Write(ref adapter.JobEnded, SignalEnded);
         Volatile.Write(ref adapter.WakeRunning, signalRunning);
         Volatile.Write(ref adapter.JobStarter, OwnJobs);
         var results = CreatePending(tenants.Count);
@@ -118,6 +119,7 @@ internal sealed partial class JobWorkers(IReadOnlyList<string> tenants, string? 
             if (owner is not null) ImmutableInterlocked.Update(ref _owners, current => current.Remove(owner));
             Volatile.Write(ref adapter.JobStarter, null);
             Volatile.Write(ref adapter.WakeRunning, null);
+            Volatile.Write(ref adapter.JobEnded, null);
             Interlocked.CompareExchange(ref adapter.WakeQueued, null, signalWaiting);
             ImmutableInterlocked.Update(ref _results, current => current.RemoveRange(results));
             foreach (var scopes in results) scopes.Dispose();
@@ -230,6 +232,12 @@ internal sealed partial class JobWorkers(IReadOnlyList<string> tenants, string? 
         foreach (var scopes in Volatile.Read(ref _waiting)) scopes.Signal(scope);
     }
 
+    // The next job of the workflow can have the place of a job that ended.
+    private void SignalEnded(int scope)
+    {
+        foreach (var scopes in Volatile.Read(ref _waiting)) scopes.SignalIfJobsWait(scope);
+    }
+
     // A commit of an owner here may have ended these jobs. Jobs of an owner elsewhere learn it from their next renewal.
     private void SignalRunning(string actor)
     {
@@ -288,6 +296,7 @@ internal sealed partial class JobWorkers(IReadOnlyList<string> tenants, string? 
             try
             {
                 var page = await store.ReadQueuedWorkerJobsAsync(queue, scope, after, PageSize, closing.Token);
+                if (after is null) ready.Found(scope, page.Jobs.Length != 0 || page.Next is not null);
                 foreach (var queued in page.Jobs)
                 {
                     if (queued.OccupiedSlots >= _jobsPerWorkflow || starting.ContainsKey(queued.Job)) continue;
@@ -447,7 +456,7 @@ internal sealed partial class JobWorkers(IReadOnlyList<string> tenants, string? 
                     // Accepted and AlreadyAccepted require no second application. A refusal leaves
                     // any eligible staged row discoverable on a later pass or by the successor.
                     if (await acceptStaged(grant, ReceiptRetention, stop) == WorkerResultDisposition.Accepted)
-                        SignalWaiting(grant.Job.Partition);
+                        SignalEnded(grant.Job.Partition);
                 }
                 if (fullSweep) after[scope] = page.Next;
             }

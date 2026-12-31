@@ -119,7 +119,7 @@ internal sealed partial class Worker
         ReconcileQualifiedWorkerResult(item.Message, result.Grant.Deadline);
         result.Reply.TrySetResult(true);
         // The job has left its place among those that its origin may run at once.
-        if (_type is ActorAdapter adapter) Volatile.Read(ref adapter.WakeQueued)?.Invoke(result.Grant.Job.Partition);
+        if (_type is ActorAdapter adapter) Volatile.Read(ref adapter.JobEnded)?.Invoke(result.Grant.Job.Partition);
     }
 
     /// <summary>The results in this batch that no turn of it ends, because the workflow failed on them.</summary>
