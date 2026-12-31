@@ -56,16 +56,15 @@ internal sealed class EngineRunsRetry(EngineParkRecovery recovery, TimeProvider 
     /// <summary>Keeps a problem with one run, and the end of the time for this request, from hiding what happened to the other runs.</summary>
     private async Task<string> TryRetryRunAsync(string id, Request request, Lazy<Task<IIngress>> ingress, HttpContext context, CancellationToken token)
     {
+        if (token.IsCancellationRequested) return "Busy";
         try
         {
-            token.ThrowIfCancellationRequested();
             return await RetryRunAsync(id, request, ingress, context, token);
         }
         catch (Exception error) when (!context.RequestAborted.IsCancellationRequested)
         {
-            if (token.IsCancellationRequested) return "Busy";
             const string operation = "retrying the failed activities of a run";
-            if (DatabaseFailures.IsTemporary(error))
+            if (token.IsCancellationRequested || DatabaseFailures.IsTemporary(error))
             {
                 RuntimeHttpFaultRenderer.LogUnavailable(context, error, operation);
                 return "Busy";

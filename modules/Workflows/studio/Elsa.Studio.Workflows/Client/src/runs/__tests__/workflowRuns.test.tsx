@@ -210,6 +210,39 @@ describe("Runs", () => {
     expect(new Set(bodies.map(body => body.operationId)).size).toBe(1);
   });
 
+  it("stops at a refusal and says so, and gives the actions back", async () => {
+    links = [pageLink, retryLink];
+    const ids = Array.from({ length: 26 }, (_, index) => `run-${index}`);
+    answer = () => page(ids.map(id => run(id, { status: "Running", needsAttention: true })));
+    postJson.mockRejectedValue(new StudioHttpError(403, "Forbidden"));
+    show();
+    await vi.waitFor(() => expect(checkbox("run-25")).not.toBeNull());
+    for (const id of ids) checkbox(id)!.click();
+    await vi.waitFor(() => expect(button("Retry failed activities")).toBeDefined());
+
+    button("Retry failed activities").click();
+
+    await settled("26 runs could not be retried.");
+    expect(host.textContent).toContain("Order intake (run-25): Not sent. ");
+    expect(postJson).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(button("Retry failed activities").hasAttribute("disabled")).toBe(false));
+  });
+
+  it("gives the actions back when the server no longer offers the retry", async () => {
+    links = [pageLink, retryLink];
+    answer = () => page([run("waiting", { status: "Running", needsAttention: true })]);
+    show();
+    await vi.waitFor(async () => expect(await menu("waiting")).toContain("Retry failed activities"));
+    links = [pageLink];
+    clearApiCapabilityCache();
+
+    await pick("waiting", "Retry failed activities");
+
+    await settled("1 run could not be retried.");
+    await vi.waitFor(async () => expect(await disabledItems("waiting")).toEqual([]));
+    expect(postJson).not.toHaveBeenCalled();
+  });
+
   it("offers a retry only for runs that wait for one, also when runs can't be deleted", async () => {
     links = [pageLink, retryLink];
     answer = () => page([run("waiting", { status: "Running", needsAttention: true }), run("failed", { status: "Faulted", needsAttention: true }), run("others", { status: "Running", needsAttention: true, canManage: false })]);

@@ -120,9 +120,9 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
   const retry = async (targets: Run[]) => {
     clearFeedback();
     setRetrying(true);
-    const statuses = await requestRetryOfRuns(context, targets.map(run => run.id));
+    const { statuses, failure } = await requestRetryOfRuns(context, targets.map(run => run.id));
     const failures = targets.filter(run => statuses.get(run.id) !== "Requested")
-      .map(run => ({ name: labelOf(run), reason: describeMissingRetry(statuses.get(run.id)) }));
+      .map(run => ({ name: labelOf(run), reason: describeMissingRetry(statuses.get(run.id)) ?? `Not sent. ${failure}` }));
     setSelected(current => new Set([...current].filter(id => statuses.get(id) !== "Requested")));
     setResult({
       count: targets.length - failures.length, done: "asked to retry",
@@ -194,7 +194,8 @@ function describeMissingRetry(status?: RunRetryStatus) {
     case "NotFound": return "The run no longer exists, or you can't manage it.";
     case "Busy": return "The server is busy. Try again in a moment.";
     case "Failed": return "The server ran into an unexpected error. Its log has the details.";
-    default: return "The server didn't answer. Check the run before you try again.";
+    case "Unknown": return "The server didn't answer. Check the run before you try again.";
+    default: return undefined;
   }
 }
 

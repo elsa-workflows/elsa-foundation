@@ -200,10 +200,12 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
         CancellationToken token)
     {
         var actor = run.View.Header.Ref;
+        // Once sent, a retry is seen through to its audit event, also when the caller leaves or the time is over.
+        token.ThrowIfCancellationRequested();
         // Every repeat of this retry has the same message id, so only the first is admitted.
         var id = JsonHashInput.Hash(new[] { ActivityRetryToken(actor, request.Source, request.Incident), request.Id });
         var admission = await ingress.SendAsync(foundation.Tenant, new Target.Ref(actor), id, NativeRetry.Kind,
-            JsonSerializer.Serialize(request), cancellationToken: token);
+            JsonSerializer.Serialize(request), cancellationToken: CancellationToken.None);
         if (admission.Outcome == AdmissionOutcome.Accepted)
             await audit.ActivityRetryAcceptedAsync(run.State, request.Source, operationId);
         return admission;
