@@ -1,8 +1,7 @@
-using Elsa.Connections.Persistence.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-namespace Elsa.Connections.Persistence.EntityFrameworkCore.Configuration;
+namespace Elsa.Connections.Persistence.EntityFrameworkCore;
 
 internal sealed class ConnectionRecordConfiguration : IEntityTypeConfiguration<ConnectionRecord>, IEntityTypeConfiguration<ConnectionSecretReferenceRecord>
 {

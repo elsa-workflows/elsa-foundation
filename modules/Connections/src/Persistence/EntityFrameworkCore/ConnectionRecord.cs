@@ -1,4 +1,4 @@
-namespace Elsa.Connections.Persistence.EntityFrameworkCore.Entities;
+namespace Elsa.Connections.Persistence.EntityFrameworkCore;
 
 internal sealed class ConnectionRecord
 {
