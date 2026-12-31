@@ -7,6 +7,9 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 [System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public static class ActorOwners
 {
+    /// <summary>The name of an owner that serves only the partition group <paramref name="group"/>, counted from 1. Its name is what tells the other hosts.</summary>
+    public static string NodeOfGroup(int group, string node) => PartitionGroups.NodeOf(group, node);
+
     public static string MySqlOwnerPool(string connectionString) => MySqlDialect.OwnPool(connectionString);
 
     public static void RequireActors(ActorCore.IActorType actor, ActorCore.IActorType? auxiliary, IReadOnlyList<ContributionMapping> mappings) =>
@@ -36,13 +39,16 @@ public static class ActorOwners
         var partitions = settings.Partitions;
         var groups = PartitionGroups.RoomBehind(partitions);
         var scopes = PartitionGroups.Total(partitions, groups);
+        var group = PartitionGroups.ServedBy(node);
+        if (group > groups) throw new NotSupportedException($"This store has no room for the partition group of node '{node}'.");
         if (settings.ProtectsRootStarts) ArgumentNullException.ThrowIfNull(ownerWake);
         var jobWorkers = settings.Jobs?.Workers;
         if (jobWorkers is not null) workerResults ??= new();
         var store = new EfStore(create, settings.Projection)
             { AdmissionPressure = pressure, ProtectChildBirths = settings.ProtectChildBirths, SharesWorkerJobOrigin = jobWorkers?.CarriesWorkForItsStarter };
         await store.PrepareOwnerAsync(cancellationToken);
-        if (inlineStarts is not null) await inlineStarts.PrepareAsync(store, cancellationToken);
+        var localOwners = Math.Max(1, group == 0 ? inlineStarts?.CommitOwners ?? 1 : pressure?.OwnersOf(group) ?? 1);
+        if (inlineStarts is not null) await inlineStarts.PrepareAsync(store, group, localOwners, cancellationToken);
         var scope = Bind(store, actor, settings.AuxiliaryActor, settings.Mappings);
         await store.PrimeAdmissionPressureAsync(cancellationToken);
         var watchdog = new Watchdog(Defaults.Lease, settings.EndProcess);
@@ -62,6 +68,8 @@ public static class ActorOwners
             WakeInboxes = partitions => ownerWake?.Send(partitions),
             OnDrainStoreError = RecordLoopError,
             OnWorked = pressure is null ? null : (time, starts) => pressure.Brake.Worked(node, time, starts),
+            WorkloadClassOf = pressure is not { Brake.NamesGroups: true } ? null
+                : instance => pressure.Brake.NameOf(PartitionGroups.Of(new InstanceRef(instance).Partition, partitions)),
             Transport = settings.Replies
         };
         var host = DurableHost.ForNode(node, watched, adapter, partitions, workers);
@@ -76,7 +84,7 @@ public static class ActorOwners
         var runtime = new RuntimeNode(node, watched, partitions, settings.Loops, wake: wake, beside: RunBesideAsync,
             beforeRelease: host.DrainEnteredTurnsAsync, onFault: settings.OnFault, groups: groups)
         {
-            InitialLocalOwners = inlineStarts?.CommitOwners ?? 1,
+            InitialLocalOwners = localOwners,
             AfterReleaseAsync = relay is null ? null : relay.FlushAsync
         };
         Volatile.Write(ref reporter, runtime);
@@ -184,7 +192,7 @@ public static class ActorOwners
         var store = new EfStore(create, projection)
             { AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths, SharesWorkerJobOrigin = jobWorkers?.CarriesWorkForItsStarter };
         await store.PrepareOwnerAsync(cancellationToken);
-        if (inlineStarts is not null) await inlineStarts.PrepareAsync(store, cancellationToken);
+        if (inlineStarts is not null) await inlineStarts.PrepareAsync(store, group: 0, inlineStarts.CommitOwners, cancellationToken);
         var watchdog = new Watchdog(Defaults.Lease, endProcess);
         var watched = watchdog.Watch(store);
         RuntimeNode? reporter = null;

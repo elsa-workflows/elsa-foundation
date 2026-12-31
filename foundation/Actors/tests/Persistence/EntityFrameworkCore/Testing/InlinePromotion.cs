@@ -55,7 +55,7 @@ public static class InlinePromotion
     }
 
     public static Task PrepareAsync(this InlineRootRequests requests, StoreProbe store, CancellationToken token) =>
-        requests.PrepareAsync(store.Physical, token);
+        requests.PrepareAsync(store.Physical, group: 0, requests.CommitOwners, token);
 
     public static void Attach(this InlineRootRequests requests, StoreProbe store, OwnerDriver owner, Action<InstanceRef> wake) =>
         requests.Attach(store.Physical, new InlineStartOwner(owner.Worker), wake);

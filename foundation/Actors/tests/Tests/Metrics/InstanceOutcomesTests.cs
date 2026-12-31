@@ -79,6 +79,17 @@ public sealed class InstanceOutcomesTests : IDisposable
         AssertCounts();
     }
 
+    [Fact]
+    public void A_workload_class_is_counted_apart_from_ordinary_work()
+    {
+        Land(null, InstanceStatus.Finished);
+        _outcomes.Landed(new("order") { Slot = new(), Status = InstanceStatus.Finished }, "batch");
+        _outcomes.Landed(new("order") { Slot = new(), Status = InstanceStatus.Finished }, "batch");
+
+        AssertCounts(finished: 1);
+        Assert.Equal(2, _readings["elsa.engine.instance.outcomes finished batch"]);
+    }
+
     private void Land(InstanceStatus? before, InstanceStatus after) =>
         _outcomes.Landed(new("order") { Slot = Slot(before), Row = Row(after) });
 

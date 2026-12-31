@@ -267,10 +267,15 @@ only receives requests has no heartbeat: it reads the store when a request arriv
 it refuses that request. A partition whose owner died while its host was behind stays closed until another owner takes
 it.
 
+**Partition groups.** The owners that a host has for a [partition group](ownership-and-fencing.md#partition-groups) are judged apart
+from its other owners, and a start is only refused for the group that it goes to. So a batch that is behind doesn't close the host for
+other work. When an ordinary owner takes over a group that nobody serves, the starts that wait there count for that owner, because it
+now does that work. Two limits stay common to all groups: the rate of a tenant, and the 256 starts and messages that a host admits at the same moment.
+
 **What an operator sees.** A warning when the host falls behind and an information line when it has caught up, the gauge
 `elsa.engine.starts.wait` (milliseconds) and the counter `elsa.engine.starts.braked`, whose `at` says where the start
-was refused: `arrival` or `placement`. The gauge is the estimate, also while few starts wait and the brake is off. The
-log lines say that this host's brake is on; the counter also counts the starts that a host refuses for the partitions
+was refused: `arrival` or `placement`. The gauge is the estimate, also while few starts wait and the brake is off. What belongs to a
+partition group has a `workload_class` tag. The log lines say that this host's brake is on; the counter also counts the starts that a host refuses for the partitions
 of another host that is behind.
 
 **Limits.** A host has no pace until one of its owners has worked for a second with starts waiting. The first flood

@@ -138,7 +138,7 @@ public sealed class ServerDirectRequests : IReplyTransport
 
         public ValueTask<long> ReadClockAsync(CancellationToken token) => admission.ReadTimeAsync(token);
 
-        public void RequireRoomForStart(string tenant) => admission.Pressure?.RequireRoomForStart(tenant);
+        public void RequireRoomForStart(string tenant, StartSpec start) => admission.Pressure?.RequireRoomForStart(tenant, start);
 
         public async Task<string?> StartAsync(HeldRootRequest request, StartSpec spec, CancellationToken token)
         {

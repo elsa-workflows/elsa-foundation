@@ -14,7 +14,7 @@ namespace Elsa.Actors.Partitions;
 internal static class PartitionGroups
 {
     internal const int Size = 64;
-    private const int Most = 4;
+    internal const int Most = 4;
 
     // A node tells through its name which group it serves, because a column for it would change the schema.
     private const string NameMarker = "-group-";
@@ -28,6 +28,12 @@ internal static class PartitionGroups
     /// <summary>The partitions of <paramref name="group"/>, counted from 1. Group 0 is the ordinary partitions.</summary>
     internal static VpRange Range(int group, int ordinary) =>
         group == 0 ? new(0, ordinary) : new(ordinary + (group - 1) * Size, ordinary + group * Size);
+
+    /// <summary>The group of <paramref name="partition"/>. Group 0 is the ordinary partitions.</summary>
+    internal static int Of(int partition, int ordinary) => partition < ordinary ? 0 : (partition - ordinary) / Size + 1;
+
+    /// <summary>The name of a node that serves <paramref name="group"/>.</summary>
+    internal static string NodeOf(int group, string node) => FormattableString.Invariant($"{node}{NameMarker}{group}");
 
     /// <summary>The group that <paramref name="node"/> serves, which its name ends with: 0 for a node of the ordinary partitions.</summary>
     internal static int ServedBy(string node)

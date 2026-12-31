@@ -37,7 +37,7 @@ internal sealed partial class EfStore
         // behind keeps its partitions out of reach until another owner takes them, which is right: nobody works on them until then.
         var local = pressure.Brake.LocalNodes;
         _partitionCount ??= (await StoreIssuer.ReadAsync(db, cancellationToken)).PartitionCount;
-        var behind = await db.Partitions.Where(partition => partition.Id < _partitionCount && partition.Owner != null && !local.Contains(partition.Owner) &&
+        var behind = await db.Partitions.Where(partition => partition.Owner != null && !local.Contains(partition.Owner) &&
                 db.Nodes.Any(owner => owner.Id == partition.Owner && owner.LagMs > 0))
             .Select(partition => partition.Id).ToListAsync(cancellationToken);
         pressure.Brake.Elsewhere(behind.ToHashSet(), _partitionCount.Value);

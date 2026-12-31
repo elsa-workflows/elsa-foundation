@@ -12,5 +12,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Actors/Elsa.Actors.csproj" />
+    <ProjectReference Include="../Testing/Elsa.Actors.Testing.csproj" />
   </ItemGroup>
 </Project>

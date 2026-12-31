@@ -51,12 +51,16 @@ Elsa.Workflows.Engine.Actors.EngineStoreHost.ActorType.init -> void
 Elsa.Workflows.Engine.Actors.EngineStoreHost.Deconstruct(out string! Node, out string! ActorType, out string! ScheduleActorType, out Elsa.Actors.Core.BoundScope? PublisherScope, out int TenantRequestsPerSecond) -> void
 Elsa.Workflows.Engine.Actors.EngineStoreHost.EngineStoreHost(string! Node, string! ActorType, string! ScheduleActorType, Elsa.Actors.Core.BoundScope? PublisherScope, int TenantRequestsPerSecond) -> void
 Elsa.Workflows.Engine.Actors.EngineStoreHost.Equals(Elsa.Workflows.Engine.Actors.EngineStoreHost? other) -> bool
+Elsa.Workflows.Engine.Actors.EngineStoreHost.Groups.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Partitions.PartitionGroup!>!
+Elsa.Workflows.Engine.Actors.EngineStoreHost.Groups.init -> void
 Elsa.Workflows.Engine.Actors.EngineStoreHost.Node.get -> string!
 Elsa.Workflows.Engine.Actors.EngineStoreHost.Node.init -> void
 Elsa.Workflows.Engine.Actors.EngineStoreHost.PublisherScope.get -> Elsa.Actors.Core.BoundScope?
 Elsa.Workflows.Engine.Actors.EngineStoreHost.PublisherScope.init -> void
 Elsa.Workflows.Engine.Actors.EngineStoreHost.ScheduleActorType.get -> string!
 Elsa.Workflows.Engine.Actors.EngineStoreHost.ScheduleActorType.init -> void
+Elsa.Workflows.Engine.Actors.EngineStoreHost.SelectGroup.get -> Elsa.Actors.Durable.SelectStartGroup?
+Elsa.Workflows.Engine.Actors.EngineStoreHost.SelectGroup.init -> void
 Elsa.Workflows.Engine.Actors.EngineStoreHost.TenantRequestsPerSecond.get -> int
 Elsa.Workflows.Engine.Actors.EngineStoreHost.TenantRequestsPerSecond.init -> void
 Elsa.Workflows.Engine.Actors.EventRegistrationResult

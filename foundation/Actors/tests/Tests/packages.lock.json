@@ -98,6 +98,13 @@
       "elsa.actors.core": {
         "type": "Project"
       },
+      "elsa.actors.testing": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors": "[4.0.0-dev, )",
+          "Elsa.Actors.Core": "[4.0.0-dev, )"
+        }
+      },
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
         "type": "CentralTransitive",
         "requested": "[10.0.12, )",

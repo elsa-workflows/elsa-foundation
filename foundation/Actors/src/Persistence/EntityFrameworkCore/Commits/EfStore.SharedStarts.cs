@@ -150,7 +150,7 @@ internal sealed partial class EfStore
         StoreBatchRules.Validate(batch, ownedSets: OwnedSetsAvailable, supportsDueBacklog: SupportsDueBacklog);
         CreationProtocol.RejectUnsupported(batch, physicalRetirement: true);
         CommitClockFacts.RejectUnsupported(batch);
-        // The local owners of one database share their first-turn commits (EfStore.SharedCommitGroup.cs).
+        // The local owners of the same partitions share their first-turn commits (EfStore.SharedCommitGroup.cs).
         if (_inlineStarts.CommitGroup is { } group)
             return await CommitSharedInlineGroupedAsync(group, batch, checkpoints, sentAt, token);
         return await CommitSharedInlineAloneAsync(batch, checkpoints, sentAt, token);

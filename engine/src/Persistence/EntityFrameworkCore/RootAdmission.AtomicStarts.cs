@@ -18,7 +18,7 @@ internal sealed partial class RootAdmission
         var issuer = Volatile.Read(ref _atomicStartIssuer) ?? await ReadAtomicStartIssuerAsync(token);
         var start = new RootStart(tenant, InlineStartRules.OneWayOperation(operation), spec);
         var digest = FoundationRootCreator.OperationDigest(start.Operation);
-        using var attempt = pressure?.BeginStart(tenant);
+        using var attempt = pressure?.BeginStart(tenant, spec);
         string? started;
         RootCreation? root;
         try { (started, root) = await RootStartAdmission.PlaceAsync(start, issuer, attempt, FindStartedAsync, token); }

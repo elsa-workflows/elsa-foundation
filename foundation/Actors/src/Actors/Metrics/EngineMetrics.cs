@@ -8,6 +8,9 @@ namespace Elsa.Actors.Metrics;
 /// </summary>
 internal static class EngineMetrics
 {
+    /// <summary>The tag of what is measured apart for a workload class, which has a partition group of its own.</summary>
+    internal const string WorkloadClass = "workload_class";
+
     internal static readonly Meter Meter = new("Elsa.Workflows.Engine");
     internal static readonly Lazy<Counter<long>> EventTicketFailures = CreateCounter("elsa.engine.events.ticket_failures", "{attempt}",
         "Number of committed event ticket step failures.");
@@ -51,18 +54,18 @@ internal static class EngineMetrics
         }
     }
 
-    internal static void Add(Lazy<Counter<long>> counter, long value, KeyValuePair<string, object?> tag)
+    internal static void Add(Lazy<Counter<long>> counter, long value, params ReadOnlySpan<KeyValuePair<string, object?>> tags)
     {
-        try { counter.Value.Add(value, tag); }
+        try { counter.Value.Add(value, tags); }
         catch (Exception)
         {
             // MeterListener callbacks run on the committing thread. A telemetry failure must leave the landed answer intact.
         }
     }
 
-    internal static void Record(Lazy<Gauge<long>> gauge, long value)
+    internal static void Record(Lazy<Gauge<long>> gauge, long value, params ReadOnlySpan<KeyValuePair<string, object?>> tags)
     {
-        try { gauge.Value.Record(value); }
+        try { gauge.Value.Record(value, tags); }
         catch (Exception)
         {
             // As for Add: a listener must not fail the pass, the heartbeat or the admission that measured the value.
