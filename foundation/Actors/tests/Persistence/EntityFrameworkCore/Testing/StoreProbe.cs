@@ -98,6 +98,7 @@ public class StoreProbe(Func<ActorDb> create, JournalProjection projection, IRea
     {
         bool IActorType.AcceptsFoundationOperator(InstanceRow? row, Message message) => actor.AcceptsFoundationOperator(row, message);
         public bool SelectsAlone(string? model, InstanceRow? row, Delivery delivery) => actor.SelectsAlone(model, row, delivery);
+        public bool TakesTogether(Message message) => actor.TakesTogether(message);
         public bool RevisitsHeld(string? model, InstanceRow row, Delivery delivery) => actor.RevisitsHeld(model, row, delivery);
         public bool Withholds(InstanceRow row, ITurnServices services) => actor.Withholds(row, services);
         public TurnOutcome? Command(TurnInput input) => Observe(actor.Command(input));

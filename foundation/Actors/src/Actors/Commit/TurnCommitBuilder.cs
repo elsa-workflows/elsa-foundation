@@ -53,8 +53,7 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             promotions ??= [];
             promotions.UnionWith(unit.Held.Where(i => !i.Durable && conversions?.ContainsKey(i) != true).Select(i => i.Message.InboxKey));
         }
-        var releases = unit.Row is { } row && type.SupportsFoundationOperator(row) && unit.Consumed is [.., var stimulus] &&
-            unit.Consumed.TrueForAll(i => type.RevisitsHeld(row.Model, row, i))
+        var releases = unit.Row is { } row && type.SupportsFoundationOperator(row) && unit.RevisitsHeldBefore(type, row) is { } stimulus
             ? unit.Slot!.Inbox.Where(i => i.Held && i.Durable && !i.Taken && i.InboxOrder < stimulus.InboxOrder).Select(i => i.Message.InboxKey).ToArray()
             : null;
         var command = CommandOf(unit, kept, inMemoryStartOf(unit), held);

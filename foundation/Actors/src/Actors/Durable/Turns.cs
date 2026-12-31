@@ -38,7 +38,13 @@ internal interface IActorType
     bool SelectsAlone(string? model, InstanceRow? row, Delivery delivery) =>
         row is { Creation: > 0 } && SingleMessage(model, row, delivery);
 
-    /// <summary>Whether a turn that consumes only such deliveries revisits earlier held input after its row commits.
+    /// <summary>
+    /// Whether one turn takes the messages of this kind together, but apart from other messages. A message that the actor holds until one of them
+    /// comes is offered again after that turn if <see cref="RevisitsHeld"/> says so too.
+    /// </summary>
+    bool TakesTogether(Message message) => false;
+
+    /// <summary>Whether a sole consumed delivery, after its row commits, revisits earlier held input. So do several that <see cref="TakesTogether"/> allows.
     /// Existing actor types keep their contextual boundary as the default committed stimulus.</summary>
     bool RevisitsHeld(string? model, InstanceRow row, Delivery delivery) => SingleMessage(model, row, delivery);
 
@@ -298,6 +304,11 @@ internal sealed class TurnOutcome(string instance)
                 { OwningOperation = owningOperation }, creationRefusal: true);
         return outcome;
     }
+
+    /// <summary>The consumed message after which the actor gets the held messages that came before it once more, or null.</summary>
+    internal Delivery? RevisitsHeldBefore(IActorType type, InstanceRow row) =>
+        Consumed is [.., var last] && (Consumed.Count == 1 || Consumed.TrueForAll(item => type.TakesTogether(item.Message))) &&
+        type.RevisitsHeld(row.Model, row, last) ? last : null;
 
     /// <summary>Reply on the consumed delivery's own route when this outcome lands.</summary>
     public void ReplyTo(Delivery delivery, object? value) => ReplyTo(delivery, value, creationRefusal: false);

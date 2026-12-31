@@ -29,8 +29,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private TaskCompletionSource? _drainBeat; // set while the node's job drain keeps ownership: a heartbeat answer wakes it
     private const long MaxPendingInlineRootBytes = 64 * 1024 * 1024;
     private const int InlineRootCaptureOverheadBytes = 8 * 1024;
-    // In characters. An actor that commits after each step keeps the results that it has not used yet in its state, and writes them with every commit.
-    private const int MaxChildResultsInTurn = 64 * 1024;
+    // In characters. An actor that commits after each step keeps the payloads that it has not used yet in its state, and writes them with every commit.
+    private const int MaxPayloadsTakenTogether = 64 * 1024;
     private readonly ConcurrentQueue<(long Generation, Message Creator)> _inlineStarts = new();
     private long _lastReceivedJob; // owner-side observation order of the latest result moved into an inbox
 
@@ -1779,8 +1779,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             inputs = inputs.OrderBy(item => item, Comparer<Delivery>.Create((left, right) => InputOrder.CompareRecoveryInputs(left, right, slot)));
         if (control is not null && !onTrial && !cohortFirst) inputs = inputs.Append(control);
         var selectedOnly = false;
-        var takesChildren = false;
-        var childResults = 0;
+        var together = false;
+        var payloads = 0;
         foreach (var item in inputs)
         {
             if (selectedOnly && !TrialItems.Contains(item)) continue;
@@ -1818,24 +1818,19 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 if (due.TrueForAll(i => i.Held)) due = [item];
                 break;
             }
-            // Finished children are taken together, but apart from other messages: a message that the actor holds until a child has finished
-            // is offered again after their turn.
-            if (item is not { Held: false, Message.Kind: Kinds.ChildFinished })
+            if (!item.Held && _type.TakesTogether(item.Message))
             {
-                if (takesChildren) break;
-            }
-            else
-            {
-                if (!takesChildren)
+                if (!together)
                 {
                     if (!due.TrueForAll(i => i.Held)) break;
                     due.Clear();
-                    takesChildren = true;
+                    together = true;
                 }
                 var size = item.Message.Payload?.Length ?? 0;
-                if (childResults > 0 && childResults + size > MaxChildResultsInTurn) break;
-                childResults += size;
+                if (payloads > 0 && payloads + size > MaxPayloadsTakenTogether) break;
+                payloads += size;
             }
+            else if (together) break;
             due.Add(item);
         }
         if (due is [var held] && held.Held && held.Message.IsControl && HeldCommandStimulus(slot, held, now) > 0)
@@ -3528,8 +3523,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         slot.Busy = false;
         // Committed completion can be a new stimulus without requiring singleton selection. Revisit only after its
         // checkpoint lands; identity refusals have no row and must not activate that authored input.
-        if (unit.Row is not null && unit.Consumed is [.., var last] && unit.Consumed.TrueForAll(i => _type.RevisitsHeld(unit.Row.Model, unit.Row, i)))
-            foreach (var held in slot.Inbox.Where(i => i.Held && i.InboxOrder < last.InboxOrder)) held.Held = false;
+        if (unit.Row is not null && unit.RevisitsHeldBefore(_type, unit.Row) is { } completion)
+            foreach (var held in slot.Inbox.Where(i => i.Held && i.InboxOrder < completion.InboxOrder)) held.Held = false;
         if (inlineReceipt is not null)
         {
             var disposition = (unit.CreationRefused, release, unit.Row, unit.Status) switch
