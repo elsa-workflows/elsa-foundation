@@ -96,12 +96,14 @@ internal sealed class EfAuthenticationSessionStore(ExternalAuthenticationDbConte
             foreach (var entity in entities)
             {
                 try { records.Add(Read(entity, tenantId)); }
-                // Its key is lost, so nobody can use this session. It must not hide the ones that work.
-                catch (AuthenticationStoreException exception) when (exception.InnerException is CryptographicException)
-                { logger.LogWarning("A sign-in session was left out of the list, because the Data Protection keys of this host cannot decrypt it."); }
+                // This host accepts no session that it can't decrypt. Such a session must not hide the others.
+                catch (AuthenticationStoreException exception) when (exception.InnerException is CryptographicException) { }
             }
             if (records.Any(record => record.UserId != userId)) throw new InvalidOperationException("Invalid authentication session owner.");
             var unreadable = entities.Length - records.Count;
+            if (unreadable > 0)
+                logger.LogWarning("{Count} sign-in sessions were left out of a list, because the Data Protection keys of this host cannot decrypt them.", unreadable);
+            // Without the omitted rows of this page, a caller that adds up the items still sees where the last page ends.
             return new(records, count - unreadable);
         }
         catch (Exception exception) when (exception is not OperationCanceledException and not EfSchemaVersionSkewException and not AuthenticationStoreException)

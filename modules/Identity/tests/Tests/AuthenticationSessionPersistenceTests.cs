@@ -151,12 +151,16 @@ public sealed class AuthenticationSessionPersistenceTests
         }
         await using var node = await Node(data); await using var scope = Scope(node);
         var store = scope.ServiceProvider.GetRequiredService<IAuthenticationSessionStore>();
-        Assert.True(await store.TryCreateAsync(Session() with { Id = new('b', 64) }));
+        Assert.True(await store.TryCreateAsync(Session() with { Id = new('b', 64), CreatedAt = Now.AddMinutes(1) }));
 
         var page = await store.ListAsync("default", "user", new(0, 10));
 
         Assert.Equal(new('b', 64), Assert.Single(page.Items).Id);
         Assert.Equal(1, page.TotalCount);
+        // A page that holds only the unreadable session is the last page.
+        var last = await store.ListAsync("default", "user", new(1, 1));
+        Assert.Empty(last.Items);
+        Assert.Equal(1, last.TotalCount);
     }
 
     [Fact]

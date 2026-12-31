@@ -31,6 +31,7 @@ public interface IAuthenticationSessionStore
     ValueTask<bool> TryCreateAsync(AuthenticationSessionRecord session, CancellationToken cancellationToken = default);
     /// <exception cref="AuthenticationStoreException">Persistence failed; no result is acknowledged. A mutation may have committed. Cancellation propagates unchanged.</exception>
     ValueTask<AuthenticationSessionRecord?> FindAsync(string tenantId, string id, CancellationToken cancellationToken = default);
+    /// <summary>Lists the sessions of a user. Leaves out sessions that this host can't decrypt, so also can't accept.</summary>
     /// <exception cref="AuthenticationStoreException">Persistence failed; no result is acknowledged. A mutation may have committed. Cancellation propagates unchanged.</exception>
     ValueTask<IamPage<AuthenticationSessionRecord>> ListAsync(string tenantId, string userId, IamPageRequest page, CancellationToken cancellationToken = default);
     /// <exception cref="AuthenticationStoreException">Persistence failed; no result is acknowledged. A mutation may have committed. Cancellation propagates unchanged.</exception>
