@@ -65,23 +65,20 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     // one; a turn still running from before keeps the old issuer, and its result goes with its generation.
     private readonly Dictionary<int, ChildIssuer> _issuers = [];
 
-    // The node lease ("Liveness follows the Worker's passes"): the partitions a guard expiry stood down, at the epoch
-    // they were held, and those whose take was answered too late, at the epoch it returned. They count as held for the
-    // host's pass gate, no answer releases them, and they move only through a retake that counts a death. Reset leaves them.
-    private readonly SortedDictionary<int, long> _pending = [];
+    // The node lease ("Liveness follows the Worker's passes"): the pending partitions, those a gain or their retake is
+    // taking, and which of them are given up. Pending partitions count as held for the host's pass gate, no answer
+    // releases them, and they move only through a retake that counts a death. Reset leaves the claims.
+    private readonly PartitionClaims _claims = new();
     private long _lastPass, _takesStarted, _takeAt, _retakeAt;     // when the take, or the reset's retake, in flight started: for the gate
     private readonly HeartbeatAnswers _heartbeatAnswers = new();     // lives across resets: an answer from before a reset is dropped when it is taken
 
     /// <summary>When the heartbeat of the waiting answer was sent; for witnesses of which answer a drain round left waiting.</summary>
     internal long? WaitingAnswerSentAt { get { lock (_turnSync) return _heartbeatAnswers.WaitingSentAt; } }
-    private int[] _gaining = [];
-    private bool _coldGain;     // an initial take gets its lease window for the pass gate
     private bool _retaking, _retakeStoodDown;      // a stand-down during a retake (RetakeAsync) cancels it
     private readonly HashSet<int> _retakeLost = [];     // partitions given up during a retake: it releases them
     private readonly HashSet<int> _retakeSet = [];      // what a retake after a reset takes back: the Worker's still, for ClaimedPartitions
-    private readonly HashSet<int> _handingOver = [];    // What a LoseAsync under way gives up: never kept pending
+    private readonly HashSet<int> _handingOver = [];    // What a LoseAsync under way gives up: a guard expiry leaves them pending and given up
     private readonly HashSet<int> _broughtBack = [];    // Pending partitions an answer's retake took back, for the host's runtime to adopt
-    private readonly HashSet<int> _givenUp = [];        // Partitions the host gave up while their gain or counting retake was in flight
 
     public Worker(string node, int partition, IWorkerStore store, IActorType type, WorkerOptions? options = null)
         : this(node, [partition], store, type, options) { }
@@ -549,7 +546,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     public HeartbeatSent BeforeHeartbeat()
     {
         lock (_turnSync) return new(_options.Monotonic(), _generation, Fences, Interlocked.Read(ref _takesStarted), _taking,
-            _pending.Count == 0 ? null : new Dictionary<int, long>(_pending));
+            _claims.Pending.Count == 0 ? null : new Dictionary<int, long>(_claims.Pending));
     }
 
     /// <summary>
@@ -579,7 +576,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             if (Owns && _leaseGuard.DeadlinePassedAt(sent.At)) return;     // sent after the guard expired: the next pass stands down
             _leaseGuard.Renew(sent.At);
             Observe(answer.Now);
-            _heartbeatAnswers.Arrived(sent, answer, sibling, _memory.Held, anyPending: _pending.Count > 0);
+            _heartbeatAnswers.Arrived(sent, answer, sibling, _memory.Held, anyPending: _claims.Pending.Count > 0);
         }
     }
 
@@ -609,8 +606,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             answer = _heartbeatAnswers.Take();      // a drain round whose judgement fails puts it back (KeepDrainLiveAsync)
             if (answer is null) return;
             if (answer.Sent.Generation != _generation && !Has(Flaw.ReleaseDuringTake)) return;     // MUTATION ReleaseDuringTake: also in the judgement
-            judgement = answer.Judge(_pending, _memory.Held, _taking, Interlocked.Read(ref _takesStarted), _options.Flaws);
-            foreach (var partition in judgement.Retired) _pending.Remove(partition);
+            judgement = answer.Judge(_claims.Pending, _memory.Held, _taking, Interlocked.Read(ref _takesStarted), _options.Flaws);
+            _claims.Retire(judgement.Retired);
         }
         _options.AfterAnswerConsumed?.Invoke();
         // As a cooperative hand-over goes: drain, then drop when quiet, or reset and take the rest back. Its release of the
@@ -646,16 +643,15 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private async Task RetakePendingAsync(IReadOnlyList<int> partitions, CancellationToken cancellationToken, bool byItself = false)
     {
         if (TakesClosed) return;        // outside this Worker's lock: the gate asks every Worker of the host
-        List<PartitionFence> asked = [];
+        List<PartitionFence> asked;
         long started, generation;
         lock (_turnSync)
         {
             if (_taking || _memory.Releasing || _retaking) return;
-            foreach (var partition in partitions)
-                if (_pending.TryGetValue(partition, out var epoch) && !_memory.Held.ContainsKey(partition)) asked.Add(new(partition, epoch, 0));
+            asked = _claims.BeginRetake(partitions, _memory.Held);
             if (asked.Count == 0) return;
             (started, generation) = (_options.Monotonic(), _generation);
-            (_taking, _gaining) = (true, [.. asked.Select(fence => fence.Partition)]);
+            _taking = true;
         }
         Interlocked.Increment(ref _takesStarted);
         OwnedLease? lease = null;
@@ -668,18 +664,12 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             {
                 var current = generation == _generation && !_memory.Releasing && !_retaking;
                 var timely = _leaseGuard.ReplyInTime(started, _options.Monotonic());
-                foreach (var fence in asked) _pending.Remove(fence.Partition);
-                foreach (var fence in lease.Taken)
-                {
-                    if (!current || _givenUp.Contains(fence.Partition)) returning.Add(fence);     // CR-5: the host gave it up meanwhile
-                    else if (timely) installed.Add(fence);
-                    else _pending[fence.Partition] = fence.Epoch;     // a later answer must confirm this new epoch before the partition can come back
-                }
-                _givenUp.ExceptWith(_gaining);
+                (installed, returning) = _claims.RetakeAnswered(asked, lease.Taken, current, timely);
                 if (installed.Count > 0) Join(new(installed, lease.Now), started);
                 if (byItself) _broughtBack.UnionWith(installed.Select(fence => fence.Partition));
             }
-            (_taking, _gaining) = (false, []);      // after the install: ClaimedPartitions never sees neither
+            _claims.EndRetake();
+            _taking = false;      // after the install: ClaimedPartitions never sees neither
         }
         if (installed.Count > 0) LeaseUsable();
         await GiveBackAsync(returning, cancellationToken);
@@ -718,20 +708,15 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     {
         if (!Owns) return false;
         if (CanStartWork) return true;
-        // Stood down by the guard: pending. What the host is giving up (a release, or a hand-over under way) is given up too:
+        // Stood down by the guard: pending. What the worker is giving up (a release, or a hand-over under way) is given up too:
         // its counting retake at the next answer counts the death and releases instead of installing.
-        lock (_turnSync)
-            foreach (var fence in Fences)
-            {
-                _pending[fence.Partition] = fence.Epoch;
-                if (_memory.Releasing || _handingOver.Contains(fence.Partition)) _givenUp.Add(fence.Partition);
-            }
+        lock (_turnSync) _claims.StoodDown(Fences, givingUp: partition => _memory.Releasing || _handingOver.Contains(partition));
         Reset();
         return false;
     }
 
     /// <summary>The pending partitions, each with its epoch (<see cref="HeartbeatAnswers"/> defines the term). A detached copy.</summary>
-    public IReadOnlyDictionary<int, long> Pending { get { lock (_turnSync) return new Dictionary<int, long>(_pending); } }
+    public IReadOnlyDictionary<int, long> Pending { get { lock (_turnSync) return new Dictionary<int, long>(_claims.Pending); } }
 
     /// <summary>
     /// For the host's pass gate: a Worker that holds partitions, pending ones included, is live while it has completed
@@ -749,7 +734,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 var (now, lease) = (_options.Monotonic(), (long)_options.Lease.TotalMilliseconds);
                 var retakeHangs = _retaking && _retakeSet.Count > 0 && now - Volatile.Read(ref _retakeAt) >= lease;
                 var takeHangs = _taking && now - Volatile.Read(ref _takeAt) >= lease;
-                return (!Owns && _pending.Count == 0 && !retakeHangs && (_gaining.Length == 0 || _coldGain) && !takeHangs) || now - Volatile.Read(ref _lastPass) < lease
+                return (!Owns && _claims.Pending.Count == 0 && !retakeHangs && (_claims.BeingTaken.Count == 0 || _claims.ColdGain) && !takeHangs) || now - Volatile.Read(ref _lastPass) < lease
                     || Has(Flaw.RenewRegardlessOfPasses);       // MUTATION: renewal regardless of passes
             }
         }
@@ -771,8 +756,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         lock (_turnSync)
         {
             ClaimedLookups++;
-            HashSet<int> claimed = [.. _memory.Held.Keys, .. _pending.Keys];
-            claimed.UnionWith(_gaining);
+            HashSet<int> claimed = [.. _memory.Held.Keys, .. _claims.Pending.Keys];
+            claimed.UnionWith(_claims.BeingTaken);
             if (_taking) claimed.UnionWith(Assigned);
             if (_retaking) claimed.UnionWith(_retakeSet);
             return [.. claimed];
@@ -790,13 +775,9 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private async Task TakeAsync(IReadOnlyList<int> partitions, CancellationToken cancellationToken)
     {
         if (_taking || TakesClosed) return;
-        List<int> pending;
-        lock (_turnSync)
-        {
-            _givenUp.ExceptWith(partitions);        // the host asks for them again
-            pending = [.. partitions.Where(_pending.ContainsKey)];
-        }
-        if (pending.Count > 0)
+        int[] pending;
+        lock (_turnSync) pending = _claims.AskedFor(partitions);
+        if (pending.Length > 0)
         {
             // A take that includes a pending partition is its retake, which counts the death.
             var rest = partitions.Where(p => !pending.Contains(p)).ToList();
@@ -885,7 +866,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             var received = _options.Monotonic();
             if (!_leaseGuard.ReplyInTime(started, received))
             {
-                foreach (var fence in lease.Taken) _pending[fence.Partition] = fence.Epoch;
+                _claims.AnsweredLate(lease.Taken);
                 return false;
             }
             Volatile.Write(ref _lastPass, received);     // the first pass of a newly installed owner is due within a lease
@@ -916,7 +897,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private async Task ReleasePendingAsync(CancellationToken cancellationToken)
     {
         List<int> pending;
-        lock (_turnSync) pending = [.. _pending.Keys.Where(_givenUp.Contains)];
+        lock (_turnSync) pending = _claims.PendingGivenUp();
         if (pending.Count > 0) await RetakePendingAsync(pending, cancellationToken);
     }
 
@@ -926,10 +907,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         IReadOnlyList<PartitionFence> held;     // every change of the set resets, so the generation guards it
         lock (_turnSync)
         {
-            // The host gives everything up. A pending partition is given up through its counting retake (above); a
-            // gain or counting retake in flight releases what its reply returns instead of installing it.
-            _givenUp.UnionWith(_gaining);
-            _givenUp.UnionWith(_pending.Keys);
+            // Everything is given up, also what is pending or being taken (PartitionClaims).
+            _claims.GiveUpAll();
             if (_retaking) { _retakeStoodDown = true; return; }     // the retake in flight gives up what it gets
             if (!Owns || _memory.Releasing) return;
             generation = _generation;
@@ -956,7 +935,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 // partitions the ones still leased to it are given up at the captured epochs. The store's epoch guard
                 // makes this a no-op for a partition that moved or was taken again since, and nothing here resets.
                 // A guard expiry during the drain made them pending: they move only through their counting retake.
-                lock (_turnSync) held = [.. held.Where(f => !_pending.ContainsKey(f.Partition))];
+                lock (_turnSync) held = [.. held.Where(f => !_claims.Pending.ContainsKey(f.Partition))];
                 if (held.Count > 1 && !cancellationToken.IsCancellationRequested)
                     try { await _store.ReleaseAsync(held, cancellationToken); }     // the epoch guard may make it a no-op
                     catch (Exception) { /* then the leases run out instead */ }
@@ -1013,16 +992,14 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         {
             if (Owns) LeaseUsable();
             if (_taking || _memory.Releasing || _retaking || TakesClosed) return;
-            _givenUp.ExceptWith(requested);
-            pending = [.. requested.Where(_pending.ContainsKey)];
-            fresh = [.. requested.Where(p => !_memory.Held.ContainsKey(p) && !_pending.ContainsKey(p))];
+            pending = _claims.AskedFor(requested);
+            fresh = [.. requested.Where(p => !_memory.Held.ContainsKey(p) && !_claims.Pending.ContainsKey(p))];
             started = _options.Monotonic();
             generation = _generation;
             if (fresh.Length > 0)
             {
                 _taking = true;
-                _gaining = fresh;
-                _coldGain = !Owns && _pending.Count == 0;
+                _claims.BeginGain(fresh, holdsAny: Owns);
                 Interlocked.Increment(ref _takesStarted);
                 Volatile.Write(ref _takeAt, started);
             }
@@ -1039,12 +1016,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 {
                     var current = generation == _generation && !_memory.Releasing && !_retaking;
                     var timely = _leaseGuard.ReplyInTime(started, _options.Monotonic());
-                    foreach (var fence in lease.Taken)
-                    {
-                        if (!current || _givenUp.Contains(fence.Partition)) returning.Add(fence);
-                        else if (timely) installed.Add(fence);
-                        else _pending[fence.Partition] = fence.Epoch;     // a later heartbeat can confirm or discard it
-                    }
+                    (installed, returning) = _claims.GainAnswered(lease.Taken, current, timely);
                     if (installed.Count > 0)
                     {
                         if (!Owns)
@@ -1054,9 +1026,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                         else Join(new(installed, lease.Now), started);
                     }
                 }
-                _coldGain = false;
-                _givenUp.ExceptWith(fresh);
-                (_taking, _gaining) = (false, []);
+                _claims.EndGain();
+                _taking = false;
             }
             if (installed.Count > 0) LeaseUsable();
             await GiveBackAsync(returning, cancellationToken);
@@ -1078,7 +1049,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     /// (<see cref="DurableHost"/>), and the stop's drain rounds start only once the node has joined its passes.</remarks>
     internal async Task LoseAsync(IReadOnlyCollection<int> partitions, CancellationToken cancellationToken = default)
     {
-        // A guard expiry during the hand-over keeps nothing of these partitions pending: the host gave them up.
+        // A guard expiry during the hand-over leaves these partitions pending and given up: their retake releases them.
         lock (_turnSync)
         {
             WithdrawQualifiedResultOwners(partitions);
@@ -1112,11 +1083,9 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 _retakeLost.UnionWith(partitions);
                 return;
             }
-            // A pending partition, or one whose gain or counting retake is in flight, is given up too. It stays pending;
-            // its counting retake (at the next answer, or the one in flight) counts the death and releases at the epoch it
-            // returns, instead of installing. The coordinator's rule for a host's give-up of a pending partition.
-            foreach (var partition in partitions)
-                if (_gaining.Contains(partition) || _pending.ContainsKey(partition)) _givenUp.Add(partition);
+            // A pending partition, or one being taken, is given up too (PartitionClaims): its retake, at the next
+            // answer or in flight, counts the death and releases the row instead of installing the partition.
+            _claims.GiveUp(partitions);
         }
         if (_memory.Releasing || _retaking || !partitions.Any(Holds)) return;
         if (Fences.All(f => partitions.Contains(f.Partition)))
@@ -1164,7 +1133,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         // A drain refused down to a reset with no retake holds nothing: give up what was captured, as ReleaseAsync does.
         // The store's epoch guard makes it a no-op for a row that moved or was taken again since.
         if (leaving.Count == 0) leaving = captured;
-        lock (_turnSync) leaving = [.. leaving.Where(f => !_pending.ContainsKey(f.Partition))];      // A guard expiry made them pending
+        lock (_turnSync) leaving = [.. leaving.Where(f => !_claims.Pending.ContainsKey(f.Partition))];      // A guard expiry made them pending
         await GiveBackAsync(leaving, cancellationToken);
         if (kept.Count > 0) await RetakeAsync(kept, cancellationToken);
     }
