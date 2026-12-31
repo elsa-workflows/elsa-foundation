@@ -286,7 +286,7 @@ public sealed class WorkflowActivationStrategyTests
         await using var host = await Host.StartAsync(server, WithActivationStrategy(WithInputs(Waiting("job")), "Singleton"),
             ExecutableOf("bulk", "bulk", Node("bulk", BulkDispatchWorkflowsConstants.ActivityType, [Literal("Items", new[] { 1, 2, 3 }, "Object")],
                 Structure(BulkDispatchWorkflowsConstants.StructureKind, new { dispatch = "call" }),
-                [Slot(BulkDispatchWorkflowsConstants.DispatchSlotName, Call("job", wait: true))], version: "1.1.0")));
+                [Slot(BulkDispatchWorkflowsConstants.DispatchSlotName, Call("job", wait: true))], version: "1.1.1")));
 
         var bulk = (await host.StartAsync("bulk")).WorkflowExecutionId!;
         var runs = await host.WaitForRunsAsync("job", 3, ended: 2);

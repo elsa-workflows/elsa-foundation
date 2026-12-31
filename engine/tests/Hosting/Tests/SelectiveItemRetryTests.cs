@@ -236,7 +236,7 @@ public sealed class SelectiveItemRetryTests
                             ], null, type == SwitchFirst ? SwitchModes.MatchFirst : SwitchModes.MatchAny),
                             SwitchActivity.StructureSchemaVersion),
                         [Slot(SwitchActivity.CaseSlotName("Prefix"), prefix), Slot(SwitchActivity.CaseSlotName("Repair"), body)],
-                        version: "4.2.0");
+                        version: "4.2.1");
                 case Types.For:
                     return Node(id, Types.For, [Expression("Start", "JavaScript", id, "Int32"), Literal("End", 1, "Int32")],
                         Structure(ForActivity.StructureKind, new { body = body.ExecutableNodeId }), [Slot(ForActivity.BodySlotName, body)]);
@@ -631,7 +631,7 @@ public sealed class SelectiveItemRetryTests
                     new("Healthy", "healthy") { ConditionInputKey = healthyKey }], "fallback", mode), SwitchActivity.StructureSchemaVersion),
             [Slot(SwitchActivity.CaseSlotName("Repair"), Leaf("case-body", background: true)),
                 Slot(SwitchActivity.CaseSlotName("Healthy"), Leaf("healthy", background: false)),
-                Slot(SwitchActivity.DefaultSlotName, Leaf("fallback", background: true))], version: "4.2.0");
+                Slot(SwitchActivity.DefaultSlotName, Leaf("fallback", background: true))], version: "4.2.1");
         var observer = Node("observer", "Tests.ObserveOutcomes", descriptorType: Activities.ActivityRegistry.CatalogConsumer,
             slots: [Slot("Steps", decision)]);
         var items = Node("items", "Tests.RetryableItems", descriptorType: Activities.ActivityRegistry.CatalogConsumer,

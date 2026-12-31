@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Integrations.Connectors.Slack.Activities;
 
 [Activity("Slack.UploadFile", Icon = "upload")]
-[Version("1.0.0")]
+[Version("1.0.1")]
 [RefusesSecretBinding(nameof(Content), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(InitialComment), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class UploadFile(

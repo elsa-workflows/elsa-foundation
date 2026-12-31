@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Integrations.Connectors.Slack.Activities;
 
 [Activity("Slack.LookupUserByEmail", Icon = "user")]
-[Version("1.0.0")]
+[Version("1.0.1")]
 public sealed class LookupUserByEmail(
     IHttpClientFactory httpClientFactory,
     IHttpConnectionApplicator connectionApplicator,

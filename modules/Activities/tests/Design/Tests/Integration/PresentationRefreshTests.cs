@@ -19,7 +19,7 @@ public sealed class PresentationRefreshTests
     private static readonly ActivityDescriptor Invoice = new("Acme.Invoice", "1.2.0", ActivityKind.Leaf,
         [new("format", "String", Required: false) { UIHint = "singleline", DefaultValue = Json("pdf"), DefaultSyntax = "Literal" }],
         [new("invoiceId", "String", "invoiceId")], ["Done"],
-        [new("body", "One", "Body", "Body")], new("acme.invoice", "1"), false, SideEffectProfile.ReplaySafe, false, false, null,
+        [new("body", "One", "Body", "Body")], new("acme.invoice", "1"), false, SideEffectProfile.ReplaySafe, null,
         new("Invoice", "Billing", Icon: "Receipt"));
 
     public static TheoryData<string, ActivityDescriptor> OtherPresentations => new()

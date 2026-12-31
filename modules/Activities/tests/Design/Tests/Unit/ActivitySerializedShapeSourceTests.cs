@@ -729,7 +729,7 @@ public sealed class ActivitySerializedShapeSourceTests
         [
             new(new("Tests.ReadMail", "1.0.0", ActivityKind.Leaf, [],
                 [new("From", "String", "sender.name"), new("Address", "String", "sender.address"), new("First", "File", "first"), new("Second", "File", "second")],
-                ["Done"], [], null, false, SideEffectProfile.External, false, false, null, new("Read mail")) { Result = new("Any") },
+                ["Done"], [], null, false, SideEffectProfile.External, null, new("Read mail")) { Result = new("Any") },
                 (_, _) => throw new NotSupportedException())
         ];
     }
@@ -760,7 +760,7 @@ public sealed class ActivitySerializedShapeSourceTests
                     new("Tokens", "Int32?", "usage.tokens"),
                     new("Rows", "String", "rows") { CollectionKind = "List", Element = new("String", CollectionKind.List) }
                 ],
-                ["Done"], [], null, false, SideEffectProfile.External, false, false, null, new("Translate")) { Result = new("Any") },
+                ["Done"], [], null, false, SideEffectProfile.External, null, new("Translate")) { Result = new("Any") },
                 (_, _) => throw new NotSupportedException())
         ];
     }

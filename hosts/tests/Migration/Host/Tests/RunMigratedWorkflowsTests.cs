@@ -35,7 +35,7 @@ public sealed class RunMigratedWorkflowsTests
         var file = Path.Combine(folder.WorkflowsFolder, "hello.json");
         File.WriteAllText(file, File.ReadAllText(file)
             .Replace("Elsa.Sequence@4.0.0-dev", "Elsa.Sequence@4.0.0-alpha", StringComparison.Ordinal)
-            .Replace("Elsa.HttpEndpoint@1.4.0", "Elsa.HttpEndpoint@1.0.0", StringComparison.Ordinal));
+            .Replace("Elsa.HttpEndpoint@1.4.1", "Elsa.HttpEndpoint@1.0.0", StringComparison.Ordinal));
         var host = await InProcessRun.StartAsync(folder);
         try
         {

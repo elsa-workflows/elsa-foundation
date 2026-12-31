@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Integrations.Connectors.Slack.Activities;
 
 [Activity("Slack.ReplyInThread", Icon = "messages-square")]
-[Version("2.1.0")]
+[Version("2.1.1")]
 [Background]
 [ActivityOutcome(DeliveryOutcomes.Done)]
 [ActivityOutcome(DeliveryOutcomes.Unknown)]

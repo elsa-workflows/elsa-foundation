@@ -125,8 +125,6 @@ public sealed record ActivityDescriptor(
     ActivityStructureDescriptor? Structure,
     bool IsTrigger,
     SideEffectProfile SideEffects,
-    bool EffectFree,
-    bool WaitsOnTimerOnly,
     BackgroundPlacement? Background,
     ActivityPresentation Presentation)
 {

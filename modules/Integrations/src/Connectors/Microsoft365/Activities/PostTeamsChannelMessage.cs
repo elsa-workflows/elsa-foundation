@@ -6,7 +6,7 @@ using Microsoft.Graph.Models;
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
 [Activity("Microsoft365.PostTeamsChannelMessage", Icon = "messages-square")]
-[Version("2.1.0")]
+[Version("2.1.1")]
 [Background]
 [ActivityOutcome(DeliveryOutcomes.Done)]
 [ActivityOutcome(DeliveryOutcomes.Unknown)]

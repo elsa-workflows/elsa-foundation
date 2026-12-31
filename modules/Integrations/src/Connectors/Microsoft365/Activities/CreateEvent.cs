@@ -7,7 +7,7 @@ using Microsoft.Graph.Models;
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
 [Activity("Microsoft365.CreateEvent", Icon = "calendar-plus")]
-[Version("1.0.0")]
+[Version("1.0.1")]
 [RefusesSecretBinding(nameof(Subject), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(Body), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class CreateEvent(

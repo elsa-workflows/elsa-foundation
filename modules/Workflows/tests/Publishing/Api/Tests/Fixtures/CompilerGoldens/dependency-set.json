@@ -18,8 +18,8 @@
     }
   ],
   "identity": {
-    "artifactHash": "sha256:0b669ea8e5bf94e4cf2921a2ca0f51e0b8bc861aa41195663b82ac43f1cbe8c4",
-    "artifactId": "artifact-0b669ea8e5bf",
+    "artifactHash": "sha256:e8b0e21ef560f35f82244485382b54008ff42a3122c0812b65a3ccd82c629a03",
+    "artifactId": "artifact-e8b0e21ef560",
     "artifactVersion": "1.0.0",
     "definitionId": "definition-1",
     "definitionVersionId": "version-1"
@@ -44,7 +44,6 @@
               "consumerKey": "elsa.activity-registry",
               "payload": {
                 "background": null,
-                "effectFree": false,
                 "inputs": [
                   {
                     "category": null,
@@ -91,8 +90,7 @@
                 "structure": null,
                 "type": "Test.WriteLine",
                 "valueOutcomes": null,
-                "version": "1.0.0",
-                "waitsOnTimerOnly": false
+                "version": "1.0.0"
               },
               "schemaVersion": "1"
             },
@@ -133,7 +131,6 @@
               "consumerKey": "elsa.activity-registry",
               "payload": {
                 "background": null,
-                "effectFree": false,
                 "inputs": [
                   {
                     "category": null,
@@ -180,8 +177,7 @@
                 "structure": null,
                 "type": "Test.WriteLine",
                 "valueOutcomes": null,
-                "version": "1.0.0",
-                "waitsOnTimerOnly": false
+                "version": "1.0.0"
               },
               "schemaVersion": "1"
             },
@@ -221,7 +217,6 @@
       "consumerKey": "elsa.activity-registry",
       "payload": {
         "background": null,
-        "effectFree": false,
         "inputs": [],
         "isTrigger": false,
         "kind": "Composite",
@@ -262,8 +257,7 @@
         },
         "type": "Sample.Sequence",
         "valueOutcomes": null,
-        "version": "1.0.0",
-        "waitsOnTimerOnly": false
+        "version": "1.0.0"
       },
       "schemaVersion": "1"
     },

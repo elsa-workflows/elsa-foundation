@@ -8,7 +8,7 @@ namespace Elsa.UserTasks;
 
 /// <summary>Creates durable human work and waits for its accepted response through one exact invocation-local wait.</summary>
 [Activities.Activity(CreateUserTask.ActivityType, Icon = "ClipboardCheck")]
-[Activities.Version("2.0.2")]
+[Activities.Version("2.0.3")]
 [Activities.ActivityValueOutcomes(nameof(Actions), SelectsOnEveryCompletion = true)]
 [Activities.RefusesSecretBinding(nameof(Title), Activities.SecretBindingRefusalReason.PersistedByActivity)]
 [Activities.RefusesSecretBinding(nameof(Description), Activities.SecretBindingRefusalReason.PersistedByActivity)]

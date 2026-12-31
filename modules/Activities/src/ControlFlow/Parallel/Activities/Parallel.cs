@@ -29,7 +29,6 @@ namespace Elsa.Activities.Parallel.Activities;
     LabelProperty = "name",
     SlotNameTemplate = "Parallel.Branch[{name}]")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-[EffectFree]
 public sealed class Parallel : CompositeActivity, ICompositePublicationValidation
 {
     public const string BranchSlotPrefix = "Parallel.Branch[";

@@ -7,6 +7,6 @@ internal static class InstalledActivities
         new ActivityRegistry(activities.Select(activity => Registration(activity.Type, activity.Version)));
 
     public static ActivityRegistration Registration(string type, string version, bool discoverable = true) =>
-        new(new ActivityDescriptor(type, version, ActivityKind.Leaf, [], [], ["Done"], [], null, false, SideEffectProfile.ReplaySafe, false, false, null,
+        new(new ActivityDescriptor(type, version, ActivityKind.Leaf, [], [], ["Done"], [], null, false, SideEffectProfile.ReplaySafe, null,
             new ActivityPresentation(type) { IsDiscoverable = discoverable }), (_, _) => throw new NotSupportedException());
 }

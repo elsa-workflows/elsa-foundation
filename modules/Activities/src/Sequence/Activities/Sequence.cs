@@ -10,7 +10,6 @@ namespace Elsa.Activities.Sequence.Activities;
 [ActivityOutcome(ActivityOutcomes.Done)]
 [ActivityOutcome(ActivityOutcomes.Break)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-[EffectFree]
 public sealed class Sequence : CompositeActivity, ICompositePublicationValidation
 {
     public const string ActivitiesSlotName = "Sequence.Activities";

@@ -115,7 +115,7 @@ public sealed class ActivityAuthoringCatalogProvenanceTests
         public IEnumerable<ActivityRegistration> Activities() =>
         [
             new(new(RegisteredActivityTypeKey, "1.0.0", ActivityKind.Leaf, [], [], ["Done"], [], null, false, SideEffectProfile.External,
-                false, false, null, new("Send Request")), (_, _) => throw new NotSupportedException())
+                null, new("Send Request")), (_, _) => throw new NotSupportedException())
         ];
     }
 

@@ -15,7 +15,7 @@ public sealed class ActivityAuthoringCatalogTriggerTests
         const string key = "Acme.RegisteredStart";
         var (definition, version) = Fixture(key, storedType);
         var registration = new ActivityDescriptor(key, version.Version, ActivityKind.Waiting, [], [], ["Done"], [], null,
-            isTrigger, SideEffectProfile.ReplaySafe, false, false, null, new("Registered start"));
+            isTrigger, SideEffectProfile.ReplaySafe, null, new("Registered start"));
         var registry = new ActivityRegistry([new ActivityRegistration(registration,
             (_, _) => throw new InvalidOperationException("Catalog reads never create activities."))]);
 
