@@ -78,6 +78,25 @@ async function test(browser, url) {
     ["Busy supplier", "Order confirmed"],
   ]) {
     await example(name)
+    if (name === "Check the warehouse") {
+      const checks = page.locator(".canvas .node").filter({ hasText: "stockOnHand" })
+      await button("Expand CheckStock").click()
+      await expect(checks).toHaveCount(2)
+      await checks.first().click()
+      await expect(page.locator(".cm-activeLine")).toContainText('stockOnHand("frame")')
+      await button("Collapse CheckStock").click()
+      await expect(checks).toHaveCount(0)
+      await button("Expand Check quantities").click()
+      await expect(page.locator(".canvas")).toContainText("Need motors")
+      await button("Expand ReserveBoth").click()
+      await expect(page.locator(".canvas .node").filter({ hasText: "reserveStock" })).toHaveCount(2)
+      for (const [units, message] of [["0", "Invalid quantity"], ["15", "Need motors"], ["50", "Need frames"]]) {
+        await page.getByLabel("units", { exact: true }).fill(units)
+        await run()
+        await result(message)
+      }
+      await page.getByLabel("units", { exact: true }).fill("8")
+    }
     await run()
     await result(value)
   }

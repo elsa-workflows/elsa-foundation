@@ -1,0 +1,30 @@
+import { stockOnHand } from "Plant"
+import { requestApproval } from "HumanTasks"
+
+@id("example.warehouse")
+workflow ReviewStock(): String {
+    const units = 8
+    const { frames, motors } = CheckStock()
+    sequence "Check quantities" {
+        if (frames < units) return "Need frames"
+        if (motors < units) return "Need motors"
+    }
+    const decision = ReviewReservation()
+    if (decision == "Approve") return "Ready to reserve"
+    return "On hold"
+}
+
+activity CheckStock(): { frames: Int, motors: Int } {
+    return parallel {
+        frames: stockOnHand("frame"),
+        motors: stockOnHand("motor")
+    }
+}
+
+activity ReviewReservation(): String {
+    const decision = requestApproval({
+        title: "Reserve warehouse stock",
+        assignee: "manager"
+    })
+    return decision.action
+}

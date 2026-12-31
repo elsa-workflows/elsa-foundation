@@ -84,11 +84,16 @@ public sealed partial class Catalog
 public sealed record Script(Dictionary<string, Definition> Workflows, Dictionary<string, Signature> Signatures,
     Dictionary<Syntax, Shape> Expressions)
 {
+    // A caller can resolve all local bodies. Hosts can launch only workflows.
+    public IReadOnlyDictionary<string, Definition> Definitions { get; init; } = Workflows;
+    internal static Dictionary<string, Definition> Entries(Dictionary<string, Definition> definitions) =>
+        definitions.Where(pair => !pair.Value.IsActivity).ToDictionary();
+
     public IReadOnlyDictionary<string, Export> Bindings { get; init; } = new Dictionary<string, Export>();
     public Dictionary<Syntax, Syntax> Expansions { get; init; } = new(ReferenceEqualityComparer.Instance);
 
     // Publication inspection still needs the declared identity when an import no longer binds.
-    public static IReadOnlyDictionary<string, Definition> Declarations(string source) => new Parser(source).Parse();
+    public static IReadOnlyDictionary<string, Definition> Declarations(string source) => Entries(new Parser(source).Parse());
 
     public static Script Compile(string source, Catalog catalog)
     {
@@ -143,7 +148,10 @@ internal sealed class Checker(Dictionary<string, Definition> definitions, Catalo
                 throw new ScriptError(definition.At, $"'{definition.Name}' is already in the catalog.");
         foreach (var definition in definitions.Values)
             CheckWorkflow(definition);
-        return new(definitions, signatures, expressions) { Bindings = catalog.Bound, Expansions = expansions };
+        return new(Script.Entries(definitions), signatures, expressions)
+        {
+            Definitions = definitions, Bindings = catalog.Bound, Expansions = expansions
+        };
     }
 
     private Signature CheckWorkflow(Definition d)

@@ -20,7 +20,7 @@ type Mount = { singleFile?: string; hosted?: boolean; inspection?: boolean; file
 type FileState = { name: string; revision: string | null; source: string; writable: boolean };
 type Edit = { start: number; literal: string };
 export type Step = { label: string; kind: string; children: Step[]; line?: number; column?: number; from?: number; to?: number; timeout?: Edit };
-type Preview = Proposal & { diagram?: Step; diagrams?: {name:string; line:number; tree:Step}[]; colors?: Span[]; problem?: Issue; entry?: string; entries?: string[]; id?: string; version?: string; inputs?: unknown };
+type Preview = Proposal & { activities?: Record<string,Step>; diagram?: Step; diagrams?: {name:string; line:number; tree:Step}[]; colors?: Span[]; problem?: Issue; entry?: string; entries?: string[]; id?: string; version?: string; inputs?: unknown };
 type Run = { wait?: {id:string; key:string; stamp?:string; description?:string}; virtualMilliseconds?: number; file:string; active: Active[]; registered?:string[]; fault?: string; runId: string; status: string; entry: string; output?: unknown; task?: string; owner?: string; revision: string;
   report?: { candidate: string; checks: {platform: string; passed: boolean}[]; review: {blockers: unknown[]} } };
 type Issue = { message: string; line?: number; range?: Span };
@@ -152,7 +152,8 @@ function Workspace() {
   const starts = React.useMemo(() => [0, ...Array.from(text.matchAll(/\n/g), m => m.index! + 1)], [text]);
   const trees = preview?.diagrams?.map(d => d.tree) ?? (preview?.diagram ? [preview.diagram] : []);
   const cursorLine = starts.filter(n => n <= cursor).length;
-  const selected = valid && isScript && cursorLine ? selectedNode(trees, cursor, cursorLine, cursor - starts[cursorLine-1] + 1) : undefined;
+  const outline = [...trees, ...Object.values(preview?.activities ?? {})];
+  const selected = valid && isScript && cursorLine ? selectedNode(outline, cursor, cursorLine, cursor - starts[cursorLine-1] + 1) : undefined;
   useEffect(() => {
     const pane = map.current;
     const target = running.length ? Array.from(pane?.querySelectorAll("[data-live] > .es-label") ?? []).at(-1)
@@ -472,10 +473,10 @@ function Workspace() {
           </div>
           {problem && <div className="es-warning" role="alert">{problem.message}
             {problem.range && <Button size="sm" onClick={() => nav.current?.jump(problem.range!.from)}>Show error</Button>}</div>}
-          {preview && canvas ? <ScriptCanvas key={file.name} trees={trees} valid={valid}
+          {preview && canvas ? <ScriptCanvas key={file.name} trees={trees} activities={preview.activities} valid={valid}
             mapping={{running, selected, starts, jump:valid && isScript ? pos => nav.current?.jump(pos) : undefined}}/>
           : preview ? <div className="es-map" ref={map} data-stale={!valid || undefined}>
-            {trees.map((tree, i) => <Tree key={i} node={tree} mapping={{running,selected,starts,
+            {outline.map((tree, i) => <Tree key={i} node={tree} mapping={{running,selected,starts,
               jump:valid && isScript ? pos => nav.current?.jump(pos) : undefined, update:valid && editable ? patch : undefined}}/>)}
           </div> : !problem && <small role="status">Checking source…</small>}
         </div>

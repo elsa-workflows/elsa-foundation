@@ -11,7 +11,8 @@ Scroll inside the editor or drag the diagram to explore a long workflow. Select 
 3. Replace 500 with 100 in the condition. Run with 250 and make the decision again.
 4. Choose **Delivery reminder** and watch two virtual days pass. Inspect the messages in Output.
 5. Try **Busy supplier** with the order set to `outage`. Compare its three attempts with a normal order.
-6. Open **Activity library** to see signatures, imports and simulated behavior. Try Ctrl+Space in the editor.
+6. Choose **Check the warehouse**. Expand **CheckStock** to inspect the two parallel checks, then **Check quantities** to inspect the early returns. Run with 8, 15 and 50 units.
+7. Open **Activity library** to see signatures, imports and simulated behavior. Try Ctrl+Space in the editor.
 
 Share links contain source and inputs in the URL fragment. Treat links as readable by anyone who receives them. A shared file opens for inspection and requires an explicit run. Download saves the source only. The target host must supply matching imports.
 
@@ -28,7 +29,8 @@ Use .NET 10, the pinned Studio workspace dependencies and the extracted ElsaScri
 ```sh
 work=$(mktemp -d)
 pnpm --dir ../../../studio install --frozen-lockfile
-dotnet restore --locked-mode --packages "$work/cache" --configfile "$kit/offline.config" \
+dotnet restore -p:ElsaScriptPinnedRuntime=true -p:ManagePackageVersionsCentrally=false \
+  -p:RestoreLockedMode=false --packages "$work/cache" --configfile "$kit/offline.config" \
   --source "$kit/packages" --source "$HOME/.nuget/packages" -p:NuGetAudit=false
 ./build.sh "$work/site"
 python3 -m http.server 8140 --bind 127.0.0.1 --directory "$work/site"

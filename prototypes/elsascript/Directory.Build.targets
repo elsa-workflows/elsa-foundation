@@ -1,1 +1,3 @@
-<Project />
+<Project>
+  <Import Project="Playground/PinnedRuntime.targets" Condition="'$(ElsaScriptPinnedRuntime)' == 'true'" />
+</Project>

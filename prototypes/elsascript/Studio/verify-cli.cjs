@@ -137,6 +137,28 @@ verify(async ({ serve, visit, capture, temp }) => {
     await capture(p,"policy");
     await p.close();
   },{executable:true});
+  fs.copyFileSync(path.join(sample,"Warehouse.elsa"), path.join(plant,"Workflows","Warehouse.elsa"));
+  const warehouse = invoke(plant,"Warehouse.elsa");
+  await serve(["studio","--project",plant], async url => {
+    const p = await visit(url,1440,"dark");
+    await p.getByLabel("Workflow file").selectOption("Warehouse.elsa");
+    await button(p,"Expand CheckStock").click();
+    await checkStockLanes(p);
+    await button(p,"Expand Check quantities").click();
+    await expect(p.locator(".es-canvas")).toContainText("Need motors");
+    await button(p,"Expand ReviewReservation").click();
+    await expect(p.locator(".es-canvas")).toContainText("requestApproval");
+    await capture(p,"expanded");
+    await button(p,"Collapse CheckStock").click();
+    await expect(p.locator(".es-canvas .es-lane").getByText("frames",{exact:true})).toHaveCount(0);
+    await expect(button(p,"Collapse ReviewReservation")).toBeVisible();
+    await p.close();
+  },{executable:true});
+  invoke(plant,"approve",warehouse.run);
+  const resumed = invoke(plant,"inspect",warehouse.run);
+  expect(resumed.artifact).toBe(warehouse.artifact);
+  expect(resumed.output.result).toBe("Ready to reserve");
+  console.log("PASS  local activities, named sequence and approval across restarts");
   const finished = invoke(plant,"inspect",held.run);
   expect(finished.artifact).toBe(held.artifact);
   expect(finished.output.result).toBe("PO-1050 confirmed by Foundry West");

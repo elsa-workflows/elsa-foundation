@@ -61,7 +61,7 @@ internal sealed class Lowering(Script program, ActivityFactory factory)
         foreach (var x in sites)
         {
             if (x.Kind is Kind.Parallel or Kind.Map) node.With(Join(x));
-            else if (script.Workflows.TryGetValue(x.Name, out var d)) node.With(Frame(d.Body, x.Name));
+            else if (script.Definitions.TryGetValue(x.Name, out var d)) node.With(Frame(d.Body, x.Name));
             else node.With(bind(Id(x.At, x.Name), x.Name,
                 Enumerable.Range(0, x.Parts.Length).Select(i => Binding.Var(Local, "arg" + i)).ToArray()));
         }
@@ -269,7 +269,7 @@ internal sealed class Lowering(Script program, ActivityFactory factory)
                 case Kind.Call:
                     foreach (var arg in p)
                         Expression(arg);
-                    AddChild(Op.Call, x, script.Workflows.TryGetValue(x.Name, out var definition)
+                    AddChild(Op.Call, x, script.Definitions.TryGetValue(x.Name, out var definition)
                         ? [.. definition.Parameters.Keys]
                         : [.. Enumerable.Range(0, p.Length).Select(i => "arg" + i)]);
                     break;

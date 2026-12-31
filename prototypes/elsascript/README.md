@@ -6,9 +6,30 @@ This is a local compiler, Studio and execution experiment for Elsa 4. The protot
 
 The [standalone playground](PublicPlayground/README.md) runs the compiler, the Native model and a guided tour with simulated activities. It needs no local Studio backend.
 
+## Local activities and named sequences
+
+Open **Check the warehouse** in the browser or [Warehouse.elsa](CliSamples/Warehouse.elsa) in the Studio plant project. Choose a chevron to expand a group. Select a step to jump to its source.
+
+```elsa
+workflow Quote(units: Int): Int {
+    sequence "Validate quantity" {
+        if (units < 1) return 0
+    }
+    return Subtotal(units, 25)
+}
+
+activity Subtotal(units: Int, price: Int): Int {
+    return units * price
+}
+```
+
+An `activity` has its own parameters, locals and return value. Calls can suspend and resume within the caller's run. A local activity can call another local activity. Recursive calls are rejected. Only workflows are entry points. Local activities have no independent identity, version or toolbox registration. A change to a called activity participates in the caller's release fingerprint.
+
+A named `sequence` groups inline statements in the diagram. It preserves variable scope and control flow, including early returns. It adds no separate execution or persistence boundary. Use `workflow` for an independently callable entry point. The script remains the editable source.
+
 ## Start current Studio
 
-Use [the playground build](Playground/README.md) to run this checkout’s Studio shell and ElsaScript editor with the 0.15 CLI backend. The two processes share one browser origin. The archived all-source build and older demos below refer to revision `a3ebd463ca`, before the engine and module reorganization.
+Use [the playground build](Playground/README.md) to run this checkout’s Studio shell and ElsaScript editor with the source-built CLI backend and pinned 0.15 runtime contracts. The two processes share one browser origin. The archived all-source build and older demos below refer to revision `a3ebd463ca`, before the engine and module reorganization.
 
 ## Test and debug a workflow
 

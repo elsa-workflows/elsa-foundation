@@ -1,0 +1,27 @@
+<Project>
+  <!-- Compile the current prototype against the 0.15 kit's pre-reorganization Elsa contracts.
+       This opt-in build has its own locks and never changes the GA dependency graph. -->
+  <PropertyGroup>
+    <NuGetLockFilePath>$(MSBuildProjectDirectory)/obj/pinned.packages.lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Update="@(ProjectReference)">
+      <PinnedContract Condition="$([System.String]::Copy('%(Identity)').StartsWith('../../../'))">true</PinnedContract>
+    </ProjectReference>
+    <_RuntimeContract Include="@(ProjectReference->WithMetadataValue('PinnedContract','true'))" />
+    <ProjectReference Remove="@(_RuntimeContract)" />
+    <PackageReference Include="@(_RuntimeContract->'%(Filename)')" Version="4.0.0-dev" />
+    <PackageReference Update="Elsa.Studio.Hosting.Themes" Version="1.0.0-innovation" />
+    <PackageReference Update="CShells" Version="0.0.36" />
+    <PackageReference Update="Microsoft.Extensions.DependencyInjection" Version="10.0.10" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'ElsaScript.Cli'">
+    <Content Include="../Studio/shells.json" Link="ElsaScript.Studio.Local/shells.json" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Remove="ElsaScript.Testing;ElsaScript.Studio.Local" />
+    <ProjectReference Include="../Testing/ElsaScript.Testing.csproj;../LocalStudio/ElsaScript.Studio.Local.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'ElsaScript.Browser' or '$(MSBuildProjectName)' == 'ElsaScript.Testing'">
+    <PackageReference Remove="ElsaScript.Native" />
+    <ProjectReference Include="../Native/ElsaScript.Native.csproj" />
+  </ItemGroup>
+</Project>

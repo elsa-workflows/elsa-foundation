@@ -178,6 +178,13 @@
   border:none; font-size:0; border-radius:var(--studio-radius-lg);
 }
 :is(.es-card,.es-marker) > button:focus-visible { outline:2px solid var(--studio-accent); }
+.es-card:has(.es-toggle) .wf-node-copy { padding-right:28px; }
+.es-card > button.es-toggle {
+  inset:50% 7px auto auto; transform:translateY(-50%); display:grid; place-items:center;
+  width:28px; height:28px; border-radius:6px; background:var(--studio-surface); color:var(--studio-accent);
+}
+.es-card > button.es-toggle:hover { background:var(--studio-border); }
+.es-toggle[aria-expanded=true] svg { transform:rotate(90deg); }
 .es-card[data-live] .wf-node { border-color:var(--studio-success-fg); }
 .es-history .es-problem { color: var(--studio-danger-fg); margin-bottom: 12px; }
 .es-history .es-panes { grid-template-columns: minmax(0, .79fr) minmax(0, 1.21fr); }

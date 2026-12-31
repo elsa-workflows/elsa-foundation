@@ -107,7 +107,7 @@ public static class WorkflowSources
                 if (item.Contract != null && item.Identity != Contracts.LegacyExport)
                     json.WriteStringValue(item.Contract);
             }
-            if (script.Workflows.TryGetValue(name, out var definition))
+            if (script.Definitions.TryGetValue(name, out var definition))
             {
                 JsonSerializer.Serialize(json, definition.Parameters.Keys);
                 WriteNode(definition.Body);

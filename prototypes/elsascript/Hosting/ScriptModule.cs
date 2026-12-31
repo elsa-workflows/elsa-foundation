@@ -129,10 +129,10 @@ public sealed partial class ScriptDirectory(IActivityRegistry registry, HostedCa
             foreach (var op in tape.Where(op => op.Code is Op.Call or Op.Fork))
             {
                 var childId = NextId(op.At);
-                if (op.Code == Op.Fork || script.Workflows.ContainsKey(op.Name))
+                if (op.Code == Op.Fork || script.Definitions.ContainsKey(op.Name))
                 {
                     children.Add(op.Code == Op.Fork ? Join(childId, sites[op.N], key)
-                        : Frame(childId, script.Workflows[op.Name].Body, key));
+                        : Frame(childId, script.Definitions[op.Name].Body, key));
                     pins.Add(null);
                     failures.Add(null);
                     mappings.Add([]);

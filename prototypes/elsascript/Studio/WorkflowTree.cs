@@ -7,6 +7,11 @@ internal sealed record Step(string Label, string Kind, Step[] Children, int? Lin
 
 internal static class WorkflowTree
 {
+    // Send one body per declaration. Repeated calls expand independently in the client.
+    internal static Dictionary<string, Step> Activities(Script script, string source) =>
+        script.Definitions.Values.Where(d => d.IsActivity).ToDictionary(d => d.Name,
+            d => Visit(d.Body, source, script) with { Label = d.Name, Line = d.At.Line, Column = d.At.Column });
+
     internal static Step Visit(Syntax node, string source, Script script)
     {
         Step Child(Syntax x) => Visit(x, source, script);
@@ -46,7 +51,7 @@ internal static class WorkflowTree
             return new(loop, "loop", [Child(node.Parts[1])], node.At.Line, Column: node.At.Column);
         }
         if (node.Kind == Kind.Block)
-            return new("", "block", node.Parts.Select(Child).ToArray(), node.At.Line, Column: node.At.Column);
+            return new(node.Name, node.Name.Length == 0 ? "block" : "sequence", node.Parts.Select(Child).ToArray(), node.At.Line, Column: node.At.Column);
         if (node.Kind == Kind.Call)
         {
             TimeoutEdit? edit = null;
@@ -54,7 +59,8 @@ internal static class WorkflowTree
                 Array.IndexOf(options.Keys, "reassignAfter") is int index && index >= 0 &&
                 options.Parts[index] is { Kind: Kind.Literal, Name: "Duration", LiteralRange: { } range })
                 edit = new(range.Start, source.Substring(range.Start, range.Length));
-            return new(node.Name, "call", node.Parts.SelectMany(Calls).Select(Child).ToArray(), node.At.Line, edit,
+            var kind = script.Definitions.GetValueOrDefault(node.Name)?.IsActivity == true ? "localActivity" : "call";
+            return new(node.Name, kind, node.Parts.SelectMany(Calls).Select(Child).ToArray(), node.At.Line, edit,
                 node.CallRange?.Start, node.CallRange?.End, node.At.Column);
         }
         var label = node.Kind switch

@@ -127,7 +127,10 @@ public sealed record Syntax(Kind Kind, Location At, string Name = "", params Syn
 }
 
 public sealed record Definition(string Name, Location At, Dictionary<string, Shape> Parameters, Shape? Result, Syntax Body,
-    string? Id = null, string? Version = null);
+    string? Id = null, string? Version = null)
+{
+    public bool IsActivity { get; init; }
+}
 
 internal sealed partial class Parser(string source)
 {
@@ -277,13 +280,18 @@ internal sealed partial class Parser(string source)
             if (version != null && id == null)
                 throw Error("@version requires @id.");
             var at = Here.At;
-            Need("workflow");
+            var activity = Eat("activity");
+            if (!activity) Need("workflow");
+            if (activity && id != null)
+                throw Error("A local activity cannot have @id or @version.");
             var name = Unique(defs.Keys);
             Need("(");
             var parameters = Fields(")");
             var result = Eat(":") ? Type() : null;
-            defs[name] = new(name, at, parameters, result, Block(), id, version);
+            defs[name] = new(name, at, parameters, result, Block(), id, version) { IsActivity = activity };
         } while (Here.Text != "<end>");
+        if (defs.Values.All(d => d.IsActivity))
+            throw new ScriptError(new(1, 1), "Declare a workflow to run these local activities.");
         return defs;
     }
 
@@ -303,6 +311,18 @@ internal sealed partial class Parser(string source)
     {
         var t = Here;
         Syntax result;
+        // Keep sequence(...) available as a normal imported or local call.
+        if (t.Text == "sequence" && tokens[index + 1].Text.StartsWith('"'))
+        {
+            Take();
+            var label = Take();
+            string? name;
+            try { name = JsonSerializer.Deserialize<string>(label.Text); }
+            catch (JsonException) { throw new ScriptError(label.At, "Invalid sequence name."); }
+            if (string.IsNullOrWhiteSpace(name))
+                throw new ScriptError(label.At, "Give the sequence a name.");
+            return Block() with { At = t.At, Name = name };
+        }
         if (Eat("if"))
         {
             var test = Condition();

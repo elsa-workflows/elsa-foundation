@@ -46,7 +46,8 @@ public static partial class Playground
             var entry = script.Workflows.Values.FirstOrDefault(e => e.Id != null) ?? script.Workflows.Values.First();
             if (kind == "check") return Encode(new {
                 entry = entry.Name, inputs = entry.Parameters.ToDictionary(p => p.Key, p => p.Value.ToString()),
-                colors = Language.Highlight(source), tree = WorkflowTree.Visit(entry.Body, source, script)
+                colors = Language.Highlight(source), activities = WorkflowTree.Activities(script, source),
+                tree = WorkflowTree.Visit(entry.Body, source, script)
             });
             var inputs = JsonNode.Parse(data, documentOptions: new() { AllowDuplicateProperties = false }) as JsonObject
                 ?? throw new InvalidDataException("Expected a JSON object for workflow inputs.");

@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from "react"
 import {
+  ChevronRight,
   UserRound,
   GitBranch,
   CodeXml,
@@ -13,26 +14,46 @@ import {
   Workflow,
 } from "lucide-react"
 
+import { useScriptGroups } from "../../Studio/Client/src/useScriptGroups"
 import { presentation, sequence } from "../../Studio/Client/src/diagramModel"
 
 const icons = { UserRound, GitBranch, Code: CodeXml, CornerDownLeft, Timer, Repeat: Repeat2, Layers }
 
 function Steps({ items, jump, focus }) {
-  return items.map(({ step, lanes }, index) => {
+  return items.map(({ step, lanes, group }, index) => {
     const { title, icon, tint } = presentation(step)
     const Icon = icons[icon]
+    const node = (
+      <button
+        className={"node " + (focus?.line === step.line ? "lit" : "")}
+        onClick={() => jump(step)}
+        title={step.label + " · Line " + step.line}
+      >
+        <span className={"symbol " + tint}>
+          <Icon size={17} />
+        </span>
+        <span>{title}</span>
+      </button>
+    )
     return (
       <React.Fragment key={index}>
-        <button
-          className={"node " + (focus?.line === step.line ? "lit" : "")}
-          onClick={() => jump(step)}
-          title={step.label + " · Line " + step.line}
-        >
-          <span className={"symbol " + tint}>
-            <Icon size={17} />
-          </span>
-          <span>{title}</span>
-        </button>
+        {group ? (
+          <div className="composite" data-open={group.expanded}>
+            <div className="composite-header">
+              {node}
+              <button
+                onClick={group.toggle}
+                aria-expanded={group.expanded}
+                aria-label={(group.expanded ? "Collapse " : "Expand ") + title}
+              >
+                <ChevronRight size={17} />
+              </button>
+            </div>
+            {group.expanded && <Steps items={group.items} jump={jump} focus={focus} />}
+          </div>
+        ) : (
+          node
+        )}
         {lanes.length > 0 && (
           <div className="fork">
             {lanes.map((lane, i) => (
@@ -100,7 +121,8 @@ function Canvas({ children }) {
   )
 }
 
-export function Diagram({ tree, jump, focus }) {
+export function Diagram({ tree, activities, jump, focus }) {
+  const groups = useScriptGroups(activities)
   const [zoom, setZoom] = useState(1)
   return (
     <section className="diagram panel">
@@ -123,7 +145,7 @@ export function Diagram({ tree, jump, focus }) {
             <div className="start">
               <Play size={12} fill="currentColor" /> Start
             </div>
-            <Steps items={sequence([tree])} focus={focus} jump={jump} />
+            <Steps items={sequence([tree], false, groups)} focus={focus} jump={jump} />
           </div>
         ) : (
           <p className="muted">The diagram appears when the script compiles.</p>

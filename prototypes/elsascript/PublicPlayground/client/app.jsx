@@ -355,7 +355,7 @@ function App() {
               {valid && !Object.keys(fields).length && <span>No inputs</span>}
             </div>
           </section>
-          <Diagram key={version} tree={valid ? check.tree : null} jump={jump} focus={event?.call} />
+          <Diagram key={version} activities={check?.activities} tree={valid ? check.tree : null} jump={jump} focus={event?.call} />
         </div>
         <Output
           event={event}

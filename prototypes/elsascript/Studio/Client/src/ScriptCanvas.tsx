@@ -26,9 +26,10 @@ import type { WorkflowNodeData } from "../../../../../modules/Workflows/studio/E
 import "../../../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 import "../../../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/workflowNodePresentation.css";
 import type { Step, Mapping } from "./module";
-import { Play } from "lucide-react";
+import { ChevronRight, Play } from "lucide-react";
 import { layout, type Placement } from "./scriptLayout";
-import { presentation } from "./diagramModel";
+import { useScriptGroups } from "./useScriptGroups";
+import { presentation, type Groups } from "./diagramModel";
 
 export type RunMark = { status: string; select(): void };
 type Card = Node<
@@ -39,7 +40,7 @@ type Connector = Edge<{ join: boolean }, "connector">;
 
 function ScriptNode(props: NodeProps<Card>) {
   const { placement, selected, live, open, status } = props.data;
-  const { kind, step, title } = placement;
+  const { kind, step, title, group } = placement;
   const visual = step && presentation(step);
   const data: WorkflowNodeData = {
     label: title,
@@ -76,6 +77,16 @@ function ScriptNode(props: NodeProps<Card>) {
           {title}
         </button>
       )}
+      {group && (
+        <button
+          className="nodrag es-toggle"
+          onClick={group.toggle}
+          aria-expanded={group.expanded}
+          aria-label={(group.expanded ? "Collapse " : "Expand ") + title}
+        >
+          <ChevronRight size={16} />
+        </button>
+      )}
       <Handle type="source" position={Position.Bottom} />
     </div>
   );
@@ -89,21 +100,25 @@ function BranchConnector(props: EdgeProps<Connector>) {
     offset: 5,
     borderRadius: 5,
   });
-  return <BaseEdge id={props.id} path={path} style={{ stroke: "var(--studio-text-muted)", strokeWidth: 1.45 }} />;
+  return (
+    <BaseEdge id={props.id} path={path} style={{ stroke: "var(--studio-text-muted)", strokeWidth: 1.45 }} />
+  );
 }
 
 const nodeTypes = { script: ScriptNode };
 const edgeTypes = { connector: BranchConnector };
 
-function project(trees: Step[], mapping: Mapping, marks?: Map<Step, RunMark>) {
-  const graph = layout(trees, !!marks);
+function project(trees: Step[], mapping: Mapping, expansion: Groups, marks?: Map<Step, RunMark>) {
+  const graph = layout(trees, !!marks, expansion);
   const nodes: Card[] = graph.nodes.map((placement) => {
     const { step, id, x, y, width } = placement;
-    const pos = step?.from ?? (step?.line ? mapping.starts[step.line - 1] + (step.column ?? 1) - 1 : undefined);
+    const pos =
+      step?.from ?? (step?.line ? mapping.starts[step.line - 1] + (step.column ?? 1) - 1 : undefined);
     const mark = step && marks?.get(step);
     const live = mark
       ? ["Running", "Waiting"].includes(mark.status)
-      : step?.from != null && mapping.running.some((a) => mapping.starts[a.line - 1] + a.column - 1 === step.from);
+      : step?.from != null &&
+        mapping.running.some((a) => mapping.starts[a.line - 1] + a.column - 1 === step.from);
     const open = mark?.select ?? (mapping.jump && pos != null ? () => mapping.jump!(pos) : undefined);
     return {
       id,
@@ -155,16 +170,22 @@ function Follow({ id }: { id?: string }) {
 
 export function ScriptCanvas({
   trees,
+  activities,
   mapping,
   valid,
   marks,
 }: {
   trees: Step[];
+  activities?: Record<string, Step>;
   mapping: Mapping;
   valid: boolean;
   marks?: Map<Step, RunMark>;
 }) {
-  const { nodes, edges } = useMemo(() => project(trees, mapping, marks), [trees, mapping, marks]);
+  const expansion = useScriptGroups(activities);
+  const { nodes, edges } = useMemo(
+    () => project(trees, mapping, expansion, marks),
+    [trees, mapping, expansion, marks],
+  );
   const { flowNodes, onNodesChange } = useReadOnlyFlowNodes(nodes);
   const target = nodes.find((n) => n.data.selected) ?? nodes.find((n) => n.data.live);
   return (

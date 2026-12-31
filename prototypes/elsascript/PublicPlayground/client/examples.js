@@ -56,20 +56,30 @@ workflow FollowUp(order: String): String {
     title: "Check the warehouse",
     lesson: "Parallel work and inventory",
     inputs: { units: "8" },
-    tip: "Both checks start together. Change units to 15 to exceed the motor supply, or 50 to exceed both.",
+    tip: "Expand CheckStock to see both checks run in parallel. Try 15 units to exceed the motor supply, or 50 to exceed both.",
     source: `import { stockOnHand, reserveStock } from "Plant"
 
 workflow ReserveParts(units: Int): String {
-    const { frames, motors } = parallel {
+    const { frames, motors } = CheckStock()
+    sequence "Check quantities" {
+        if (units < 1) return "Invalid quantity"
+        if (frames < units) return "Need frames"
+        if (motors < units) return "Need motors"
+    }
+    ReserveBoth(units)
+    return "Parts reserved"
+}
+
+activity CheckStock(): { frames: Int, motors: Int } {
+    return parallel {
         frames: stockOnHand("frame"),
         motors: stockOnHand("motor")
     }
-    if (frames < units) return "Need frames"
-    if (motors < units) return "Need motors"
-    if (units < 1) return "Invalid quantity"
+}
+
+activity ReserveBoth(units: Int) {
     const frame = reserveStock({ part: "frame", units })
     const motor = reserveStock({ part: "motor", units })
-    return "Parts reserved"
 }`,
   },
   {

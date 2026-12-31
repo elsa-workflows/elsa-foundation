@@ -9,6 +9,7 @@ cp "$hosting/src/assets/images/icon.png" "$target/"
 for font in inter jetbrains-mono; do
   cp "$hosting/node_modules/@fontsource-variable/$font/LICENSE" "$target/$font-LICENSE.txt"
 done
-dotnet publish -p:DebugType=none -p:DebugSymbols=false -c Release --no-restore -o "$PWD/bin/publish-browser"
+dotnet publish -p:ElsaScriptPinnedRuntime=true -p:ManagePackageVersionsCentrally=false \
+  -p:DebugType=none -p:DebugSymbols=false -c Release --no-restore -o "$PWD/bin/publish-browser"
 cp -R bin/publish-browser/wwwroot/_framework "$target/"
 node portable-assets.mjs "$target/_framework"

@@ -195,6 +195,23 @@ Reject("workflow W() { let x = 1; return parallel for (i of [1]) { x = i } }", "
 Reject("workflow W() { return parallel { a: 1, b: a } }", "binding");
 Reject("workflow W() { return parallel for (i of [1]) limit 0 { return i } }", "positive");
 Reject("workflow W() { return parallel { a: { break } } }", "enclosing");
+const string grouped = """
+    activity Twice(n: Int): Int {
+        sequence "Compute" { return n + n }
+    }
+    workflow W() {
+        sequence "First pass" { const value = Twice(3) }
+        return Twice(value)
+    }
+    """;
+var composed = Script.Compile(grouped, Contracts.Create());
+Check(composed.Workflows.Keys.SequenceEqual(["W"]) && Script.Declarations(grouped).Keys.SequenceEqual(["W"]) &&
+    composed.Definitions["Twice"].IsActivity, "Local activities cannot be selected as workflow entries");
+Check((await Run(grouped)).Run.Output!.GetValue<int>() == 12, "Sequence preserves bindings and activity returns are local");
+Reject("activity A() {}", "Declare a workflow");
+Reject("""@id("example") activity A() {} workflow W() {}""", "local activity");
+Reject("""workflow W() { sequence " " {} }""", "sequence");
+Reject("workflow W() { A() } activity A() { B() } activity B() { A() }", "Recursive");
 Reject("workflow W() { return W() }", "Recursive");
 Reject("workflow W() { return publishRelease() }", "Unknown activity");
 Reject("workflow W() { const n = 0; n = 1 }", "assign");
@@ -285,6 +302,10 @@ LanguageInfo At(string text)
     var pos = text.IndexOf('|');
     return service.Query(text.Remove(pos, 1), pos);
 }
+var localCall = At(grouped.Replace("Twice(3)", "Twi|ce(3)"));
+Check(localCall.Definition == grouped.IndexOf("Twice") &&
+    localCall.Items.Any(i => i.Label == "Twice" && i.Documentation.Contains("Local activity")), "Local activity navigation and help");
+Check(service.Format(service.Format(grouped)) == service.Format(grouped), "Stable group formatting");
 var typed = At(Sample("release").Replace("report.ready", "report.|"));
 Check(typed.Items.Select(i => i.Label).Order().SequenceEqual(new[] { "candidate", "checks", "ready", "review" }), "Report members while incomplete");
 Check(At(Sample("release").Replace("report.ready", "report.checks[0].|")).Items.Any(s => s.Label == "passed"), "Indexed receiver");
@@ -411,6 +432,15 @@ string HashWith(Catalog c, string text)
     var script = Script.Compile(text,c);
     return WorkflowSources.Fingerprint(script, script.Workflows["X"]);
 }
+var composedX = grouped.Replace("workflow W", "workflow X");
+Check(HashWith(Contracts.Create(), composedX) != HashWith(Contracts.Create(), composedX.Replace("n + n", "n + 1")),
+    "The calling workflow fingerprint includes its local activity body");
+Check(HashWith(Contracts.Create(), composedX) == HashWith(Contracts.Create(), composedX + " activity Unused() {}"),
+    "Unreferenced activities have no effect on workflow releases");
+Check(service.Format("workflow X() { return sequence() } activity sequence() { return 1 }").Contains("return sequence()"),
+    "Contextual names remain available to calls");
+Reject(grouped.Replace("Twice(3)", "Twice(false)"), "Expected Int");
+Reject("workflow W() { return A() } activity A() { return missing }", "missing");
 // An embedding host opts in to each surface. Existing registrations remain private by default.
 using (var app = new ServiceCollection().AddShipping().UseElsaScript(_ => { }).BuildServiceProvider(validateScopes: true))
 using (var scope = app.CreateScope())

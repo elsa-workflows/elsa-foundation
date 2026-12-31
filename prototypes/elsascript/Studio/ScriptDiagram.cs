@@ -56,6 +56,7 @@ internal static class ScriptDiagram
             entry, entries, id = compiled?.Id ?? definition.Id, name = definition.Name, parameters = definition.Parameters.Keys,
             signature = script.Signatures[entry], version = compiled?.Executable.Identity.ArtifactVersion ?? definition.Version, artifact = compiled?.ArtifactId, dependencies,
             inputs = defaults(compiled?.Id ?? entry), colors,
+            activities = WorkflowTree.Activities(script, request.Source),
             diagrams = script.Workflows.Values.Select(d => new { d.Name, line = d.At.Line,
                 tree = WorkflowTree.Visit(d.Body, request.Source, script) with { Label = d.Name, Line = d.At.Line, Column = d.At.Column } })
         };

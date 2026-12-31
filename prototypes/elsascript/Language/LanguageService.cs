@@ -38,6 +38,8 @@ public sealed partial class LanguageService(Catalog catalog)
                 _ when s[0] == '"' => "string",
                 _ when char.IsAsciiDigit(s[0]) => char.IsAsciiDigit(s[^1]) ? "number" : "duration",
                 _ when s == "@" || last == "@" => "annotation",
+                "activity" when Identifier(tokens[i + 1].Text) => "keyword",
+                "sequence" when tokens[i + 1].Text.StartsWith('"') => "keyword",
                 _ when Keywords.Contains(s) => "keyword",
                 _ when !Identifier(s) => null,
                 _ when last == "." => "field",
@@ -111,7 +113,7 @@ public sealed partial class LanguageService(Catalog catalog)
         foreach (var (key, def) in defs)
         {
             signatures[key] = script?.Signatures[key] ?? new(def.Result ?? new("inferred"), [.. def.Parameters.Values]);
-            help[key] = new([.. def.Parameters.Keys], "Workflow in this file.", "ElsaScript");
+            help[key] = new([.. def.Parameters.Keys], def.IsActivity ? "Local activity in this file." : "Workflow in this file.", "ElsaScript");
         }
 
         string Describe(string key)
@@ -182,6 +184,8 @@ public sealed partial class LanguageService(Catalog catalog)
                     items.Insert(0, new(slot.Name, "property", slot.Label, "Named child block"));
             items.Add(new("values", "function", "values(record) → list", "Collect the fields of a homogeneous record in order."));
             foreach (var key in Keywords) items.Add(new(key, "keyword", "ElsaScript"));
+            items.Add(new("activity", "keyword", "Declare a file-local activity"));
+            items.Add(new("sequence", "keyword", "Group statements under a label"));
             if (prev == ":" || catalog.Types.ContainsKey(name))
                 foreach (var key in catalog.Types.Keys) items.Add(new(key, "type", "Type"));
             if (signatures.ContainsKey(name) && (hover == null || tokens[word + 1].Text == "("))
@@ -261,7 +265,7 @@ public sealed partial class LanguageService(Catalog catalog)
             {
                 case ")" or "]" or "}": depth++; break;
                 case "(" when depth == 0 && Identifier(tokens[i - 1].Text):
-                    if (i > 1 && tokens[i - 2].Text == "workflow") return null;
+                    if (i > 1 && tokens[i - 2].Text is "workflow" or "activity") return null;
                     return (tokens[i - 1].Text, index, tokens[i - 1].At);
                 case "(" or "[" or "{":
                     if (depth == 0) index = 0;
@@ -283,7 +287,7 @@ public sealed partial class LanguageService(Catalog catalog)
             if (t.Text is "{" or "(" or "[") stack.Push(t.Text switch { "{" => "}", "(" => ")", _ => "]" });
             else if (t.Text is "}" or ")" or "]" && stack.Count > 0) stack.Pop();
         }
-        var next = tokens.Find(t => t.Offset > end && t.Text == "workflow");
+        var next = tokens.Find(t => t.Offset > end && t.Text is "workflow" or "activity");
         yield return source[..start] + replacement + string.Concat(stack) + "\n" + (next.Text == null ? "" : source[next.Offset..]);
     }
 }
