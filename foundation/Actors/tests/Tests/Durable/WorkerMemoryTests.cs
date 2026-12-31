@@ -1,7 +1,10 @@
 using System.Reflection;
+using Elsa.Actors.Addressing;
 using Elsa.Actors.Durable;
 using Elsa.Actors.Inbox;
 using Elsa.Actors.Instances;
+using Elsa.Actors.Jobs;
+using Elsa.Actors.Partitions;
 using Xunit;
 
 namespace Elsa.Actors.Tests.Durable;
@@ -44,6 +47,36 @@ public sealed class WorkerMemoryTests
     [Fact]
     public void Only_the_memory_keeps_a_reference_to_its_instances() =>
         Assert.Equal(typeof(WorkerMemory), Assert.Single(FieldsOfType(typeof(InstanceCache))).DeclaringType);
+
+    /// <summary>
+    /// The job handover is a part of the memory too, with one exception that is meant: a job keeps the handover of the
+    /// period it began in over its whole run (<c>Worker.DriveJob</c>), so that a job which outlives a reset cannot
+    /// publish to the next period. That is the one field outside the memory, in a class the compiler makes for that
+    /// method. The test sees and misses what the first test does.
+    /// </summary>
+    [Fact]
+    public void Only_the_memory_and_a_running_job_keep_a_reference_to_the_job_handover()
+    {
+        var fields = FieldsOfType(typeof(JobHandover)).ToList();
+
+        Assert.Equal(typeof(WorkerMemory), Assert.Single(fields, field => field.DeclaringType!.DeclaringType is null).DeclaringType);
+        var kept = Assert.Single(fields, field => field.DeclaringType!.DeclaringType is not null);
+        Assert.Equal(typeof(Worker), kept.DeclaringType!.DeclaringType);
+        Assert.True(kept.DeclaringType.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false));
+    }
+
+    /// <summary>The memory is given the Worker's clock and its counter of observations, in that order, and hands both to the job handover.</summary>
+    [Fact]
+    public void The_job_handover_reads_the_clock_and_takes_the_numbers_the_memory_was_given()
+    {
+        var memory = new WorkerMemory(new Dictionary<string, int>(), Flaw.None, () => 7_000, () => 12);
+        var ticket = new Delivery(new Message("charge", new InstanceRef("orders/1"), Kinds.Job).AsIssued(), seq: 1) { Ticket = true, Key = "charge" };
+
+        Assert.True(memory.JobHandover.Publish(ticket, new Slot(), default, result: null, deadline: null));
+
+        Assert.True(memory.JobHandover.TryReceive(out var received));
+        Assert.Equal((7_000, 12), (received.At, received.Order));
+    }
 
     private static IEnumerable<FieldInfo> FieldsOfType(Type type)
     {

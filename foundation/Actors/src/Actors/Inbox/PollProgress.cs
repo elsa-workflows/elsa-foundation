@@ -20,8 +20,8 @@ namespace Elsa.Actors.Inbox;
 /// owner has caught up when it came back short of its limit, every row the owner expected has come back, and it
 /// polled every partition the owner holds. A row that only a poll can bring makes the owner fall behind again.
 /// </para>
-/// It is not thread-safe and takes no lock: like every field of <see cref="WorkerMemory"/> it relies on the Worker
-/// for that, and losing ownership replaces it with the memory.
+/// It is not thread-safe and takes no lock: it relies on the Worker for that. Losing ownership replaces it with the
+/// Worker's memory.
 /// </summary>
 internal sealed class PollProgress(Flaw flaws)
 {

@@ -121,7 +121,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         if (weights.Values.Any(weight => weight < 1))
             throw new ArgumentOutOfRangeException(nameof(WorkerOptions.TenantTurnWeights), "Turn weights must be positive.");
         _turnWeights = weights;
-        _memory = new(weights, _options.Flaws);
+        _memory = NewMemory();
         if (_options.Backlog is { } backlog)
         {
             if (backlog.LowWater < 1 || backlog.HighWater < backlog.LowWater || backlog.HighWater == int.MaxValue ||
@@ -527,7 +527,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         var caller = Callers.Select(to => ReplyTo.Parse(to).Deadline - now).DefaultIfEmpty(long.MaxValue).Min();
         var delay = TimeSpan.FromMilliseconds(Math.Max(1, Math.Min(caller, Math.Min(next, (long)(_options.Lease.TotalMilliseconds / 3)))));
         // Flush can receive a result after the last Ready scan. Give that inbox another pass before advising sleep.
-        return _lastReceivedJob != receivedBeforePass || !_memory.JobPublications.IsEmpty || Volatile.Read(ref _memory.JobsDeferredByCancellation) != 0 || _memory.JobsWaitingForTrial && _gate.Idle ? TimeSpan.Zero : delay;
+        return _lastReceivedJob != receivedBeforePass || !_memory.JobHandover.IsEmpty || Volatile.Read(ref _memory.JobsDeferredByCancellation) != 0 || _memory.JobsWaitingForTrial && _gate.Idle ? TimeSpan.Zero : delay;
     }
 
     private async ValueTask PublishBacklogAsync(CancellationToken cancellationToken)
@@ -1025,7 +1025,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
 
     /// <summary>A wake, a job result or a deferred job came since the last pass: the next call must run a pass.</summary>
     internal bool PassWanted => _woken || AnswerWaiting || !_inlineStarts.IsEmpty || WaitingWorkerResults > 0 || QueuedInlineRootCount != 0 ||
-        !_memory.JobPublications.IsEmpty || Volatile.Read(ref _memory.JobsDeferredByCancellation) != 0 || _memory.SchedulerRetries.Count > 0;
+        !_memory.JobHandover.IsEmpty || Volatile.Read(ref _memory.JobsDeferredByCancellation) != 0 || _memory.SchedulerRetries.Count > 0;
 
     internal int QueuedInlineRootCount { get { lock (_turnSync) return _memory.QueuedInlineRoots.Count; } }
 
@@ -1272,6 +1272,10 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         foreach (var route in callers.Distinct()) _replies.End(route, "lost", "lost");
     }
 
+    /// <summary>The memory of a new period of ownership. Its job handover reads this worker's clock and takes this worker's observation numbers.</summary>
+    private WorkerMemory NewMemory() => new(_turnWeights, _options.Flaws, () => Now, NextObservation);
+    private long NextObservation() => Interlocked.Increment(ref _observed);
+
     /// <summary>Recovery after any doubt is the same path as start-up: drop everything; the host takes the partition again.</summary>
     private void Reset()
     {
@@ -1287,7 +1291,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             // either may call back into the worker. The memory is read here and not earlier, because a caller told
             // above may have called back and reset the worker again, and that reset has then ended what it held.
             var lost = _memory;
-            _memory = new(_turnWeights, _options.Flaws);
+            _memory = NewMemory();
             foreach (var item in lost.Deliveries.All.ToList()) CancelJobDriver(item);
             // End volatile waits. A durable held operator can still be answered by the next owner.
             LoseCallers(lost, lost.Instances.All, lost.Deliveries.All);
@@ -1601,7 +1605,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         {
             StarterAmbient = starterAmbient, ReplyTenant = replyTenant, Durable = durable, Marked = marked, Suspect = suspect, Attempts = attempts,
             Again = again, RecoveryOrdering = again, Held = persistedHold, ReleasedBy = releasedBy, Taken = _memory.Cancelling.Contains(message.InboxKey),
-            ObservedOrder = Interlocked.Increment(ref _observed), ObservedAt = Now
+            ObservedOrder = NextObservation(), ObservedAt = Now
         };
         _memory.Deliveries.Hold(item);
         if (!item.SuppliedTicket && message.Kind is Kinds.Meet or Kinds.Publish)     // NATIVE N1: a publish ticket is handled like a meet ticket
@@ -2389,7 +2393,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     {
         var generation = _generation;
         var entryEpoch = _jobEntryGate.Epoch;
-        var publications = _memory.JobPublications;
+        var handover = _memory.JobHandover;
         var original = ticket.Message;
         var creation = original.TargetCreation ?? 0;
         bool MayReturn() => JobMayRun(generation) && Volatile.Read(ref slot.ActiveCreation) == creation;
@@ -2439,14 +2443,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 var outcome = new JobFinished(job.Key, result, error);
                 var completed = entered ? original with { Kind = Kinds.JobFinished,
                     Payload = unbounded ? Json.Write(outcome) : JobResultEncoding.Payload(outcome) } : null;
-                // Timestamp and enqueue together so simultaneous callbacks retain their observation order. The owner
-                // may receive this after a command matures.
-                lock (publications)
-                {
-                    var at = Now;
-                    if (ticket.WithdrawingJob || ticket.JobDeadlineClosed || job.Deadline is { } deadline && at >= deadline) return;
-                    publications.Enqueue(new(ticket, slot, token, completed, at, Interlocked.Increment(ref _observed)));
-                }
+                // The handover gives the outcome its time and its place now. The owner may receive it after a command matures.
+                if (!handover.Publish(ticket, slot, token, completed, job.Deadline)) return;
                 if (completed is not null) _options.AfterJobPublication?.Invoke();
             }
             finally { if (entered) _jobEntryGate.Exit(source); }
@@ -2465,7 +2463,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             catch (TaskSchedulerException)
             {
                 // The scheduler refused the callback before the model entered. Only the owner may retry its ticket.
-                publications.Enqueue(new(ticket, slot, token, null, 0, 0, SchedulerRejected: true));
+                handover.PublishSchedulerRefusal(ticket, slot, token);
                 return;
             }
             try { await scheduled.Unwrap().ConfigureAwait(false); }
@@ -2501,7 +2499,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         long cutoff;
         do
         {
-            while (_memory.JobPublications.TryDequeue(out var observation))
+            while (_memory.JobHandover.TryReceive(out var observation))
             {
                 var (ticket, slot, attempt, result, at, order, schedulerRejected) = observation;
                 if (ticket.Cancel?.Token != attempt || attempt.IsCancellationRequested ||
@@ -2540,16 +2538,11 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         if (!CanWithdrawJobTrials || TrialItems is not { Count: > 0 } selected) return [];
         var jobs = selected.Where(ticket => !ticket.AbandonedTrial && ticket.IsDurableJobTicket && ticket.Ticket &&
             ticket.Message.Kind == Kinds.Job && _memory.Deliveries.ById.GetValueOrDefault(ticket.Message.InboxKey) == ticket).ToArray();
-        var publications = _memory.JobPublications;
+        var handover = _memory.JobHandover;
         if (jobs.Any(ticket => !ticket.WithdrawingJob && !ticket.JobDeadlineClosed) && TerminatePrecedesJobRetry(now, forWithdrawal: true))
             foreach (var ticket in jobs)
             {
-                lock (publications)
-                {
-                    if (ticket.WithdrawingJob || ticket.JobDeadlineClosed ||
-                        publications.Any(item => item.Ticket == ticket && item.Result is not null)) continue;
-                    ticket.WithdrawingJob = true;
-                }
+                if (!handover.TryBeginWithdrawal(ticket)) continue;
                 try { ticket.Cancel?.Cancel(); }
                 catch (AggregateException) { } // Keep the trial until the actual callback exits.
             }
@@ -2567,29 +2560,11 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             return false;
         }
         _options.BeforeTimedJobCutoff?.Invoke();
-        var expired = new List<Delivery>();
-        var foundTimelyResult = false;
-        var publications = _memory.JobPublications;
-        lock (publications)
-        {
-            var now = Now;
-            cutoff = now;
-            foreach (var timed in _memory.Deliveries.TimedJobs.Where(item => item.JobDeadline <= now).ToArray())
-            {
-                if (timed.WithdrawingJob) continue;
-                _memory.Deliveries.RemoveTimedJob(timed);
-                if (timed.CompletedJob || timed.Taken) continue;
-                if (publications.Any(publication => publication.Ticket == timed && publication.Result is not null))
-                {
-                    foundTimelyResult = true;
-                    continue;
-                }
-                timed.JobDeadlineClosed = true;
-                expired.Add(timed);
-            }
-        }
-
-        foreach (var timed in expired)
+        // One read of the memory: the handover must check the timed jobs of its own period, also when a stand-down
+        // on another thread replaces the memory meanwhile.
+        var memory = _memory;
+        (cutoff, var closed, var resultWaits) = memory.JobHandover.CloseDueDeadlines(memory.Deliveries);
+        foreach (var timed in closed)
         {
             // Deadline settlement is local to the trial actor. It may remove the ticket while the callback unwinds.
             timed.RetainsTrialGate = HasPhysicalTrial(timed);
@@ -2599,7 +2574,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             timed.DeferredJobTrial = false;
             if (!timed.RetainsTrialGate) _gate.Finished(this, timed);
         }
-        return foundTimelyResult;
+        return resultWaits;
     }
 
     // ---- events --------------------------------------------------------------------------------------------------

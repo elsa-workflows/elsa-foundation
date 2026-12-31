@@ -151,9 +151,9 @@ internal sealed class Delivery(Message message, long seq)
         return Message.InboxKey != address || JobRegistry.Generation(row, key) != generation;
     }
     internal bool JobEntered;         // physical model entry, distinct from a scheduled driver
-    internal volatile bool WithdrawingJob; // set under the publication lock before signalling cancellation
+    internal volatile bool WithdrawingJob; // set by JobHandover.TryBeginWithdrawal before the job is cancelled; cleared by Worker.CommitAsync with the trial
     internal long? JobDeadline;
-    internal bool JobDeadlineClosed;
+    internal bool JobDeadlineClosed;  // set by JobHandover.CloseDueDeadlines
     internal bool RetainsTrialGate;   // a logical outcome can land while the physical driver exits
     internal bool AbandonedTrial;     // a local reset keeps only this physical guard until the callback exits
     internal int JobEntries;         // physical starts seen by this delivery, a lower bound after a takeover
