@@ -391,6 +391,8 @@ public sealed class SqliteEfSecretRecordStoreTests
         Assert.True(await fixture.RecordStore.TryAddAsync(secret));
         var row = await fixture.Context.Secrets.SingleAsync();
         var legacy = JsonNode.Parse(row.Payload)!.AsObject();
+        Assert.False(legacy.ContainsKey("ownerId"));
+        Assert.False(legacy.ContainsKey("pendingWrite"));
         legacy["latestActiveVersion"] = legacy["versions"]![1]!.DeepClone();
         row.Payload = legacy.ToJsonString();
         await fixture.Context.SaveChangesAsync();
@@ -398,14 +400,58 @@ public sealed class SqliteEfSecretRecordStoreTests
         await using var reopened = await fixture.CreateSiblingAsync();
         var loaded = await reopened.RecordStore.FindWithRevisionAsync("tenant-a", secret.Name);
         Assert.NotNull(loaded);
+        Assert.Null(loaded.Secret.OwnerId);
+        Assert.Null(loaded.Secret.PendingWrite);
         loaded.Secret.Description = "updated";
         var saved = await reopened.RecordStore.SaveAsync(loaded.Secret, loaded.Revision);
         Assert.Equal(SecretRevisionSaveStatus.Saved, saved.Status);
 
         var rewritten = await fixture.Context.Secrets.AsNoTracking().SingleAsync();
         var document = JsonNode.Parse(rewritten.Payload)!.AsObject();
+        Assert.False(document.ContainsKey("ownerId"));
+        Assert.False(document.ContainsKey("pendingWrite"));
         Assert.False(document.ContainsKey("latestActiveVersion"));
         Assert.True(JsonNode.DeepEquals(legacy["versions"], document["versions"]));
+        Assert.Equal("updated", document["description"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("existing-credential", 3)]
+    public async Task Saving_a_managed_document_preserves_the_owner_and_approved_destination(string? targetId, int? expectedVersion)
+    {
+        await using var fixture = await SqliteFixture.CreateAsync();
+        var secret = Secret("tenant-a", "payments.temporary", "first");
+        Assert.True(await fixture.RecordStore.TryAddAsync(secret));
+        var row = await fixture.Context.Secrets.SingleAsync();
+        var original = JsonNode.Parse(row.Payload)!.AsObject();
+        original["ownerId"] = "original-owner";
+        original["pendingWrite"] = new JsonObject
+        {
+            ["targetName"] = "payments.api",
+            ["ownerVersion"] = 7
+        };
+        if (targetId is not null)
+        {
+            original["pendingWrite"]!["targetId"] = targetId;
+            original["pendingWrite"]!["expectedVersion"] = expectedVersion;
+        }
+        row.Payload = original.ToJsonString();
+        await fixture.Context.SaveChangesAsync();
+
+        await using var reopened = await fixture.CreateSiblingAsync();
+        var loaded = await reopened.RecordStore.FindWithRevisionAsync(secret.TenantId, secret.Name);
+        Assert.NotNull(loaded);
+        Assert.Equal("original-owner", loaded.Secret.OwnerId);
+        Assert.Equal(new PendingSecretWrite("payments.api", targetId, expectedVersion, 7), loaded.Secret.PendingWrite);
+        loaded.Secret.Description = "updated";
+        var saved = await reopened.RecordStore.SaveAsync(loaded.Secret, loaded.Revision);
+        Assert.Equal(SecretRevisionSaveStatus.Saved, saved.Status);
+
+        var rewritten = await fixture.Context.Secrets.AsNoTracking().SingleAsync();
+        var document = JsonNode.Parse(rewritten.Payload)!.AsObject();
+        Assert.Equal("original-owner", document["ownerId"]!.GetValue<string>());
+        Assert.True(JsonNode.DeepEquals(original["pendingWrite"], document["pendingWrite"]));
         Assert.Equal("updated", document["description"]!.GetValue<string>());
     }
 

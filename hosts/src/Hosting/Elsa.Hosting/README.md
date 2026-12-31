@@ -56,6 +56,13 @@ An input that holds a secret needs `[ActivityInput(IsCredential = true)]`, or it
 
 A workflow that has no result derives from `WorkflowDefinition<OrderRequest>`. One that promises a result but never calls `Return` is refused when the app starts.
 
+## When your app also uses Secrets Core
+
+The optional Secrets module has its own scoped `ISecretValueResolver`. If you implement it, return
+`Task<ResolvedSecret>` from `ResolveAsync` and recompile. The workflow `IRuntimeSecretResolver`
+shown above is unchanged. See [custom secret resolvers](../../../../modules/Secrets/src/Core/EXTENSION_POINTS.md#custom-secret-resolvers)
+for registration and the ownership check.
+
 ## Activities that you don't write as classes
 
 When you already have a list of what can be done, such as the operations of an API, a source can make an activity of each. It returns a descriptor per activity, which has what Elsa reads from a class otherwise, and a function that creates the activity from its input values.

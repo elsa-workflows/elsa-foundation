@@ -32,9 +32,9 @@ public sealed class RecordingSecretValueResolver(SecretResolutionRecorder record
 {
     public ResolvedSecret? Answer { get; set; } = ResolvedSecret.Success("value", new SecretMetadata());
 
-    public ValueTask<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default)
+    public Task<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default)
     {
         recorder.Add(new(tenantId, reference, cancellationToken));
-        return ValueTask.FromResult(Answer!);
+        return Task.FromResult(Answer!);
     }
 }

@@ -292,8 +292,8 @@ public abstract class ExternalAuthenticationHttpTestBase
     {
         public int Version = 1;
         public bool Available = true;
-        public ValueTask<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(Available ? ResolvedSecret.Success(ControlledOidcServer.ClientSecret, new()
+        public Task<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Available ? ResolvedSecret.Success(ControlledOidcServer.ClientSecret, new()
                 { Id = reference.Name, TenantId = tenantId, Name = reference.Name, Scope = reference.Scope, Status = SecretStatus.Active, CurrentVersion = Version })
                 : ResolvedSecret.Failure(SecretResolutionFailureCode.NotFound, "not available"));
     }

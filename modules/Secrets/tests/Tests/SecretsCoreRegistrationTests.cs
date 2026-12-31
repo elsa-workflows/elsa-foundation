@@ -169,6 +169,17 @@ public sealed class SecretsCoreRegistrationTests
         public string ActorId => actorId;
     }
 
+    [Fact]
+    public async Task A_name_only_resolver_refuses_managed_credentials_by_default()
+    {
+        ISecretValueResolver resolver = new HostResolver();
+
+        var result = await resolver.ResolveOwnedAsync("tenant", "field", "original-owner");
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(SecretResolutionFailureCode.NotFound, result.FailureCode);
+    }
+
     private static ServiceProvider Build(IServiceCollection services) =>
         services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 
@@ -185,7 +196,7 @@ public sealed class SecretsCoreRegistrationTests
 
     private sealed class HostResolver : ISecretValueResolver
     {
-        public ValueTask<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default) =>
+        public Task<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }
 }

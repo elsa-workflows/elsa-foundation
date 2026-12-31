@@ -1,12 +1,37 @@
 using System.Net;
 using System.Text.Json;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Tests.Support;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Elsa.Secrets.Tests;
 
 public sealed class SecretsApiDisclosureTests
 {
+    [Fact]
+    public async Task Reading_a_managed_secret_does_not_disclose_its_owner_or_pending_destination()
+    {
+        await using var host = await SecretsCanaryHost.StartMigratedAsync();
+        await using var scope = host.Services.CreateAsyncScope();
+        var store = scope.ServiceProvider.GetRequiredService<ISecretRecordStore>();
+        var secret = new Secret
+        {
+            Id = "managed-test",
+            TenantId = SecretsCanaryHost.AlphaTenant,
+            Name = "managed.name",
+            OwnerId = "private-owner",
+            PendingWrite = new PendingSecretWrite("private.destination", null, null, 1)
+        };
+        Assert.True(await store.TryAddAsync(secret));
+
+        using var response = await host.SendAsync(HttpMethod.Get, $"/secrets/{secret.Name}", "read");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await response.AssertDoesNotContainMarkersAsync("ownerId", "pendingWrite", "private-owner", "private.destination");
+    }
+
     [Fact]
     public async Task Create_and_rotate_never_echo_sensitive_value_configuration_or_provider_markers()
     {

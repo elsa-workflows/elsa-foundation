@@ -96,7 +96,7 @@ public sealed class SecretValueResolverRecordStoreFailureTests : IDisposable
         _recordStore.Failure = new OperationCanceledException(cancellation.Token);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            _resolver.ResolveAsync("tenant-1", new SecretReference("payments.api"), cancellation.Token).AsTask());
+            _resolver.ResolveAsync("tenant-1", new SecretReference("payments.api"), cancellation.Token));
         Assert.Equal(1, _recordStore.Reads);
     }
 

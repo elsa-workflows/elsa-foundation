@@ -1,10 +1,16 @@
+using System.Text.Json.Serialization;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
+
 namespace Elsa.Secrets.Core;
 
 public sealed class SecretMetadata
 {
     public string Id { get; set; } = "";
+
+    [JsonIgnore]
+    public string? OwnerId { get; init; }
+
     public string TenantId { get; set; } = "";
     public string Name { get; set; } = "";
     public string DisplayName { get; set; } = "";

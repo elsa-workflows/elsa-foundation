@@ -12,7 +12,6 @@ Each host shares its in-memory records across scopes and builds its store, type 
 Store and type providers must be safe for concurrent calls and independent of request services.
 The encrypted store shares its host’s validated key ring and protector. The default audit sink warns once per host.
 
-Use `services.UseSecretValueResolver<MyResolver>()` once to select a scoped replacement. It can run before or after feature registration.
 Use `SecretInventoryScope.GetFilterAsync` after authorizing a tenant read and apply the result before counting or paging.
 If the host cannot supply a required filter, the call throws `SecretInventoryUnavailableException`.
 
@@ -42,3 +41,16 @@ Secret scope suggestions use `SecretScopeDescriptor` (`Name`, `DisplayName`, opt
 - Runtime resolution returns values only through `ISecretValueResolver`.
 - Stores must keep raw values out of metadata and audit records.
 - Type providers must validate store compatibility before writes.
+
+## Custom secret resolvers
+
+Call `services.UseSecretValueResolver<MyResolver>()` once, before or after feature registration.
+Elsa resolves the implementation once per scope. Use this signature and recompile your host and resolver
+if you previously returned a `ValueTask`.
+
+```csharp
+Task<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default);
+```
+
+For an immediate result, return `Task.FromResult(result)`. Keep passing the cancellation token to the store.
+For managed reads, implement `ISecretValueResolver.ResolveOwnedAsync`. Verify the tenant and owner on the record that supplies the value before opening the payload. Return its owner in the result metadata. A resolver that implements only name-based reads declines managed reads.

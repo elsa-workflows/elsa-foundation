@@ -107,6 +107,19 @@ Elsa.Secrets.Core.Management.SecretVersionConflictException
 Elsa.Secrets.Core.Management.SecretVersionConflictException.CurrentVersion.get -> int?
 Elsa.Secrets.Core.Management.SecretVersionConflictException.SecretName.get -> string!
 Elsa.Secrets.Core.Management.SecretVersionConflictException.SecretVersionConflictException(string! secretName, int? currentVersion) -> void
+Elsa.Secrets.Core.PendingSecretWrite
+Elsa.Secrets.Core.PendingSecretWrite.<Clone>$() -> Elsa.Secrets.Core.PendingSecretWrite!
+Elsa.Secrets.Core.PendingSecretWrite.Deconstruct(out string! TargetName, out string? TargetId, out int? ExpectedVersion, out int OwnerVersion) -> void
+Elsa.Secrets.Core.PendingSecretWrite.Equals(Elsa.Secrets.Core.PendingSecretWrite? other) -> bool
+Elsa.Secrets.Core.PendingSecretWrite.ExpectedVersion.get -> int?
+Elsa.Secrets.Core.PendingSecretWrite.ExpectedVersion.init -> void
+Elsa.Secrets.Core.PendingSecretWrite.OwnerVersion.get -> int
+Elsa.Secrets.Core.PendingSecretWrite.OwnerVersion.init -> void
+Elsa.Secrets.Core.PendingSecretWrite.PendingSecretWrite(string! TargetName, string? TargetId, int? ExpectedVersion, int OwnerVersion) -> void
+Elsa.Secrets.Core.PendingSecretWrite.TargetId.get -> string?
+Elsa.Secrets.Core.PendingSecretWrite.TargetId.init -> void
+Elsa.Secrets.Core.PendingSecretWrite.TargetName.get -> string!
+Elsa.Secrets.Core.PendingSecretWrite.TargetName.init -> void
 Elsa.Secrets.Core.Persistence.ISecretRecordStore
 Elsa.Secrets.Core.Persistence.ISecretRecordStore.FindAsync(string! tenantId, string! normalizedName, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.Secret?>
 Elsa.Secrets.Core.Persistence.ISecretRecordStore.FindWithRevisionAsync(string! tenantId, string! normalizedName, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.Persistence.SecretRevisionedRecord?>
@@ -171,7 +184,8 @@ Elsa.Secrets.Core.Persistence.SecretRevisionedRecord.Secret.get -> Elsa.Secrets.
 Elsa.Secrets.Core.Persistence.SecretRevisionedRecord.Secret.init -> void
 Elsa.Secrets.Core.Persistence.SecretRevisionedRecord.SecretRevisionedRecord(Elsa.Secrets.Core.Secret! Secret, string! Revision) -> void
 Elsa.Secrets.Core.Resolution.ISecretValueResolver
-Elsa.Secrets.Core.Resolution.ISecretValueResolver.ResolveAsync(string! tenantId, Elsa.Secrets.Core.SecretReference! reference, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.Resolution.ResolvedSecret!>
+Elsa.Secrets.Core.Resolution.ISecretValueResolver.ResolveAsync(string! tenantId, Elsa.Secrets.Core.SecretReference! reference, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.Resolution.ResolvedSecret!>!
+Elsa.Secrets.Core.Resolution.ISecretValueResolver.ResolveOwnedAsync(string! tenantId, string! name, string! ownerId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.Resolution.ResolvedSecret!>!
 Elsa.Secrets.Core.Resolution.ResolvedSecret
 Elsa.Secrets.Core.Resolution.ResolvedSecret.Error.get -> string?
 Elsa.Secrets.Core.Resolution.ResolvedSecret.Error.init -> void
@@ -253,6 +267,10 @@ Elsa.Secrets.Core.Secret.Id.init -> void
 Elsa.Secrets.Core.Secret.Name.get -> string!
 Elsa.Secrets.Core.Secret.Name.set -> void
 Elsa.Secrets.Core.Secret.NextVersion(Elsa.Secrets.Core.SecretPayload! payload, System.DateTimeOffset? expiresAt, System.DateTimeOffset now) -> Elsa.Secrets.Core.SecretVersion!
+Elsa.Secrets.Core.Secret.OwnerId.get -> string?
+Elsa.Secrets.Core.Secret.OwnerId.init -> void
+Elsa.Secrets.Core.Secret.PendingWrite.get -> Elsa.Secrets.Core.PendingSecretWrite?
+Elsa.Secrets.Core.Secret.PendingWrite.init -> void
 Elsa.Secrets.Core.Secret.Revoke() -> void
 Elsa.Secrets.Core.Secret.Scope.get -> string?
 Elsa.Secrets.Core.Secret.Scope.set -> void
@@ -294,6 +312,8 @@ Elsa.Secrets.Core.SecretMetadata.Id.get -> string!
 Elsa.Secrets.Core.SecretMetadata.Id.set -> void
 Elsa.Secrets.Core.SecretMetadata.Name.get -> string!
 Elsa.Secrets.Core.SecretMetadata.Name.set -> void
+Elsa.Secrets.Core.SecretMetadata.OwnerId.get -> string?
+Elsa.Secrets.Core.SecretMetadata.OwnerId.init -> void
 Elsa.Secrets.Core.SecretMetadata.Scope.get -> string?
 Elsa.Secrets.Core.SecretMetadata.Scope.set -> void
 Elsa.Secrets.Core.SecretMetadata.SecretMetadata() -> void
@@ -508,6 +528,9 @@ const Elsa.Secrets.Core.Types.SecretTypeNames.X509Certificate = "x509-certificat
 override Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.Equals(object? obj) -> bool
 override Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.GetHashCode() -> int
 override Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.ToString() -> string!
+override Elsa.Secrets.Core.PendingSecretWrite.Equals(object? obj) -> bool
+override Elsa.Secrets.Core.PendingSecretWrite.GetHashCode() -> int
+override Elsa.Secrets.Core.PendingSecretWrite.ToString() -> string!
 override Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend.Equals(object? obj) -> bool
 override Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend.GetHashCode() -> int
 override Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend.ToString() -> string!
@@ -553,6 +576,8 @@ override Elsa.Secrets.Core.Types.SecretTypeDescriptor.GetHashCode() -> int
 override Elsa.Secrets.Core.Types.SecretTypeDescriptor.ToString() -> string!
 static Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.operator !=(Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord? left, Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord? right) -> bool
 static Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.operator ==(Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord? left, Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord? right) -> bool
+static Elsa.Secrets.Core.PendingSecretWrite.operator !=(Elsa.Secrets.Core.PendingSecretWrite? left, Elsa.Secrets.Core.PendingSecretWrite? right) -> bool
+static Elsa.Secrets.Core.PendingSecretWrite.operator ==(Elsa.Secrets.Core.PendingSecretWrite? left, Elsa.Secrets.Core.PendingSecretWrite? right) -> bool
 static Elsa.Secrets.Core.Persistence.SecretNameFilter.All.get -> Elsa.Secrets.Core.Persistence.SecretNameFilter!
 static Elsa.Secrets.Core.Persistence.SecretNameFilter.Except(System.Collections.Generic.IReadOnlyCollection<string!>! names) -> Elsa.Secrets.Core.Persistence.SecretNameFilter!
 static Elsa.Secrets.Core.Persistence.SecretNameFilter.Only(System.Collections.Generic.IReadOnlyCollection<string!>! names) -> Elsa.Secrets.Core.Persistence.SecretNameFilter!
