@@ -1,4 +1,3 @@
-using Elsa.Decisions;
 using Elsa.Decisions.Core;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -18,12 +17,13 @@ const string table = """
     """;
 
 var services = new ServiceCollection();
-services.AddScoped<IDecisionCompiler, DecisionEngine>();
-services.AddScoped<IDecisionEvaluator, DecisionEngine>();
+services.AddDecisions().AddDecisions();
 using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 using var scope = provider.CreateScope();
-var compiler = scope.ServiceProvider.GetRequiredService<IDecisionCompiler>();
-var evaluator = scope.ServiceProvider.GetRequiredService<IDecisionEvaluator>();
+using var otherScope = provider.CreateScope();
+var compiler = ResolveDefault<IDecisionCompiler>();
+var evaluator = ResolveDefault<IDecisionEvaluator>();
+
 var compilation = compiler.Compile(table);
 if (!compilation.Success)
     throw new InvalidOperationException("The example table failed to compile.");
@@ -35,3 +35,14 @@ if (outcome.Status != "Success" || outcome.Result.GetProperty("kind").GetString(
     throw new InvalidOperationException("Unexpected decision result.");
 
 Console.WriteLine("Approved at the inclusive limit.");
+
+T ResolveDefault<T>() where T : class
+{
+    var service = scope.ServiceProvider.GetServices<T>().Single();
+    if (service.GetType().Assembly != typeof(T).Assembly)
+        throw new InvalidOperationException($"Core must supply the default {typeof(T).Name}.");
+    if (!ReferenceEquals(service, scope.ServiceProvider.GetRequiredService<T>()) ||
+        ReferenceEquals(service, otherScope.ServiceProvider.GetRequiredService<T>()))
+        throw new InvalidOperationException($"The default {typeof(T).Name} must be scoped.");
+    return service;
+}

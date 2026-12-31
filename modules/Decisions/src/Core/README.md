@@ -1,11 +1,34 @@
 # Elsa.Decisions.Core
 
-Immutable decision artifacts, exact tagged scalar values, safe diagnostics and compile/evaluate ports. This package takes no evaluator, workflow, EF, ASP.NET, identity or Studio dependency.
+Compile a decision table and evaluate it with a caller’s inputs. This package works on plain .NET. It has no dependency on CShells, HTTP, EF Core, workflow hosting or Studio.
 
-`IDecisionCompiler` and `IDecisionEvaluator` are single replacement contracts. Compilation does not publish or persist. Evaluation consumes a frozen artifact and copied caller inputs, returning actual outcome/trace without external business actions. `DecisionPermissions` supplies the domain grant IDs; the direct application owns authorization and retention.
+```csharp
+using Elsa.Decisions.Core;
+using Microsoft.Extensions.DependencyInjection;
 
-`DecisionArtifact` defensively copies executable bytes. A constructor or JSON deserialization does not establish trust: the evaluator verifies profile/semantics, digest, canonical executable content and bounds on every supplied artifact. Publication provenance is established by the owning application, never by accepting an arbitrary SourceHash.
+services.AddDecisions();
+```
 
-Use exact tagged numbers with invariant decimal text, including values above 2^53; do not pass numbers through binary floating point. Scalar kinds are `number`, `string`, `boolean`, `null`. Boolean values use lowercase text, and null has a null value. Compound results contain these same tagged scalars.
+Resolve `IDecisionCompiler` and `IDecisionEvaluator` in a scope. Both use `DecisionEngine` by default. A caller that needs no composition can instantiate the engine directly.
 
-Canonical profile: [DMN contract](../../../../docs/reference/decisions-dmn-profile.md). Terms: [framework glossary](../../../../docs/glossary/root.md).
+```csharp
+var engine = new DecisionEngine();
+var compilation = engine.Compile(dmnXml);
+if (!compilation.Success)
+    return;
+
+var result = engine.Evaluate(compilation.Artifact!, new Dictionary<string, DecisionValue>
+{
+    ["amount"] = new("number", "9007199254740993")
+});
+```
+
+Use `UseDecisionCompiler<TCompiler>()` or `UseDecisionEvaluator<TEvaluator>()` on the service collection to select one scoped implementation per contract. Select before or after `AddDecisions()`. A second explicit selection fails. See the [extension contracts](../Elsa.Decisions/EXTENSION_POINTS.md).
+
+## Execution contract
+
+Compilation checks the [supported DMN profile](../../../../docs/reference/decisions-dmn-profile.md) before returning a frozen artifact. The source XML and the canonical executable have separate identities. Preserve the original XML in the owning application. The evaluator checks the executable bytes, semantics, digest and bounds on every call. A constructor, deserialization or a source hash alone cannot establish publication provenance.
+
+Provide exact tagged scalars. Use invariant decimal text for numbers, including values above 2^53, lowercase text for booleans and a null value for null. Compound results contain the same tagged scalars. Traces come from the actual matcher, including later FIRST matches. A budget failure or cancellation never yields partial success.
+
+Compilation and evaluation do not persist data, publish decisions or perform business actions. The host owns access control and retention of inputs, source, results and evidence. See the [glossary](../../../../docs/glossary/root.md).

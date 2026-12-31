@@ -1,9 +1,8 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text;
-using Elsa.Decisions.Core;
 
-namespace Elsa.Decisions;
+namespace Elsa.Decisions.Core;
 
 internal sealed class DecisionLanguageException(string code) : Exception
 {

@@ -1,6 +1,6 @@
 # Embedded operation fixtures
 
-The isolated consumer uses a fresh directory, local package feed and package cache. Its only Elsa reference is the locally packed `Elsa.Decisions.Core`. It evaluates synthetic data with ordinary scoped DI. Until the default ships in Core, compile the three unmodified evaluator sources from `modules/Decisions/src/Elsa.Decisions` in the fixture. The result demonstrates the proposed placement. It cannot certify the as-shipped default or production registration. Verify the published runtime requirements separately from the restored source graph.
+The isolated consumer uses a fresh directory, local package feed and package cache. Its only Elsa reference is the locally packed `Elsa.Decisions.Core`. It evaluates synthetic data with ordinary scoped DI. The package must supply both scoped defaults through `AddDecisions()`. The consumer compiles only its own program. Verify the published runtime requirements separately from the restored source graph.
 
 Use a separate trusted caller for each rotation case. The host supplies the authenticated identity, active tenant and grant set. Give the test two tenants and a synthetic resource in one of them. Use an anonymous caller, a caller without the grant, a granted caller in the resource tenant and a granted caller in the other tenant. Payload fields never establish identity or grant access. Keep negative declarations in compiler inputs outside production globs. Verify a fresh mutation log and authorization count for each case.
 

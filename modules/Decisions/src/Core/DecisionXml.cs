@@ -3,9 +3,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
-using Elsa.Decisions.Core;
 
-namespace Elsa.Decisions;
+namespace Elsa.Decisions.Core;
 
 internal sealed record DecisionInput(string Id, string ExpressionId, string Name, string Type);
 internal sealed record DecisionOutput(string Id, string Name, string Type);

@@ -11,15 +11,11 @@ namespace Elsa.Decisions;
 [ManifestExtension("capabilityGroupId", "elsa.decisions")]
 [ManifestFeatureCategory("Decisions")]
 [ShellFeature(name: "Decisions", DisplayName = "Business Decisions", Description = "Bounded pure decision-table compilation and evaluation.")]
-public class DecisionsFeature : IShellFeature
+public sealed class DecisionsFeature : IShellFeature
 {
-    public virtual void ConfigureServices(IServiceCollection services)
+    public void ConfigureServices(IServiceCollection services)
     {
-        ArgumentNullException.ThrowIfNull(services);
-        RejectDuplicate<IDecisionCompiler>(services);
-        RejectDuplicate<IDecisionEvaluator>(services);
-        services.TryAddScoped<IDecisionCompiler, DecisionEngine>();
-        services.TryAddScoped<IDecisionEvaluator, DecisionEngine>();
+        services.AddDecisions();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IShellInitializer>(new Cardinality(services)));
     }
 
@@ -35,15 +31,9 @@ public class DecisionsFeature : IShellFeature
 
         private void RequireOne<T>()
         {
-            var count = services.Count(service => service.ServiceType == typeof(T));
+            var count = services.Count(service => !service.IsKeyedService && service.ServiceType == typeof(T));
             if (count != 1)
                 throw new InvalidOperationException($"Decision replacement contract '{typeof(T).FullName}' requires exactly one registration, but found {count}. Replace the existing implementation instead of adding another.");
         }
-    }
-
-    private static void RejectDuplicate<T>(IServiceCollection services)
-    {
-        if (services.Count(service => service.ServiceType == typeof(T)) > 1)
-            throw new InvalidOperationException($"Multiple replacements of {typeof(T).Name} are not supported.");
     }
 }
