@@ -3,7 +3,6 @@ using System.Text.Json;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Management;
 using Elsa.Connections.Core.Persistence;
-using Elsa.Connections.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 

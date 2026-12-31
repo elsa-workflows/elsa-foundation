@@ -3,7 +3,6 @@ using Elsa.Connections.Core;
 using Elsa.Connections.Core.Management;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Persistence.EntityFrameworkCore.DependencyInjection;
-using Elsa.Connections.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Connections.Persistence.EntityFrameworkCore.Stores;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
