@@ -9,6 +9,7 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Primitives.Exceptions;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Api.Authorization;
+using Elsa.Workflows.Runtime.Api.Runs;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Actors.Core;

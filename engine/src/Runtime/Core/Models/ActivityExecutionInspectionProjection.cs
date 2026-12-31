@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Elsa.Workflows.Runtime.Core.Incidents;
 
 namespace Elsa.Workflows.Runtime.Core.Models;
 
@@ -36,12 +37,6 @@ internal sealed record ActivityExecutionInspectionProjection(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ActivityExecutionRetry? Retry { get; init; }
 }
-
-/// <summary>An operator's retry of a failed activity.</summary>
-/// <param name="Attempt">The number of the new attempt. The first retry is attempt 2.</param>
-/// <param name="ActivityExecutionId">The failed execution that was retried.</param>
-/// <param name="Reason">The operator's own words.</param>
-internal sealed record ActivityExecutionRetry(int Attempt, string ActivityExecutionId, string Reason);
 
 /// <summary>
 /// Lightweight runtime-owned summary for workflow-instance activity execution inspection lists.

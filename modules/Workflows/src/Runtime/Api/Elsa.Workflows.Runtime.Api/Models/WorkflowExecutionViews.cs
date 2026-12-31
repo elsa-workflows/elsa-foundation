@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Elsa.Workflows.Runtime.Api.Runs;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Values;
@@ -243,16 +244,6 @@ internal sealed record ActivityExecutionInspectionView(
 
     /// <summary>Value-free accepted evaluation attribution, preserved across later failures.</summary>
     public IReadOnlyCollection<StepWorkflowStateEffectReceipt> WorkflowStateEffectReceipts { get; init; } = [];
-}
-
-/// <summary>
-/// An operator's retry: the number of the new attempt, the failed execution it repeats, and the operator's reason. The reason
-/// is free text, so a caller who may not see values doesn't get it.
-/// </summary>
-internal sealed record ActivityExecutionRetryView(int Attempt, string ActivityExecutionId, string? Reason)
-{
-    public static ActivityExecutionRetryView? From(ActivityExecutionRetry? retry, bool canInspectSensitiveValues) =>
-        retry is null ? null : new(retry.Attempt, retry.ActivityExecutionId, canInspectSensitiveValues ? retry.Reason : null);
 }
 
 internal sealed record ActivityExecutionIncidentSummaryView(
