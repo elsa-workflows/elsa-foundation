@@ -751,7 +751,7 @@
     {
       "activityTypeKey": "Elsa.Event",
       "version": "4.0.0-dev",
-      "contractHash": "970E57EAAA7E790C33CB6529C0633A2FB6ABA24D678852D6193F36D10780FE8A",
+      "contractHash": "49E9DD81E1B13EAF790E8969467FEE9C2D12D5E83F772AD12F2CF5240BFB5FFA",
       "category": "Primitives",
       "executionType": "Trigger",
       "inputs": [
@@ -1070,8 +1070,8 @@
     },
     {
       "activityTypeKey": "Elsa.HttpEndpoint",
-      "version": "1.3.0",
-      "contractHash": "12DA19F83E1B24429DB320ECEAD6B5981583D8F5F3EF9860CF71254D49048FC6",
+      "version": "1.4.0",
+      "contractHash": "8D887FF02AB94C162CB75C012BA28B5A26BC4D44FBA7CDACD4C94F8DBF9908BA",
       "category": "Http",
       "executionType": "Trigger",
       "inputs": [

@@ -199,9 +199,12 @@ internal sealed class Node(string id, Type type)
     internal IReadOnlyList<Node> CompositeDirectStarts { get; set; } = [];
     internal IReadOnlyList<Node> CompositeScheduledStartPaths { get; set; } = [];
     internal IReadOnlyDictionary<string, NativeCompositeVariable>? CompositeVariables { get; set; }
-    internal bool RegisteredFirstBurst { get; init; }
-    internal bool CanRunBeforeRecord => !Background && !External && Hosted is not { AccessesWorkflowState: true } && Hosted?.Secrets is not { Count: > 0 } &&
-        RegisteredFirstBurst;
+    /// <summary>
+    /// Whether a turn that reaches this activity can be thrown away and run again, because nothing outside the workflow's own state can tell. A
+    /// background activity only asks for its job, which starts after the commit. An activity that starts another workflow needs a stored parent.
+    /// </summary>
+    internal bool CanRunBeforeRecord => (Background || !External) &&
+        Hosted is null or { AccessesWorkflowState: false, WorkflowReferenceInputs.Count: 0, Secrets: null or { Count: 0 } };
     internal NativeBackgroundPlacement? BackgroundPlacement => Type == typeof(RegisteredLeaf) ? Hosted?.Background : null;
     internal bool Background => BackgroundPlacement is not null;
     internal bool External;
@@ -351,6 +354,15 @@ internal sealed class Workflow
     /// <summary>What a run of this workflow can record, worked out when a run first records; null on a workflow that no publication mapped.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public Lazy<RecordableValues>? Recordable { get; internal set; }
+
+    private bool? _canRunBeforeRecord;
+
+    /// <summary>
+    /// Whether the first turn may run before anything of the run is stored. It can then be thrown away and run again: no activity and no storage
+    /// driver does something that the outside world sees before the turn is committed.
+    /// </summary>
+    internal bool CanRunBeforeRecord => _canRunBeforeRecord ??=
+        Nodes.Values.All(node => node.CanRunBeforeRecord) && Storages.All(storage => storage.Driver is null);
 
     public Dictionary<string, Node> Nodes { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, Node> Parents { get; } = new(StringComparer.Ordinal);

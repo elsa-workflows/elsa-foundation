@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using CShells;
+using Elsa.Activities;
 using Elsa.Activities.Http;
 using Elsa.Activities.Http.StandaloneTriggers;
 using Elsa.Events;
@@ -163,6 +164,15 @@ internal sealed class EngineHttpHost : IAsyncDisposable
         return !response.Headers.Contains(RunHeader);
     }
 
+    /// <summary>Posts a request, and returns its status and body.</summary>
+    internal async Task<(HttpStatusCode Status, string Body)> AskAsync(string path)
+    {
+        using var response = await SendAsync(path, role: null);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync(_deadline.Token));
+    }
+
+    internal string AddressOf(string path) => _client.BaseAddress + BasePath[1..] + path;
+
     /// <summary>Starts a run with a request, and returns when the run has come to its wait.</summary>
     internal async Task StartAsync(string path, string? role)
     {
@@ -171,6 +181,18 @@ internal sealed class EngineHttpHost : IAsyncDisposable
         var run = Assert.Single(response.Headers.GetValues(RunHeader));
         while (!await _app.Services.GetRequiredService<EngineRuns>().IsWaitingAsync(new(run), _deadline.Token))
             await Task.Delay(20, _deadline.Token);
+    }
+
+    /// <summary>Starts a run as the HTTP module does, with the id of the message in the hands of the caller.</summary>
+    internal async Task<EventReply> DeliverAsync(string path, string messageId)
+    {
+        var slot = _app.Services.GetRequiredService<EngineServing>().Slots.Single(slot => slot.DefinitionId == path);
+        var routes = _app.Services.GetRequiredKeyedService<ITriggerIndex>(TriggerReach.Request);
+        var trigger = EngineActivationCoordinator.DescribeTriggers(slot.Workflow, routes.ActivityTypes, slot: slot).Single(served => served.ServedStart is not null);
+        await using var scope = await OpenScopeAsync();
+        return await scope.ServiceProvider.GetRequiredService<IWorkflowEvents>().RequestAsync(trigger.Start!.Key,
+            JsonSerializer.SerializeToElement(new { method = "POST", path }),
+            new(messageId, DateTimeOffset.UtcNow.AddSeconds(10), ServedStart: trigger.ServedStart) { StartWithoutReply = true }, _deadline.Token);
     }
 
     private async Task<HttpResponseMessage> SendAsync(string path, string? role)

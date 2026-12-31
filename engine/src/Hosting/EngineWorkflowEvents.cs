@@ -49,6 +49,7 @@ internal sealed class EngineWorkflowEvents(EngineShellRuntime runtime, ActorCore
             var spec = slot.RequestPublication is { } publication ? WorkflowActor.StartPublished(start, publication) : WorkflowActor.Start(start);
             spec = spec with { ExclusiveKey = strategies.GetExclusiveKey(slot.Workflow, correlationId: null) };
             if (spec.Ephemeral) return await RequestInMemoryAsync(slot, spec, options, cancellationToken);
+            if (await RequestFirstTurnAsync(slot, spec, options, cancellationToken) is { } answered) return answered;
             target = new ActorCore.Target.Start(spec);
             kind = ActorCore.Kinds.Start;
             input = null;
@@ -85,6 +86,26 @@ internal sealed class EngineWorkflowEvents(EngineShellRuntime runtime, ActorCore
         }
         var held = await runtime.StartInlineHeldPublishedAsync(options.EventId, start, slot.Workflow, options.Deadline, cancellationToken);
         return held.Reply is { } reply ? DescribeReply(reply with { Actor = held.Start.Actor }) : DescribeUnanswered(held.Start);
+    }
+
+    /// <summary>
+    /// Runs the first turn of a run that is to be stored on an owner in this host, and stores both in one commit. Null when nothing was stored, so that
+    /// the start takes the ordinary way.
+    /// </summary>
+    private async ValueTask<EventReply?> RequestFirstTurnAsync(EngineServedSlot slot, ActorCore.StartSpec start, RequestOptions options,
+        CancellationToken cancellationToken)
+    {
+        if (options.ReplyBeforeCommit || !runtime.CommitsFirstTurns || slot.RequestStartMode != Modes.Balanced || !slot.Workflow.CanRunBeforeRecord) return null;
+        var (outcome, reply) = options.StartWithoutReply
+            ? new(await runtime.StartDurableInlineMessageAsync(options.EventId, start, slot.Workflow, cancellationToken), null)
+            : await runtime.StartDurableInlineHeldPublishedAsync(options.EventId, start, slot.Workflow, options.Deadline, cancellationToken);
+        if (reply is { } response) return DescribeReply(response with { Actor = outcome.Actor });
+        return outcome.Disposition switch
+        {
+            InlineStartDisposition.Committed when options.StartWithoutReply => new(EventReplyStatus.Accepted, RunId: outcome.Actor?.Id),
+            InlineStartDisposition.Refused or InlineStartDisposition.Unavailable when outcome.RefusalReason is null => null,
+            _ => DescribeUnanswered(outcome)
+        };
     }
 
     private static EventReply DescribeUnanswered(InlineStartOutcome outcome) => outcome.Disposition switch
