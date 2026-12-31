@@ -21,8 +21,8 @@ namespace Elsa.Actors.Ownership;
 /// retake of it that is still in flight reads it, and that reply takes it off.
 /// </para>
 /// <para>
-/// Not here: what the take of a worker with fixed partitions claims, and the retake after a reset with what is
-/// given up during it. The Worker keeps those.
+/// Not here: what the take of a worker with fixed partitions claims, which the Worker keeps, and the retake after
+/// a reset with what is given up during it (<see cref="RetakeAfterReset"/>).
 /// </para>
 /// <para>
 /// It lives as long as the Worker: a reset leaves all of it. Not thread-safe: the Worker calls every member under
