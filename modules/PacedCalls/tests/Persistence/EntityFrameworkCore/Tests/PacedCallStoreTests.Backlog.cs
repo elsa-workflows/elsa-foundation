@@ -40,10 +40,12 @@ public abstract partial class PacedCallStoreTests
     [SkippableFact]
     public async Task Waiting_calls_come_in_pages_in_the_order_they_are_due()
     {
+        // The failed call must come after the others, also when the clock gives them all the same time.
+        var endpoint = _endpoint with { RetryDelay = new(TimeSpan.FromMinutes(1), 1, TimeSpan.FromMinutes(1)) };
         await AddAsync(5);
         var store = Store();
-        await store.SettleAsync((await store.StartNextAsync(_endpoint))!, Unavailable, _endpoint);
-        await store.StartNextAsync(_endpoint);
+        await store.SettleAsync((await store.StartNextAsync(endpoint))!, Unavailable, endpoint);
+        await store.StartNextAsync(endpoint);
         var backlog = Backlog();
 
         var first = await backlog.GetWaitingAsync(_endpoint.Name, 2);

@@ -2,7 +2,7 @@
 
 | Surface | Purpose |
 | --- | --- |
-| `PacedCallsFeature` | Shell feature `PacedCalls`: the activity and the worker that sends the calls. It needs a store: enable `PacedCallsEntityFrameworkCore` or register an `IPacedCallStore`. |
+| `PacedCallsFeature` | Shell feature `PacedCalls`: the activity and the worker that sends the calls. It needs a store: enable `PacedCallsEntityFrameworkCore` or register an `IPacedCallStore` and an `IPacedCallBacklog`. |
 | `SendPacedCall` | The activity `Elsa.SendPacedCall`. It hands a call over, waits durably for its result and ends with the outcome `Accepted`, `Rejected`, `GaveUp` or `Unknown`. |
 
 A run can wait for 64 calls at the same time: the engine allows no more tracked waits. Send a longer list in batches.

@@ -34,6 +34,7 @@ Looking ahead: the [engine walkthrough](https://vowful-mustard-pd8t.here.now/) i
 
 - [Named blocks](named-blocks.md): group steps into named Sequence, Flowchart and BPMN blocks, extract and ungroup them, and promote a block to a reusable activity.
 - [User Tasks](user-tasks.md): browse the task inbox and author reusable forms. Includes the classic workflow-task integration guide.
+- [Pace calls to an external endpoint](paced-calls.md): one limit for the calls of all workflows and hosts, waiting out an outage, and what happens after a lost answer.
 
 ## Rules to follow
 

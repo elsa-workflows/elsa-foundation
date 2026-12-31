@@ -107,9 +107,9 @@ namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.
                 column: "SchemaVersion");
 
             migrationBuilder.CreateIndex(
-                name: "IX_elsa_paced_calls_TenantId_Status_Endpoint_DueAt_Id",
+                name: "IX_elsa_paced_calls_TenantId_Status_Endpoint_DueAt_Id_CreatedAt",
                 table: "elsa_paced_calls",
-                columns: new[] { "TenantId", "Status", "Endpoint", "DueAt", "Id" });
+                columns: new[] { "TenantId", "Status", "Endpoint", "DueAt", "Id", "CreatedAt" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_paced_calls_TenantId_Status_ExpiresAt",
