@@ -36,10 +36,13 @@ answer is lost. The send activities have an **If uncertain** input for that:
 - An uncertain message may never have been sent: the host can die just before the send.
 - An operator who retries the activity sends the message again.
 
-An activity of your own gets the same choice from `DeliverAsync`. Mark it `[Background]`, because an inline activity isn't told that
-an earlier attempt was lost, declare both `DeliveryOutcomes`, and declare no required output. Limit the wait with the `timeout` of
-`DeliverAsync`: a time limit on `[Background]` ends the activity without asking what the author chose. A client
-that repeats requests by itself checks `DeliveryTracker.MayRepeat` first.
+For your own activity, create one `DeliveryTracker` per execution. Call `delivery.DeliverAsync(context, IfUncertain, send)`
+and use the same tracker's `SendAsync` inside `send`. Pass the cancellation token through to each request.
+Check `delivery.MayRepeat` before retrying a request.
+
+Mark the activity `[Background]` so it receives the count of lost attempts. Declare both `DeliveryOutcomes` and
+make outputs optional. Set the answer timeout on `DeliverAsync`. A timeout on `[Background]` ends the activity
+before it can apply the author's choice.
 
 ## Usage
 
