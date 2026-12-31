@@ -71,6 +71,29 @@ public static class DueBacklogChecks
             "the single-row fence also publishes relief");
     }
 
+    /// <summary>A store that no owner is bound to measures nothing, and refuses each read instead of answering.</summary>
+    public static async Task RefusesWithoutOwnerAsync(IWorkerStore store, CancellationToken token)
+    {
+        var backlog = (IDueBacklogStore)store;
+        Check.That(!backlog.MeasuresDueBacklog, "a store without an owner does not measure due backlog");
+        Check.That(await RefusesAsync(async () => await backlog.ReadPublishedDueBacklogAsync(0, token)),
+            "a store without an owner refuses the published figure");
+        Check.That(await RefusesAsync(async () => await backlog.CountDueBacklogAsync(0, 1, token)),
+            "a store without an owner refuses the count");
+        Check.That(await RefusesAsync(async () => await backlog.SampleDueBacklogAsync([new(0, true)], 1, token)),
+            "a store without an owner refuses the sample");
+    }
+
+    private static async Task<bool> RefusesAsync(Func<Task> read)
+    {
+        try
+        {
+            await read();
+            return false;
+        }
+        catch (NotSupportedException) { return true; }
+    }
+
     private static StoredMessage Row(int sequence, int partition, long due = 0, bool done = false) => new()
     {
         Id = "depth-" + sequence, Seq = sequence, Partition = partition, Target = partition + "/depth", Kind = "depth",

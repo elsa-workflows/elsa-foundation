@@ -1,15 +1,23 @@
+using Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 using Microsoft.EntityFrameworkCore;
 using StoredPartition = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.PartitionEntity;
 
-namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
+namespace Elsa.Actors.Persistence.EntityFrameworkCore.Admissions;
 
-internal sealed partial class EfStore
+/// <summary>
+/// How much is due in a partition's inbox (fairness-and-backpressure.md): the figure that its owner last published, and a count
+/// of the due messages up to a cap, at the time of the database.
+/// </summary>
+/// <param name="create">Opens the store.</param>
+/// <param name="dialect">The database's dialect, found once for the whole store.</param>
+/// <param name="ownerBound">Whether the store is bound to an owner. Only an owner's store measures.</param>
+internal sealed class EfDueBacklogStore(Func<ActorDb> create, Lazy<EngineDialect> dialect, bool ownerBound) : IDueBacklogStore
 {
-    private bool SupportsDueBacklog => _owner is not null;
+    private EngineDialect Database => dialect.Value;
 
-    bool IDueBacklogStore.MeasuresDueBacklog => SupportsDueBacklog;
+    public bool MeasuresDueBacklog => ownerBound;
 
-    async ValueTask<int> IDueBacklogStore.ReadPublishedDueBacklogAsync(int partition, CancellationToken cancellationToken)
+    public async ValueTask<int> ReadPublishedDueBacklogAsync(int partition, CancellationToken cancellationToken)
     {
         await using var db = create();
         RequireDueBacklog();
@@ -17,19 +25,19 @@ internal sealed partial class EfStore
         return await db.Partitions.Where(row => row.Id == partition).Select(row => row.Backlog).SingleAsync(cancellationToken);
     }
 
-    async ValueTask<int> IDueBacklogStore.CountDueBacklogAsync(int partition, int cap, CancellationToken cancellationToken) =>
-        (await SampleDueBacklogAsync([partition], cap, cancellationToken)).Single().Estimate;
+    public async ValueTask<int> CountDueBacklogAsync(int partition, int cap, CancellationToken cancellationToken) =>
+        (await SampleAsync([partition], cap, cancellationToken)).Single().Estimate;
 
-    async ValueTask<IReadOnlyList<DueBacklogSample>> IDueBacklogStore.SampleDueBacklogAsync(IReadOnlyList<DueBacklogRead> reads,
+    public async ValueTask<IReadOnlyList<DueBacklogSample>> SampleDueBacklogAsync(IReadOnlyList<DueBacklogRead> reads,
         int cap, CancellationToken cancellationToken)
     {
         var published = reads.Where(read => read.ReadPublished).Select(read => read.Partition).ToHashSet();
-        var samples = await SampleDueBacklogAsync([.. reads.Select(read => read.Partition)], cap, cancellationToken);
+        var samples = await SampleAsync([.. reads.Select(read => read.Partition)], cap, cancellationToken);
         return [.. samples.Select(sample => published.Contains(sample.Partition) ? sample : sample with { Published = null })];
     }
 
     // Everything that is due counts, also what the poll leaves out because its workflow does not take it now.
-    private async Task<List<DueBacklogSample>> SampleDueBacklogAsync(int[] partitions, int cap, CancellationToken token)
+    private async Task<List<DueBacklogSample>> SampleAsync(int[] partitions, int cap, CancellationToken token)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cap);
         RequireDueBacklog();
@@ -44,7 +52,7 @@ internal sealed partial class EfStore
 
     private void RequireDueBacklog()
     {
-        if (!SupportsDueBacklog)
+        if (!MeasuresDueBacklog)
             throw new NotSupportedException("The root owner is not configured to sample due backlog.");
     }
 }

@@ -2,7 +2,6 @@ using System.Data.Common;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
-using static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.EfStore;
 using JournalEntryEntity = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.JournalEntryEntity;
 using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.MessageEntity;
 

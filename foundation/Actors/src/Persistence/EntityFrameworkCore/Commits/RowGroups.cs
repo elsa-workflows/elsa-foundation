@@ -105,7 +105,7 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model,
                 {
                     SetColumn[] columns = [.. Of<JournalEntity>("Partition", "Position", "Actor", "Revision", "Entries"),
                         C<JournalEntity>("Revision", "Count"), C<JournalEntity>("Revision", "Bytes")];
-                    dialect.Checked(c, EfStore.JournalRows(dialect, dialect.Set(c, "r", columns, rows)), rows.Count);
+                    dialect.Checked(c, SequencedJournal.InsertStatement(dialect, dialect.Set(c, "r", columns, rows)), rows.Count);
                     projectJournal(c, dialect, rows.Select(row => new JournalAppend(
                         (int)row[0]!, (long)row[1]!, new((string)row[2]!, (long)row[3]!, (string)row[4]!, (long)row[5]!))));
                     break;

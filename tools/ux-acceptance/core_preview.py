@@ -22,7 +22,7 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-STORE_VERSIONS = ROOT / 'foundation/Actors/src/Persistence/EntityFrameworkCore/Commits/EfStore.Versions.cs'
+STORE_VERSIONS = ROOT / 'foundation/Actors/src/Persistence/EntityFrameworkCore/Commits/StoreVersionEntity.cs'
 
 # Share the acceptance runner's process ownership, readiness, clean-environment and copy guards.
 _spec = importlib.util.spec_from_file_location('current_acceptance_runner', ROOT / 'tools/ux-acceptance/run.py')
@@ -104,7 +104,7 @@ def shipped_markers():
     def number(pattern):
         found = re.findall(pattern, source, re.MULTILINE)
         if len(found) != 1:
-            raise ValueError('Cannot derive shipped markers from EfStore.Versions.cs')
+            raise ValueError('Cannot derive shipped markers from StoreVersionEntity.cs')
         return int(found[0])
 
     def constant(name):

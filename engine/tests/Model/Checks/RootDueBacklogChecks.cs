@@ -31,6 +31,7 @@ internal static class RootDueBacklogChecks
             if (server) Check.That(await ServerDatabase.IsEmptyAsync(db, token), "the fixture is empty");
             await ProductStore.PrepareAsync(db, token, partitions: 2);
 
+            await DueBacklogChecks.RefusesWithoutOwnerAsync(store.WorkerStore, token);
             await store.PrepareOwnerAsync(token);
             store.BindWorkerNode();
             await DueBacklogChecks.RunAsync(db, store.WorkerStore, server, token);

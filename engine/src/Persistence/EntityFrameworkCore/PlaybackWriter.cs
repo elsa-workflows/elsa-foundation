@@ -3,7 +3,7 @@ using Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 // The writer's Playback rows (#6350, owner decision of 2 December). The writer appends a journal row with its sequence
-// numbers (JournalRows), then the Playback rows below in the same transaction: the host
+// numbers (SequencedJournal.InsertStatement), then the Playback rows below in the same transaction: the host
 // classifies the row's entries, and plain statements number the playable observations against the actor's earlier rows.
 // The database parses no JSON.
 internal static class PlaybackWriter

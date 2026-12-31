@@ -158,10 +158,10 @@ internal abstract partial class EngineDialect
                 {LimitIdleTime}{(keepPlans ? KeepPlans : "")}SELECT "StoreSchema", "MessageProtocol", "JournalCodec", {Clock} AS "Now"
                 FROM "{StoreVersionEntity.Table}" WHERE "Id" = {StoreVersionEntity.MarkerId}
                 """)).ToListAsync(token)).SingleOrDefault();
-            RequireFormat(stamp?.StoreSchema, stamp?.MessageProtocol, stamp?.JournalCodec);
+            StoreFormat.RequireCurrent(stamp?.StoreSchema, stamp?.MessageProtocol, stamp?.JournalCodec);
             return stamp!.Now;
         }
-        catch (DbException error) when (MissingVersionTable(error))
+        catch (DbException error) when (StoreFormat.MissingTable(error))
         {
             throw new StoreFormatException("The engine store version marker table is missing.", error);
         }
@@ -211,10 +211,10 @@ internal abstract partial class EngineDialect
                 FROM "{StoreVersionEntity.Table}" version {hint} LEFT JOIN "elsa_engine_reference_issuer" issuer ON issuer."Singleton" = 1
                 WHERE version."Id" = {StoreVersionEntity.MarkerId} {ending}
                 """)).ToListAsync(token)).SingleOrDefault();
-            RequireFormat(head?.StoreSchema, head?.MessageProtocol, head?.JournalCodec);
+            StoreFormat.RequireCurrent(head?.StoreSchema, head?.MessageProtocol, head?.JournalCodec);
             return new(head!.Now, head.Key is null ? null : new(head.Key, head.PartitionCount!.Value));
         }
-        catch (DbException error) when (MissingVersionTable(error))
+        catch (DbException error) when (StoreFormat.MissingTable(error))
         {
             throw new StoreFormatException("The engine store version marker table is missing.", error);
         }

@@ -40,11 +40,11 @@ public abstract partial class ActorDb(DbContextOptions options) : DbContext(opti
         var dialect = EngineDialect.For(this);
         await using var transaction = await dialect.BeginAsync(this, readOnly: false, token);
         await dialect.RequireSafeConnectionAsync(this, token);
-        await EfStore.RequireStoreVersionsAsync(this, token);
+        await StoreFormat.RequireStoredAsync(this, token);
         await using var engine = dialect.Open(this);
         // One host prepares at a time. The next one then has to see what the previous one wrote.
         await dialect.Hold<TMarker>(engine, "\"Id\" = {0}", StoreVersionEntity.MarkerId).AsNoTracking().SingleAsync(token);
-        await EfStore.RequireWorkerIndexesAsync(this, token);
+        await WorkerAssignmentIndexCheck.RequireInstalledAsync(this, token);
         var create = await StoreIssuer.InstallIfEmptyAsync(this, engine, partitions, token);
         await InstallHostAsync(create, token);
         var ordinary = (await StoreIssuer.ReadAsync(this, token)).PartitionCount;
