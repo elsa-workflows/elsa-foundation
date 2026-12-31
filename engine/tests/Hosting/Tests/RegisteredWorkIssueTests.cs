@@ -15,7 +15,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 public sealed class RegisteredWorkIssueTests
 {
     [Fact]
-    public async Task Work_of_parallel_branches_is_issued_together_and_keeps_its_own_deadline()
+    public async Task Work_of_parallel_branches_is_issued_together_and_keeps_its_own_time_limit()
     {
         using var services = RegisteredParallelTests.Host.BuildServices(
             collection => Activities.ActivityServiceCollectionExtensions.AddActivity<InstalledActivityTests.WorkWait>(collection));
@@ -56,8 +56,8 @@ public sealed class RegisteredWorkIssueTests
         var waits = started.Native.Waits.Values.ToDictionary(wait => started.Native.Frames[wait.Frame].Node);
         var a = Assert.IsType<Contract.JobSpec>(waits["a"].Job);
         var b = Assert.IsType<Contract.JobSpec>(waits["b"].Job);
-        Assert.Equal(started.Now + 300_000, a.Deadline);
-        Assert.Equal(started.Now + 50, b.Deadline);
+        Assert.Equal(TimeSpan.FromMinutes(5), TimeLimit(a));
+        Assert.Equal(TimeSpan.FromMilliseconds(50), TimeLimit(b));
 
         var first = await started.DeliverAtAsync(Open(), started.Now + 25, Result(b.Key));
         Assert.Equal(Contract.ActorStatus.Running, first.Status);
@@ -72,6 +72,7 @@ public sealed class RegisteredWorkIssueTests
         Assert.Empty(completed.Jobs);
         Assert.Empty(workInvocations);
 
+        static TimeSpan TimeLimit(Contract.JobSpec job) => JsonSerializer.Deserialize<Native.RegisteredWorkRequest>(job.Arguments!)!.TimeLimit;
         static Contract.Message Result(string key) => new($"job-result/{key}", Contract.Kinds.JobFinished,
             JsonSerializer.Serialize(new Contract.JobFinished(key, null, null)));
     }

@@ -24,12 +24,12 @@ internal sealed class ServiceCallRun(DirectoryInfo directory, CancellationTokenS
 
     internal static async Task<ServiceCallRun> StartAsync(Func<EngineWorkerClusterTests.Call, int, HttpStatusCode> answer, int? jobAttempts = null,
         TimeSpan? retryDelay = null, string activity = CallService.Type, bool detached = false, IJobDispatcher? dispatcher = null,
-        bool holdCalls = false, int jobsPerHost = 2)
+        bool holdCalls = false, int jobsPerHost = 2, TimeSpan? timeLimit = null, TimeSpan? totalLimit = null)
     {
         var run = new ServiceCallRun(Directory.CreateTempSubdirectory("elsa-job-retry-"), new(TimeSpan.FromSeconds(60)));
         try
         {
-            await run.StartHostAsync(answer, jobAttempts, retryDelay, activity, detached, dispatcher, holdCalls, jobsPerHost);
+            await run.StartHostAsync(answer, jobAttempts, retryDelay, activity, detached, dispatcher, holdCalls, jobsPerHost, timeLimit, totalLimit);
             return run;
         }
         catch
@@ -40,7 +40,7 @@ internal sealed class ServiceCallRun(DirectoryInfo directory, CancellationTokenS
     }
 
     private async Task StartHostAsync(Func<EngineWorkerClusterTests.Call, int, HttpStatusCode> answer, int? jobAttempts, TimeSpan? retryDelay,
-        string activity, bool detached, IJobDispatcher? dispatcher, bool holdCalls, int jobsPerHost)
+        string activity, bool detached, IJobDispatcher? dispatcher, bool holdCalls, int jobsPerHost, TimeSpan? timeLimit, TimeSpan? totalLimit)
     {
         var token = deadline.Token;
         var settings = new EngineWorkerClusterNode.Settings("host", $"Data Source={Path.Combine(directory.FullName, "runtime.db")};Pooling=False",
@@ -49,7 +49,7 @@ internal sealed class ServiceCallRun(DirectoryInfo directory, CancellationTokenS
         Receiver.Answer = (call, earlier) => call.Branch == "service" ? answer(call, earlier) : HttpStatusCode.OK;
         if (!holdCalls) Receiver.ReleaseAll();
         await EngineWorkerClusterNode.PublishAsync(settings,
-            [EngineWorkerClusterNode.ServiceCall("jobs", Receiver.Address, PersistenceMode.Balanced, activity, detached)], token);
+            [EngineWorkerClusterNode.ServiceCall("jobs", Receiver.Address, PersistenceMode.Balanced, activity, detached, timeLimit, totalLimit)], token);
         _app = EngineWorkerClusterNode.Build(settings, dispatcher);
         await Shell.StartAsync(token);
         await _app.StartAsync(token);

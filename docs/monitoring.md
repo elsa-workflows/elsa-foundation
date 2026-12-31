@@ -73,6 +73,8 @@ The host sends all metrics of Elsa, the HTTP requests of ASP.NET Core, and memor
 | | `elsa.engine.instance.outcomes` | Workflows that ended here, by `outcome`: `finished`, `faulted`, `cancelled`, or `parked` when the engine itself can't go on with one. Its rate is the throughput, or nearly so: a result whose confirmation got lost is saved but not counted. The schedules of the engine count too when they end. |
 | | `elsa.engine.turn.duration`, `elsa.engine.job.duration` | How long a step took without saving it, and how long a background job took. |
 | | `elsa.engine.commit.duration` | How long the database takes to save a step. |
+| Do jobs wait for a host that can run them? | `elsa.engine.jobs.skipped` | Times that this host left a waiting job in the queue because it doesn't have the job's code. It rises on every look at the queue while the job waits, as long as the host has a free slot. The log names the job, or the workflow and the activity that the host lacks. |
+| | `elsa.engine.jobs.stranded` | Jobs that wait in a [worker pool](architecture/job-workers.md#worker-pools) that this host is not in, by `pool`, while none has run there for a minute. |
 | Is the cluster healthy? | `elsa.engine.partitions.owned` | This host's share of the work. All hosts together own all partitions, 1024 by default. |
 | | `elsa.engine.nodes` | How many nodes of the host take work (`state` is `running`), and how many finish what they started (`stopping`). A host runs four nodes by default, or one when the engine has a database of its own. |
 | | `elsa.engine.heartbeats.missed` | Times that a node could not renew its lease, because the database didn't answer or the host hung. Each node tries every second. |
@@ -103,6 +105,9 @@ groups:
         for: 2m
       - alert: ElsaWorkflowsFail
         expr: sum(increase(elsa_engine_instance_outcomes_total{job="elsa", outcome=~"faulted|parked"}[10m])) > 10
+      - alert: ElsaJobsWaitForHost
+        expr: rate(elsa_engine_jobs_skipped_total{job="elsa"}[5m]) > 0 or elsa_engine_jobs_stranded{job="elsa"} > 0
+        for: 15m
       - alert: ElsaServerErrors
         expr: sum(rate(http_server_request_duration_seconds_count{job="elsa", http_response_status_code=~"5..", http_route!="/health/ready"}[5m])) > 0
         for: 5m
@@ -113,6 +118,7 @@ groups:
 - `ElsaHostLost`: other hosts took over the work of a host that no longer answered. Nothing is lost, but interrupted steps run again. With a single host, this alert can miss a crash, because the host takes over its own work before its first export.
 - `ElsaDatabaseUnreachable`: a host keeps failing to renew its lease. Without a lease it stops working until the database answers.
 - `ElsaWorkflowsFail`: choose a number that is normal for your workflows.
+- `ElsaJobsWaitForHost`: background jobs wait for a host that has their module or is in their worker pool. They wait without a limit and nothing is lost. If other hosts have the module, the first half of the rule also sees the jobs that wait for those, so drop it when your hosts differ on purpose.
 - `ElsaServerErrors`: status 503 means that a host is busy or that its database is away. Elsa's log tells which.
 
 In the first two cases, add hosts or see [PostgreSQL tuning](postgresql-tuning.md). An orchestrator should watch `/health/live` and `/health/ready` instead of metrics.

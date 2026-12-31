@@ -1,3 +1,5 @@
+using System.Diagnostics.Metrics;
+using Elsa.Actors.Metrics;
 
 namespace Elsa.Actors.Persistence.Conformance.Jobs;
 
@@ -12,6 +14,18 @@ public static partial class WorkerStagedWakeChecks
         var counts = new Dictionary<string, WorkerJobCount> { [own] = new(0, 0), [other] = new(0, 0) };
         var watch = new JobQueueWatch([Tenant], [own], [other], jobsPerHost: 2, jobsPerWorkflow: 3, changes.Add, clock);
 
+        // Two shells watch the same pool, and one of them has no jobs there.
+        var idle = new JobQueueWatch([Tenant], [own], [other], jobsPerHost: 2, jobsPerWorkflow: 3, _ => { }, clock);
+        using var meter = new Meter("stranded");
+        var metric = new StrandedJobs(meter);
+        metric.Add(watch);
+        metric.Add(idle);
+        long? stranded = null;
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, reader) => { if (instrument.Meter == meter) reader.EnableMeasurementEvents(instrument); };
+        listener.SetMeasurementEventCallback<long>((_, value, tags, _) => { if (tags is [{ Key: "pool", Value: other }]) stranded = value; });
+        listener.Start();
+
         counts[own] = new(8, 2);
         Check(await LookAfterAsync(0) is [], "a queue is not full before the pickup has been busy for a while");
         Check(await LookAfterAsync(2) is [{ Pool: own, IsFull: true, IsStuck: false }], "a busy pickup and four waiting jobs for each running one fill the queue");
@@ -25,11 +39,24 @@ public static partial class WorkerStagedWakeChecks
         counts[other] = new(1, 0);
         Check(await LookAfterAsync(10) is [{ Pool: other, IsFull: false, IsStuck: false }], "a queue below half its limit has room");
         Check(await LookAfterAsync(50) is [{ Pool: other, IsStuck: true }], "a job that waits for a minute while none runs is stuck");
+        Check(ReadStranded() == 1, "the metric counts the jobs of a pool that stands still");
         Check(await LookAfterAsync(60) is [], "the host learns it once");
         counts[other] = new(1, 1);
         Check(await LookAfterAsync(10) is [{ Pool: other, IsStuck: false }], "a running job ends it");
+        Check(ReadStranded() == 0, "the metric goes back when a job runs");
         counts[other] = new(1, 0);
         Check(await LookAfterAsync(59) is [], "the minute starts when the last job ended");
+        await LookAfterAsync(60);
+        Check(ReadStranded() == 1, "the pool stands still again");
+        metric.Remove(watch);
+        Check(ReadStranded() == 0, "a watch that ends takes its jobs out of the metric");
+
+        long? ReadStranded()
+        {
+            stranded = null;
+            listener.RecordObservableInstruments();
+            return stranded;
+        }
 
         async Task<JobQueueState[]> LookAfterAsync(int seconds)
         {

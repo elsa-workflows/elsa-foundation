@@ -26,14 +26,12 @@ public sealed class ModuleUserTaskWaitTests
         var work = Assert.IsType<Wait.Job>(Assert.Single(opening.Waits!));
         Assert.Equal("user-task.open", work.Name);
         Assert.True(work.OpensTrackedWait);
-        Assert.True(work.Timeout > TimeSpan.FromDays(30), "The time counts while no host runs, so it must outlast an outage.");
         var taskId = opening.State!.Value.GetProperty("taskId").GetString()!;
         Assert.Equal(taskId, work.Arguments!.Value.GetProperty("operationKey").GetString());
 
         var retry = await run.ResumeAsync(Context, Payload(new { retry = true }));
         var repeated = Assert.IsType<Wait.Job>(Assert.Single(retry.Waits!));
         Assert.Equal(work.Name, repeated.Name);
-        Assert.Equal(work.Timeout, repeated.Timeout);
         Assert.True(repeated.OpensTrackedWait);
         Assert.Equal(work.Arguments.Value.GetRawText(), repeated.Arguments!.Value.GetRawText());
         var live = await run.ResumeAsync(Context, Payload(new { value = true }));
@@ -43,7 +41,6 @@ public sealed class ModuleUserTaskWaitTests
         var settlement = Assert.IsType<Wait.Job>(Assert.Single(settling.Waits!));
         Assert.Equal("user-task.settle", settlement.Name);
         Assert.False(settlement.OpensTrackedWait);
-        Assert.Equal(work.Timeout, settlement.Timeout);
         Assert.Equal(taskId, settlement.Arguments!.Value.GetProperty("taskId").GetString());
         Assert.Equal("ok", settlement.Arguments.Value.GetProperty("completionId").GetString());
         var delayed = await run.ResumeAsync(Context, Payload(new { retry = true }));
@@ -51,7 +48,6 @@ public sealed class ModuleUserTaskWaitTests
         var resumed = await run.ResumeAsync(Context);
         var attempted = Assert.IsType<Wait.Job>(Assert.Single(resumed.Waits!));
         Assert.Equal(settlement.Name, attempted.Name);
-        Assert.Equal(settlement.Timeout, attempted.Timeout);
         Assert.False(attempted.OpensTrackedWait);
         Assert.Equal(settlement.Arguments!.Value.GetRawText(), attempted.Arguments!.Value.GetRawText());
         var data = Payload(new { approved = true });

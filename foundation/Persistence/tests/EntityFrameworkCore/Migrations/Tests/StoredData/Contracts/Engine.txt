@@ -164,13 +164,13 @@ state (detached work)
   $.DueAt: integer
   $.Pool: string
   $.Request.RunId: string
-  $.Request.TimeLimit: string (duration)
   $.Request.Work.Arguments: any
   $.Request.Work.EffectKey: string
   $.Request.Work.Name: string
   $.Request.Work.Node: string
   $.Request.Work.OpeningWaitPrefix: string
   $.Request.Work.PublicWaitId: string
+  $.Request.Work.TimeLimit: string (duration)
   $.Request.Work.WaitId: string
 state (schedule)
   $.ArmAuthority: string
@@ -335,6 +335,7 @@ job arguments (registered work)
   $.Node: string
   $.OpeningWaitPrefix: string
   $.PublicWaitId: string
+  $.TimeLimit: string (duration)
   $.WaitId: string
 job arguments (schedule occurrence)
   $.ArmGeneration: integer
@@ -380,13 +381,13 @@ start (workflow run)
   $.TriggerNode: string
 start (detached work)
   $.RunId: string
-  $.TimeLimit: string (duration)
   $.Work.Arguments: any
   $.Work.EffectKey: string
   $.Work.Name: string
   $.Work.Node: string
   $.Work.OpeningWaitPrefix: string
   $.Work.PublicWaitId: string
+  $.Work.TimeLimit: string (duration)
   $.Work.WaitId: string
 start (migration plan)
   $.Deadline: integer

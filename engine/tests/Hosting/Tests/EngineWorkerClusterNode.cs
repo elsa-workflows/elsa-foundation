@@ -230,10 +230,13 @@ internal static class EngineWorkerClusterNode
         Jobs(id, receiver, mode, call => Sequence("ordered", branches.Select(call).ToArray()));
 
     /// <summary>One request by <see cref="CallService"/> or <see cref="RequestServiceCall"/>, then one by Send HTTP Request.</summary>
-    internal static WorkflowExecutable ServiceCall(string id, string receiver, PersistenceMode mode, string activity = CallService.Type, bool detached = false) =>
+    internal static WorkflowExecutable ServiceCall(string id, string receiver, PersistenceMode mode, string activity = CallService.Type, bool detached = false,
+        TimeSpan? timeLimit = null, TimeSpan? totalLimit = null) =>
         Jobs(id, receiver, mode, _ => Node("service", activity, activity == CallService.Type
             ? [Literal("url", $"{receiver}/job/{id}/service", "String")]
-            : [Literal("url", $"{receiver}/job/{id}/service", "String"), Literal("detached", detached, "Boolean")]));
+            : [Literal("url", $"{receiver}/job/{id}/service", "String"), Literal("detached", detached, "Boolean"),
+                .. new[] { (Key: "timeLimit", Limit: timeLimit), (Key: "totalLimit", Limit: totalLimit) }.Where(input => input.Limit is not null)
+                    .Select(input => Literal(input.Key, input.Limit, "TimeSpan"))]));
 
     /// <summary>One message by Slack's Send Message, then one request by Send HTTP Request.</summary>
     internal static WorkflowExecutable Message(string id, string receiver, UncertainDelivery ifUncertain) =>
@@ -310,12 +313,21 @@ public sealed class RequestServiceCall : StatefulActivity<ActivityUnit, int, Ser
     [ActivityInput(Key = "detached")]
     public bool Detached { get; set; }
 
-    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context, ServiceAnswer? start) => new(Detached
-        ? Complete(ActivityUnit.Value).With(Effect.StartJob(ServiceCallHandler.Job, new(Url)))
-        : Suspend(0, Wait.ForJob(ServiceCallHandler.Job, new(Url))));
+    [ActivityInput(Key = "timeLimit")]
+    public TimeSpan? TimeLimit { get; set; }
+
+    [ActivityInput(Key = "totalLimit")]
+    public TimeSpan? TotalLimit { get; set; }
+
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context, ServiceAnswer? start)
+    {
+        if (Detached) return new(Complete(ActivityUnit.Value).With(Effect.StartJob(ServiceCallHandler.Job, new(Url), TimeLimit)));
+        var answer = Wait.ForJob(ServiceCallHandler.Job, new(Url), TimeLimit);
+        return new(TotalLimit is { } limit ? Suspend(0, answer, Wait.For(limit)) : Suspend(0, answer));
+    }
 
     protected override ValueTask<ActivityTransition> ResumeAsync(ActivityExecutionContext context, int state, ServiceAnswer? payload) =>
-        new(Complete(ActivityUnit.Value));
+        new(payload is null ? Fault("service.too-late", "The service did not answer in time.") : Complete(ActivityUnit.Value));
 }
 
 public sealed record ServiceCall(string Url);
