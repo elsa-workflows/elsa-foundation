@@ -8,6 +8,7 @@ using Elsa.Decisions.Persistence.Core;
 using Elsa.Decisions.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Elsa.Decisions.Design.Tests;
 
@@ -390,24 +391,53 @@ public sealed class DecisionLifecycleTests
     [Fact]
     public async Task Saved_cases_detect_regression_and_summary_replay_precedes_changed_cases()
     {
-        await using var fixture = await Fixture.Create();
-        var service = fixture.Service; var caller = fixture.Caller;
+        var startedAt = new DateTimeOffset(2034, 1, 2, 10, 0, 0, TimeSpan.Zero);
+        var clock = new FakeTimeProvider(startedAt);
+        await using var fixture = await Fixture.Create(clock: clock);
+        var service = fixture.Service;
+        var caller = fixture.Caller;
         var asset = await service.SaveAsync(caller, null, new("create", "Approval", Fixture.Xml));
-        var savedCase = await service.SaveCaseAsync(caller, asset.Id, null, new("case", "boundary", Fixture.Input("950"), "Success", Fixture.Expected("Automatic")));
-        var request = new TestDecisionRequest("test-1", asset.SourceHash, [new(savedCase.Id, savedCase.Revision)], asset.Revision);
+        var savedCase = await service.SaveCaseAsync(caller, asset.Id, null,
+            new("case", "boundary", Fixture.Input("950"), "Success", Fixture.Expected("Automatic")));
+        var request = new TestDecisionRequest(
+            "test-1", asset.SourceHash, [new(savedCase.Id, savedCase.Revision)], asset.Revision);
+        clock.AutoAdvanceAmount = TimeSpan.FromSeconds(2);
+
         var run = await service.TestAsync(caller, asset.Id, request);
-        Assert.True(run.Passed); Assert.True(run.HasDetailedPayload);
+
+        Assert.Equal(startedAt, run.EvaluatedAt);
+        Assert.Equal(startedAt.AddSeconds(2), run.CompletedAt);
+        Assert.True(run.Passed);
+        Assert.True(run.HasDetailedPayload);
+
         var history = await service.GetRunAsync(caller, new(asset.Id, run.Id));
-        Assert.False(history.HasDetailedPayload); Assert.Null(history.CaseInputs); Assert.Null(history.Comparisons[0].Expected); Assert.Null(history.Comparisons[0].Actual);
-        _ = await service.SaveCaseAsync(caller, asset.Id, savedCase.Id, new("case-edit", "changed", Fixture.Input("1100"), "Success", Fixture.Expected("Manager"), savedCase.Revision));
+        Assert.False(history.HasDetailedPayload);
+        Assert.Null(history.CaseInputs);
+        Assert.Null(history.Comparisons[0].Expected);
+        Assert.Null(history.Comparisons[0].Actual);
+
+        _ = await service.SaveCaseAsync(caller, asset.Id, savedCase.Id,
+            new("case-edit", "changed", Fixture.Input("1100"), "Success", Fixture.Expected("Manager"), savedCase.Revision));
+        clock.Advance(TimeSpan.FromDays(1));
+
         var replay = await service.TestAsync(caller, asset.Id, request);
-        Assert.Equal(run.Id, replay.Id); Assert.True(replay.Passed); Assert.False(replay.HasDetailedPayload);
-        var edited = await service.SaveAsync(caller, asset.Id, new("regress", "Approval", Fixture.Xml.Replace("1000", "900"), ExpectedRevision: asset.Revision));
+
+        Assert.Equal(run.Id, replay.Id);
+        Assert.Equal(run.EvaluatedAt, replay.EvaluatedAt);
+        Assert.Equal(run.CompletedAt, replay.CompletedAt);
+        Assert.True(replay.Passed);
+        Assert.False(replay.HasDetailedPayload);
+
+        var edited = await service.SaveAsync(caller, asset.Id,
+            new("regress", "Approval", Fixture.Xml.Replace("1000", "900"), ExpectedRevision: asset.Revision));
         var frozenCase = (await fixture.Reader.ListCasesAsync(caller.TenantId, asset.Id))[0];
-        _ = await service.SaveCaseAsync(caller, asset.Id, frozenCase.Id, new("restorecase", "boundary", Fixture.Input("950"), "Success", Fixture.Expected("Automatic"), frozenCase.Revision));
+        _ = await service.SaveCaseAsync(caller, asset.Id, frozenCase.Id,
+            new("restorecase", "boundary", Fixture.Input("950"), "Success", Fixture.Expected("Automatic"), frozenCase.Revision));
         var currentCase = (await fixture.Reader.ListCasesAsync(caller.TenantId, asset.Id))[0];
-        var failed = await service.TestAsync(caller, asset.Id, new("regression", edited.SourceHash, [new(currentCase.Id, currentCase.Revision)], edited.Revision));
-        Assert.False(failed.Passed); Assert.Equal("$.value", failed.Comparisons[0].FailurePath);
+        var failed = await service.TestAsync(caller, asset.Id,
+            new("regression", edited.SourceHash, [new(currentCase.Id, currentCase.Revision)], edited.Revision));
+        Assert.False(failed.Passed);
+        Assert.Equal("$.value", failed.Comparisons[0].FailurePath);
     }
 
     [Fact]
@@ -728,7 +758,10 @@ internal sealed class Fixture : IAsyncDisposable
     public IDecisionWriter Writer => _scope.ServiceProvider.GetRequiredService<IDecisionWriter>();
     public IDecisionAdministration Service => _scope.ServiceProvider.GetRequiredService<IDecisionAdministration>();
 
-    public static async Task<Fixture> Create(bool history = false, IDecisionEvaluator? evaluator = null)
+    public static async Task<Fixture> Create(
+        bool history = false,
+        IDecisionEvaluator? evaluator = null,
+        TimeProvider? clock = null)
     {
         var directory = Directory.CreateTempSubdirectory("elsa-decisions-").FullName;
         var factory = new TestFactory(Path.Combine(directory, "decisions.db"));
@@ -738,6 +771,8 @@ internal sealed class Fixture : IAsyncDisposable
         var services = new ServiceCollection();
         services.AddSingleton<IDbContextFactory<TestContext>>(factory);
         services.AddDecisionsEntityFrameworkCore<TestContext>();
+        if (clock is not null)
+            services.AddSingleton(clock);
         if (evaluator is not null)
             services.AddSingleton(evaluator);
         services.AddDecisions();

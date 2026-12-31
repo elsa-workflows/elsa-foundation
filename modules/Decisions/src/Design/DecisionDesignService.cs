@@ -8,9 +8,17 @@ using Elsa.Decisions.Persistence.Core;
 namespace Elsa.Decisions.Design;
 
 /// <summary>Applies resource-specific disclosure and lifecycle rules after the entry policy has granted access.</summary>
-internal sealed class DecisionDesignService(IDecisionReader reader, IDecisionWriter writer, IDecisionCompiler compiler,
-    IDecisionEvaluator evaluator, IDecisionAccessPolicy policy, DecisionDesignOptions options) : IDecisionOperations
+internal sealed class DecisionDesignService(
+    IDecisionReader reader,
+    IDecisionWriter writer,
+    IDecisionCompiler compiler,
+    IDecisionEvaluator evaluator,
+    IDecisionAccessPolicy policy,
+    DecisionDesignOptions options,
+    TimeProvider? timeProvider = null) : IDecisionOperations
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+
     private static readonly JsonSerializerOptions Json = new(Elsa.Serialization.Core.JsonBaseline.Options);
     private static readonly HashSet<string> Statuses = ["Success", "NoMatch", "InvalidInput", "Unsupported", "HitPolicyViolation", "Unavailable"];
 
@@ -235,7 +243,7 @@ internal sealed class DecisionDesignService(IDecisionReader reader, IDecisionWri
             return await ReceiptViewAsync(caller, prior, cancellationToken);
         }
 
-        var evaluatedAt = DateTimeOffset.UtcNow;
+        var evaluatedAt = _timeProvider.GetUtcNow();
         DecisionArtifact? artifact = null;
         DecisionAsset? draft = null;
         bool sensitive;
@@ -301,7 +309,7 @@ internal sealed class DecisionDesignService(IDecisionReader reader, IDecisionWri
 
         var runId = "run-" + Elsa.Serialization.Core.JsonHashInput.Hash(new[] { caller.TenantId, caller.SubjectId, request.OperationId });
         var transient = new DecisionTestReceipt(runId, id, caller.SubjectId, fingerprint, candidateId, request.CandidateHash, identities,
-            comparisons, comparisons.All(x => x.Passed), true, sensitive, evaluatedAt, DateTimeOffset.UtcNow)
+            comparisons, comparisons.All(x => x.Passed), true, sensitive, evaluatedAt, _timeProvider.GetUtcNow())
         {
             CaseInputs = frozenCases.ToDictionary(item => item.Id,
                 item => (IReadOnlyDictionary<string, DecisionValue>)new Dictionary<string, DecisionValue>(item.Inputs, StringComparer.Ordinal),
