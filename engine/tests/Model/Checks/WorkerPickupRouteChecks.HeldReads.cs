@@ -27,6 +27,7 @@ internal static partial class WorkerPickupRouteChecks
             using var first = new HeldRead();
             using var second = new HeldRead();
             var firstVisits = 0;
+            var givenBack = new ConcurrentDictionary<string, bool>();
             var nextRoute = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var errors = new ConcurrentQueue<Exception>();
             var pickup = RoutedJob.For(scope.Tenant, actor, RouteAsync);
@@ -97,6 +98,8 @@ internal static partial class WorkerPickupRouteChecks
             async ValueTask<bool> RouteAsync(RoutedJob dispatch, CancellationToken stop)
             {
                 var job = dispatch;
+                // The host starts a job with the save that creates it. Without a route it gives the job back, and the pickup finds it.
+                if (givenBack.TryAdd(job.Key, true)) return false;
                 HeldRead? hold = job.Key switch
                 {
                     "a" when Interlocked.Increment(ref firstVisits) == 1 => first,
