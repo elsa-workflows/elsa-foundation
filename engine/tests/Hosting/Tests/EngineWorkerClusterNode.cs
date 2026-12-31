@@ -9,6 +9,8 @@ using Elsa.Expressions.Core.Contracts;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
+using Elsa.Integrations.Connectors.Slack;
+using Elsa.Integrations.Sdk.Delivery;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Serialization.Core;
@@ -104,6 +106,8 @@ internal static class EngineWorkerClusterNode
         services.AddActivity<RequestServiceCall>();
         services.AddJob<ServiceCall, ServiceAnswer, ServiceCallHandler>(ServiceCallHandler.Job,
             new(error => error is HttpRequestException { StatusCode: HttpStatusCode.ServiceUnavailable }) { FirstDelay = TimeSpan.FromMilliseconds(200) });
+        services.AddSlackConnector();
+        services.AddHttpClient(Elsa.Activities.Http.Sending.HttpActivityConstants.HttpClientName).AddHttpMessageHandler(() => new SlackAtReceiver());
         // Each outgoing workflow request names the process that made it.
         services.ConfigureHttpClientDefaults(clients => clients.ConfigureHttpClient(client =>
             client.DefaultRequestHeaders.Add(NodeHeader, settings.Name)));
@@ -231,6 +235,12 @@ internal static class EngineWorkerClusterNode
             ? [Literal("url", $"{receiver}/job/{id}/service", "String")]
             : [Literal("url", $"{receiver}/job/{id}/service", "String"), Literal("detached", detached, "Boolean")]));
 
+    /// <summary>One message by Slack's Send Message, then one request by Send HTTP Request.</summary>
+    internal static WorkflowExecutable Message(string id, string receiver, UncertainDelivery ifUncertain) =>
+        Jobs(id, receiver, PersistenceMode.Balanced, _ => Node("message", "Slack.SendMessage",
+            [Literal("Channel", $"{receiver}/job/{id}/message", "String"), Literal("Text", "Hello", "String"), Literal("IfUncertain", ifUncertain.ToString(), "String")],
+            version: "2.1.0"));
+
     private static WorkflowExecutable Jobs(string id, string receiver, PersistenceMode mode, Func<Func<string, ExecutableNode>, ExecutableNode> work)
     {
         ExecutableNode Call(string branch) => SendHttp(branch, [Literal("Url", $"{receiver}/job/{id}/{branch}", "Uri"), Literal("Timeout", "00:00:45", "TimeSpan")]);
@@ -244,6 +254,20 @@ internal static class EngineWorkerClusterNode
     {
         public ValueTask<WorkflowExecutableStartDecision> EvaluateAsync(WorkflowExecutableStartPolicyContext context, CancellationToken cancellationToken) =>
             ValueTask.FromResult(WorkflowExecutableStartDecision.Allow());
+    }
+
+    /// <summary>Takes a message for Slack to the receiver of the test, at the address that the test gave as its channel.</summary>
+    private sealed class SlackAtReceiver : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri!.Host != "slack.com") return await base.SendAsync(request, cancellationToken);
+            var message = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            using var call = new HttpRequestMessage(HttpMethod.Get, message.GetProperty("channel").GetString());
+            foreach (var header in request.Headers) call.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            using var answer = await base.SendAsync(call, cancellationToken);
+            return new(answer.StatusCode) { Content = new StringContent("""{"ok":true,"channel":"C1","ts":"1.2"}""") };
+        }
     }
 
     private sealed class NoExpressions : IPortableExpressionEvaluator

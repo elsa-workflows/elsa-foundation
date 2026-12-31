@@ -2,6 +2,7 @@ using System.Net;
 using Elsa.Connections.Core;
 using Elsa.Integrations.Connectors.Microsoft365;
 using Elsa.Integrations.Connectors.Microsoft365.Activities;
+using Elsa.Integrations.Sdk.Delivery;
 using Elsa.Integrations.Sdk.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Elsa.Activities;
@@ -338,5 +339,41 @@ public sealed class Microsoft365ErrorTests
     {
         public ValueTask ApplyAsync(HttpRequestMessage request, ConnectionReference? connection,
             CancellationToken cancellationToken = default) => throw refusal;
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.GatewayTimeout, "", "Unknown")]
+    [InlineData(HttpStatusCode.Created, "not json", "Unknown")]
+    [InlineData(HttpStatusCode.BadRequest, "", null)]
+    public async Task A_teams_message_is_uncertain_unless_graph_refused_it(HttpStatusCode status, string content, string? outcome)
+    {
+        await using var harness = Microsoft365TestSupport.CreateHarness();
+        (harness.Http.ResponseStatus, harness.Http.ResponseContent) = (status, content);
+        var activity = Microsoft365TestSupport.Activity<PostTeamsChannelMessage>(harness, post =>
+            (post.TeamId, post.ChannelId, post.Content, post.IfUncertain) = ("team", "channel", "Hello", UncertainDelivery.ContinueAsUnknown));
+
+        var transition = await activity.RunAsync();
+
+        Assert.Equal(outcome, transition.Fault is null ? transition.Outcome : null);
+    }
+
+    [Theory]
+    [InlineData(UncertainDelivery.SendAgain, 2)]
+    [InlineData(UncertainDelivery.Fail, 1)]
+    public async Task An_unclear_503_repeats_a_message_only_when_the_author_allows_it(UncertainDelivery choice, int requests)
+    {
+        await using var harness = Microsoft365TestSupport.CreateHarness();
+        harness.Http.Enqueue(CannedHttpResponse.WithStatus(HttpStatusCode.ServiceUnavailable, ""));
+        harness.Http.Enqueue(CannedHttpResponse.WithStatus(HttpStatusCode.Accepted, ""));
+        var activity = Microsoft365TestSupport.Activity<SendMail>(harness, send =>
+        {
+            (send.To, send.Subject, send.Body, send.IfUncertain) = ("ada@example.com", "Hello", "World", choice);
+            send.Retry = new Microsoft365RetryOptions { DelayAsync = (_, _) => Task.CompletedTask };
+        });
+
+        var transition = await activity.RunAsync();
+
+        Assert.Equal(requests, harness.Http.Recorded.Count);
+        Assert.Equal(choice == UncertainDelivery.Fail ? "DeliveryUnknown" : null, transition.Fault?.Code);
     }
 }

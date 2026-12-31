@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities;
 using Elsa.Connections.Core;
+using Elsa.Integrations.Sdk.Delivery;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Integrations.Connectors.Slack;
@@ -17,6 +18,8 @@ internal sealed class SlackApiClient(
     SlackRetryOptions? retry = null)
 {
     private readonly SlackRetryOptions _retry = retry ?? SlackRetryOptions.Default;
+
+    public DeliveryTracker Delivery { get; } = new();
 
     public async Task<JsonElement> PostJsonAsync(
         string method,
@@ -146,7 +149,7 @@ internal sealed class SlackApiClient(
             if (applyConnection)
                 await applyBoundConnection(request, connection, cancellationToken).ConfigureAwait(false);
 
-            using var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            using var response = await Delivery.SendAsync(http, request, cancellationToken).ConfigureAwait(false);
             if ((int)response.StatusCode == 429)
             {
                 if (attempt >= attempts)
@@ -196,7 +199,7 @@ internal sealed class SlackApiClient(
         JsonElement root;
         try
         {
-            using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(payload) ? "{}" : payload);
+            using var document = JsonDocument.Parse(payload);
             root = document.RootElement.Clone();
         }
         catch (JsonException exception)
@@ -209,6 +212,9 @@ internal sealed class SlackApiClient(
                 Data = { ["parse"] = exception.Message }
             };
         }
+        if (root.ValueKind != JsonValueKind.Object)
+            throw new SlackApiException(SlackErrorCodes.InvalidResponse, "Slack returned a body that is not a JSON object.");
+
         if (root.TryGetProperty("warning", out var warning) && warning.ValueKind == JsonValueKind.String)
         {
             var text = warning.GetString();
@@ -216,8 +222,7 @@ internal sealed class SlackApiClient(
                 logger.LogWarning("Slack API warning: {Warning}", text);
         }
 
-        var ok = !root.TryGetProperty("ok", out var okElement) || okElement.ValueKind != JsonValueKind.False;
-        if (ok)
+        if (root.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True)
             return root;
 
         var error = root.TryGetProperty("error", out var errorElement) && errorElement.ValueKind == JsonValueKind.String
@@ -225,6 +230,10 @@ internal sealed class SlackApiClient(
             : SlackErrorCodes.InvalidResponse;
         if (string.IsNullOrWhiteSpace(error))
             error = SlackErrorCodes.InvalidResponse;
+
+        // Slack may have posted the message before one of these errors.
+        if (error is not (SlackErrorCodes.InternalError or SlackErrorCodes.FatalError or SlackErrorCodes.InvalidResponse))
+            Delivery.MarkRefused();
 
         if (IsConnectionUnavailable(error))
         {

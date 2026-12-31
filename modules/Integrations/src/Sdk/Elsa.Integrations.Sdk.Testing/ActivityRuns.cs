@@ -8,10 +8,11 @@ namespace Elsa.Integrations.Sdk.Testing;
 public static class ActivityRuns
 {
     /// <summary>Runs the activity once in a run of its own.</summary>
-    public static async Task<ActivityTransition> RunAsync(this IActivity activity, CancellationToken cancellationToken = default)
+    /// <param name="lostAttempts">How many earlier attempts of a background activity were lost.</param>
+    public static async Task<ActivityTransition> RunAsync(this IActivity activity, CancellationToken cancellationToken = default, int lostAttempts = 0)
     {
         ArgumentNullException.ThrowIfNull(activity);
-        return await activity.ExecuteAsync(new ActivityExecutionContext("run-1", "activity-1", "", 1, "effect-1", cancellationToken));
+        return await activity.ExecuteAsync(new ActivityExecutionContext("run-1", "activity-1", "", 1, "effect-1", cancellationToken) { LostAttempts = lostAttempts });
     }
 
     /// <summary>Runs the activity once and returns its result.</summary>

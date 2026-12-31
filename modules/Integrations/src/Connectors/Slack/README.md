@@ -45,17 +45,17 @@ A static bot token can instead use the foundation `http` `bearer` scheme. Slack'
 | Lookup User by Email | `users.lookupByEmail` | `users:read`, `users:read.email` | email | `{found, user}` — `users_not_found` is not a fault |
 | Upload File | `files.getUploadURLExternal`, POST bytes to `upload_url`, `files.completeUploadExternal` | `files:write` | channel (optional), filename, content (`byte[]`), title, initial comment, thread ts (optional) | file id(s) |
 
-**Send Message** and **Reply in Thread** run as background jobs. A crash later in the workflow doesn't post them
-again. A message can still appear twice when its host dies, stops or loses the database before the result is saved, because Slack
-documents no key that prevents it.
-
 Text, blocks, file bytes and the upload initial comment refuse secret bindings (`EchoedToOutput`).
 
 ## When an activity runs again
 
-An activity runs again when its host is lost before the result is saved. **Send Message**, **Reply in Thread** and **Upload File**
-can then post twice, because Slack documents no key that prevents it. **Update Message** and **Add Reaction** have
-the same result the second time.
+An activity runs again when its host is lost before the result is saved. Slack documents no key that prevents a second post.
+
+- **Send Message** and **Reply in Thread** run as background jobs, so a crash later in the workflow doesn't post them again. The
+  author chooses what happens after a crash during the post with [If uncertain](../../Sdk/Elsa.Integrations.Sdk/README.md#when-it-is-unclear-whether-a-message-was-sent).
+  Slack's `internal_error` and `fatal_error` count as uncertain, because Slack says that it may have posted the message.
+- **Upload File** can post twice.
+- **Update Message** and **Add Reaction** have the same result the second time.
 
 ## Errors
 
