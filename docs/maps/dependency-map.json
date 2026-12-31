@@ -24562,6 +24562,80 @@
       ]
     },
     {
+      "path": "modules/PacedCalls/src/Elsa.PacedCalls/Elsa.PacedCalls.csproj",
+      "name": "Elsa.PacedCalls",
+      "kind": "source",
+      "domain": "Elsa.PacedCalls",
+      "sub_domain": "(root)",
+      "role": "feature/implementation",
+      "declared_target_framework": null,
+      "packable": true,
+      "package_id": "Elsa.PacedCalls",
+      "line": "B",
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Persistence.Core",
+          "path": "foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.PacedCalls.Core",
+          "path": "modules/PacedCalls/src/Core/Elsa.PacedCalls.Core.csproj"
+        },
+        {
+          "type": "external",
+          "id": "CShells.Abstractions",
+          "version": "0.0.36"
+        },
+        {
+          "type": "external",
+          "id": "Elsa.Specifications.PackageManifest.Generator",
+          "version": "0.0.2"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Options",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Primitives",
+          "version": "10.0.12"
+        }
+      ]
+    },
+    {
       "path": "modules/PacedCalls/src/Persistence/EntityFrameworkCore/Elsa.PacedCalls.Persistence.EntityFrameworkCore.csproj",
       "name": "Elsa.PacedCalls.Persistence.EntityFrameworkCore",
       "kind": "source",
@@ -24691,6 +24765,60 @@
           "type": "internal",
           "id": "Elsa.PacedCalls.Core",
           "path": "modules/PacedCalls/src/Core/Elsa.PacedCalls.Core.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.NET.Test.Sdk",
+          "version": "18.0.0"
+        },
+        {
+          "type": "external",
+          "id": "coverlet.collector",
+          "version": "6.0.2"
+        },
+        {
+          "type": "external",
+          "id": "xunit",
+          "version": "2.9.3"
+        },
+        {
+          "type": "external",
+          "id": "xunit.runner.visualstudio",
+          "version": "3.1.5"
+        }
+      ]
+    },
+    {
+      "path": "modules/PacedCalls/tests/Elsa.PacedCalls/Tests/Elsa.PacedCalls.Tests.csproj",
+      "name": "Elsa.PacedCalls.Tests",
+      "kind": "test",
+      "domain": "Elsa.PacedCalls",
+      "sub_domain": "Tests",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Testing",
+          "path": "modules/Activities/src/Testing/Elsa.Activities.Testing.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.PacedCalls",
+          "path": "modules/PacedCalls/src/Elsa.PacedCalls/Elsa.PacedCalls.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.PacedCalls.Persistence.EntityFrameworkCore",
+          "path": "modules/PacedCalls/src/Persistence/EntityFrameworkCore/Elsa.PacedCalls.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.EntityFrameworkCore.Sqlite",
+          "version": "10.0.10"
         },
         {
           "type": "external",
@@ -29798,6 +29926,11 @@
           "type": "internal",
           "id": "Elsa.PacedCalls.Core",
           "path": "modules/PacedCalls/src/Core/Elsa.PacedCalls.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.PacedCalls",
+          "path": "modules/PacedCalls/src/Elsa.PacedCalls/Elsa.PacedCalls.csproj"
         },
         {
           "type": "internal",

@@ -6,9 +6,9 @@ This is a point-in-time report from direct repo facts. It is not a constitution 
 
 ## Summary
 
-- Source projects: 214
-- Test projects: 188
-- Discovered CShells feature classes: 134
+- Source projects: 215
+- Test projects: 189
+- Discovered CShells feature classes: 135
 - Specs: 10
 - Direct package IDs with multiple versions: 0
 
