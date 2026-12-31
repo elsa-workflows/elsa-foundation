@@ -9,7 +9,7 @@ using Elsa.AI.Core.Turns;
 namespace Elsa.AI.GitHubCopilot;
 
 /// <summary>The text sent to Copilot for one turn or one step.</summary>
-internal sealed class GitHubCopilotPrompts(bool includeSensitiveContextContent)
+internal sealed class GitHubCopilotPrompts(AssistantGitHubCopilotOptions options)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(Elsa.Serialization.Core.JsonBaseline.Options)
     {
@@ -124,5 +124,5 @@ internal sealed class GitHubCopilotPrompts(bool includeSensitiveContextContent)
     }
 
     private bool CanIncludeContent(AssistantContextAttachment attachment)
-        => AssistantProviderPrimitives.CanIncludeContent(attachment, includeSensitiveContextContent);
+        => AssistantProviderPrimitives.CanIncludeContent(attachment, options.IncludeSensitiveContextContent);
 }

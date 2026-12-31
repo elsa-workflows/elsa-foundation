@@ -25,7 +25,7 @@ internal sealed class AssistantGitHubCopilotProvider(
     public const string ConversationResetCode = "assistant.provider.github_copilot.conversation_reset";
 
     private readonly GitHubCopilotErrors _errors = new(options.Value);
-    private readonly GitHubCopilotPrompts _prompts = new(options.Value.IncludeSensitiveContextContent);
+    private readonly GitHubCopilotPrompts _prompts = new(options.Value);
 
     public string ProviderId => Id;
 
@@ -334,6 +334,4 @@ internal sealed class AssistantGitHubCopilotProvider(
 
         return metadata;
     }
-
-
 }

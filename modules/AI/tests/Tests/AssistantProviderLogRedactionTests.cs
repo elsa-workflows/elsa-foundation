@@ -300,7 +300,6 @@ public sealed class AssistantProviderLogRedactionTests : IDisposable
             yield break;
         }
 
-
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

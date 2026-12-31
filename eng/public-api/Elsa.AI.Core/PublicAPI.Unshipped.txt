@@ -660,17 +660,6 @@ Elsa.AI.Core.Providers.AssistantProviderDiagnostics.SupportedOperations.init -> 
 Elsa.AI.Core.Providers.AssistantProviderKind
 Elsa.AI.Core.Providers.AssistantProviderKind.AssistantHarnessProvider = 1 -> Elsa.AI.Core.Providers.AssistantProviderKind
 Elsa.AI.Core.Providers.AssistantProviderKind.ProviderSdkBinding = 0 -> Elsa.AI.Core.Providers.AssistantProviderKind
-Elsa.AI.Core.Providers.AssistantProviderMessage
-Elsa.AI.Core.Providers.AssistantProviderMessage.<Clone>$() -> Elsa.AI.Core.Providers.AssistantProviderMessage!
-Elsa.AI.Core.Providers.AssistantProviderMessage.AssistantProviderMessage(string! SessionId, string! Content, System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Context.AssistantContextAttachment!>! Context) -> void
-Elsa.AI.Core.Providers.AssistantProviderMessage.Content.get -> string!
-Elsa.AI.Core.Providers.AssistantProviderMessage.Content.init -> void
-Elsa.AI.Core.Providers.AssistantProviderMessage.Context.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Context.AssistantContextAttachment!>!
-Elsa.AI.Core.Providers.AssistantProviderMessage.Context.init -> void
-Elsa.AI.Core.Providers.AssistantProviderMessage.Deconstruct(out string! SessionId, out string! Content, out System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Context.AssistantContextAttachment!>! Context) -> void
-Elsa.AI.Core.Providers.AssistantProviderMessage.Equals(Elsa.AI.Core.Providers.AssistantProviderMessage? other) -> bool
-Elsa.AI.Core.Providers.AssistantProviderMessage.SessionId.get -> string!
-Elsa.AI.Core.Providers.AssistantProviderMessage.SessionId.init -> void
 Elsa.AI.Core.Providers.AssistantProviderNotice
 Elsa.AI.Core.Providers.AssistantProviderNotice.<Clone>$() -> Elsa.AI.Core.Providers.AssistantProviderNotice!
 Elsa.AI.Core.Providers.AssistantProviderNotice.AssistantProviderNotice(string! Code, string! Label) -> void
@@ -1717,9 +1706,6 @@ override Elsa.AI.Core.Providers.AssistantHarnessTurnRequest.ToString() -> string
 override Elsa.AI.Core.Providers.AssistantProviderDiagnostics.Equals(object? obj) -> bool
 override Elsa.AI.Core.Providers.AssistantProviderDiagnostics.GetHashCode() -> int
 override Elsa.AI.Core.Providers.AssistantProviderDiagnostics.ToString() -> string!
-override Elsa.AI.Core.Providers.AssistantProviderMessage.Equals(object? obj) -> bool
-override Elsa.AI.Core.Providers.AssistantProviderMessage.GetHashCode() -> int
-override Elsa.AI.Core.Providers.AssistantProviderMessage.ToString() -> string!
 override Elsa.AI.Core.Providers.AssistantProviderNotice.Equals(object? obj) -> bool
 override Elsa.AI.Core.Providers.AssistantProviderNotice.GetHashCode() -> int
 override Elsa.AI.Core.Providers.AssistantProviderNotice.ToString() -> string!
@@ -1916,8 +1902,6 @@ static Elsa.AI.Core.Providers.AssistantHarnessTurnRequest.operator ==(Elsa.AI.Co
 static Elsa.AI.Core.Providers.AssistantLogRedaction.Redact(string? message, System.Collections.Generic.IEnumerable<string?>! secrets, string! fallback) -> string!
 static Elsa.AI.Core.Providers.AssistantProviderDiagnostics.operator !=(Elsa.AI.Core.Providers.AssistantProviderDiagnostics? left, Elsa.AI.Core.Providers.AssistantProviderDiagnostics? right) -> bool
 static Elsa.AI.Core.Providers.AssistantProviderDiagnostics.operator ==(Elsa.AI.Core.Providers.AssistantProviderDiagnostics? left, Elsa.AI.Core.Providers.AssistantProviderDiagnostics? right) -> bool
-static Elsa.AI.Core.Providers.AssistantProviderMessage.operator !=(Elsa.AI.Core.Providers.AssistantProviderMessage? left, Elsa.AI.Core.Providers.AssistantProviderMessage? right) -> bool
-static Elsa.AI.Core.Providers.AssistantProviderMessage.operator ==(Elsa.AI.Core.Providers.AssistantProviderMessage? left, Elsa.AI.Core.Providers.AssistantProviderMessage? right) -> bool
 static Elsa.AI.Core.Providers.AssistantProviderNotice.operator !=(Elsa.AI.Core.Providers.AssistantProviderNotice? left, Elsa.AI.Core.Providers.AssistantProviderNotice? right) -> bool
 static Elsa.AI.Core.Providers.AssistantProviderNotice.operator ==(Elsa.AI.Core.Providers.AssistantProviderNotice? left, Elsa.AI.Core.Providers.AssistantProviderNotice? right) -> bool
 static Elsa.AI.Core.Providers.AssistantProviderPrimitives.CanIncludeContent(Elsa.AI.Core.Context.AssistantContextAttachment! attachment, bool includeSensitiveContextContent) -> bool
