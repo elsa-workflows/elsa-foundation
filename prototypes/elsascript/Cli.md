@@ -1,12 +1,12 @@
 # Run an ElsaScript file
 
-Use the extracted 0.13 innovation kit with the .NET 10 SDK. On macOS, **Try CLI.command** installs a private copy under `~/Library/Application Support/ElsaScript Innovation/0.13`, copies the examples once, lists the manufacturer's requirements and opens a shell in **Samples/Standalone**. Reopening it keeps your edits and runs. The tool is on PATH in that shell only. If you used the launcher, run `cd ..` for the older examples below and skip the installation block.
+Use the extracted 0.14 innovation kit with the .NET 10 SDK. On macOS, **Try CLI.command** installs a private copy under `~/Library/Application Support/ElsaScript Innovation/0.14`, copies the examples once, lists the manufacturer's requirements and opens a shell in **Samples/Standalone**. Reopening it keeps your edits and runs. The tool is on PATH in that shell only. If you used the launcher, run `cd ..` for the older examples below and skip the installation block.
 
 For a manual install, open a shell at the root of the extracted kit. The commands below use a POSIX shell and a private tool directory. The supplied configuration clears other feeds.
 
 ```sh
 export ELSA_FEED="$PWD/packages"
-dotnet tool install ElsaScript.Cli --version 0.13.0-innovation \
+dotnet tool install ElsaScript.Cli --version 0.14.0-innovation \
   --tool-path "$PWD/bin" --configfile "$PWD/offline.config" --add-source "$ELSA_FEED"
 export PATH="$PWD/bin:$PATH"
 cd CliSamples

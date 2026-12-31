@@ -177,6 +177,7 @@ public static class LocalElsa
         var store = services.GetRequiredService<IWorkflowExecutableStore>();
         if (run.Length != 64 || !run.All(char.IsAsciiHexDigit)) throw new ArgumentException("Expected a run ID.");
         var actor = new ActorRef(run);
+        var inboxView = services.GetService<LocalTaskInbox>()?.View ?? "mine";
         while (true)
         {
             if (operation != "show") await Task.Delay(150, token);
@@ -200,7 +201,7 @@ public static class LocalElsa
             string? cursor = null;
             do
             {
-                var inbox = await tasks.ListAsync("mine", 100, cursor, cancellationToken: token);
+                var inbox = await tasks.ListAsync(inboxView, 100, cursor, cancellationToken: token);
                 open.AddRange(inbox.Items.Where(t => t.WorkflowExecutionId == run && t.Status == UserTaskStatus.Open));
                 cursor = inbox.Next;
             } while (cursor != null);

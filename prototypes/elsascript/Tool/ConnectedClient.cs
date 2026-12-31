@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace ElsaScript.Cli;
 
 // A connected command never constructs Project, restores packages or opens a local execution store.
-internal sealed class ConnectedClient(HttpClient client, Command command, Output output, string target)
+internal sealed partial class ConnectedClient(HttpClient client, Command command, Output output, string target)
 {
     private sealed record Connection(string Url, string TokenEnvironment);
 
@@ -59,15 +59,21 @@ internal sealed class ConnectedClient(HttpClient client, Command command, Output
 
     private async Task<int> RunAsync(CancellationToken token)
     {
+        if (command.Name is "preview" or "pull" or "proposal" or "publish" or "audit" ||
+            command.Name == "run" && command.Has("--draft"))
+            return await AuthorAsync(token);
         if (command.Name == "catalog")
         {
             var catalog = await SendAsync("catalog", null, token);
             var lines = new List<string> { $"{target} · {catalog.GetProperty("subject")}", "Exports" };
+            if (catalog.TryGetProperty("drafts", out var enabled))
+                lines.Insert(1, $"Draft host: {(enabled.GetBoolean() ? "enabled" : "disabled")}");
             foreach (var export in catalog.GetProperty("exports").EnumerateArray())
                 lines.Add($"  {export.GetProperty("module")}.{export.GetProperty("name")}{Signature(export)}  [{export.GetProperty("kind")}]");
             lines.Add("Published workflows");
             foreach (var workflow in catalog.GetProperty("workflows").EnumerateArray())
                 lines.Add($"  {workflow.GetProperty("id")}{Signature(workflow)}  v{workflow.GetProperty("version")}" +
+                    (workflow.TryGetProperty("ownership", out var owner) ? $"  [{owner}]" : "") +
                     (workflow.GetProperty("canStart").GetBoolean() ? "" : "  (reference only)"));
             output.Print(catalog, string.Join('\n', lines));
             return 0;
@@ -104,7 +110,8 @@ internal sealed class ConnectedClient(HttpClient client, Command command, Output
         var id = command.Target!;
         if (id.Length is < 8 or > 64 || !id.All(char.IsAsciiHexDigit))
             throw new ArgumentException("Use a full run ID or at least eight hexadecimal characters.");
-        var path = $"runs/{id}";
+        var prefix = command.Has("--draft") ? "drafts/runs/" : "runs/";
+        var path = prefix + id;
         if (command.Name == "cancel")
         {
             var receipt = await SendAsync(path + "/cancel", new { }, token);
@@ -121,7 +128,7 @@ internal sealed class ConnectedClient(HttpClient client, Command command, Output
                 if (tasks.GetArrayLength() != 1) throw new ArgumentException(tasks.GetArrayLength() == 0
                     ? "No open approval for this run." : "Select one open task with --task ID.");
                 task = tasks[0].GetProperty("id").GetString();
-                path = $"runs/{view.GetProperty("run")}";
+                path = prefix + view.GetProperty("run").GetString();
             }
             var receipt = await SendAsync(path + "/decision", new { task, approve = command.Name == "approve" }, token);
             output.Print(receipt, $"{(command.Name == "approve" ? "Approved" : "Rejected")} task {task} · run {receipt.GetProperty("run")}");
@@ -139,8 +146,8 @@ internal sealed class ConnectedClient(HttpClient client, Command command, Output
             }
             if (command.Name != "wait" || view.GetProperty("status").GetString() != "Running" ||
                 view.GetProperty("tasks").GetArrayLength() != 0)
-                return output.Report(command.Name, view, target);
-            path = $"runs/{view.GetProperty("run")}";
+                return output.Report(command.Name, view, target + (command.Has("--draft") ? " --draft" : ""));
+            path = prefix + view.GetProperty("run").GetString();
             await Task.Delay(500, token);
         }
     }
@@ -161,7 +168,7 @@ internal sealed class ConnectedClient(HttpClient client, Command command, Output
             await client.PostAsJsonAsync(path, body, token);
         if (response.StatusCode == HttpStatusCode.Unauthorized) throw new UnauthorizedAccessException("Authentication failed. Check the target token.");
         if (response.StatusCode == HttpStatusCode.Forbidden) throw new UnauthorizedAccessException($"Not authorized for {command.Name} on {target}.");
-        if (response.StatusCode == HttpStatusCode.NotFound && body == null && path.StartsWith("runs/", StringComparison.Ordinal))
+        if (response.StatusCode == HttpStatusCode.NotFound && body == null && (path.StartsWith("runs/", StringComparison.Ordinal) || path.StartsWith("drafts/runs/", StringComparison.Ordinal)))
             throw new NotVisible();
         if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
         {

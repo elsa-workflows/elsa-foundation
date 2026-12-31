@@ -1,12 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
-    <Version>0.13.0-innovation</Version>
+    <Version>0.14.0-innovation</Version>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <Description>Connected ElsaScript endpoints for a dedicated SQLite host.</Description>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="ElsaScript.Hosting.Sqlite" Version="0.12.0-innovation" />
+    <PackageReference Include="ElsaScript.Hosting.Sqlite" Version="0.14.0-innovation" />
   </ItemGroup>
 </Project>

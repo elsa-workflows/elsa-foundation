@@ -5,12 +5,21 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ElsaScript.Hosting.Sqlite;
 
+/// <summary>Hosts with a dedicated read policy may opt into the authorized multi-assignee inbox.</summary>
+public sealed record LocalTaskInbox(string View);
+
 public static class LocalApproval
 {
     /// <summary>Explicit opt-in to a single trusted manager on this machine. Never use as application authentication.</summary>
     public static IServiceCollection AddLocalManagerApproval(this IServiceCollection services)
     {
         services.AddScoped<IUserTaskAccess, LocalManager>();
+        return services.AddApprovalRoute();
+    }
+
+    /// <summary>The application must supply its own IUserTaskAccess.</summary>
+    public static IServiceCollection AddApprovalRoute(this IServiceCollection services)
+    {
         services.AddSingleton(new Route(new("HumanTasks", "requestApproval", "2.0.1",
             new(Shape.Record(new() { ["action"] = new("String") }),
                 Shape.Record(new() { ["title"] = new("String"), ["assignee"] = new("String") })),

@@ -4,9 +4,9 @@
     "net10.0": {
       "ElsaScript.Studio.Local": {
         "type": "Direct",
-        "requested": "[0.12.0-innovation, )",
-        "resolved": "0.12.0-innovation",
-        "contentHash": "uC/rF0VRgnio3u0Thgn8eAqtQlpupomMmILVKUGjYL/2KI11mmF9wtKqvaJKYoZRznzFOvOOpVbrlJk7vtPtKA==",
+        "requested": "[0.14.0-innovation, )",
+        "resolved": "0.14.0-innovation",
+        "contentHash": "dY0x6Nh9E8kDX4L7BEsnHKsPFr5KKBYwYQP3b5UDKk3DysPDg43kvn06R4wnNsxnIjMIjPe2eYhb98VR8IZQWw==",
         "dependencies": {
           "Acornima": "1.6.1",
           "CShells": "0.0.36",
@@ -16,7 +16,7 @@
           "Cronos": "0.13.0",
           "DistributedLock.FileSystem": "1.0.3",
           "Elsa.Studio.Hosting.Themes": "1.0.0-innovation",
-          "ElsaScript.Hosting.Sqlite": "0.12.0-innovation",
+          "ElsaScript.Hosting.Sqlite": "0.14.0-innovation",
           "Jint": "4.9.1",
           "Microsoft.Bcl.Cryptography": "10.0.16",
           "Microsoft.Data.SqlClient": "7.0.2",
@@ -766,8 +766,8 @@
       },
       "ElsaScript.Hosting.Sqlite": {
         "type": "Transitive",
-        "resolved": "0.12.0-innovation",
-        "contentHash": "yFoCZEpt+dUAerjx0K8CtMqBJvJlEu7ERQ3YvMgPHSJN1wUVO+cu7aI+yGL/iITjr+Pq0Qft8csfzu4RwrqVTA==",
+        "resolved": "0.14.0-innovation",
+        "contentHash": "6fj6Dxdd7foMsVRyXo13WKznNdwJ8bAXpxQlRynvE1XN6avqqv6pAYKDWwUFNe7n9ciwoXfnWC27ABNc2B49YQ==",
         "dependencies": {
           "Acornima": "1.6.1",
           "CShells": "0.0.36",

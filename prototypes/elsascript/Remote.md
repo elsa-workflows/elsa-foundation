@@ -1,6 +1,8 @@
-# Connected execution · ElsaScript 0.13
+# Connected execution · ElsaScript 0.14
 
 Run a published workflow from a terminal, close the client and return later from another machine. The application owns the runtime, credentials for its integrations, packages, feature settings and publications. Clients need the CLI, a target URL and an access token.
+
+See [remote authoring](Authoring.md) for retrieval, preview, draft runs and publication.
 
 ## Try the manufacturer
 
@@ -19,7 +21,7 @@ The test uses disposable server and client directories, a local forwarding proxy
 The following example uses a POSIX shell and a local development server. Run from the extracted kit root. For a deployed application use its HTTPS URL and your own credential provider.
 
 ```sh
-dotnet tool install ElsaScript.Cli --version 0.13.0-innovation \
+dotnet tool install ElsaScript.Cli --version 0.14.0-innovation \
   --tool-path "$PWD/bin" --configfile "$PWD/offline.config" --add-source "$PWD/packages"
 export PATH="$PWD/bin:$PATH"
 
@@ -74,8 +76,8 @@ The [request journal](Remote/StartJournal.cs) stores a fingerprint, selected art
 
 ## Host integration and limits
 
-The [optional adapter](Remote/ConnectedEndpoints.cs) uses a dedicated single-owner SQLite shell and the existing Elsa dispatcher, registry, compilation, user task and inspection services. The [manufacturer application](RemotePlant/Program.cs) installs its own packages, activates the two native features and publishes the C# policy and order workflow on startup. It supplies the public configuration, an explicit allowlist of startable workflows and authentication. No endpoint accepts package installation, deployment or execution of an unpublished script. The profile uses a single tenant and manager inbox. Read permission covers the entire shell, including source and history.
+The [optional adapter](Remote/ConnectedEndpoints.cs) uses a dedicated single-owner SQLite shell and the existing Elsa dispatcher, registry, compilation, user task and inspection services. The [manufacturer](RemotePlant/Program.cs) owns the C# policy and seeds the order workflow. In application-managed mode it republishes its bundled version on startup. In server-managed mode it preserves later remote publications. It supplies explicit allowed definitions and authentication. The ordinary Studio loopback server stays local.
 
-The adapter expects an authenticated principal with a stable unique name identifier and **elsascript** claims. All operations require **read**. Additional permissions are **check**, **start**, **decide** and **cancel**. The assigned user must also match the decision maker. The demo has operator and manager credentials for a simulated plant. Replace the sample credential handler with your application's authentication and identity mapping before any deployment. Use TLS outside loopback. The standalone Studio loopback server is separate and stays local.
+The adapter expects an authenticated principal with a stable unique name identifier and **elsascript** claims. All operations require **read**. Additional execution permissions are **check**, **start**, **decide** and **cancel**. The assigned user must also match the decision maker. The demo has operator and manager credentials for a simulated plant. The [authoring guide](Authoring.md) covers the optional author, publisher and finance credentials. Replace the sample credential handler with your application's authentication and identity mapping before any deployment. Use TLS outside loopback.
 
 The included packages are unsigned development builds. This proof targets a single machine with separate processes. Testing a deployed identity provider, HTTPS infrastructure, multiple tenants and distributed failover is outside this milestone.

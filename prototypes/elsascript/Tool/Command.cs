@@ -6,10 +6,16 @@ namespace ElsaScript.Cli;
 internal sealed record Command(string Name, string? Target, Dictionary<string,string> Options)
 {
     internal const string Usage = """
-        ElsaScript 0.13 · innovation tool
+        ElsaScript 0.14 · innovation tool
         Connected commands
           elsascript connect URL --name NAME [--token-env VARIABLE] [--replace]
           elsascript catalog --target NAME
+          elsascript pull DEFINITION --target NAME [--output FILE.elsa]
+          elsascript preview FILE.elsa --target NAME [--entry NAME]
+          elsascript proposal ID | audit --target NAME
+          elsascript run --draft (--proposal ID | FILE.elsa) --target NAME [--input JSON|@FILE]
+          elsascript publish (--proposal ID | FILE.elsa --preview ID) --target NAME
+          Use --draft with status, inspect, logs, wait, approve, reject or cancel for a draft run.
           elsascript check FILE.elsa --target NAME [--entry NAME]  Sends source for validation only
           elsascript run DEFINITION --target NAME [--input JSON|@FILE] [--key KEY]
           elsascript status|inspect|logs|wait|cancel RUN --target NAME
@@ -51,7 +57,7 @@ internal sealed record Command(string Name, string? Target, Dictionary<string,st
             if (!word.StartsWith('-')) { words.Add(word); continue; }
             var value = "";
             if (word is "--project" or "--entry" or "--input" or "--task" or "--source" or "--file" or "--output"
-                or "--target" or "--name" or "--token-env" or "--key")
+                or "--target" or "--name" or "--token-env" or "--key" or "--proposal" or "--preview")
             {
                 if (++i == args.Length || args[i].StartsWith("--", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(args[i]))
                     throw new ArgumentException($"Missing value for {word}.");
@@ -62,7 +68,9 @@ internal sealed record Command(string Name, string? Target, Dictionary<string,st
         if (words.Count == 0) words.Add("help");
         if (words[0].EndsWith(".elsa", StringComparison.Ordinal)) words.Insert(0, "run");
         var name = words[0];
-        var target = name is "connect" or "init" or "requirements" or "run" or "check" or "approve" or "reject" or "cancel" or "status" or "logs" or "wait" or "inspect";
+        var selection = options.ContainsKey("--proposal");
+        var target = name is "pull" or "preview" or "proposal" or "publish" or "connect" or "init" or "requirements" or "run" or "check" or "approve" or "reject" or "cancel" or "status" or "logs" or "wait" or "inspect";
+        if (selection && name is "publish" or "run") target = false;
         var optionalFile = name is "restore" or "forget" or "studio";
         if (words.Count != (target ? 2 : 1) && !(optionalFile && words.Count == 2)) throw new ArgumentException("Expected a single command and its required argument. See --help.");
         if (name == "connect" || options.ContainsKey("--target"))
@@ -70,10 +78,19 @@ internal sealed record Command(string Name, string? Target, Dictionary<string,st
             string[] remote = name switch
             {
                 "connect" => ["--name", "--token-env", "--replace"],
-                "run" when !words[1].EndsWith(".elsa", StringComparison.OrdinalIgnoreCase) => ["--target", "--input", "--key"],
+                "pull" => ["--target", "--output"],
+                "preview" => ["--target", "--entry"],
+                "proposal" or "audit" => ["--target"],
+                "publish" when selection => ["--target", "--proposal"],
+                "publish" when options.ContainsKey("--preview") => ["--target", "--preview"],
+                "run" when options.ContainsKey("--draft") && selection => ["--target", "--proposal", "--input", "--draft"],
+                "run" when options.ContainsKey("--draft") && !selection && words[1].EndsWith(".elsa", StringComparison.OrdinalIgnoreCase)
+                    => ["--target", "--draft", "--input", "--entry"],
+                "run" when !selection && !words[1].EndsWith(".elsa", StringComparison.OrdinalIgnoreCase) => ["--target", "--input", "--key"],
                 "check" => ["--target", "--entry"],
-                "approve" or "reject" => ["--target", "--task"],
-                "catalog" or "cancel" or "status" or "inspect" or "logs" or "wait" => ["--target"],
+                "approve" or "reject" => ["--target", "--task", "--draft"],
+                "catalog" => ["--target"],
+                "cancel" or "status" or "inspect" or "logs" or "wait" => ["--target", "--draft"],
                 _ => throw new ArgumentException("Connected execution requires a published definition. See --help.")
             };
             foreach (var key in options.Keys)

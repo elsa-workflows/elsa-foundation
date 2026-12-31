@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
-    <Version>0.12.0-innovation</Version>
+    <Version>0.14.0-innovation</Version>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Remote/ReviewedScript.cs" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Using Include="Microsoft.AspNetCore.Builder" />
     <Using Include="Microsoft.AspNetCore.Hosting" />

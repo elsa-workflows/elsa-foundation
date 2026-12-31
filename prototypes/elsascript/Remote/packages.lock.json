@@ -4,9 +4,9 @@
     "net10.0": {
       "ElsaScript.Hosting.Sqlite": {
         "type": "Direct",
-        "requested": "[0.12.0-innovation, )",
-        "resolved": "0.12.0-innovation",
-        "contentHash": "yFoCZEpt+dUAerjx0K8CtMqBJvJlEu7ERQ3YvMgPHSJN1wUVO+cu7aI+yGL/iITjr+Pq0Qft8csfzu4RwrqVTA==",
+        "requested": "[0.14.0-innovation, )",
+        "resolved": "0.14.0-innovation",
+        "contentHash": "6fj6Dxdd7foMsVRyXo13WKznNdwJ8bAXpxQlRynvE1XN6avqqv6pAYKDWwUFNe7n9ciwoXfnWC27ABNc2B49YQ==",
         "dependencies": {
           "Acornima": "1.6.1",
           "CShells": "0.0.36",

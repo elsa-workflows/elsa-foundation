@@ -39,13 +39,8 @@ internal static class Connected
         {
             var script = CheckPreview(scripts, req.Source, req.Entry, req.Artifact, req.Name);
             var bundle = await scripts.ExportDraftAsync(script, token);
-            return await LocalElsa.InScope(drafts, async services =>
-            {
-                var isolated = services.GetRequiredService<ScriptDirectory>();
-                await isolated.LoadWorkflowsAsync(token);
-                var run = await isolated.StartDraftAsync(bundle, req.Inputs, token);
-                return new { run };
-            });
+            var run = await ReviewedScript.StartAsync(drafts, bundle, req.Inputs, token);
+            return new { run };
         }));
 
         api.MapPost("/language", (ToolRequest req, CancellationToken token) => Author(token, scripts =>
@@ -59,15 +54,8 @@ internal static class Connected
         PublishedScript CheckPreview(ScriptDirectory scripts, string source, string entry, string? artifact, string? name)
         {
             validateHost?.Invoke(source);
-            PublishedScript script;
-            try
-            {
-                script = localId == null || name == null ? scripts.Compile(source, entry) :
-                    scripts.CompileLocal(source, entry, localId(name, entry));
-            }
-            catch (ScriptError) when (artifact != null) { throw new PreviewChanged(); }
-            if (script.ArtifactId != artifact) throw new PreviewChanged();
-            return script;
+            return ReviewedScript.Check(scripts, source, entry,
+                localId == null || name == null ? null : localId(name, entry), artifact, () => new PreviewChanged());
         }
 
         PublishedScript Checked(ScriptDirectory scripts, RunRequest req)

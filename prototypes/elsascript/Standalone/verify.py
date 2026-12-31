@@ -22,7 +22,7 @@ def proof(feed, destination, work):
     env.pop("ELSASCRIPT_SOURCE", None)
     config = work / "NuGet.Config"
     config.write_text("<configuration><packageSources><clear /></packageSources></configuration>")
-    subprocess.run(["dotnet", "tool", "install", "ElsaScript.Cli", "--version", "0.13.0-innovation",
+    subprocess.run(["dotnet", "tool", "install", "ElsaScript.Cli", "--version", "0.14.0-innovation",
                     "--tool-path", work / "tools", "--configfile", config, "--add-source", feed],
                    env=env, cwd=work, check=True, timeout=160)
     cli = work / "tools" / ("elsascript.exe" if os.name == "nt" else "elsascript")
