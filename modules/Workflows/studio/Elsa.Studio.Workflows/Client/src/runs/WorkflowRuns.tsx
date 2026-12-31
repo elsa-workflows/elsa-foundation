@@ -75,7 +75,11 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
   });
   useEffect(() => {
     if (!retried.size) return;
-    const timer = setTimeout(async () => { await list.onRefresh(); setRetried(new Set()); }, retrySettles);
+    const timer = setTimeout(async () => {
+      await list.onRefresh();
+      // A later retry waits for its own refresh.
+      setRetried(current => current === retried ? new Set() : current);
+    }, retrySettles);
     return () => clearTimeout(timer);
   }, [retried]);
   const runs = list.items.filter(run => !deleted.has(run.id));
@@ -133,9 +137,9 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
       .map(run => ({ name: labelOf(run), reason: describeMissingRetry(statuses.get(run.id)) ?? `Not sent. ${failure}` }));
     const requested = targets.filter(run => statuses.get(run.id) === "Requested").map(run => run.id);
     setSelected(current => new Set([...current].filter(id => !requested.includes(id))));
-    setRetried(new Set(requested));
+    setRetried(current => new Set([...current, ...requested]));
     setResult({
-      done: requested.length ? `Retry requested for ${countRuns(requested.length)}. A run that fails again shows "Retry needed" again.` : undefined,
+      done: requested.length ? `Retry requested for ${countRuns(requested.length)}. Refresh the list to see how it went.` : undefined,
       failed: [...statuses.values()].includes("Unknown") ? "could not be confirmed as retried" : "could not be retried", failures
     });
     setRetrying(false);

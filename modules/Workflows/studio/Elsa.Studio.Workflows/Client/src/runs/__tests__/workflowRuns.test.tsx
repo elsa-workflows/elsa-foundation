@@ -182,7 +182,7 @@ describe("Runs", () => {
 
     button("Retry failed activities (2 of 3 runs)").click();
 
-    await settled('Retry requested for 1 run. A run that fails again shows "Retry needed" again. 1 run could not be retried.');
+    await settled('Retry requested for 1 run. Refresh the list to see how it went. 1 run could not be retried.');
     expect(postJson).toHaveBeenCalledTimes(1);
     expect(postJson).toHaveBeenCalledWith("/runtime/workflows/instances/retry",
       { workflowExecutionIds: ["first", "second"], operationId: expect.any(String), reason: "Retried from Studio" });
@@ -208,6 +208,33 @@ describe("Runs", () => {
     await vi.waitFor(() => expect(row("broken")!.textContent).toContain("Retry needed"), 4000);
     expect(row("fixed")!.textContent).toContain("Completed");
     expect(row("fixed")!.textContent).not.toContain("Retry");
+  });
+
+  it("keeps a retried run as requested when another one is retried meanwhile", async () => {
+    links = [pageLink, retryLink];
+    const waiting = () => page([run("first", { status: "Running", needsAttention: true }), run("second", { status: "Running", needsAttention: true })]);
+    answer = waiting;
+    postJson.mockImplementation(async (_, body) =>
+      (body as { workflowExecutionIds: string[] }).workflowExecutionIds.map(workflowExecutionId => ({ workflowExecutionId, status: "Requested" })));
+    show();
+    await vi.waitFor(async () => expect(await menu("first")).toContain("Retry failed activities"));
+    await pick("first", "Retry failed activities");
+    await vi.waitFor(() => expect(row("first")!.textContent).toContain("Retry requested"));
+
+    // The second retry is answered while the list refreshes for the first one.
+    let refreshed: (() => void) | undefined;
+    answer = () => new Promise(resolve => { refreshed = () => resolve(waiting()); });
+    await vi.waitFor(() => expect(refreshed).toBeDefined(), 4000);
+    await pick("second", "Retry failed activities");
+    await vi.waitFor(() => expect(row("second")!.textContent).toContain("Retry requested"));
+    answer = waiting;
+    refreshed!();
+
+    await settled("Retry requested for 1 run.");
+    // The refresh for the first retry has ended by now, and the one for the second is still to come.
+    await new Promise(resolve => setTimeout(resolve, 500));
+    expect(["first", "second"].map(id => row(id)!.textContent!.includes("Retry requested"))).toEqual([true, true]);
+    await vi.waitFor(() => expect(row("second")!.textContent).toContain("Retry needed"), 4000);
   });
 
   it("asks again, for the same operation, for the runs that got no answer or came too late", async () => {
