@@ -19,7 +19,7 @@ public sealed class ProtectedServiceGenerator : IIncrementalGenerator
         "Authorization", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor Mismatch = new("ELSAAUTH003", "Missing protected operation binding",
-        "'{0}' needs a matching implementation method and, for protected calls, a matching AuthorizeAsync overload, including nullability",
+        "'{0}' needs a matching implementation method and, for protected calls, a matching AuthorizeAsync overload, including parameter names, order and nullability",
         "Authorization", DiagnosticSeverity.Error, true);
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -82,7 +82,7 @@ public sealed class ProtectedServiceGenerator : IIncrementalGenerator
                 continue;
             }
 
-            // Prevent an implicit conversion or a catch-all overload from silently selecting another policy.
+            // Equal types alone cannot distinguish a tenant identifier from a resource name.
             if (!Matches(implementation, method.Name, method, result, false)
                 || (key != null && (decisionTask == null || !Matches(policy, "AuthorizeAsync", method, decisionTask, true))))
             {
@@ -144,9 +144,11 @@ public sealed class ProtectedServiceGenerator : IIncrementalGenerator
             && candidate.Parameters.Length == operation.Parameters.Length + offset
             && candidate.Parameters.All(parameter => parameter.RefKind == RefKind.None && !parameter.IsParams)
             && (!permission || candidate.Parameters[0].Type.SpecialType == SpecialType.System_String)
-            && candidate.Parameters.Skip(offset).Select(parameter => parameter.Type)
-                .SequenceEqual(operation.Parameters.Select(parameter => parameter.Type), SymbolEqualityComparer.IncludeNullability));
+            && operation.Parameters.All(parameter => MatchesParameter(parameter, candidate.Parameters[parameter.Ordinal + offset])));
     }
+
+    private static bool MatchesParameter(IParameterSymbol declared, IParameterSymbol candidate) =>
+        declared.Name == candidate.Name && SymbolEqualityComparer.IncludeNullability.Equals(declared.Type, candidate.Type);
 
     // Generated signatures use '= default'. An explicit null on a nullable reference round-trips exactly.
     private static bool HasNullableDefault(IParameterSymbol parameter) =>

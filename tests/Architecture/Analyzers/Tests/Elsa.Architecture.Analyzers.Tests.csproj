@@ -14,7 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\foundation\Identity\src\Core\Elsa.Foundation.Identity.Core.csproj" />
-    <ProjectReference Include="..\..\..\..\tools\Analyzers\Elsa.Architecture.Analyzers.csproj" />
+    <ProjectReference Include="..\..\..\..\tools\Analyzers\Elsa.Architecture.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
   </ItemGroup>
 
 </Project>

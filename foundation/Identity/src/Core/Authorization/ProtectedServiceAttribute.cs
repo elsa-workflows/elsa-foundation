@@ -2,7 +2,10 @@ using System;
 
 namespace Elsa.Foundation.Identity.Core.Authorization;
 
-/// <summary>Declare the implementation contract and the policy used by the generated service.</summary>
+/// <summary>
+/// Declare the implementation contract and policy for a protected service.
+/// The generator runs only when building Elsa's own source. Referencing the package alone generates no authorization checks.
+/// </summary>
 [AttributeUsage(AttributeTargets.Interface, Inherited = false)]
 public sealed class ProtectedServiceAttribute(Type implementation, Type policy) : Attribute
 {

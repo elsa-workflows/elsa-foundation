@@ -26,12 +26,18 @@ public sealed class ProtectedServiceGeneratorTests
                 Task<string?> FindAsync(string key, CancellationToken cancellationToken);
                 Task WriteAsync(string value, CancellationToken cancellationToken);
                 Task SaveAsync(string? value, CancellationToken cancellationToken);
-                Task UpdateAsync(int id, string? value, CancellationToken cancellationToken);
+                Task UpdateAsync(int @event, string? value, CancellationToken cancellationToken);
+            }
+
+            internal sealed class KeyLookupPolicy
+            {
+                public Task<OperationAuthorization> AuthorizeAsync(string permission, string key, CancellationToken cancellationToken) =>
+                    Task.FromResult(OperationAuthorization.Forbidden);
             }
 
             internal sealed class Policy
             {
-                public Task<OperationAuthorization> AuthorizeAsync(string permission, int id, string? value, CancellationToken cancellationToken) =>
+                public Task<OperationAuthorization> AuthorizeAsync(string permission, int @event, string? value, CancellationToken cancellationToken) =>
                     Task.FromResult(OperationAuthorization.Forbidden);
 
                 public Task<OperationAuthorization> AuthorizeAsync(string permission, string value, CancellationToken cancellationToken) =>
@@ -76,7 +82,7 @@ public sealed class ProtectedServiceGeneratorTests
     [InlineData("partial interface IExample { [AllowAnonymousOperation] ValueTask ReadAsync(CancellationToken cancellationToken); }")]
     [InlineData("partial interface IExample { [AllowAnonymousOperation] Task<string?>? InvalidLookupAsync(CancellationToken cancellationToken); }")]
     [InlineData("partial interface IExample { [AllowAnonymousOperation] Task ReadAsync(CancellationToken first, CancellationToken second); }")]
-    [InlineData("partial interface IExample { [AllowAnonymousOperation] Task ReadAsync(CancellationToken token); [AllowAnonymousOperation] Task ReadAsync(int value, CancellationToken token); }")]
+    [InlineData("partial interface IExample { [AllowAnonymousOperation] Task ReadAsync(CancellationToken cancellationToken); [AllowAnonymousOperation] Task ReadAsync(int value, CancellationToken cancellationToken); }")]
     public void Unsupported_shapes_are_diagnosed_at_the_declaration(string contract)
     {
         var result = Generate($$"""
@@ -103,6 +109,32 @@ public sealed class ProtectedServiceGeneratorTests
             public partial interface IExample
             {
                 {{declaration}}
+            }
+            """, out _);
+        AssertRejected(result, "ELSAAUTH003");
+    }
+
+    [Theory]
+    [InlineData("string name, string tenantId", "string tenantId, string name")]
+    [InlineData("string tenantId, string name", "string name, string tenantId")]
+    [InlineData("string tenantId, string name", "string tenantId, string connectionId")]
+    public void Parameters_of_the_same_type_must_match_by_name_in_both_bindings(string implementation, string policy)
+    {
+        var result = Generate($$"""
+            namespace Example;
+            internal interface ILookup
+            {
+                Task ReadAsync({{implementation}}, CancellationToken cancellationToken);
+            }
+            internal sealed class LookupPolicy
+            {
+                public Task<OperationAuthorization> AuthorizeAsync(string permission, {{policy}}, CancellationToken cancellationToken) =>
+                    Task.FromResult(OperationAuthorization.Granted);
+            }
+            [ProtectedService(typeof(ILookup), typeof(LookupPolicy))]
+            public partial interface IExample
+            {
+                [RequiresPermission("read")] Task ReadAsync(string tenantId, string name, CancellationToken cancellationToken);
             }
             """, out _);
         AssertRejected(result, "ELSAAUTH003");
@@ -141,7 +173,7 @@ public sealed class ProtectedServiceGeneratorTests
                 Task ReadAsync(CancellationToken cancellationToken = default);
                 [RequiresPermission("write")]
                 {{(generateTry ? "[GenerateTry]" : "")}}
-                Task WriteAsync(string @event, CancellationToken cancellationToken = default);
+                Task WriteAsync(string value, CancellationToken cancellationToken = default);
             }
             """, out var compilation);
 
@@ -168,7 +200,7 @@ public sealed class ProtectedServiceGeneratorTests
         var result = Generate("""
             #nullable enable
             namespace Example;
-            [ProtectedService(typeof(IImplementation), typeof(Policy))]
+            [ProtectedService(typeof(IImplementation), typeof(KeyLookupPolicy))]
             public partial interface IExample
             {
                 [RequiresPermission("read"), GenerateTry]
@@ -193,7 +225,7 @@ public sealed class ProtectedServiceGeneratorTests
             public partial interface IExample
             {
                 [RequiresPermission("write"), GenerateTry]
-                Task UpdateAsync(int id, string? value = null, CancellationToken cancellationToken = default);
+                Task UpdateAsync(int @event, string? value = null, CancellationToken cancellationToken = default);
             }
             """, out var compilation);
 
