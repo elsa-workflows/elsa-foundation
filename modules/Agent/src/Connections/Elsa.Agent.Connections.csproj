@@ -5,5 +5,7 @@
     <ProjectReference Include="../../../../foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj" />
     <ProjectReference Include="../../../../foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj" />
     <InternalsVisibleTo Include="Elsa.Agent.Tests" />
+    <InternalsVisibleTo Include="Elsa.Agent.OpenAI" />
+    <InternalsVisibleTo Include="Elsa.Agent.AzureOpenAI" />
   </ItemGroup>
 </Project>
