@@ -17,14 +17,34 @@ from test_results import NS
 
 # Enrol a service independently of the tests that exercise it. Each test run also lists
 # the methods of the compiled contract, independently of the data rows in its theories.
-TEST_PROJECT = "modules/Secrets/tests/Tests/Elsa.Secrets.Tests.csproj"
 CONTRACTS = {
-    ("modules/Secrets/src/Core/Elsa.Secrets.Core.csproj", "Elsa.Secrets.Core.Management.ISecretAdministration"),
+    ("modules/Secrets/src/Core/Elsa.Secrets.Core.csproj", "Elsa.Secrets.Core.Management.ISecretAdministration"):
+        "modules/Secrets/tests/Tests/Elsa.Secrets.Tests.csproj",
 }
 INVENTORY = "Elsa.ProtectedContract "
 
 
-def verify(path: Path, head: str, baselines: Path = Path("eng/public-api")) -> int:
+def execution_sources(run: ElementTree.ElementTree, results: list[ElementTree.Element]) -> dict[str, Path]:
+    """Bind each result to the assembly VSTest ran, independently of the test's own output."""
+    definitions = {}
+    for test in run.findall("t:TestDefinitions/t:UnitTest", NS):
+        method = test.find("t:TestMethod", NS)
+        execution = test.find("t:Execution", NS)
+        if method is None or not method.get("codeBase") or execution is None or test.get("id") in definitions:
+            raise ValueError("Expected distinct test definitions with their source assemblies")
+        definitions[test.get("id")] = execution.get("id"), Path(method.get("codeBase")).resolve()
+
+    sources = {}
+    for result in results:
+        execution, source = definitions.get(result.get("testId"), (None, None))
+        if not execution or execution != result.get("executionId"):
+            raise ValueError("Each test result must match its own execution and source assembly")
+        sources[execution] = source
+    return sources
+
+
+def verify(path: Path, head: str, assemblies: dict[tuple[str, str], Path],
+           baselines: Path = Path("eng/public-api")) -> int:
     observed = protected_operations(str(path), head)
     contracts = set()
     expected = set()
@@ -32,11 +52,13 @@ def verify(path: Path, head: str, baselines: Path = Path("eng/public-api")) -> i
     if len(executions) != len(set(executions)):
         raise ValueError("One test execution cannot prove more than one operation")
 
-    results = ElementTree.parse(path).findall("t:Results/t:UnitTestResult", NS)
+    run = ElementTree.parse(path)
+    results = run.findall("t:Results/t:UnitTestResult", NS)
     for key in ("testId", "executionId"):
         identities = {result.get(key) for result in results}
         if not all(identities) or len(identities) != len(results):
             raise ValueError(f"Every protected case must have a distinct {key}")
+    sources = execution_sources(run, results)
     for result in results:
         for line in result.findtext("t:Output/t:StdOut", "", NS).splitlines():
             if not line.strip().startswith(INVENTORY):
@@ -45,10 +67,12 @@ def verify(path: Path, head: str, baselines: Path = Path("eng/public-api")) -> i
             if not isinstance(row, dict) or row.get("head") != head:
                 raise ValueError("Expected the compiled contract inventory for the tested revision")
             key = row.get("project"), row.get("contract")
-            if not all(isinstance(item, str) for item in key) or key not in CONTRACTS or key in contracts:
+            if not all(isinstance(item, str) for item in key) or key not in assemblies or key in contracts:
                 raise ValueError("Unexpected or duplicate compiled contract")
             if result.get("executionId") in executions:
                 raise ValueError("The compiled contract inventory needs its own test")
+            if sources[result.get("executionId")] != assemblies[key]:
+                raise ValueError(f"Wrong test assembly for the inventory of {key}")
             contracts.add(key)
             methods = row.get("operations")
             if (not isinstance(methods, list) or not methods
@@ -66,11 +90,15 @@ def verify(path: Path, head: str, baselines: Path = Path("eng/public-api")) -> i
             verify_views(key[1], methods, attempts, (shipped | changes) - removed)
             expected.update((*key, method) for method in methods)
 
-    if contracts != CONTRACTS:
-        raise ValueError(f"Missing compiled contracts: {sorted(CONTRACTS - contracts)}")
+    if contracts != assemblies.keys():
+        raise ValueError(f"Missing compiled contracts: {sorted(assemblies.keys() - contracts)}")
     actual = {(row["project"], row["contract"], row["operation"]) for row in observed}
     if expected != actual:
         raise ValueError(f"Missing operations: {sorted(expected - actual)}. Unexpected operations: {sorted(actual - expected)}")
+    for row in observed:
+        key = row["project"], row["contract"]
+        if any(sources[execution] != assemblies[key] for execution in row["executions"]):
+            raise ValueError(f"Wrong test assembly for {key} {row['operation']}")
     return len(actual)
 
 
@@ -112,6 +140,22 @@ def checkout(head: str) -> None:
         raise ValueError("The checkout must be clean")
 
 
+def build_assemblies(head: str, directory: Path) -> dict[str, Path]:
+    """Use MSBuild's actual output paths, including any project-specific overrides."""
+    targets = {}
+    for project in sorted(set(CONTRACTS.values())):
+        checkout(head)
+        output = directory / f"target-{len(targets)}.txt"
+        subprocess.run(["dotnet", "build", project, "-c", "Release", "-p:RestoreLockedMode=true",
+                        "-t:Rebuild", "-getProperty:TargetPath", f"-getResultOutputFile:{output}",
+                        "--nologo", "-v:q"], check=True, timeout=BUILD_TIMEOUT_SECONDS)
+        target = Path(output.read_text(encoding="utf-8-sig").strip()).resolve()
+        if not target.is_file() or target in targets.values():
+            raise ValueError(f"Expected a distinct test assembly for {project}")
+        targets[project] = target
+    return targets
+
+
 def run(head: str, output: Path) -> int:
     if output.exists() or output.is_symlink():
         raise ValueError("Use a new output path for each run")
@@ -120,17 +164,16 @@ def run(head: str, output: Path) -> int:
     with tempfile.TemporaryDirectory(dir=output.parent) as results:
         report = Path(results) / "operations.trx"
         with Slot("build", 1, worktree=os.getcwd()):
-            checkout(head)
-            subprocess.run(["dotnet", "build", TEST_PROJECT, "-c", "Release", "-p:RestoreLockedMode=true",
-                            "--no-incremental", "--nologo", "-v:q"], check=True, timeout=BUILD_TIMEOUT_SECONDS)
+            targets = build_assemblies(head, Path(results))
+        # One VSTest invocation keeps the complete run and its execution IDs in a single TRX.
         with Slot("test", 1, worktree=os.getcwd()):
             checkout(head)
-            subprocess.run(["dotnet", "test", TEST_PROJECT, "-c", "Release", "--no-build",
-                            "--filter", "Category=ProtectedOperation", "--results-directory", results,
-                            "--blame-hang-timeout", HANG_TIMEOUT, "--logger", f"trx;LogFileName={report.name}"],
+            subprocess.run(["dotnet", "vstest", *targets.values(), "--TestCaseFilter:Category=ProtectedOperation",
+                            f"--ResultsDirectory:{results}", f"--Blame:CollectHangDump;TestTimeout={HANG_TIMEOUT}",
+                            f"--Logger:trx;LogFileName={report.name}"],
                            env={**os.environ, "ELSA_TEST_REVISION": head}, check=True, timeout=DEFAULT_PROJECT_MINUTES * 60)
         checkout(head)
-        count = verify(report, head)
+        count = verify(report, head, {key: targets[project] for key, project in CONTRACTS.items()})
         os.link(report, output)  # Publish only a complete file. Never replace another run.
         return count
 
