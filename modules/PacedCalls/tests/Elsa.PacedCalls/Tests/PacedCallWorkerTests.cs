@@ -262,6 +262,20 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
 
     private PacedCallWorker Worker => _host.GetRequiredService<PacedCallWorker>();
 
+    [Fact]
+    public async Task A_hand_over_ends_when_the_database_neither_answers_nor_cancels()
+    {
+        _workflows.NeverAnswers = true;
+        _clock.Speed = 1000;
+        await using var scope = await _host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Tenant);
+        var handOver = scope.ServiceProvider.GetRequiredService<HandOverPacedCall>();
+
+        var result = await handOver.RunAsync(new("call-1", "orders", "{}"), new("run", "submit", "call-1", "call-1", 1), CancellationToken.None)
+            .AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(HandOverResult.TryAgain, result);
+    }
+
     private async Task HandOverAsync(string id, string endpoint = "orders")
     {
         _workflows.Open(id, WaitState.Live);
@@ -300,11 +314,14 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
         }
     }
 
-    /// <summary>The real clock, on a host that can stand still each time before it looks at it.</summary>
+    /// <summary>The real clock, with timers that can run faster, on a host that can stand still each time before it looks at it.</summary>
     private sealed class Clock : TimeProvider
     {
         private long _lost;
         public TimeSpan TimeLostAtEachLook { get; set; }
+        public int Speed { get; set; } = 1;
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            base.CreateTimer(callback, state, dueTime > TimeSpan.Zero ? dueTime / Speed : dueTime, period);
         public override long GetTimestamp() =>
             base.GetTimestamp() + Interlocked.Add(ref _lost, (long)(TimeLostAtEachLook.TotalSeconds * TimestampFrequency));
     }
@@ -333,6 +350,7 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
         private readonly ConcurrentDictionary<string, TaskCompletionSource<PacedCallResult>> _results = new();
         public bool LosesFirstEvent { get; set; }
         public bool FailsNextLook { get; set; }
+        public bool NeverAnswers { get; set; }
 
         public void Open(string waitId, WaitState state) => _waits[waitId] = new(state);
         public void End(string waitId) => _waits[waitId] = new(WaitState.Gone);
@@ -340,6 +358,7 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
 
         public ValueTask<WaitStatus> FindAsync(string runId, string waitId, CancellationToken cancellationToken = default)
         {
+            if (NeverAnswers) return new(new TaskCompletionSource<WaitStatus>().Task);
             if (!FailsNextLook) return new(_waits[waitId]);
             FailsNextLook = false;
             throw new IOException("connection reset");
