@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo } from "react";
 import { ReactFlow, Background, Handle, Position, useNodesInitialized, useReactFlow, useStore, type Node, type NodeProps, type BuiltInEdge } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { FitReadOnlyFlowView, useReadOnlyFlowNodes } from "../../../../../studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useReadOnlyFlowCanvas";
-import { ReadOnlyFlowControls } from "../../../../../studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/ReadOnlyFlowControls";
-import { RetainFlowViewport } from "../../../../../studio/src/essentials/Elsa.Studio.Workflows/Client/src/graph-authoring/RetainFlowViewport";
+import { FitReadOnlyFlowView, useReadOnlyFlowNodes } from "../../../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/useReadOnlyFlowCanvas";
+import { ReadOnlyFlowControls } from "../../../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/ReadOnlyFlowControls";
+import { RetainFlowViewport } from "../../../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/RetainFlowViewport";
 import type { Step, Mapping } from "./module";
 
 type Card = Node<{ step:Step; live:boolean; selected:boolean; open?:()=>void }, "script">;
@@ -66,7 +66,7 @@ export function ScriptCanvas({trees, mapping, valid}:{trees:Step[]; mapping:Mapp
         nodesFocusable={false} edgesReconnectable={false} deleteKeyCode={null} minZoom={0.1} maxZoom={1.6}>
         <Background gap={18} size={1} color="var(--studio-border)"/>
         <ReadOnlyFlowControls nodeCount={flowNodes.length} miniMap={false} showInteractive={false}/>
-        <FitReadOnlyFlowView nodeCount={flowNodes.length} miniMap={false} minReadableZoom={0.9}/>
+        <FitReadOnlyFlowView nodeCount={flowNodes.length} miniMap={false} readable/>
         <RetainFlowViewport/>
         <Follow id={target?.id}/>
       </ReactFlow>

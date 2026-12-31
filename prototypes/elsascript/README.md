@@ -2,6 +2,10 @@
 
 This is a local compiler, Studio and execution experiment for Elsa 4. The prototype is separate from the GA solutions, hosts, CI and public packages. The CLI uses Elsa's Native execution model and semantic version parser. The optional app composes the standard Studio shell with one opt-in feature, a local fixture host and independently packaged extensions.
 
+## Start current Studio
+
+Use [the playground build](Playground/README.md) to run this checkout’s Studio shell and ElsaScript editor with the 0.15 CLI backend. The two processes share one browser origin. The archived all-source build and older demos below refer to revision `a3ebd463ca`, before the engine and module reorganization.
+
 ## Test and debug a workflow
 
 Use [scenario tests](Testing.md) or **Try Tests.command** in the extracted kit. The [testing package](Testing/WorkflowTests.cs) runs the [finance cases](RemotePlant/Finance.tests.json) using virtual time, simulated calls, result assertions and source-level traces. The CLI supports interactive call breakpoints.
@@ -18,7 +22,7 @@ Use [connected execution](Remote.md) to discover an authenticated application, v
 
 Start with [a single file](SingleFile.md), [the CLI walkthrough](Cli.md) or open **Try CLI.command** from the extracted kit. The installable [elsascript tool](Tool/ElsaScript.Cli.csproj) executes standalone files, runs a local worker and opens Studio over the same store. The [native features](CliFeatures/PlantFeatures.cs) register activities. A [separate module](CliPlant/PlantModule.cs) publishes a C# child. The older **Runner** commands below are separate development tools.
 
-To rebuild from this directory, use the repository SDK, Node, pnpm and Python 3.9+. Use a new private feed and cache. The restore inside the loop refreshes build locks for locally rebuilt packages, whose bytes can change. To verify the original build locks instead, use the exact kit feed and replace `--force-evaluate` with `--locked-mode`.
+To rebuild the historical 0.15 kit at `a3ebd463ca`, use the repository SDK, Node, pnpm and Python 3.9+. Use a new private feed and cache. The restore inside the loop refreshes build locks for locally rebuilt packages, whose bytes can change. To verify the original build locks instead, use the exact kit feed and replace `--force-evaluate` with `--locked-mode`.
 
 ```sh
 ./Studio/build.sh
@@ -70,7 +74,7 @@ The standalone [invoice walkthrough](Hosting.md) starts a separate Elsa 4 host, 
 
 The [Parlot comparison](ParlotLab/README.md) runs separately. The 0.6 feed includes the shared activity adapter. The authoring and package demos below still use the original fixture host.
 
-## Open Studio
+## Open the historical Studio demo at `a3ebd463ca`
 
 From this directory, build with the repository .NET 10 SDK, Node and pnpm. The build reuses the Studio workspace and the checked-in dependency locks. Run the server against a disposable copy if you want to edit. Omit `--write` for a read-only mount.
 

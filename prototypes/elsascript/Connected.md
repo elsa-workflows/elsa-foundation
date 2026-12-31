@@ -1,5 +1,7 @@
 # ElsaScript 0.9 · From registration to a pinned run
 
+For the original source build use revision `a3ebd463ca`. For the current shell follow the [playground instructions](Playground/README.md).
+
 Open **Try Connected.command** on macOS with the .NET 10 ASP.NET Core runtime or SDK. The first launch copies nine samples into `~/Library/Application Support/ElsaScript Innovation/0.9/Workflows`. Subsequent launches reuse that directory and its hidden `.elsa-runtime` and `.elsa-drafts` stores. Stop the process with Control+C before reopening it. Use one process per store.
 
 For an isolated copy from the extracted kit, run these commands from its root. Keep the printed path for restarts.

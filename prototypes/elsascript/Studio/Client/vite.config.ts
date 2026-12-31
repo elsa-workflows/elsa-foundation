@@ -12,7 +12,7 @@ export default {
   ...config,
   resolve: { ...config.resolve, alias: [{
     find: "@xyflow/react",
-    replacement: resolve(__dirname, "../../../../studio/src/essentials/Elsa.Studio.Workflows/Client/node_modules/@xyflow/react")
+    replacement: resolve(__dirname, "../../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/node_modules/@xyflow/react")
   }, {
     find: /^@codemirror\/(autocomplete|commands|language|lint|state|view)$/,
     replacement: resolve(__dirname, "../../../../studio/src/essentials/Elsa.Studio.CodeEditor/Client/node_modules/@codemirror/$1")

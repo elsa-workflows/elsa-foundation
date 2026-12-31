@@ -10,8 +10,22 @@ const evidence = path.resolve(process.argv[2] || fs.mkdtempSync(path.join(os.tmp
 const host = path.resolve(process.argv[3] || path.join(__dirname, "bin/Release/net10.0/ElsaScript.Studio.dll"));
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "studio-host-"));
 
+// A separate shell lets the same journeys exercise current Studio with the released CLI.
 async function serve(options, test, { executable = false } = {}) {
-  const child = spawn(executable ? host : "dotnet", executable ? options : [host, ...options], { cwd: temp, stdio: ["ignore", "pipe", "inherit"] });
+  const shell = process.env.ELSASCRIPT_PLAYGROUND;
+  if (!shell || !executable) return runHost(host, options, executable, test);
+  return runHost(host, options, true, backend =>
+    runHost(path.resolve(shell), [backend], true, async url => {
+      const files = new URL("/innovation/files", url);
+      assert.equal((await fetch(files)).status, 403);
+      assert.equal((await fetch(files, { headers: { "X-ElsaScript": "1", Origin: backend } })).status, 403);
+      assert.equal((await fetch(files, { headers: { "X-ElsaScript": "1" } })).status, 200);
+      await test(url);
+    }));
+}
+
+async function runHost(program, options, executable, test) {
+  const child = spawn(executable ? program : "dotnet", executable ? options : [program, ...options], { cwd: temp, stdio: ["ignore", "pipe", "inherit"] });
   const exited = once(child, "exit");
   try {
     let output = "";

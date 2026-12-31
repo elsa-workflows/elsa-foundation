@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../studio/src/essentials/Elsa.Studio.Hosting/Elsa.Studio.Hosting.csproj" />
+    <Compile Include="../Studio/StudioShell.cs" />
+    <Content Update="shells.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../Studio/wwwroot/_content/ElsaScript.Studio/**/*"
+             Link="wwwroot/_content/$(AssemblyName)/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Target Name="CheckModule" BeforeTargets="PrepareForBuild"
+          Condition="!Exists('../Studio/wwwroot/_content/ElsaScript.Studio/studio/modules/elsascript/module.js')">
+    <Error Text="Build the ElsaScript Studio client before starting the playground." />
+  </Target>
+</Project>

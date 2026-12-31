@@ -13,5 +13,5 @@ if [[ ! -e Client/node_modules ]]; then
 fi
 "$studio/node_modules/.bin/tsc" -p Client
 "$studio/node_modules/.bin/vite" build Client --config Client/vite.config.ts
-dotnet restore --locked-mode
-dotnet build -c Release --no-restore
+dotnet restore ../Playground --locked-mode
+dotnet build ../Playground -c Release --no-restore

@@ -1,0 +1,10 @@
+{
+  "CShells": {
+    "Shells": {
+      "Default": {
+        "Features": { "StudioApi": {}, "ElsaScriptStudio": {} },
+        "Configuration": { "WebRouting": { "Path": "" } }
+      }
+    }
+  }
+}

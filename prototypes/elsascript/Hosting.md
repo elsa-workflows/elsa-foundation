@@ -1,5 +1,7 @@
 # ElsaScript · An invoice that survives its host
 
+For the original source build use revision `a3ebd463ca`. For the current shell follow the [playground instructions](Playground/README.md).
+
 A .NET 10 application opts in to ElsaScript. It uses Elsa's in-process kernel, the EF Core runtime artifact store, SQLite actor persistence and Elsa.UserTasks. Closing the process at a human task or a timer leaves the work in SQLite. The workflow never polls, sleeps or reads its source file during a resume.
 
 For the live editor and approval controls in 0.9, see [Connected Studio](Connected.md). This walkthrough deliberately uses a separate host process for each operation and the read-only export viewer.
