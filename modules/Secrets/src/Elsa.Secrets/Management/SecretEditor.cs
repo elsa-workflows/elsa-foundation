@@ -1,4 +1,5 @@
 using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Auditing;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Persistence;
 

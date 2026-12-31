@@ -460,10 +460,10 @@ public sealed partial class WorkflowExecutableCompilerTests
             SecretBindingCompilerFixture.Node(typeof(TestWriteLineActivity), new WorkflowArgumentState("Text", ArgumentValue.FromClr(JsonSerializer.SerializeToElement("hello"), "Literal"), null, null, null, null)),
             [typeof(TestWriteLineActivity)]);
 
-        Pin("sha256:5aa7ff6ae2412b6030e463c0fd263288a22228e4ccc8bc4763dc21effb7f3719", unbound.RootActivity.ActivityContract!.SchemaFingerprint);
+        Pin("sha256:2db6136734bfb8bc61cc190b7ed0d0d357ed77960cffeffec647a2bb37e5daa5", unbound.RootActivity.ActivityContract!.SchemaFingerprint);
         Assert.Equal(unbound.RootActivity.ActivityContract.SchemaFingerprint, literal.RootActivity.ActivityContract!.SchemaFingerprint);
-        Pin("sha256:c56f64bbd3043b7554930eafd8eccabac8c7fa565b5f726c350d4f5b48023d20", unbound.Identity.ArtifactHash);
-        Pin("sha256:d49f92754f76c54743ce1892093529ec61b8e30d78f852fd775aec8438fc1655", literal.Identity.ArtifactHash);
+        Pin("sha256:ed2ee8434d4578f10e328cea5c3ac47bdf188d21d50d289954c105a62d7948d4", unbound.Identity.ArtifactHash);
+        Pin("sha256:932e1f0ad49523188c5d709b60dc49c281ba68bc7b7d71a10fe11c59e34b681b", literal.Identity.ArtifactHash);
         AssertLegacyHash(unbound, "sha256:0e1f299d066b2d136264598e6b1725ba9a28e974807cd7db0df8a7330b4a67ff");
         AssertLegacyHash(literal, "sha256:7b4d6b3a6d8b5c00b228dcb91f73de2f775839f9adc14beddd0b3639d96adf0d");
 
@@ -1829,8 +1829,8 @@ public sealed partial class WorkflowExecutableCompilerTests
             "Test.RegistryLaunch", descriptorVersion, Elsa.Activities.ActivityKind.Leaf,
             [new("Target", "String", Required: true, WorkflowReference: true)],
             [new("ChildId", "String", "childId", SourceRepresentation: ValueRepresentation.TypedValue)],
-            ["Done"], [], null, IsTrigger: false, Elsa.Activities.SideEffectProfile.External, EffectFree: false,
-            WaitsOnTimerOnly: false, Background: null, new("Registry Launch"))
+            ["Done"], [], null, IsTrigger: false, Elsa.Activities.SideEffectProfile.External, Background: null,
+            new("Registry Launch"))
         {
             Result = new("Test.RegistryLaunchResult")
         };

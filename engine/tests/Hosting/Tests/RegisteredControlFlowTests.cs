@@ -111,11 +111,11 @@ public sealed class RegisteredControlFlowTests
                     }
                 }, Switch.StructureSchemaVersion),
                 [Slot(Switch.CaseSlotName("Approved"), Node("wait", Types.Event, [Literal("EventName", "continue", "String")]))],
-                version: "4.2.0"))]);
+                version: "4.2.1"))]);
         using var services = RegisteredParallelTests.Host.BuildServices();
         var (model, workflow) = BuildModel(root, services);
         Assert.Equal(typeof(Native.HostedComposite), workflow.Nodes["switch"].Type);
-        Assert.Equal("4.2.0", workflow.Nodes["switch"].Hosted!.PinnedVersion);
+        Assert.Equal("4.2.1", workflow.Nodes["switch"].Hosted!.PinnedVersion);
         var waiting = await NativeTurn.StartAsync(model, workflow);
 
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
@@ -156,7 +156,7 @@ public sealed class RegisteredControlFlowTests
         };
         var activity = Node("switch", "Elsa.Switch", inputs, Structure(Switch.StructureKind,
             new { cases = new[] { new { match = "Approved", conditionInputKey = "predicate" } } }, Switch.StructureSchemaVersion),
-            version: "4.2.0");
+            version: "4.2.1");
         var root = Node("observer", "Tests.ObserveOutcomes", descriptorType: Activities.ActivityRegistry.CatalogConsumer,
             slots: [Slot("Steps", activity)]);
         using var services = RegisteredParallelTests.Host.BuildServices();
@@ -414,7 +414,7 @@ public sealed class RegisteredControlFlowTests
         var root = Node("bulk", BulkDispatchWorkflowsConstants.ActivityType,
             [Literal("Items", new[] { "a", "b" }, "Object"), VariableRead("RetryFailedItems", "retry", WorkflowScope)],
             Structure(BulkDispatchWorkflowsConstants.StructureKind, new { dispatch = "spoil" }),
-            [Slot(BulkDispatchWorkflowsConstants.DispatchSlotName, spoil)], version: "1.1.0");
+            [Slot(BulkDispatchWorkflowsConstants.DispatchSlotName, spoil)], version: "1.1.1");
         using var services = RegisteredParallelTests.Host.BuildServices(
             installed => Activities.ActivityServiceCollectionExtensions.AddActivity<BulkDispatchWorkflows>(installed));
         var (model, workflow) = BuildModel(root, services, executable: Executable(root, Variable("retry", "Retry", false)));

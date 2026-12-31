@@ -4,7 +4,7 @@ using Elsa.Activities.Http.Connections;
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
 [Activity("Microsoft365.DownloadFile", Icon = "download")]
-[Version("1.0.0")]
+[Version("1.0.1")]
 public sealed class DownloadFile(
     IHttpClientFactory httpClientFactory,
     IHttpConnectionApplicator connectionApplicator)

@@ -31,7 +31,7 @@ public sealed class ShopOperations : IActivitySource
         var name = operation.Activity[(operation.Activity.LastIndexOf('.') + 1)..];
 
         return new(operation.Activity, "1.0.0", ActivityKind.Waiting, [.. inputs], Outputs: [], Outcomes: ["Done"], Slots: [], Structure: null,
-            IsTrigger: false, SideEffectProfile.External, EffectFree: false, WaitsOnTimerOnly: false, Background: null,
+            IsTrigger: false, SideEffectProfile.External, Background: null,
             new ActivityPresentation(name, Category: "Shop", operation.Description))
         {
             Result = new(operation.Result)

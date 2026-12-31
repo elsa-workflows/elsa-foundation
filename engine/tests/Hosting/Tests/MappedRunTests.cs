@@ -29,7 +29,7 @@ public sealed class MappedRunTests
     {
         const string key = "Elsa.WriteLine";
         var descriptor = new Activities.ActivityDescriptor(key, "1.4.0", Activities.ActivityKind.Leaf,
-            [new("text", "String", false)], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Write Line"));
+            [new("text", "String", false)], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, null, new("Write Line"));
         var registration = new Activities.ActivityRegistration(typeof(Elsa.Activities.Primitives.Activities.WriteLine), descriptor, _ => new Elsa.Activities.Primitives.Activities.WriteLine());
         var registry = new Activities.ActivityRegistry([registration]);
 
@@ -61,7 +61,7 @@ public sealed class MappedRunTests
         var descriptor = new Activities.ActivityDescriptor(InstalledActivityTests.Alias, "1.1.0", Activities.ActivityKind.Leaf,
             [new("customerId", "String", false) { IsNullable = true }, new("currency", "String", true) { DefaultValue = defaultDeclared ? JsonSerializer.SerializeToElement("USD") : null }],
             [new("Customer", "Object", "customer")], ["Done", "Found"], [], null, false,
-            Activities.SideEffectProfile.External, false, false, null, new("Get Customer")) { Result = new("Object") };
+            Activities.SideEffectProfile.External, null, new("Get Customer")) { Result = new("Object") };
         var registry = new Activities.ActivityRegistry([new Activities.ActivityRegistration(descriptor,
             (_, _) => throw new InvalidOperationException("A rejected pin cannot activate a class."))]);
 
@@ -82,7 +82,7 @@ public sealed class MappedRunTests
         var node = InstalledActivityTests.Installed("producer", sideEffects: pinned, version: "1.0.0");
         var descriptor = new Activities.ActivityDescriptor(InstalledActivityTests.Alias, "1.1.0", Activities.ActivityKind.Leaf,
             [new("customerId", "String", false) { IsNullable = true }], [new("Customer", "Object", "customer")],
-            ["Done", "Found"], [], null, false, installed, false, false, null, new("Get Customer")) { Result = new("Object") };
+            ["Done", "Found"], [], null, false, installed, null, new("Get Customer")) { Result = new("Object") };
         var registration = new Activities.ActivityRegistration(descriptor,
             (_, _) => throw new InvalidOperationException("Mapping must not activate the installed activity."));
         var registry = new Activities.ActivityRegistry([registration]);
@@ -121,7 +121,7 @@ public sealed class MappedRunTests
             new Dictionary<string, string>(), activityContract: contract);
         var descriptor = new Activities.ActivityDescriptor(key, "1.1.0", Activities.ActivityKind.Leaf,
             [new("statusCodes", "String", false) { CollectionKind = "List" }], [], declared is null ? [] : [declared], [], null, false,
-            Activities.SideEffectProfile.External, false, false, null, new("Webhook"))
+            Activities.SideEffectProfile.External, null, new("Webhook"))
         {
             Result = new("String"),
             ValueOutcomes = new("statusCodes", "Unmatched")
@@ -211,7 +211,7 @@ public sealed class MappedRunTests
         const string key = "Acme.Contact";
         const string consumer = Activities.ActivityRegistry.CatalogConsumer;
         Activities.ActivityDescriptor Describe(string version, string? path) => new(key, version, Activities.ActivityKind.Leaf, [],
-            [new("Customer", "Object", path)], ["Done"], [], null, false, Activities.SideEffectProfile.External, false, false, null,
+            [new("Customer", "Object", path)], ["Done"], [], null, false, Activities.SideEffectProfile.External, null,
             new("Contact")) { Result = new("Object") };
 
         var payload = JsonSerializer.SerializeToElement(Describe("1.0.0", pinnedPath), JsonBaseline.Options);
@@ -268,7 +268,7 @@ public sealed class MappedRunTests
         const string key = "Acme.Contact";
         const string consumer = Activities.ActivityRegistry.CatalogConsumer;
         var older = new Activities.ActivityDescriptor(key, "1.0.0", Activities.ActivityKind.Leaf, [], [new("Customer", "Object", "customer")],
-            ["Done"], [], null, false, Activities.SideEffectProfile.External, false, false, null, new("Contact")) { Result = new("Object") };
+            ["Done"], [], null, false, Activities.SideEffectProfile.External, null, new("Contact")) { Result = new("Object") };
         var payload = JsonSerializer.SerializeToElement(older with { Version = "1.1.0" }, JsonBaseline.Options);
         var contract = new ActivityContract(key, "1.1.0", consumer, payload, [], new(new ValueTypeDescriptor("Object"), true, ActivityValuePolicy.Default,
             [new("Customer", "customer", new ValueTypeDescriptor("Object"), true, ActivityValuePolicy.Default),
@@ -315,7 +315,7 @@ public sealed class MappedRunTests
         const string consumer = Activities.ActivityRegistry.CatalogConsumer;
         var label = new Activities.ActivityInputDescriptor("label", "String", false) { IsNullable = true };
         var pinned = new Activities.ActivityDescriptor(key, "1.0.0", Activities.ActivityKind.Leaf, [label],
-            [], ["Done", "Sent"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Notify"));
+            [], ["Done", "Sent"], [], null, false, Activities.SideEffectProfile.ReplaySafe, null, new("Notify"));
         var payload = JsonSerializer.SerializeToElement(pinned, JsonBaseline.Options);
         var contract = new ActivityContract(key, pinned.Version, consumer, payload,
             [new("label", "Label", new ValueTypeDescriptor("String"), false, true, false, null, ActivityValuePolicy.Default)],
@@ -380,7 +380,7 @@ public sealed class MappedRunTests
     public void What_an_older_host_refuses_is_for_a_host_with_the_later_release(string pinned, bool isForOtherHost)
     {
         var installed = new Activities.ActivityDescriptor("Acme.Notify", "1.0.0", Activities.ActivityKind.Leaf, [], [], ["Done"], [], null, false,
-            Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Notify"));
+            Activities.SideEffectProfile.ReplaySafe, null, new("Notify"));
         var registry = new Activities.ActivityRegistry([new(installed, (_, _) => new NotifyLeaf())]);
         var executable = Executable(Node("notify", "Acme.Notify", captures: [Capture("$result", "missing")], version: pinned, displayName: "Notify"));
 
@@ -407,7 +407,7 @@ public sealed class MappedRunTests
         var text = new Activities.ActivityInputDescriptor("text", "String", false) { IsNullable = true };
         var later = new Activities.ActivityDescriptor(key, "1.1.0", Activities.ActivityKind.Leaf,
             [text, new("priority", "Int32", false) { IsNullable = true }, new("urgent", "Boolean", false), new("retries", "Int32", false)],
-            [], ["Done"], [], null, false, Activities.SideEffectProfile.External, false, false, null, new("Notify"));
+            [], ["Done"], [], null, false, Activities.SideEffectProfile.External, null, new("Notify"));
         var payload = JsonSerializer.SerializeToElement(later, JsonBaseline.Options);
         var contract = new ActivityContract(key, later.Version, consumer, payload,
             [
@@ -450,7 +450,7 @@ public sealed class MappedRunTests
         const string key = "Acme.Notify";
         const string consumer = Activities.ActivityRegistry.CatalogConsumer;
         var newer = new Activities.ActivityDescriptor(key, "1.1.0", Activities.ActivityKind.Leaf, [new("priority", "Int32", false) { IsNullable = true }], [],
-            ["Done", "Sent"], [], null, false, Activities.SideEffectProfile.External, false, false, new(null, 0, null), new("Notify"));
+            ["Done", "Sent"], [], null, false, Activities.SideEffectProfile.External, new(null, 0, null), new("Notify"));
         var payload = JsonSerializer.SerializeToElement(newer, JsonBaseline.Options);
         var contract = new ActivityContract(key, newer.Version, consumer, payload,
             [new("priority", "Priority", new ValueTypeDescriptor("Int32"), false, true, true, JsonSerializer.SerializeToElement(3), ActivityValuePolicy.Default)],
@@ -513,7 +513,7 @@ public sealed class MappedRunTests
     {
         const string unavailable = "Compose invoice processing to use this activity.";
         var descriptor = new Activities.ActivityDescriptor("Acme.Invoice", "1.0.0", Activities.ActivityKind.Leaf,
-            [], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Invoice"));
+            [], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, null, new("Invoice"));
         var registration = new Activities.ActivityRegistration(descriptor,
             (_, _) => throw new InvalidOperationException("Admission cannot invoke an activity."), unavailable);
         var registry = new EngineActivityRegistry([registration], []);

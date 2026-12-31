@@ -453,7 +453,7 @@ internal sealed class ReconcilerColdStartRace(PublishingNativeProvider provider,
     /// <summary>The catalog payload of a leaf activity registered in code.</summary>
     internal static JsonElement RegisteredPayload(string type, string version) => JsonSerializer.SerializeToElement(
         new ActivityDescriptor(type, version, ActivityKind.Leaf, [], [], ["Done"], [], null, false, SideEffectProfile.External,
-            false, false, null, new(type)), RegisteredOptions);
+            null, new(type)), RegisteredOptions);
 
     /// <summary>Where one node's passes stop on the first start.</summary>
     private sealed class Holds

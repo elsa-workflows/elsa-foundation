@@ -204,7 +204,7 @@ public sealed class ExplicitOutcomesEngineTests
         };
         var descriptor = new Declared.ActivityDescriptor(key, "1.0.0", Declared.ActivityKind.Leaf,
             [new(input, "String", false) { CollectionKind = "List", IsNullable = true }], [], staticOutcomes, [],
-            null, false, Declared.SideEffectProfile.ReplaySafe, false, false, null, new("Choose"))
+            null, false, Declared.SideEffectProfile.ReplaySafe, null, new("Choose"))
         {
             Result = typed ? new("Boolean") : null,
             ValueOutcomes = new(input, catchAll) { SelectsOnEveryCompletion = mode == "unconditional" }

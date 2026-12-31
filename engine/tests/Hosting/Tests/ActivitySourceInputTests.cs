@@ -191,7 +191,7 @@ public sealed class ActivitySourceInputTests
     ]);
 
     private static Activities.ActivityDescriptor Describe(string type, Activities.ActivityKind kind, IReadOnlyList<Activities.ActivityInputDescriptor> inputs) =>
-        new(type, "1.0.0", kind, inputs, [], ["Done"], [], null, false, Activities.SideEffectProfile.External, false, false, null, new(type));
+        new(type, "1.0.0", kind, inputs, [], ["Done"], [], null, false, Activities.SideEffectProfile.External, null, new(type));
 
     private sealed class PartnerKey : IRuntimeSecretResolver
     {

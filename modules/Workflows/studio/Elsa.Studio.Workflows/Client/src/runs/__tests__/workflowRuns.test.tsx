@@ -12,7 +12,7 @@ import { WorkflowRuns } from "../WorkflowRuns";
 const confirm = vi.fn(async (_options: { title?: string; message: string }) => true);
 const navigate = vi.fn();
 const getJson = vi.fn<(url: string) => Promise<unknown>>();
-const postJson = vi.fn<(url: string) => Promise<unknown>>();
+const postJson = vi.fn<(url: string, body?: unknown) => Promise<unknown>>();
 const deleteJson = vi.fn<(url: string) => Promise<unknown>>();
 let links: { rel: string; href: string; templated?: boolean }[];
 let answer: (query: URLSearchParams) => unknown;
@@ -171,6 +171,135 @@ describe("Runs", () => {
     await vi.waitFor(() => expect(host.textContent).not.toContain("could not be deleted"));
   });
 
+  it("retries the selected runs that wait for it and tells which ones the server refused", async () => {
+    links = [pageLink, deleteLink, retryLink];
+    answer = () => page([run("first", { status: "Running", needsAttention: true }), run("second", { status: "Running", needsAttention: true }), run("done")]);
+    postJson.mockResolvedValue([{ workflowExecutionId: "first", status: "Requested" }, { workflowExecutionId: "second", status: "NothingToRetry" }]);
+    show();
+    await vi.waitFor(() => expect(checkbox("done")).not.toBeNull());
+    for (const id of ["first", "second", "done"]) checkbox(id)!.click();
+    await vi.waitFor(() => expect(button("Retry failed activities (2 of 3 runs)")).toBeDefined());
+
+    button("Retry failed activities (2 of 3 runs)").click();
+
+    await settled('Retry requested for 1 run. Refresh the list to see how it went. 1 run could not be retried.');
+    expect(postJson).toHaveBeenCalledTimes(1);
+    expect(postJson).toHaveBeenCalledWith("/runtime/workflows/instances/retry",
+      { workflowExecutionIds: ["first", "second"], operationId: expect.any(String), reason: "Retried from Studio" });
+    expect(host.textContent).toContain("Order intake (second): No failed activity waits for a retry anymore.");
+    expect(["first", "second", "done"].map(id => checkbox(id)!.checked)).toEqual([false, true, true]);
+  });
+
+  it("shows a retried run as requested until the list had time to catch up", async () => {
+    links = [pageLink, retryLink];
+    answer = () => page([run("fixed", { status: "Running", needsAttention: true }), run("broken", { status: "Running", needsAttention: true })]);
+    postJson.mockResolvedValue(["fixed", "broken"].map(workflowExecutionId => ({ workflowExecutionId, status: "Requested" })));
+    show();
+    await vi.waitFor(() => expect(checkbox("broken")).not.toBeNull());
+    for (const id of ["fixed", "broken"]) checkbox(id)!.click();
+    await vi.waitFor(() => expect(button("Retry failed activities")).toBeDefined());
+
+    button("Retry failed activities").click();
+
+    await vi.waitFor(() => expect(row("fixed")!.textContent).toContain("Retry requested"));
+    expect(row("broken")!.textContent).toContain("Retry requested");
+    expect(await menu("broken")).toEqual(["Open executable"]);
+    answer = () => page([run("fixed", { status: "Completed" }), run("broken", { status: "Running", needsAttention: true })]);
+    await vi.waitFor(() => expect(row("broken")!.textContent).toContain("Retry needed"), 4000);
+    expect(row("fixed")!.textContent).toContain("Completed");
+    expect(row("fixed")!.textContent).not.toContain("Retry");
+  });
+
+  it("keeps a retried run as requested when another one is retried meanwhile", async () => {
+    links = [pageLink, retryLink];
+    const waiting = () => page([run("first", { status: "Running", needsAttention: true }), run("second", { status: "Running", needsAttention: true })]);
+    answer = waiting;
+    postJson.mockImplementation(async (_, body) =>
+      (body as { workflowExecutionIds: string[] }).workflowExecutionIds.map(workflowExecutionId => ({ workflowExecutionId, status: "Requested" })));
+    show();
+    await vi.waitFor(async () => expect(await menu("first")).toContain("Retry failed activities"));
+    await pick("first", "Retry failed activities");
+    await vi.waitFor(() => expect(row("first")!.textContent).toContain("Retry requested"));
+
+    // The second retry is answered while the list refreshes for the first one.
+    let refreshed: (() => void) | undefined;
+    answer = () => new Promise(resolve => { refreshed = () => resolve(waiting()); });
+    await vi.waitFor(() => expect(refreshed).toBeDefined(), 4000);
+    await pick("second", "Retry failed activities");
+    await vi.waitFor(() => expect(row("second")!.textContent).toContain("Retry requested"));
+    answer = waiting;
+    refreshed!();
+
+    await settled("Retry requested for 1 run.");
+    // The refresh for the first retry has ended by now, and the one for the second is still to come.
+    await new Promise(resolve => setTimeout(resolve, 500));
+    expect(["first", "second"].map(id => row(id)!.textContent!.includes("Retry requested"))).toEqual([true, true]);
+    await vi.waitFor(() => expect(row("second")!.textContent).toContain("Retry needed"), 4000);
+  });
+
+  it("asks again, for the same operation, for the runs that got no answer or came too late", async () => {
+    links = [pageLink, retryLink];
+    answer = () => page([run("first", { status: "Running", needsAttention: true }), run("second", { status: "Running", needsAttention: true })]);
+    postJson.mockRejectedValueOnce(new StudioHttpError(503, "Unavailable"))
+      .mockResolvedValueOnce([{ workflowExecutionId: "first", status: "Requested" }, { workflowExecutionId: "second", status: "Busy" }])
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    show();
+    await vi.waitFor(() => expect(checkbox("second")).not.toBeNull());
+    for (const id of ["first", "second"]) checkbox(id)!.click();
+    await vi.waitFor(() => expect(button("Retry failed activities")).toBeDefined());
+
+    button("Retry failed activities").click();
+
+    await vi.waitFor(() => expect(host.textContent).toContain("1 run could not be confirmed as retried."), 4000);
+    expect(host.textContent).toContain("Order intake (second): The server didn't answer. Check the run before you try again.");
+    const bodies = postJson.mock.calls.map(([, body]) => body as { workflowExecutionIds: string[]; operationId: string });
+    expect(bodies.map(body => body.workflowExecutionIds)).toEqual([["first", "second"], ["first", "second"], ["second"]]);
+    expect(new Set(bodies.map(body => body.operationId)).size).toBe(1);
+  });
+
+  it("stops at a refusal and says so, and gives the actions back", async () => {
+    links = [pageLink, retryLink];
+    const ids = Array.from({ length: 26 }, (_, index) => `run-${index}`);
+    answer = () => page(ids.map(id => run(id, { status: "Running", needsAttention: true })));
+    postJson.mockRejectedValue(new StudioHttpError(403, "Forbidden"));
+    show();
+    await vi.waitFor(() => expect(checkbox("run-25")).not.toBeNull());
+    for (const id of ids) checkbox(id)!.click();
+    await vi.waitFor(() => expect(button("Retry failed activities")).toBeDefined());
+
+    button("Retry failed activities").click();
+
+    await settled("26 runs could not be retried.");
+    expect(host.textContent).toContain("Order intake (run-25): Not sent. ");
+    expect(postJson).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(button("Retry failed activities").hasAttribute("disabled")).toBe(false));
+  });
+
+  it("gives the actions back when the server no longer offers the retry", async () => {
+    links = [pageLink, retryLink];
+    answer = () => page([run("waiting", { status: "Running", needsAttention: true })]);
+    show();
+    await vi.waitFor(async () => expect(await menu("waiting")).toContain("Retry failed activities"));
+    links = [pageLink];
+    clearApiCapabilityCache();
+
+    await pick("waiting", "Retry failed activities");
+
+    await settled("1 run could not be retried.");
+    await vi.waitFor(async () => expect(await disabledItems("waiting")).toEqual([]));
+    expect(postJson).not.toHaveBeenCalled();
+  });
+
+  it("offers a retry only for runs that wait for one, also when runs can't be deleted", async () => {
+    links = [pageLink, retryLink];
+    answer = () => page([run("waiting", { status: "Running", needsAttention: true }), run("failed", { status: "Faulted", needsAttention: true }), run("others", { status: "Running", needsAttention: true, canManage: false })]);
+    show();
+    await vi.waitFor(() => expect(checkbox("waiting")).not.toBeNull());
+    expect([checkbox("failed"), checkbox("others")]).toEqual([null, null]);
+    expect(await menu("waiting")).toEqual(["Open executable", "Retry failed activities"]);
+    expect(await menu("failed")).toEqual(["Open executable"]);
+  });
+
   it("drops the selection when the list changes", async () => {
     show();
     await vi.waitFor(() => expect(checkbox("run-1")).not.toBeNull());
@@ -235,6 +364,7 @@ describe("Runs", () => {
 
 const pageLink = { rel: "workflow-instances-page", href: "runtime/workflows/instances/page" };
 const deleteLink = { rel: "workflow-instance-delete", href: "runtime/workflows/instances/{workflowExecutionId}", templated: true };
+const retryLink = { rel: "workflow-instances-retry", href: "runtime/workflows/instances/retry" };
 const cancelLink = { rel: "workflow-instance-cancel", href: "runtime/workflows/instances/{workflowExecutionId}/cancel", templated: true };
 
 function run(workflowExecutionId: string, overrides: Record<string, unknown> = {}) {

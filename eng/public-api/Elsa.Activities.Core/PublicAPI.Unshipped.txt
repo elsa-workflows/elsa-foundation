@@ -55,14 +55,12 @@ Elsa.Activities.ActivityDescriptor
 Elsa.Activities.ActivityDescriptor.<Clone>$() -> Elsa.Activities.ActivityDescriptor!
 Elsa.Activities.ActivityDescriptor.AccessesWorkflowState.get -> bool
 Elsa.Activities.ActivityDescriptor.AccessesWorkflowState.init -> void
-Elsa.Activities.ActivityDescriptor.ActivityDescriptor(string! Type, string! Version, Elsa.Activities.ActivityKind Kind, System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityInputDescriptor!>! Inputs, System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityOutputDescriptor!>! Outputs, System.Collections.Generic.IReadOnlyList<string!>! Outcomes, System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivitySlotDescriptor!>! Slots, Elsa.Activities.ActivityStructureDescriptor? Structure, bool IsTrigger, Elsa.Activities.SideEffectProfile SideEffects, bool EffectFree, bool WaitsOnTimerOnly, Elsa.Activities.BackgroundPlacement? Background, Elsa.Activities.ActivityPresentation! Presentation) -> void
+Elsa.Activities.ActivityDescriptor.ActivityDescriptor(string! Type, string! Version, Elsa.Activities.ActivityKind Kind, System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityInputDescriptor!>! Inputs, System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityOutputDescriptor!>! Outputs, System.Collections.Generic.IReadOnlyList<string!>! Outcomes, System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivitySlotDescriptor!>! Slots, Elsa.Activities.ActivityStructureDescriptor? Structure, bool IsTrigger, Elsa.Activities.SideEffectProfile SideEffects, Elsa.Activities.BackgroundPlacement? Background, Elsa.Activities.ActivityPresentation! Presentation) -> void
 Elsa.Activities.ActivityDescriptor.Background.get -> Elsa.Activities.BackgroundPlacement?
 Elsa.Activities.ActivityDescriptor.Background.init -> void
 Elsa.Activities.ActivityDescriptor.CaseOutcomes.get -> Elsa.Activities.ActivityCaseOutcomeDescriptor?
 Elsa.Activities.ActivityDescriptor.CaseOutcomes.init -> void
-Elsa.Activities.ActivityDescriptor.Deconstruct(out string! Type, out string! Version, out Elsa.Activities.ActivityKind Kind, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityInputDescriptor!>! Inputs, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityOutputDescriptor!>! Outputs, out System.Collections.Generic.IReadOnlyList<string!>! Outcomes, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivitySlotDescriptor!>! Slots, out Elsa.Activities.ActivityStructureDescriptor? Structure, out bool IsTrigger, out Elsa.Activities.SideEffectProfile SideEffects, out bool EffectFree, out bool WaitsOnTimerOnly, out Elsa.Activities.BackgroundPlacement? Background, out Elsa.Activities.ActivityPresentation! Presentation) -> void
-Elsa.Activities.ActivityDescriptor.EffectFree.get -> bool
-Elsa.Activities.ActivityDescriptor.EffectFree.init -> void
+Elsa.Activities.ActivityDescriptor.Deconstruct(out string! Type, out string! Version, out Elsa.Activities.ActivityKind Kind, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityInputDescriptor!>! Inputs, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityOutputDescriptor!>! Outputs, out System.Collections.Generic.IReadOnlyList<string!>! Outcomes, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivitySlotDescriptor!>! Slots, out Elsa.Activities.ActivityStructureDescriptor? Structure, out bool IsTrigger, out Elsa.Activities.SideEffectProfile SideEffects, out Elsa.Activities.BackgroundPlacement? Background, out Elsa.Activities.ActivityPresentation! Presentation) -> void
 Elsa.Activities.ActivityDescriptor.Equals(Elsa.Activities.ActivityDescriptor? other) -> bool
 Elsa.Activities.ActivityDescriptor.Inputs.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityInputDescriptor!>!
 Elsa.Activities.ActivityDescriptor.Inputs.init -> void
@@ -94,8 +92,6 @@ Elsa.Activities.ActivityDescriptor.ValueOutcomes.get -> Elsa.Activities.Activity
 Elsa.Activities.ActivityDescriptor.ValueOutcomes.init -> void
 Elsa.Activities.ActivityDescriptor.Version.get -> string!
 Elsa.Activities.ActivityDescriptor.Version.init -> void
-Elsa.Activities.ActivityDescriptor.WaitsOnTimerOnly.get -> bool
-Elsa.Activities.ActivityDescriptor.WaitsOnTimerOnly.init -> void
 Elsa.Activities.ActivityExecutionContext
 Elsa.Activities.ActivityExecutionContext.<Clone>$() -> Elsa.Activities.ActivityExecutionContext!
 Elsa.Activities.ActivityExecutionContext.ActivityExecutionContext(string! RunId, string! ActivityId, string! IterationPath, int Attempt, string! EffectKey, System.Threading.CancellationToken CancellationToken = default(System.Threading.CancellationToken)) -> void
@@ -703,8 +699,6 @@ Elsa.Activities.Effect.Response.Equals(Elsa.Activities.Effect.Response? other) -
 Elsa.Activities.Effect.Response.Item.get -> System.Text.Json.JsonElement?
 Elsa.Activities.Effect.Response.Item.init -> void
 Elsa.Activities.Effect.Response.Response(System.Text.Json.JsonElement? Item) -> void
-Elsa.Activities.EffectFreeAttribute
-Elsa.Activities.EffectFreeAttribute.EffectFreeAttribute() -> void
 Elsa.Activities.EventRefusal
 Elsa.Activities.EventRefusal.AlreadyRunning = 3 -> Elsa.Activities.EventRefusal
 Elsa.Activities.EventRefusal.Busy = 1 -> Elsa.Activities.EventRefusal
@@ -1062,8 +1056,6 @@ Elsa.Activities.WaitStatus.EventId.init -> void
 Elsa.Activities.WaitStatus.State.get -> Elsa.Activities.WaitState
 Elsa.Activities.WaitStatus.State.init -> void
 Elsa.Activities.WaitStatus.WaitStatus(Elsa.Activities.WaitState State, string? EventId = null) -> void
-Elsa.Activities.WaitsOnTimerOnlyAttribute
-Elsa.Activities.WaitsOnTimerOnlyAttribute.WaitsOnTimerOnlyAttribute() -> void
 abstract Elsa.Activities.Activity<TResult>.ExecuteAsync(Elsa.Activities.ActivityExecutionContext! context) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>
 abstract Elsa.Activities.CompositeActivity.Execute(Elsa.Activities.CompositeContext! context) -> void
 abstract Elsa.Activities.CompositeActivity.OnChildCompleted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildCompleted! child) -> void

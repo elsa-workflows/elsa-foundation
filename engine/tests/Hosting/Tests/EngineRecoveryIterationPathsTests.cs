@@ -19,7 +19,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 public sealed class EngineRecoveryIterationPathsTests
 {
     private const string Bulk = "Elsa.BulkDispatchWorkflows";
-    private const string BulkVersion = "1.1.0";
+    private const string BulkVersion = "1.1.1";
     private const string ForEach = "Elsa.ForEach";
     private const string Sentinel = "private-iteration-item";
 

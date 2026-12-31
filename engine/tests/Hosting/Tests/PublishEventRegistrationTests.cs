@@ -40,7 +40,7 @@ public sealed class PublishEventRegistrationTests
                 new(nameof(InputPolicies.Optional), "String", true) { IsNullable = true },
                 new(nameof(InputPolicies.Flag), "Boolean", true),
                 new(nameof(InputPolicies.Converted), "String", true)
-            ], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, true, false, null, new("Input policies"));
+            ], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, null, new("Input policies"));
         var registration = new Activities.ActivityRegistration(typeof(InputPolicies), descriptor, NoActivation);
         var executable = Executable(Node("leaf", key, descriptorType: Activities.ActivityRegistry.CatalogConsumer));
 

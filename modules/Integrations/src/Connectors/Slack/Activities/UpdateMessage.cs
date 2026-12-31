@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Integrations.Connectors.Slack.Activities;
 
 [Activity("Slack.UpdateMessage", Icon = "pencil")]
-[Version("1.0.0")]
+[Version("1.0.1")]
 [RefusesSecretBinding(nameof(Text), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(Blocks), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class UpdateMessage(

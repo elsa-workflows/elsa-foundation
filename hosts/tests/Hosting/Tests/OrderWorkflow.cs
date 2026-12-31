@@ -84,7 +84,7 @@ public sealed class Calculations : IActivitySource
 
     private static ActivityRegistration Calculation(string key, Func<int, int, int> calculate) => new(
         new(key, "1.0.0", ActivityKind.Leaf, [new("Left", "Int32", true), new("Right", "Int32", true)], [], ["Done"], [], null, false,
-            SideEffectProfile.ReplaySafe, false, false, null, new(key)) { Result = new("Int32") },
+            SideEffectProfile.ReplaySafe, null, new(key)) { Result = new("Int32") },
         (_, inputs) => new Calculate(calculate(inputs.Get<int>("Left"), inputs.Get<int>("Right"))));
 
     private sealed class Calculate(int answer) : Activity<int>

@@ -31,7 +31,7 @@ public sealed class MappingRefusalTests
     {
         const string reason = "Compensation is unavailable on the workflow engine. Replace this activity to publish the workflow.";
         var descriptor = new Elsa.Activities.ActivityDescriptor(Types.CompensationScope, BuiltInVersion, Elsa.Activities.ActivityKind.Leaf,
-            [], [], ["Done"], [], null, false, Elsa.Activities.SideEffectProfile.External, false, false, null, new("Compensation Scope"));
+            [], [], ["Done"], [], null, false, Elsa.Activities.SideEffectProfile.External, null, new("Compensation Scope"));
         var registry = new Elsa.Activities.ActivityRegistry([new Elsa.Activities.ActivityRegistration(descriptor,
             (_, _) => throw new InvalidOperationException("Publication must not create activities."), reason)]);
         var executable = Executable(Node("compensate", Types.CompensationScope));

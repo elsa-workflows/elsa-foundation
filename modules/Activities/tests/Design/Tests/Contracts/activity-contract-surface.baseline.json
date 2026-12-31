@@ -4,7 +4,7 @@
     {
       "activityTypeKey": "Elsa.BpmnDecision",
       "version": "4.0.0-dev",
-      "contractHash": "8C09F6F2BA9849DF35FFAD3374E83139F21F35828760B2AF8608BFAB20AC84C4",
+      "contractHash": "FD99265B62AF3759ABD87B07A3DD9051A5678CB0223682C6D2BC005EE1E9D639",
       "category": "BPMN",
       "executionType": "Action",
       "inputs": [
@@ -42,7 +42,7 @@
     {
       "activityTypeKey": "Elsa.BpmnProcess",
       "version": "4.0.0-dev",
-      "contractHash": "88CBA33EC8B7FBD2C0F88C25239612BC325B022C578F7041E4C8C94F9991D927",
+      "contractHash": "64A320B361D33D725357B81270E6A90F40CA2612E0CE1302A44E15F69F7595C6",
       "category": "BPMN",
       "executionType": "Trigger",
       "inputs": [
@@ -89,7 +89,7 @@
     {
       "activityTypeKey": "Elsa.Break",
       "version": "4.0.0-dev",
-      "contractHash": "E0F84ECBF97BD422210640B84B95935A9CEF53D8D9446232C2616CF7BF8A349C",
+      "contractHash": "FB84C71DA8DA09A3A94F2ABE595454E0ABA469D340B2E2E82BA5B84A2D5B5F15",
       "category": "Primitives",
       "executionType": "Action",
       "inputs": [],
@@ -105,8 +105,8 @@
     },
     {
       "activityTypeKey": "Elsa.BulkDispatchWorkflows",
-      "version": "1.1.0",
-      "contractHash": "77062F6EE3313146B2FDD410F542EF0B92C6949D4D72371CC253F83467AB6447",
+      "version": "1.1.1",
+      "contractHash": "E7563F4C94E81A9B621B9F0091E4207FF8AC4DDB59E3F5041A57571AEF6B9D6A",
       "category": "Runtime",
       "executionType": "Action",
       "inputs": [
@@ -183,7 +183,7 @@
     {
       "activityTypeKey": "Elsa.Complete",
       "version": "4.0.0-dev",
-      "contractHash": "53159560619A827A30912A00BF279A93CE6D212D80F2583EDA996C7A029219FD",
+      "contractHash": "E50A5005EE202C709BBDDBCEE4FE0AC90726A1896C38DEEAC1251874B64F3010",
       "category": "Runtime",
       "executionType": "Action",
       "inputs": [
@@ -236,8 +236,8 @@
     },
     {
       "activityTypeKey": "Elsa.CreateUserTask",
-      "version": "2.0.2",
-      "contractHash": "C4A279EBBA7BEEB51D266E78BDA9658BAB7B22196D004A8D627A65D5CBDCD124",
+      "version": "2.0.3",
+      "contractHash": "8070DDE6DD6ADF630DC584DFDDA5BD809D02D9E98341A1FBB950180D687F24FB",
       "category": "User Tasks",
       "executionType": "Action",
       "inputs": [
@@ -397,7 +397,7 @@
     {
       "activityTypeKey": "Elsa.Cron",
       "version": "4.0.0-dev",
-      "contractHash": "C912BA47903BE10A6DB894D5584DCFC219D664ED71DCD8168833558F99177EA3",
+      "contractHash": "01878AF40801DA61AD63E7E502EFC735C0318BD87FBF3181E70D9F1144844400",
       "category": "Scheduling",
       "executionType": "Trigger",
       "inputs": [
@@ -435,7 +435,7 @@
     {
       "activityTypeKey": "Elsa.Delay",
       "version": "4.0.0-dev",
-      "contractHash": "7F8F374F4193076F4BC2F53E59339156602037B17F76B1CC90673B3964A8B13C",
+      "contractHash": "E72804EADDC469C72161F63A4D1E1FD3669C9C386187D5891DFDDA99D3FC9EBF",
       "category": "Scheduling",
       "executionType": "Action",
       "inputs": [
@@ -465,7 +465,7 @@
     {
       "activityTypeKey": "Elsa.DispatchWorkflow",
       "version": "4.0.0-dev",
-      "contractHash": "148BB2FB0648BAC935BF9C4733CB8F2A51C095EECE47760B7706A06FC2F86472",
+      "contractHash": "EAE3A82DEFC7D987BB99292B1D59DA1076A501841CDC3702C15BEAEB1C33BDA5",
       "category": "Runtime",
       "executionType": "Action",
       "inputs": [
@@ -568,7 +568,7 @@
     {
       "activityTypeKey": "Elsa.Do",
       "version": "4.0.0-dev",
-      "contractHash": "CA450634BFBFEC20A5A8C463D48A1A91373E7A5CA235FCE91E6165698CD6FF17",
+      "contractHash": "8D23B1B70DE68F7628B25E83A052259DE5FE6786558EBA5807C24CB8CFEB7641",
       "category": "Control Flow",
       "executionType": "Action",
       "inputs": [
@@ -613,7 +613,7 @@
     {
       "activityTypeKey": "Elsa.EvaluateDecision",
       "version": "4.0.0-dev",
-      "contractHash": "4BC61BBA16941F374EA98B55E375B9F2184A9F21A659652CE00FEDCB92C4AF92",
+      "contractHash": "A3F4CF4ADF64A9B4E2FE66275B72E3B8102933A78E28FA07C8D008DCABF177D8",
       "category": "Decisions",
       "executionType": "Action",
       "inputs": [
@@ -751,7 +751,7 @@
     {
       "activityTypeKey": "Elsa.Event",
       "version": "4.0.0-dev",
-      "contractHash": "49E9DD81E1B13EAF790E8969467FEE9C2D12D5E83F772AD12F2CF5240BFB5FFA",
+      "contractHash": "C43332DA3A053D66E9D6C687C65909047541DD373F09E2E60CF8A49011F79BC0",
       "category": "Primitives",
       "executionType": "Trigger",
       "inputs": [
@@ -834,7 +834,7 @@
     {
       "activityTypeKey": "Elsa.Fault",
       "version": "4.0.0-dev",
-      "contractHash": "EA66395E6F3725F4BFA3C233BBCA89600C3B3DE3F1B5CC0DFA8B9AF684513C45",
+      "contractHash": "F4BF9B0178AC74A6679277FDDBCE7A2B1B8982B0D6CE4D68AE40CE1DE2831048",
       "category": "Primitives",
       "executionType": "Action",
       "inputs": [
@@ -898,7 +898,7 @@
     {
       "activityTypeKey": "Elsa.Flowchart",
       "version": "4.0.0-dev",
-      "contractHash": "6635413DADD19AC65A59CB0EB675D14A44E8E8FFDE37F084560634F937B3EC82",
+      "contractHash": "F81A6A4D7E301AF7E174D2277B57918ABC6912DC4EF5E03E2F42075392187F11",
       "category": "Flowchart",
       "executionType": "Action",
       "inputs": [],
@@ -933,7 +933,7 @@
     {
       "activityTypeKey": "Elsa.For",
       "version": "4.0.0-dev",
-      "contractHash": "FD561A814B6A66267BD1A4EFBA2372487C578C69EA346486F99F9499560F50A4",
+      "contractHash": "5248485E35C87BFAE89DB0526AE9CA7EDE946AC2BE808DC625927BC9B4CFC91F",
       "category": "Control Flow",
       "executionType": "Action",
       "inputs": [
@@ -1014,7 +1014,7 @@
     {
       "activityTypeKey": "Elsa.ForEach",
       "version": "4.0.0-dev",
-      "contractHash": "2DC6B55B4AB9CECF2A5EB9562EBD3FB2F2C734935B2FFA5EEF5B1C1A1B9B48CF",
+      "contractHash": "A543FC186A6A45C458FF9DBE746FA395068BBD3DF1F52D65BFAE1EB01A58FF02",
       "category": "Control Flow",
       "executionType": "Action",
       "inputs": [
@@ -1070,8 +1070,8 @@
     },
     {
       "activityTypeKey": "Elsa.HttpEndpoint",
-      "version": "1.4.0",
-      "contractHash": "8D887FF02AB94C162CB75C012BA28B5A26BC4D44FBA7CDACD4C94F8DBF9908BA",
+      "version": "1.4.1",
+      "contractHash": "E625848F06796284D6B8B3FDAA5A8DB6E0DC3FA5C52A632B28D349227DCA15AE",
       "category": "Http",
       "executionType": "Trigger",
       "inputs": [
@@ -1325,7 +1325,7 @@
     {
       "activityTypeKey": "Elsa.If",
       "version": "4.0.0-dev",
-      "contractHash": "1A51F4877E77CFBFDA2BA25735200E1E6B2B8FE747B8B9262538C2B10DB4F695",
+      "contractHash": "09B5F3AB0AF820772A7268DD59A6B77CA92D6189D165F0F6E3E9837A62338CA1",
       "category": "Control Flow",
       "executionType": "Action",
       "inputs": [
@@ -1384,7 +1384,7 @@
     {
       "activityTypeKey": "Elsa.Inline",
       "version": "4.0.0-dev",
-      "contractHash": "80DBA65B2EC05A9A6B8D13C5723C7D0FCD0884636823C9A6ABDD805B78760611",
+      "contractHash": "64AB081EE087A930BA34F94BF51179C03DBCDC3F4BFE9BB59AEE4C5B4D986435",
       "category": "Primitives",
       "executionType": "Action",
       "inputs": [
@@ -1414,7 +1414,7 @@
     {
       "activityTypeKey": "Elsa.Log",
       "version": "4.0.0-dev",
-      "contractHash": "96088E68ED8907809DD36D6828AD682EE75BE0C01F154098D9150FB18D9D2D1D",
+      "contractHash": "FB6CABD77E9CF59775228D6AFB570CB2139A318CC6E285E545C81E26348FB141",
       "category": "Primitives",
       "executionType": "Action",
       "inputs": [
@@ -1519,7 +1519,7 @@
     {
       "activityTypeKey": "Elsa.Parallel",
       "version": "4.0.0-dev",
-      "contractHash": "BFCF85AAA1C0A726FD208556AFECF68883BF4AB7D0CA060F54433631DF5824A9",
+      "contractHash": "C126B82B1C3E3BA519138C3DA752135DE4E411267EE9015D2D5AB085A793F42D",
       "category": "Control Flow",
       "executionType": "Action",
       "inputs": [],
@@ -1551,7 +1551,7 @@
     {
       "activityTypeKey": "Elsa.ParallelForEach",
       "version": "4.0.0-dev",
-      "contractHash": "5180BDB04B56D1FABA5ACA43ECC4C980ACDECBC61CB15427D3BD93AC4478D5ED",
+      "contractHash": "3BD4C09E61F27E88864CA7B7421B33C6CF1DF44E3D2FFA90E1F0A0EA86A50C13",
       "category": "Control Flow",
       "executionType": "Action",
       "inputs": [
@@ -1620,7 +1620,7 @@
     {
       "activityTypeKey": "Elsa.PublishEvent",
       "version": "4.0.0-dev",
-      "contractHash": "B106F446B0C86ED5FADF12B472C8E26C32BAE7A7FFDB56E1AA2330E6F008812B",
+      "contractHash": "DA81BE29A67927313DF2FA4820D4C4B256DB04212011CC5AA3B2F597E9170439",
       "category": "Primitives",
       "executionType": "Action",
       "inputs": [
@@ -1686,7 +1686,7 @@
     {
       "activityTypeKey": "Elsa.ReadLine",
       "version": "4.0.0-dev",
-      "contractHash": "48B73781629CD2F616E0E8B307CD9007538D7EE1C7FC5045002E957382A8215A",
+      "contractHash": "E36DFCE3EDBABC09E65FE472DF830C8C3F77BDB3BA8BBAA4C1F4303A3D0590D7",
       "category": "Primitives",
       "executionType": "Action",
       "inputs": [],
@@ -1711,7 +1711,7 @@
     {
       "activityTypeKey": "Elsa.RunJavaScript",
       "version": "4.0.0-dev",
-      "contractHash": "5F10A862F8B625703A44BAB885C566BEFE5ABFA74878082364FA23A0B16ED4F1",
+      "contractHash": "8788E13AD4BADE1E3B47BB329F96A0FE834430BE6893EFECDFBD0D86D85832EA",
       "category": "Scripting",
       "executionType": "Action",
       "inputs": [
@@ -1777,7 +1777,7 @@
     {
       "activityTypeKey": "Elsa.SendHttpRequest",
       "version": "4.0.0-dev",
-      "contractHash": "CEEA8B4E9E16ADD037736BBFF474CB9D80DE4705DF0378F0A98B0B024A85B055",
+      "contractHash": "699EAF44ED96D3695D1712FDE83C282C57215E00DFCCED6BE5760F6D6D72A64E",
       "category": "Http",
       "executionType": "Action",
       "inputs": [
@@ -2044,7 +2044,7 @@
     {
       "activityTypeKey": "Elsa.Sequence",
       "version": "4.0.0-dev",
-      "contractHash": "E08087AAC36AC190EA489070BF44D68B2D9A9D0979A089D89C80B4D1A14599A1",
+      "contractHash": "BFF6295D49965BCC7DEE6C34AF699E90C1C8A9FAFCEDE0FD7DACE1547339CF97",
       "category": "Sequence",
       "executionType": "Action",
       "inputs": [],
@@ -2078,8 +2078,8 @@
     },
     {
       "activityTypeKey": "Elsa.Switch",
-      "version": "4.2.0",
-      "contractHash": "CCA9110A9BBDC5F84C5C5CC9A968F88102B565DF7AB358BD9671101C3092C7E2",
+      "version": "4.2.1",
+      "contractHash": "1E6897BCB8050CA20D8AF06665E42F5F30B3838FD4E2A155F8D68DA6525E7998",
       "category": "Control Flow",
       "executionType": "Action",
       "inputs": [
@@ -2144,7 +2144,7 @@
     {
       "activityTypeKey": "Elsa.Timer",
       "version": "4.0.0-dev",
-      "contractHash": "627B1F2C4A9B6A5E0548D582B2164D7EA500562FA961A21DAA0E65875D95FD79",
+      "contractHash": "64140979574135C5BD2255B0E6463CF0E8D7A29318983440133F5B00AC7F5465",
       "category": "Scheduling",
       "executionType": "Trigger",
       "inputs": [
@@ -2182,7 +2182,7 @@
     {
       "activityTypeKey": "Elsa.While",
       "version": "4.0.0-dev",
-      "contractHash": "6FC544D1D1FF0D74898198115C79FE749F45224A65755860066B11C507AA4E4A",
+      "contractHash": "A359DF1981C40C8BCCAA85DBE36897D7E85B150E4FAE843297D83F04EC039695",
       "category": "Control Flow",
       "executionType": "Action",
       "inputs": [
@@ -2226,8 +2226,8 @@
     },
     {
       "activityTypeKey": "Elsa.WriteHttpResponse",
-      "version": "1.2.0",
-      "contractHash": "1794A71D1E55573E9463A71C3A097535A050EF70AC834BC3F018712B0BF5C663",
+      "version": "1.2.1",
+      "contractHash": "30736C533176FB646B0DB6B39D1C3759D85CC4E8CB3DCAE6906B1AE67D4518FC",
       "category": "Http",
       "executionType": "Action",
       "inputs": [
@@ -2430,7 +2430,7 @@
     {
       "activityTypeKey": "Elsa.WriteLine",
       "version": "4.0.0-dev",
-      "contractHash": "B7F799D3AE156B8E1E97B325D6AB4D19A01AD8222F2FD4DF5E0BD4FD5EAA2D67",
+      "contractHash": "C7D1F60CE983230DCEE6F54BF3EF26D822AA5E4BF1BBB0CEDC0D14671A62D522",
       "category": "Primitives",
       "executionType": "Action",
       "inputs": [
@@ -2460,7 +2460,7 @@
     {
       "activityTypeKey": "Elsa.WriteLines",
       "version": "4.0.0-dev",
-      "contractHash": "794A9310F202CE5639C4A5788699CB8D27AF9638772B1E51C06810FBECE0A684",
+      "contractHash": "11D9B45B6FF0AD0B6BE19B579298A9D5376D91F97E5D4CCED5FA278B111FF1A6",
       "category": "Primitives",
       "executionType": "Action",
       "inputs": [
@@ -2487,8 +2487,8 @@
     },
     {
       "activityTypeKey": "Microsoft365.CreateEvent",
-      "version": "1.0.0",
-      "contractHash": "89B5C5467D1EEE2CD493EEDC23675A1F8F427BF806BA8BA551769651DEB30E0C",
+      "version": "1.0.1",
+      "contractHash": "FA2057FB70F359C690ED0553A90BB51D76AF39707893FCE7F0CE4EDFE5B2D3FF",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -2687,8 +2687,8 @@
     },
     {
       "activityTypeKey": "Microsoft365.DownloadFile",
-      "version": "1.0.0",
-      "contractHash": "916850AA3816CDAE6A7A089C1CBECBC85A99552F19D0C21B5F5D09B16EF66C97",
+      "version": "1.0.1",
+      "contractHash": "20877D872658DDA5E85C0CEBD34EBD6206EA75D3C7547420BF9E6931592733EA",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -2803,8 +2803,8 @@
     },
     {
       "activityTypeKey": "Microsoft365.GetUser",
-      "version": "1.0.0",
-      "contractHash": "3121AE2470743916151158313BE841C7AFB5559FE1F25732791C2B87481A7FF3",
+      "version": "1.0.1",
+      "contractHash": "F6AB5B682D643FC3EACA11AF3DC9115751790BA08C18184C0384BAE047F6EBCB",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -2874,8 +2874,8 @@
     },
     {
       "activityTypeKey": "Microsoft365.ListEvents",
-      "version": "1.0.0",
-      "contractHash": "0D902FAD1BD0E4301E92F0BFA20063EE50CE72F2ABF7AD48BC8B73BB4314B36B",
+      "version": "1.0.1",
+      "contractHash": "00F81827306B272C63E4F943D0CB511756DEF3DBF50E841B2816FEBB492F3683",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -2974,8 +2974,8 @@
     },
     {
       "activityTypeKey": "Microsoft365.ListMessages",
-      "version": "1.0.0",
-      "contractHash": "D238472B7CD0A4FBC5890B869F44E79A2BFF6481D54AFA9C04E8447664588C20",
+      "version": "1.0.1",
+      "contractHash": "1943CCE7290F8A0DC5A275BD833C4F52A6BE65ADA4A11DC786826CE0BD7E23A0",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -3074,8 +3074,8 @@
     },
     {
       "activityTypeKey": "Microsoft365.PostTeamsChannelMessage",
-      "version": "2.1.0",
-      "contractHash": "0CC81A1E6C7B514AD069DAB1EB2400A255931893C55E0558DFE242E022A0F593",
+      "version": "2.1.1",
+      "contractHash": "B9694D7CC533C534CF7579C3359647B87D2DB526B13096F0AF4D8DF99F59D901",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -3223,8 +3223,8 @@
     },
     {
       "activityTypeKey": "Microsoft365.SendMail",
-      "version": "2.1.0",
-      "contractHash": "34B8B2EAB8F21F495D92475F6E2DEEDD389713330655423FF629EED6EBFA63B2",
+      "version": "2.1.1",
+      "contractHash": "09EC1C5C9DDACDA7FA9386449EB34ED487FF05651AF1395300B65A5A36F2D9CF",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -3389,8 +3389,8 @@
     },
     {
       "activityTypeKey": "Microsoft365.UploadFile",
-      "version": "1.0.0",
-      "contractHash": "3D7BE6B572B2A00AB53DB069A1C474AA39E799E59E6CD413AD57291E47E83F8C",
+      "version": "1.0.1",
+      "contractHash": "AA0837B9936697528E8639104AEBA31742ED3D6688A497EDFEA848E54481624E",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -3538,8 +3538,8 @@
     },
     {
       "activityTypeKey": "Slack.AddReaction",
-      "version": "1.0.0",
-      "contractHash": "BA0516D5711B30634753397511CF0EA8B1552B9DB6971BD4CC132E87CBAA156F",
+      "version": "1.0.1",
+      "contractHash": "A64CE8323E23E4E7C29D8049621517725A621A5CAACB195DF2F4819DA8A69B43",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [
@@ -3602,8 +3602,8 @@
     },
     {
       "activityTypeKey": "Slack.ListChannels",
-      "version": "1.0.0",
-      "contractHash": "55FC18B97381D937075046EFBA288CD99818E433D2A70150135AA8E8D5D6EA5A",
+      "version": "1.0.1",
+      "contractHash": "96395288F6443A611F41C7819848DB37772CD626E9D023CF44CE366D4DFA3EE2",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [
@@ -3678,8 +3678,8 @@
     },
     {
       "activityTypeKey": "Slack.LookupChannel",
-      "version": "1.0.0",
-      "contractHash": "C6A4C733EF1169A6C1879CA97E582FF14FEB0D4EB4D2A436798930CA7BEF935A",
+      "version": "1.0.1",
+      "contractHash": "C536FE2D32D789ABED53CC1BA66907CD879BD6DB55C0903CD9C8CC880C8A3ABD",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [
@@ -3755,8 +3755,8 @@
     },
     {
       "activityTypeKey": "Slack.LookupUserByEmail",
-      "version": "1.0.0",
-      "contractHash": "7321A7821DEDC7969A15E02D1B90E25172A72CAEF2C5F107968BDA02D4DB8860",
+      "version": "1.0.1",
+      "contractHash": "E99F3C1D9062A8404D815734CA247700DB741F920AE7424CEC8FCB28945D35F3",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [
@@ -3814,8 +3814,8 @@
     },
     {
       "activityTypeKey": "Slack.ReplyInThread",
-      "version": "2.1.0",
-      "contractHash": "1EC65B68E10F1675C48C1808AB06A6D9FC249614879698954969579303520F26",
+      "version": "2.1.1",
+      "contractHash": "B05F16BBE7D4990DDBABDD8566D2F939320D9452632FE5BCE55D1F570696ABDB",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [
@@ -3951,8 +3951,8 @@
     },
     {
       "activityTypeKey": "Slack.SendMessage",
-      "version": "2.1.0",
-      "contractHash": "9636B504F55B55EFE27DE64DE356C3E11C5137F9BC03A380818BCDE59EEC7F66",
+      "version": "2.1.1",
+      "contractHash": "06A84A6CDA3ADBC24B82472E83FE29DA6DB29FF57ACCDC80A56BE21D7A6B2858",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [
@@ -4088,8 +4088,8 @@
     },
     {
       "activityTypeKey": "Slack.UpdateMessage",
-      "version": "1.0.0",
-      "contractHash": "830D988CE786FB43C0EFE200A392D287685018FE831776ADC297BE4396620DEF",
+      "version": "1.0.1",
+      "contractHash": "EFC39935A5A171CC10454FF4E1EDBFE0F307BC71EBAC684FC5D03FF4C4B41F6E",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [
@@ -4183,8 +4183,8 @@
     },
     {
       "activityTypeKey": "Slack.UploadFile",
-      "version": "1.0.0",
-      "contractHash": "AF16382F07ACA4CB843A55209925B3F48B248332ED5155AB44D01231CC5FE819",
+      "version": "1.0.1",
+      "contractHash": "0E346D4A7210D8ECDD334B7F365AE979E7B8D48BC74A2EE07A1859FB60F9032D",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [

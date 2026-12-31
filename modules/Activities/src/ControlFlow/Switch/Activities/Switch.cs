@@ -22,7 +22,7 @@ namespace Elsa.Activities.Switch.Activities;
 /// </remarks>
 [RepeatableCompositeInputs]
 [Activity("Elsa.Switch", Icon = "Split")]
-[Version("4.2.0")]
+[Version("4.2.1")]
 [ActivityStructure("elsa.switch.structure", "2.0.0")]
 [ActivityOutcome(ActivityOutcomes.Default)]
 [ActivityOutcome(ActivityOutcomes.Break)]

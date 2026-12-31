@@ -221,7 +221,6 @@ public sealed class CodeFirstDynamicConformanceTests
         Assert.Equal(Elsa.Activities.SecretBindingRefusalReason.EchoedToOutput, declared.SecretBindingRefusal);
         Assert.Equal("Braces", registration.Descriptor.Presentation.Icon);
         Assert.True(registration.Descriptor.Presentation.IsDiscoverable);
-        Assert.False(registration.Descriptor.EffectFree);
         Assert.Null(registration.Descriptor.Background);
 
         var source = new ClrActivityReconciliationSource(Options.Create(new ClrReconciliationOptions()), registry);

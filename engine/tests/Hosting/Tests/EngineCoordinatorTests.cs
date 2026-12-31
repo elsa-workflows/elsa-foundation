@@ -126,7 +126,7 @@ public sealed class EngineCoordinatorTests
                         new { match = "Untaken", activity = scenario == "untaken-unknown" ? "unknown" : null }
                     },
                     @default = (string?)null
-                }, "2.0.0"), [.. slots], version: "4.2.0");
+                }, "2.0.0"), [.. slots], version: "4.2.1");
         }
     }
 

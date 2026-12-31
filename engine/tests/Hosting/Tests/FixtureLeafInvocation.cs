@@ -27,5 +27,5 @@ internal sealed class FixtureLeafInvocation(IWellKnownTypeRegistry types)
     /// <summary>A registration of a leaf for a call that no mapped workflow made, so its descriptor declares nothing.</summary>
     internal static Declared.ActivityRegistration Registration(string key, Type type, Func<IServiceProvider, Declared.IActivityImplementation> create) =>
         new(type, new(key, "1.0.0", Declared.ActivityKind.Leaf, [], [], ["Done"], [], null, false,
-            Declared.SideEffectProfile.External, false, false, null, new(key)), create);
+            Declared.SideEffectProfile.External, null, new(key)), create);
 }

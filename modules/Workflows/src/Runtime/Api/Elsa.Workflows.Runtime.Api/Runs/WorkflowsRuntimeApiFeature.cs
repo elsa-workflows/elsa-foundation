@@ -90,6 +90,7 @@ public class WorkflowsRuntimeApiFeature : IWebShellFeature, IPostConfigureShellS
         EngineActivationStrategies.Map(endpoints);
         EngineHistoryStream.Map(endpoints);
         EngineParkRecovery.Map(endpoints);
+        EngineRunsRetry.Map(endpoints);
         EngineRunCancellation.Map(endpoints);
         EngineParkInspection.Map(endpoints);
         EngineRecordedValueEndpoints.Map(endpoints);
@@ -124,6 +125,7 @@ public class WorkflowsRuntimeApiFeature : IWebShellFeature, IPostConfigureShellS
             services.TryAddSingleton<SelectedRunDeletionAvailable>();
             services.TryAddScoped<WorkflowRunOperationAudit>();
             services.TryAddScoped<EngineParkRecovery>();
+            services.TryAddScoped<EngineRunsRetry>();
             services.TryAddScoped<EngineRecoveryIterationPaths>();
             services.AddApiCapabilitySource<EngineParkRecoveryCapabilitySource>();
             services.TryAddScoped<EngineRunCancellation>();

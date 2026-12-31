@@ -136,6 +136,34 @@ public sealed class SecretsCoreRegistrationTests
         Assert.Contains(nameof(ISecretCaller), error.Message);
     }
 
+    [Fact]
+    public async Task Adding_a_second_caller_after_the_HTTP_default_fails_at_startup()
+    {
+        var services = new ServiceCollection().AddSecrets();
+        services.AddScoped<ISecretCaller>(_ => new HostCaller("custom"));
+        await using var host = Build(services);
+        var validator = host.GetRequiredService<SecretsStartupValidator>();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => validator.StartAsync(CancellationToken.None));
+
+        Assert.Contains(nameof(ISecretCaller), error.Message);
+    }
+
+    [Fact]
+    public async Task Registering_the_host_caller_first_keeps_it_as_the_only_actor_source()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<ISecretCaller>(_ => new HostCaller("custom"));
+        services.AddSecrets();
+        await using var host = Build(services);
+
+        await host.GetRequiredService<SecretsStartupValidator>().InitializeAsync();
+
+        await using var scope = host.CreateAsyncScope();
+        var caller = Assert.Single(scope.ServiceProvider.GetServices<ISecretCaller>());
+        Assert.Equal("custom", caller.ActorId);
+    }
+
     private sealed class HostCaller(string actorId) : ISecretCaller
     {
         public string ActorId => actorId;

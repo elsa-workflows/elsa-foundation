@@ -200,9 +200,11 @@ declared traits, with the meaning they have today:
 | Trait | Declared with | The kernel uses it to |
 |---|---|---|
 | Side effects: replay-safe or external | `[ActivitySideEffectProfile]` (exists; replaces `Kernel.Native.[External]`) | Commit an external attempt before it runs in Durable mode |
-| Effect-free | `[EffectFree]` (moves from `Kernel.Native`) | Allow a first burst before the run is recorded |
-| Waits on a timer only | `[WaitsOnTimerOnly]` | Allow the same first burst when it ends on that timer |
 | Background placement | Registered `Elsa.Activities` leaf with `[Background(TimeoutInput, DefaultTimeoutMilliseconds, TimeoutOutcome, MaxAttempts, FirstRetryDelayMilliseconds)]` | Run the leaf as background work after its requesting turn commits, complete on the timeout outcome if configured, and run it again after a retryable fault if it allows more than one attempt |
+
+(Changed 2026-12-31: the traits `[EffectFree]` and `[WaitsOnTimerOnly]`, which allowed a first burst before the run was recorded, are
+removed. Whether a run and its first burst are stored together now follows from the side effects and the background placement of its
+activities, among other conditions: [Atomic first turn](../../modules/Workflows/src/Runtime/Hosting/README.md#atomic-first-turn).)
 
 **Background timeouts.** The host and modules use `BoundedTimeout` from `Elsa.Primitives` for their shared JSON
 interpretation and one-day bound. The host gives the model a reader, so the model references only its contracts. The
@@ -472,8 +474,8 @@ takes over the declaration attributes and leaf types of `Elsa.Activities.Runtime
 suspend, fault, cancel), `ActivityFault`, `StatefulActivity<TResult, TState, TEvent>`, and the attributes
 `[Activity]`, `[ActivityIgnore]` (added 2026-12-29), `[ActivityInput]`, `[ActivityInputOption]`, `[Output]`, `[Required]`, `[ActivityOutcome]`,
 `[ActivityValueOutcomes]`, `[ActivityChildSlot]`, `[ActivityStructure]`, `[ActivityConnection]`,
-`[ActivityPalette]`, `[RefusesSecretBinding]`, `[Version]`, `[TriggerActivity]`, `[ActivitySideEffectProfile]`,
-`[EffectFree]` and `[Background]`.
+`[ActivityPalette]`, `[RefusesSecretBinding]`, `[Version]`, `[TriggerActivity]`, `[ActivitySideEffectProfile]`
+and `[Background]`.
 
 **Removed.** `[ReplacesActivityType]` (no compatibility), `[ResumeTarget]` and `ActivityBookmarkRequest` (waits
 replace them), `[BackgroundExecutionSafe]` (`[Background]` replaces it), `StructuralActivity` and the old core's
@@ -485,8 +487,7 @@ structural protocol (`IRuntimeStructuralActivity` and its companions in `Elsa.Wo
 |---|---|
 | `ActivityAttribute.Type` | The declared type key. Replaces the `ActivityType` constant convention and the CLR-name fallback. |
 | `ActivityInputAttribute.WorkflowReference` (new member) | Marks an input that names a workflow the activity may start, so publication and test runs pin it for any activity. |
-| `WaitsOnTimerOnlyAttribute` | The first-burst trait of section 2, in words that say what it promises. |
-| `ActivityDescriptor`: `Type`, `Version`, `Kind` (leaf, composite, waiting), `Inputs`, `Outputs`, `Outcomes`, `Slots`, `Structure` (kind and schema version), `IsTrigger`, `SideEffects`, `EffectFree`, `WaitsOnTimerOnly`, `Background`, `Presentation` (name, category, description, icon) | The one description of an activity that the toolbox, publication and the kernel read. Its members are what those three read today from attributes, the catalog and marker types. |
+| `ActivityDescriptor`: `Type`, `Version`, `Kind` (leaf, composite, waiting), `Inputs`, `Outputs`, `Outcomes`, `Slots`, `Structure` (kind and schema version), `IsTrigger`, `SideEffects`, `Background`, `Presentation` (name, category, description, icon) | The one description of an activity that the toolbox, publication and the kernel read. Its members are what those three read today from attributes, the catalog and marker types. |
 | `ActivityRegistration`: `Descriptor`, `Create(IServiceProvider, ActivityInputs?)`, `ProvidedBy` (the class or the source), `Unavailable` (reason or null), `KeyPrefix` (or null), optional `BeforeExecution` and `UsesInvocationIdentity` | One registered activity: what it is, how to make one, whether this host runs it, and which keys it may use. |
 | `IActivityRegistry`: `All`, `Find(type, version)` | The single resolver. Two members because readers either list or resolve a pin. |
 | `ActivityInputs`: `Values`, `Get<T>(key)` | The input values that the factory of an activity without a class receives. |

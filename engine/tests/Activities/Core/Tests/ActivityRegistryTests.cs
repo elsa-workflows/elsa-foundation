@@ -316,7 +316,7 @@ public sealed class ActivityRegistryTests
 
     private static ActivityRegistration Register(string type, string version, string? unavailable = null) =>
         new(new ActivityDescriptor(type, version, ActivityKind.Leaf, [], [], ["Done"], [], null, false,
-            SideEffectProfile.ReplaySafe, false, false, null, new ActivityPresentation("Invoice")),
+            SideEffectProfile.ReplaySafe, null, new ActivityPresentation("Invoice")),
             (_, _) => throw new InvalidOperationException("Registry queries must not activate an activity."), unavailable);
 
     private sealed class TestSource(params ActivityRegistration[] published) : IActivitySource

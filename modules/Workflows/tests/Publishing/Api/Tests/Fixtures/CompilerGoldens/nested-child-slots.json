@@ -3,8 +3,8 @@
   "createdAt": "2026-06-24T12:00:00\u002B00:00",
   "dependencies": [],
   "identity": {
-    "artifactHash": "sha256:f0abaab3f1bc6dea6fdb8f7b2cf1f662c9e1f947c3c5ac62dfe512078df293fd",
-    "artifactId": "artifact-f0abaab3f1bc",
+    "artifactHash": "sha256:3b6d63e0ae2c19fce1db978354bc755af096b018141f222ae07b4bfc199ccdb9",
+    "artifactId": "artifact-3b6d63e0ae2c",
     "artifactVersion": "1.0.0",
     "definitionId": "definition-1",
     "definitionVersionId": "version-1"
@@ -29,7 +29,6 @@
               "consumerKey": "elsa.activity-registry",
               "payload": {
                 "background": null,
-                "effectFree": false,
                 "inputs": [
                   {
                     "category": null,
@@ -76,8 +75,7 @@
                 "structure": null,
                 "type": "Test.WriteLine",
                 "valueOutcomes": null,
-                "version": "1.0.0",
-                "waitsOnTimerOnly": false
+                "version": "1.0.0"
               },
               "schemaVersion": "1"
             },
@@ -118,7 +116,6 @@
               "consumerKey": "elsa.activity-registry",
               "payload": {
                 "background": null,
-                "effectFree": false,
                 "inputs": [
                   {
                     "category": null,
@@ -165,8 +162,7 @@
                 "structure": null,
                 "type": "Test.WriteLine",
                 "valueOutcomes": null,
-                "version": "1.0.0",
-                "waitsOnTimerOnly": false
+                "version": "1.0.0"
               },
               "schemaVersion": "1"
             },
@@ -206,7 +202,6 @@
       "consumerKey": "elsa.activity-registry",
       "payload": {
         "background": null,
-        "effectFree": false,
         "inputs": [],
         "isTrigger": false,
         "kind": "Composite",
@@ -247,8 +242,7 @@
         },
         "type": "Sample.Sequence",
         "valueOutcomes": null,
-        "version": "1.0.0",
-        "waitsOnTimerOnly": false
+        "version": "1.0.0"
       },
       "schemaVersion": "1"
     },

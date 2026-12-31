@@ -105,7 +105,7 @@ public sealed class SecretsApiReadContractTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.NotEmpty(document.RootElement.GetProperty("types").EnumerateArray());
-        Assert.NotEmpty(document.RootElement.GetProperty("stores").EnumerateArray());
+        await AssertStudioStoreCapabilitiesAsync(document.RootElement.GetProperty("stores"));
         Assert.Empty(document.RootElement.GetProperty("scopes").EnumerateArray());
 
         using var forbidden = await host.SendAsync(HttpMethod.Get, "/secrets/descriptors", "write|no-tenant");
@@ -220,6 +220,22 @@ public sealed class SecretsApiReadContractTests
 
         using var deleted = await host.SendAsync(HttpMethod.Get, "/secrets/deleted.secret", "read");
         Assert.Equal(HttpStatusCode.NotFound, deleted.StatusCode);
+    }
+
+    private static async Task AssertStudioStoreCapabilitiesAsync(JsonElement stores)
+    {
+        Assert.NotEmpty(stores.EnumerateArray());
+        var fixture = Path.Combine(AppContext.BaseDirectory, "storeDescriptors.json");
+        using var studio = JsonDocument.Parse(await File.ReadAllTextAsync(fixture));
+
+        foreach (var descriptor in studio.RootElement.EnumerateObject())
+        {
+            var name = descriptor.Value.GetProperty("name").GetString();
+            var store = Assert.Single(stores.EnumerateArray(), item => item.GetProperty("name").GetString() == name);
+            Assert.Equal(
+                descriptor.Value.GetProperty("capabilities").GetString(),
+                store.GetProperty("capabilities").GetString());
+        }
     }
 
     private static async Task CreateSecretAsync(SecretsCanaryHost host, string name, string value, string? scope)
