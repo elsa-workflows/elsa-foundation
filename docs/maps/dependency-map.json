@@ -18881,6 +18881,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Foundation.Identity.Core",
+          "path": "foundation/Identity/src/Core/Elsa.Foundation.Identity.Core.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Serialization.Core",
           "path": "foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj"
         },
