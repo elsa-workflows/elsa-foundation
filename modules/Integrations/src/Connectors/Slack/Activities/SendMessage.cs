@@ -43,8 +43,8 @@ public sealed class SendMessage(
         {
             var body = SlackMessageBody.Create(Channel, Text, Blocks, threadTs: null, replyBroadcast: null, UnfurlLinks, UnfurlMedia);
             var client = CreateClient();
-            return await DeliverAsync(context, IfUncertain, client.Delivery, async token => Complete(SlackMessageBody.ReadResult(
-                await client.PostJsonAsync(SlackApi.PostMessage, body, Connection, token).ConfigureAwait(false))));
+            return await client.Delivery.DeliverAsync(context, IfUncertain, async cancellationToken => Complete(SlackMessageBody.ReadResult(
+                await client.PostJsonAsync(SlackApi.PostMessage, body, Connection, cancellationToken).ConfigureAwait(false))));
         }
         catch (SlackApiException exception)
         {

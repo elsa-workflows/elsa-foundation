@@ -8,6 +8,7 @@ Elsa.Integrations.Sdk.ConnectorActivity<TResult>.CreateHttpClient() -> System.Ne
 Elsa.Integrations.Sdk.ConnectorActivity<TResult>.HttpClientFactory.get -> System.Net.Http.IHttpClientFactory?
 Elsa.Integrations.Sdk.Delivery.DeliveryOutcomes
 Elsa.Integrations.Sdk.Delivery.DeliveryTracker
+Elsa.Integrations.Sdk.Delivery.DeliveryTracker.DeliverAsync(Elsa.Activities.ActivityExecutionContext! context, Elsa.Integrations.Sdk.Delivery.UncertainDelivery choice, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>>! send, System.TimeSpan? timeout = null) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>
 Elsa.Integrations.Sdk.Delivery.DeliveryTracker.DeliveryTracker() -> void
 Elsa.Integrations.Sdk.Delivery.DeliveryTracker.MarkRefused() -> void
 Elsa.Integrations.Sdk.Delivery.DeliveryTracker.MayHaveArrived.get -> bool
@@ -20,5 +21,4 @@ Elsa.Integrations.Sdk.Delivery.UncertainDelivery.SendAgain = 0 -> Elsa.Integrati
 Elsa.Integrations.Sdk.DependencyInjection.IntegrationsServiceCollectionExtensions
 const Elsa.Integrations.Sdk.Delivery.DeliveryOutcomes.Done = "Done" -> string!
 const Elsa.Integrations.Sdk.Delivery.DeliveryOutcomes.Unknown = "Unknown" -> string!
-static Elsa.Integrations.Sdk.ConnectorActivity<TResult>.DeliverAsync(Elsa.Activities.ActivityExecutionContext! context, Elsa.Integrations.Sdk.Delivery.UncertainDelivery choice, Elsa.Integrations.Sdk.Delivery.DeliveryTracker! delivery, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>>! send, System.TimeSpan? timeout = null) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>
 static Elsa.Integrations.Sdk.DependencyInjection.IntegrationsServiceCollectionExtensions.AddElsaIntegrationsRuntime(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IHttpClientBuilder!
