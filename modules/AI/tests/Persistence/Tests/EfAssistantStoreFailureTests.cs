@@ -3,7 +3,7 @@ using Elsa.AI.Core.Contributions;
 using Elsa.AI.Core.Proposals;
 using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Storage;
-using Elsa.AI.Persistence.EntityFrameworkCore.Services;
+using Elsa.AI.Persistence.EntityFrameworkCore.Stores;
 using Elsa.AI.Tests;
 using Elsa.Secrets.Core.Encryption;
 using Microsoft.Data.Sqlite;

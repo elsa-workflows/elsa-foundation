@@ -1,14 +1,12 @@
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.AI.Context;
+using Elsa.AI.Core.Context;
 using Elsa.AI.Core;
 using Elsa.AI.Core.Capabilities;
-using Elsa.AI.Core.Context;
 using Elsa.AI.Core.Policy;
 using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Tools;
-using Elsa.AI.Tools;
 using Elsa.AI.Workflows;
 using Elsa.AI.Workflows.Drafts;
 using Elsa.AI.Workflows.Editing;

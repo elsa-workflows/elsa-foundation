@@ -1,9 +1,8 @@
 using Elsa.Api.AspNetCore;
-using Elsa.AI.Context;
 using Elsa.AI.Core.Context;
 using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Turns;
-using Elsa.AI.Tools;
+using Elsa.AI.Core.Tools;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.AI.Tests;

@@ -9,7 +9,6 @@ using Elsa.AI.Core.Policy;
 using Elsa.AI.Core.Proposals;
 using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Tools;
-using Elsa.AI.Proposals;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;

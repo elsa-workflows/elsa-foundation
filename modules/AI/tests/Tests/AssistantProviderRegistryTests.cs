@@ -1,5 +1,4 @@
 using Elsa.AI.Core.Providers;
-using Elsa.AI.Providers;
 
 namespace Elsa.AI.Tests;
 

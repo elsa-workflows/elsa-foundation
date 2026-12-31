@@ -5,7 +5,7 @@ Domain: `Elsa.AI.Workflows`
 
 ## Cross-domain contributions
 
-The module contributes to [Elsa AI](../../Elsa.AI/EXTENSION_POINTS.md) through contracts in `Elsa.AI.Core`.
+The module contributes to [Elsa AI](../../Core/EXTENSION_POINTS.md) through contracts in `Elsa.AI.Core`.
 
 - `IAssistantContextProvider`: `DefaultWorkflowAssistantContextProvider` (`internal sealed`) admits `workflow.definition` schema `1` for exact `workflow-definition` targets. It whitelists bounded activity identities, connections and positions, stamps caller material as `ClientSnapshot`, and emits installed guidance separately. Caller permission claims, arbitrary fields and every property value outside the selected activity's bounded property context are excluded; the designer's diagnostics and that property context are admitted strictly, as described under [Explain and troubleshoot](#explain-and-troubleshoot-spec-1193-slice-d). A separate `workflow.request` schema `1` admits only bounded intent/name/description/reference metadata with no target, client binding or tool scopes; it never supplies graph authority. Other workflow kinds and versions produce explicit diagnostics. With admitted workflow context it also contributes two server-produced kinds, described under [Truth seams](#truth-seams-spec-1193); a caller cannot supply either.
 - `IAssistantCapabilityProvider`: `WorkflowAssistantCapabilityProvider` (`internal sealed`) declares explanation of the admitted graph and a reviewed change journey (a position change or one Operation Batch, below). It does not advertise runtime investigation, save or publish.
@@ -387,7 +387,7 @@ and position tools declare `DisclosureSourceId=workflows.context`; result-only a
 checks the exact owning workflow target. Historical/receipt authority does not imply a fresh editor
 read. Receipt continuation omits the obsolete snapshot while retaining the truthful accepted result;
 no save, publish or effect replay is introduced. Generic failure/deadline/provenance rules belong to
-[Elsa AI](../../Elsa.AI/EXTENSION_POINTS.md#context-and-result-disclosure-3439-under-qualification).
+[Elsa AI](../../Core/EXTENSION_POINTS.md#context-and-result-disclosure-3439-under-qualification).
 
 Concrete context/history/results additionally require the owner domain's
 [`IWorkflowDefinitionAuthorizer`](../../../../Workflows/src/Design/Api/EXTENSION_POINTS.md#iworkflowdefinitionauthorizer-contract--elsaworkflowsdesigncore).

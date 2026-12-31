@@ -1,4 +1,5 @@
 #nullable enable
+Elsa.AI.Core.AssistantCoreServiceCollectionExtensions
 Elsa.AI.Core.AssistantError
 Elsa.AI.Core.AssistantError.<Clone>$() -> Elsa.AI.Core.AssistantError!
 Elsa.AI.Core.AssistantError.AssistantError(string! Code, string! Message, int StatusCode = 400) -> void
@@ -1018,6 +1019,7 @@ Elsa.AI.Core.Storage.AssistantPausedTurnRecord.DisclosureDigests.init -> void
 Elsa.AI.Core.Storage.AssistantPausedTurnRecord.Equals(Elsa.AI.Core.Storage.AssistantPausedTurnRecord? other) -> bool
 Elsa.AI.Core.Storage.AssistantPausedTurnRecord.Turn.get -> Elsa.AI.Core.Turns.AssistantPausedTurn!
 Elsa.AI.Core.Storage.AssistantPausedTurnRecord.Turn.init -> void
+Elsa.AI.Core.Storage.AssistantPersistenceSelection
 Elsa.AI.Core.Storage.AssistantProposalRecord
 Elsa.AI.Core.Storage.AssistantProposalRecord.<Clone>$() -> Elsa.AI.Core.Storage.AssistantProposalRecord!
 Elsa.AI.Core.Storage.AssistantProposalRecord.AcknowledgementDigest.get -> string?
@@ -1847,6 +1849,7 @@ override Elsa.AI.Core.Turns.AssistantTurnMessage.ToString() -> string!
 override Elsa.AI.Core.Turns.AssistantTurnStarted.Equals(object? obj) -> bool
 override Elsa.AI.Core.Turns.AssistantTurnStarted.GetHashCode() -> int
 override Elsa.AI.Core.Turns.AssistantTurnStarted.ToString() -> string!
+static Elsa.AI.Core.AssistantCoreServiceCollectionExtensions.AddAssistantCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.AI.Core.AssistantError.operator !=(Elsa.AI.Core.AssistantError? left, Elsa.AI.Core.AssistantError? right) -> bool
 static Elsa.AI.Core.AssistantError.operator ==(Elsa.AI.Core.AssistantError? left, Elsa.AI.Core.AssistantError? right) -> bool
 static Elsa.AI.Core.AssistantPayload.operator !=(Elsa.AI.Core.AssistantPayload? left, Elsa.AI.Core.AssistantPayload? right) -> bool
@@ -1952,6 +1955,8 @@ static Elsa.AI.Core.Storage.AssistantMessageRecord.operator !=(Elsa.AI.Core.Stor
 static Elsa.AI.Core.Storage.AssistantMessageRecord.operator ==(Elsa.AI.Core.Storage.AssistantMessageRecord? left, Elsa.AI.Core.Storage.AssistantMessageRecord? right) -> bool
 static Elsa.AI.Core.Storage.AssistantPausedTurnRecord.operator !=(Elsa.AI.Core.Storage.AssistantPausedTurnRecord? left, Elsa.AI.Core.Storage.AssistantPausedTurnRecord? right) -> bool
 static Elsa.AI.Core.Storage.AssistantPausedTurnRecord.operator ==(Elsa.AI.Core.Storage.AssistantPausedTurnRecord? left, Elsa.AI.Core.Storage.AssistantPausedTurnRecord? right) -> bool
+static Elsa.AI.Core.Storage.AssistantPersistenceSelection.SelectAssistantAuditStore<TStore>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<System.IServiceProvider!, TStore!>! factory) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.AI.Core.Storage.AssistantPersistenceSelection.SelectAssistantSessionRecordStore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<System.IServiceProvider!, Elsa.AI.Core.Storage.IAssistantSessionRecordStore!>! factory) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.AI.Core.Storage.AssistantProposalRecord.operator !=(Elsa.AI.Core.Storage.AssistantProposalRecord? left, Elsa.AI.Core.Storage.AssistantProposalRecord? right) -> bool
 static Elsa.AI.Core.Storage.AssistantProposalRecord.operator ==(Elsa.AI.Core.Storage.AssistantProposalRecord? left, Elsa.AI.Core.Storage.AssistantProposalRecord? right) -> bool
 static Elsa.AI.Core.Storage.AssistantSessionFence.operator !=(Elsa.AI.Core.Storage.AssistantSessionFence? left, Elsa.AI.Core.Storage.AssistantSessionFence? right) -> bool

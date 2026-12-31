@@ -1,16 +1,14 @@
 using System.Security.Claims;
 using System.Text.Json;
-using Elsa.AI.Policy;
+using Elsa.AI.Core.Policy;
 using Elsa.AI.Api;
 using Elsa.Api.AspNetCore;
 using Elsa.Testing;
 using Elsa.AI.Core;
 using Elsa.AI.Core.Context;
-using Elsa.AI.Core.Policy;
 using Elsa.AI.Core.Proposals;
 using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Tools;
-using Elsa.AI.Sessions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;

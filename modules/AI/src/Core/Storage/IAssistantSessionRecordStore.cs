@@ -20,7 +20,7 @@ public interface IAssistantSessionRecordStore
 {
     /// <summary>
     /// Whether every write is guarded on the current owner and fence. A store that cannot fence cannot back durable
-    /// recovery, because a stale process could then continue a turn: selecting one fails shell activation
+    /// recovery, because a stale process could then continue a turn: selecting one fails startup
     /// (the assistant durable-recovery validator).
     /// </summary>
     bool SupportsFencing { get; }

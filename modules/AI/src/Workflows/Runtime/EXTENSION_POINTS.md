@@ -12,7 +12,7 @@ Runtime-only host; Design-side workflow contributions (drafts, versions, the lib
 
 ## Cross-domain contributions
 
-These contribute to [Elsa AI](../../Elsa.AI/EXTENSION_POINTS.md) through `Elsa.AI.Core`, under the Studio module
+These contribute to [Elsa AI](../../Core/EXTENSION_POINTS.md) through `Elsa.AI.Core`, under the Studio module
 identity `Elsa.Studio.Workflows`, whose Executable Inspector discloses the context.
 
 - `IAssistantContextProvider`: `WorkflowExecutableContextProvider`, source `workflows.executable-context`, kinds

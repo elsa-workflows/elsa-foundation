@@ -1,7 +1,5 @@
-using Elsa.AI.Audit;
 using Elsa.AI.Core.Audit;
 using Elsa.AI.Core.Proposals;
-using Elsa.AI.Proposals;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 

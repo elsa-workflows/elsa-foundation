@@ -26,7 +26,7 @@ schema selection and pooling. The stable history module is `ElsaAI`.
 ## Selection
 
 The store and the audit trio are chosen through `SelectAssistantSessionRecordStore` and
-`SelectAssistantAuditStore` (`Elsa.AI.AssistantPersistenceSelection`). A selection replaces
+`SelectAssistantAuditStore` (`Elsa.AI.Core.Storage.AssistantPersistenceSelection`). A selection replaces
 only the process-local default, whichever of the two registrations runs first. A second selection,
 or a selection over a store registered some other way, throws at registration; the
 `AssistantRegistrationValidator` still refuses two record stores or two of any audit facet at shell

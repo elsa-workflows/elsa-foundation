@@ -4,7 +4,6 @@ using Elsa.AI.Api;
 using Elsa.Api.AspNetCore;
 using Elsa.Testing;
 using Elsa.AI.Core.Proposals;
-using Elsa.AI.Proposals;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;

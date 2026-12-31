@@ -9,9 +9,6 @@ using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Storage;
 using Elsa.AI.Core.Tools;
 using Elsa.AI.Core.Turns;
-using Elsa.AI.Proposals;
-using Elsa.AI.Sessions;
-using Elsa.AI.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 

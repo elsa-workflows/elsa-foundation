@@ -2,9 +2,7 @@ using System.Text.Json;
 using Elsa.Api.AspNetCore;
 using Elsa.AI.Core.Storage;
 using Elsa.AI.Core.Turns;
-using Elsa.AI.Sessions;
-using Elsa.AI.Storage;
-using Elsa.AI.Turns;
+using Elsa.AI.Core.Sessions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -53,12 +51,12 @@ public sealed class AssistantRecoverySupportTests
     [InlineData("durable-replaced-pauses", true)]
     [InlineData("durable", false)]
     [InlineData("default-replaced-pauses", false)]
-    public async Task Activation_refuses_a_configured_durable_store_that_the_composition_cannot_use_for_recovery(string composition, bool refused)
+    public void Startup_refuses_a_configured_durable_store_that_the_composition_cannot_use_for_recovery(string composition, bool refused)
     {
         using var harness = Harness(composition);
         var validator = new AssistantDurableRecoveryValidator(harness.Host.Services.GetRequiredService<IServiceScopeFactory>(), new ListLogger());
 
-        var failure = await Record.ExceptionAsync(() => validator.InitializeAsync(CancellationToken.None));
+        var failure = Record.Exception(validator.Validate);
 
         if (!refused)
         {
@@ -69,10 +67,6 @@ public sealed class AssistantRecoverySupportTests
         Assert.Contains("durable", diagnostic, StringComparison.Ordinal);
         Assert.Contains(typeof(IAssistantTurnStateStore).Name, diagnostic, StringComparison.Ordinal);
     }
-
-    [Fact]
-    public void The_default_composition_registers_the_activation_validator()
-        => Assert.Contains(AssistantTestServices.Create().GetServices<CShells.Lifecycle.IShellInitializer>(), x => x is AssistantDurableRecoveryValidator);
 
     private static AssistantRestartHarness Harness(string composition)
     {

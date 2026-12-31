@@ -11,7 +11,7 @@ using Elsa.AI.Core.Storage;
 using Elsa.AI.Core.Turns;
 using Elsa.AI.Persistence.EntityFrameworkCore.Stores;
 using Elsa.AI.Tests;
-using Elsa.AI.Tools;
+using Elsa.AI.Core.Tools;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 

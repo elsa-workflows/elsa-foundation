@@ -4,7 +4,7 @@ The [adapter guide](README.md) owns options, server credentials, SDK state and p
 
 ## Provider contribution
 
-`AssistantGitHubCopilotProvider` contributes `IAssistantProvider` / `IAssistantHarness` through the feature's scoped `TryAddEnumerable` registration. The [owning assistant catalog](../Elsa.AI/EXTENSION_POINTS.md) defines selection, streaming, guarded tool callbacks and receipt-continuation contracts. Exactly one active provider is selected by the existing registry.
+`AssistantGitHubCopilotProvider` contributes `IAssistantProvider` / `IAssistantHarness` through the feature's scoped `TryAddEnumerable` registration. The [owning assistant catalog](../Core/EXTENSION_POINTS.md) defines selection, streaming, guarded tool callbacks and receipt-continuation contracts. Exactly one active provider is selected by the existing registry.
 
 ## Adapter-local transport seam
 

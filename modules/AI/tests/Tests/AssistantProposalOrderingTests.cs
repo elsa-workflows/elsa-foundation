@@ -1,7 +1,6 @@
 using System.Text.Json;
-using Elsa.AI.Audit;
-using Elsa.AI.Core;
 using Elsa.AI.Core.Audit;
+using Elsa.AI.Core;
 using Elsa.AI.Core.Context;
 using Elsa.AI.Core.Policy;
 using Elsa.AI.Core.Proposals;
@@ -9,7 +8,6 @@ using Elsa.AI.Core.Providers;
 using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Tools;
 using Elsa.AI.Core.Turns;
-using Elsa.AI.Proposals;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using static Elsa.AI.Tests.AssistantProposalTests;

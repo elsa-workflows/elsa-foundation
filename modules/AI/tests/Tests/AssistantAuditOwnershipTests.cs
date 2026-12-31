@@ -1,9 +1,7 @@
-using Elsa.AI.Audit;
 using Elsa.AI.Core.Audit;
 using Elsa.AI.Core.Contributions;
 using Elsa.AI.Core.Policy;
 using Elsa.AI.Core.Sessions;
-using Elsa.AI.Sessions;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.AI.Tests;

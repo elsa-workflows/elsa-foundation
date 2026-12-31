@@ -10,7 +10,7 @@
 | `AssistantDbContext` and four provider contexts | Optional module-owned models with provider-specific migrations. |
 | `AssistantEfModule` | Stable migration history identity (`ElsaAI`) and canonical schema chain. |
 
-Consumers use the engine-free [assistant replacement contracts](../../Elsa.AI/EXTENSION_POINTS.md):
+Consumers use the engine-free [assistant replacement contracts](../../Core/EXTENSION_POINTS.md):
 `IAssistantSessionRecordStore` and the audit sink, reader and ownership, selected through
 `AssistantPersistenceSelection`. Entities, the codec and the EF stores remain internal. Generated
 migration entry points appear in the package API baseline. See [registration and limits](README.md).

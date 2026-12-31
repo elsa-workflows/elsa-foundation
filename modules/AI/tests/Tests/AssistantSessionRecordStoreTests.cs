@@ -6,8 +6,7 @@ using Elsa.AI.Core.Policy;
 using Elsa.AI.Core.Proposals;
 using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Storage;
-using Elsa.AI.Storage;
-using Elsa.AI.Tools;
+using Elsa.AI.Core.Tools;
 
 namespace Elsa.AI.Tests;
 
