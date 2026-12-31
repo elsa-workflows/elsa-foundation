@@ -216,7 +216,6 @@ public sealed class AssistantProviderInterruptionTests
             yield return new(GitHubCopilotStreamEventKind.MessageDelta, "answer");
             yield return new(GitHubCopilotStreamEventKind.Completed);
         }
-        public Task AbortAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 

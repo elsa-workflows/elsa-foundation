@@ -60,7 +60,7 @@ public sealed class AssistantDisclosureBoundaryTests
 
         Assert.Equal(1, fixture.Tool.Executions);
         Assert.True(fixture.Sdk.CallbackAttempted);
-        Assert.True(fixture.Sdk.CancellationObserved || fixture.Sdk.Aborted);
+        Assert.True(fixture.Sdk.CancellationObserved);
         Assert.DoesNotContain(PrivateOutcome, fixture.Sdk.Returned ?? string.Empty);
         Assert.DoesNotContain(PrivateOutcome, fixture.Sdk.CallbackError?.ToString() ?? string.Empty);
         Assert.Contains(events, item => item.Kind is AssistantStreamEventKind.Error or AssistantStreamEventKind.TurnCancelled);
@@ -407,7 +407,7 @@ public sealed class AssistantDisclosureBoundaryTests
     {
         internal IReadOnlyCollection<AIFunction> Tools = [];
         internal int Turns;
-        internal bool CallbackAttempted, CancellationObserved, Aborted;
+        internal bool CallbackAttempted, CancellationObserved;
         internal string? Returned;
         internal Exception? CallbackError;
         public string SessionId => "sdk-boundary-session";
@@ -424,7 +424,6 @@ public sealed class AssistantDisclosureBoundaryTests
             cancellationToken.ThrowIfCancellationRequested();
             yield return new(GitHubCopilotStreamEventKind.Completed);
         }
-        public Task AbortAsync(CancellationToken cancellationToken) { Aborted = true; return Task.CompletedTask; }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 

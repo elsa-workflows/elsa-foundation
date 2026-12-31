@@ -709,7 +709,6 @@ public sealed class AssistantGitHubCopilotProviderTests : IDisposable
             }
         }
 
-        public Task AbortAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
         public ValueTask DisposeAsync()
         {

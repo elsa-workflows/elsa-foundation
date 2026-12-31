@@ -26,9 +26,8 @@ public interface IGitHubCopilotSession : IAsyncDisposable
 
     string? WorkspacePath { get; }
 
+    /// <summary>Sends one prompt and streams what it causes. Cancelling stops the work in the SDK, not only the stream.</summary>
     IAsyncEnumerable<GitHubCopilotStreamEvent> SendAsync(string prompt, CancellationToken cancellationToken);
-
-    Task AbortAsync(CancellationToken cancellationToken);
 }
 
 public sealed record GitHubCopilotClientRequest(

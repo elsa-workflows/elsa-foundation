@@ -13,7 +13,7 @@ public interface IAnthropicChatClientFactory
 }
 
 /// <summary>Default factory backed by the official <c>Anthropic</c> SDK's <c>AsIChatClient</c> binding.</summary>
-public sealed class AnthropicChatClientFactory : IAnthropicChatClientFactory
+internal sealed class AnthropicChatClientFactory : IAnthropicChatClientFactory
 {
     public IChatClient Create(string apiKey, string model)
         => new AnthropicClient { ApiKey = apiKey }.AsIChatClient(model);

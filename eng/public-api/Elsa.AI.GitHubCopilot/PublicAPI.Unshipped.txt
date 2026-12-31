@@ -53,15 +53,6 @@ Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.UseLoggedInUser.get -> bool
 Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.UseLoggedInUser.set -> void
 Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.WorkingDirectory.get -> string?
 Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.WorkingDirectory.set -> void
-Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider
-Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.ApproveToolAsync(Elsa.AI.Core.Providers.AssistantProviderToolApprovalRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.AI.Core.Tools.AssistantToolApprovalResult!>!
-Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.AssistantGitHubCopilotProvider(Elsa.AI.GitHubCopilot.IGitHubCopilotClientFactory! clientFactory, Microsoft.Extensions.Options.IOptions<Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions!>! options, Elsa.AI.Core.Tools.IAssistantToolInvoker! toolInvoker, Microsoft.Extensions.Logging.ILogger<Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider!>! logger, Elsa.AI.Core.Sessions.IAssistantSessionService? sessions = null) -> void
-Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.Capabilities.get -> Elsa.AI.Core.Providers.AssistantHarnessCapabilities
-Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.ContinueTurnAsync(Elsa.AI.Core.Turns.AssistantTurnContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Elsa.AI.Core.Turns.AssistantStreamEvent!>!
-Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.CreateSessionAsync(Elsa.AI.Core.Sessions.AssistantSession! session, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.AI.Core.Providers.AssistantProviderSession!>!
-Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.GetDiagnosticsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.AI.Core.Providers.AssistantProviderDiagnostics!>!
-Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.ProviderId.get -> string!
-Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.RunTurnAsync(Elsa.AI.Core.Providers.AssistantHarnessTurnRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Elsa.AI.Core.Turns.AssistantStreamEvent!>!
 Elsa.AI.GitHubCopilot.AssistantGitHubCopilotServiceCollectionExtensions
 Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest
 Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.<Clone>$() -> Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest!
@@ -138,13 +129,10 @@ Elsa.AI.GitHubCopilot.IGitHubCopilotClient.StartAsync(System.Threading.Cancellat
 Elsa.AI.GitHubCopilot.IGitHubCopilotClientFactory
 Elsa.AI.GitHubCopilot.IGitHubCopilotClientFactory.Create(Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest! request) -> Elsa.AI.GitHubCopilot.IGitHubCopilotClient!
 Elsa.AI.GitHubCopilot.IGitHubCopilotSession
-Elsa.AI.GitHubCopilot.IGitHubCopilotSession.AbortAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Elsa.AI.GitHubCopilot.IGitHubCopilotSession.SendAsync(string! prompt, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent!>!
 Elsa.AI.GitHubCopilot.IGitHubCopilotSession.SessionId.get -> string!
 Elsa.AI.GitHubCopilot.IGitHubCopilotSession.WorkspacePath.get -> string?
 const Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.SectionName = "Elsa:Assistant:GitHubCopilot" -> string!
-const Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.ConversationResetCode = "assistant.provider.github_copilot.conversation_reset" -> string!
-const Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.Id = "github-copilot" -> string!
 override Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 override Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.Equals(object? obj) -> bool
 override Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.GetHashCode() -> int
