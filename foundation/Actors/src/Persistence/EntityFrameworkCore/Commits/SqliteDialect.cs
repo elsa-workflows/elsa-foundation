@@ -47,6 +47,10 @@ internal sealed partial class SqliteDialect : EngineDialect
         _ => Failure.Unknown
     };
 
+    protected override string Label => """
+        (SELECT label.value FROM json_each("Labels") label WHERE instr(label.value, {0}) = 1)
+        """;
+
     protected override string SelectHeld(string table, string where, RowHold hold) => $"SELECT * FROM {table} WHERE {where}";
 
     protected override string SelectFree(string table, string where, string order, int count) =>

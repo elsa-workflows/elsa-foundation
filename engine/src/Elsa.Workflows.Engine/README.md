@@ -12,9 +12,9 @@ supplies `IWorkerStore` and the built-in workers. A store written outside this r
 
 ## Cross-domain contributions
 
-`RootReads` delegates the five shared [actor read interfaces](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#actor-reads-and-retention)
+`RootReads` delegates the six shared [actor read interfaces](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#actor-reads-and-retention)
 to `ActorReads` in `Elsa.Actors`. These are `IActorReads`, `IActorParkInboxReads`, `IActorCommittedStateReads`,
-`IActorCommittedRetirementReads` and `IActorSequencedJournalReads`. The engine's `IReadStore` opens those
+`IActorCommittedRetirementReads`, `IActorSequencedJournalReads` and `IActorLabelCounts`. The engine's `IReadStore` opens those
 reads and supplies terminal outputs, playback and recorded values. `RecordedValues` holds the rules for those values.
 `RootRetention` implements `IActorRetentionPolicies` for both providers.
 

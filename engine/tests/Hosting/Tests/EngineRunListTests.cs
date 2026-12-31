@@ -286,6 +286,8 @@ public sealed class EngineRunListTests
         {
             IsolatedActor = new("run-bound", "issued")
         });
+        var testSource = new WorkflowExecutableSourceReference("bound", "orders@1", "test", "draft", null, "orders", "1", "1", now, null,
+            WorkflowExecutableReferenceScope.TestRun, testScope.ExpiresAt);
         var malformed = Views[0] with { Header = Views[0].Header with { TypeData = "invalid" } };
         var misplacedTest = TestRun("misplaced-test", "bound");
         misplacedTest = misplacedTest with { Header = misplacedTest.Header with { Tenant = Tenant } };
@@ -294,9 +296,9 @@ public sealed class EngineRunListTests
         var tests = new Reads(misplacedRun, TestRun("run-bound", "bound"), TestRun("run-unbound", "bound"),
             TestRun("run-unknown-scope", "missing"));
         var runs = new EngineRuns(Scope, _ => ValueTask.FromResult<IActorReads>(ordinary));
+        var testRuns = new EngineTestRuns(new EngineRuns(isolated, _ => ValueTask.FromResult<IActorReads>(tests)));
         IWorkflowRetainedRunSource source = new EngineRunReader(runs, new InMemoryWorkflowExecutableStore(), new Access(HostTenant),
-            testRuns: new EngineTestRuns(new EngineRuns(isolated, _ => ValueTask.FromResult<IActorReads>(tests))),
-            testScopes: scopeStore);
+            testRuns: testRuns, testScopes: scopeStore);
 
         // A one-row dashboard budget must see both physical candidates in this hidden-only page.
         await using (var bounded = source.ReadAsync(Tenant).GetAsyncEnumerator())
@@ -328,12 +330,22 @@ public sealed class EngineRunListTests
         await foreach (var _ in source.ReadAsync("foreign"))
             throw new InvalidOperationException("A foreign request returned an Actor candidate.");
 
+        // An executable keeps the published runs and the test runs of an open scope, and only its own tenant sees them.
+        EngineWorkflowExecutableRetentionReader Retention(PersistenceAccessContext access) => new(runs, new Access(access), testRuns, scopeStore);
+        Assert.Equal(new Dictionary<string, int> { ["orders@1"] = 4, ["invoices@2"] = 2 }, await Retention(HostTenant).CountRunsAsync(default));
+        Assert.True(await Retention(HostTenant).IsPinnedAsync(testSource with { DeletedReason = "retired" }, default));
+        Assert.False(await Retention(HostTenant).IsPinnedAsync(testSource with { SourceVersion = "2" }, default));
+        Assert.False(await Retention(HostTenant).IsPinnedAsync(testSource with { PublicationScope = new("foreign") }, default));
+        var foreign = Retention(PersistenceAccessContext.Scoped(new PersistenceScope("foreign")));
+        Assert.Empty(await foreign.CountRunsAsync(default));
+        Assert.False(await foreign.IsPinnedAsync(testSource, default));
+
         ActorView TestRun(string actor, string scopeId)
         {
             var view = Run(actor, ActorStatus.Running, "orders@1", "orders", 1_000);
             var data = System.Text.Json.Nodes.JsonNode.Parse(view.Header.TypeData)!.AsObject();
             data["TestStart"] = System.Text.Json.JsonSerializer.SerializeToNode(new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart(
-                scopeId, testScope.ExpiresAt, Tenant, testScope.Partition.Value, scopeId, "test", "draft", null, "1", "1", "digest", null));
+                scopeId, testScope.ExpiresAt, Tenant, testScope.Partition.Value, scopeId, "test", "draft", null, "1", "1", EngineSourceStamp.Digest(testSource), null));
             return view with { Header = view.Header with { Tenant = isolated.Tenant, TypeData = data.ToJsonString() } };
         }
     }
@@ -378,6 +390,26 @@ public sealed class EngineRunListTests
             }
         }
         finally { folder.Delete(recursive: true); }
+    }
+
+    private sealed class CountingReads(ActorLabelCounts counts) : Reads, IActorLabelCounts
+    {
+        public ValueTask<ActorLabelCounts> CountByLabelAsync(BoundScope scope, string type, string label, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult((scope, type, label) == (Scope, WorkflowActor.ActorType, "executable") ? counts : throw new NotSupportedException());
+    }
+
+    [Fact]
+    public async Task Runs_are_counted_by_the_executable_they_run_with_or_without_a_foundation_that_counts()
+    {
+        var parked = Run("parked", ActorStatus.Faulted, "orders@1", "orders", 1);
+        var other = Run("other", ActorStatus.Finished, "invoices@2", "invoices", 1, 2);
+        var counting = new CountingReads(new(new Dictionary<string, int> { ["orders@1"] = 2, [Native.DetachedRegisteredWork.ModelKey] = 5 }, [parked, other]));
+        var walked = new Reads(parked, other, Run("first", ActorStatus.Running, "orders@1", "orders", 1), Run("second", ActorStatus.Running, "orders@1", "orders", 1));
+
+        foreach (var reads in new[] { counting, walked })
+            Assert.Equal(new Dictionary<string, int> { ["orders@1"] = 3, ["invoices@2"] = 1 },
+                await new EngineRuns(Scope, _ => ValueTask.FromResult<IActorReads>(reads)).CountByExecutableAsync(CancellationToken.None));
+        Assert.Empty(counting.Queries);
     }
 
     /// <summary>What the check before a version is deleted reads: every run of the workflow that can still go on, on all pages.</summary>

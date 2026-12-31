@@ -48,7 +48,7 @@ internal sealed class WorkflowExecutableInspector : IWorkflowExecutableInspector
         CancellationToken cancellationToken = default)
     {
         var now = _timeProvider.GetUtcNow();
-        var retention = await _retention.ReadAsync(default, cancellationToken);
+        var retainedRuns = await _retention.CountRunsAsync(cancellationToken);
         var referencesByArtifact = (await _referenceStore.ListAllAsync(cancellationToken: cancellationToken))
             .GroupBy(reference => reference.ArtifactId, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
@@ -57,7 +57,7 @@ internal sealed class WorkflowExecutableInspector : IWorkflowExecutableInspector
         {
             var references = referencesByArtifact.GetValueOrDefault(executable.Identity.ArtifactId) ?? [];
             var matching = references.Where(reference => MatchesScope(reference, scope)).ToArray();
-            var retainedCount = retention.CountFor(executable.Identity.ArtifactId);
+            var retainedCount = retainedRuns.GetValueOrDefault(executable.Identity.ArtifactId);
             if (!includeRetired && matching.All(reference => !reference.IsLive(now)))
                 continue;
             if (matching.Length == 0 && retainedCount == 0)
@@ -95,10 +95,7 @@ internal sealed class WorkflowExecutableInspector : IWorkflowExecutableInspector
         var requested = sourceReferenceId is null
             ? null
             : ordered.FirstOrDefault(reference => StringComparer.Ordinal.Equals(reference.SourceReferenceId, sourceReferenceId));
-        var retention = await _retention.ReadAsync(RetentionQuery(executable, references, requested is not null && !requested.IsLive(now)
-            ? requested : null), cancellationToken);
-        if (sourceReferenceId is not null &&
-            (requested is null || !IsInspectableReference(requested, now, retention.IsSourcePinned)))
+        if (sourceReferenceId is not null && (requested is null || !await IsInspectableAsync(requested, now, cancellationToken)))
             throw EntityNotFoundException.ForEntity(typeof(WorkflowExecutableSourceReference), sourceReferenceId);
         var chosen = requested
             ?? ordered.FirstOrDefault(reference => reference.Scope == WorkflowExecutableReferenceScope.Published && reference.IsLive(now))
@@ -112,7 +109,7 @@ internal sealed class WorkflowExecutableInspector : IWorkflowExecutableInspector
             executable.RootActivity.ActivityTypeVersion,
             executable.Nodes.Count,
             references.Count(reference => reference.IsLive(now)),
-            retention.CountFor(artifactId),
+            (await _retention.CountRunsAsync(cancellationToken)).GetValueOrDefault(artifactId),
             Node(executable.RootActivity, includeSourceDetails: false),
             executable.CompatibilityMetadata,
             chosen is null
@@ -152,14 +149,7 @@ internal sealed class WorkflowExecutableInspector : IWorkflowExecutableInspector
             return null;
 
         var now = _timeProvider.GetUtcNow();
-        var pinnedByExecution = false;
-        if (!reference.IsLive(now))
-        {
-            var retention = await _retention.ReadAsync(new(artifactId, [reference.DefinitionId], reference), cancellationToken);
-            pinnedByExecution = retention.IsSourcePinned;
-        }
-
-        if (!IsInspectableReference(reference, now, pinnedByExecution))
+        if (!await IsInspectableAsync(reference, now, cancellationToken))
             return null;
 
         var authoredInputs = reference.AuthoredInputs.Select(input =>
@@ -188,18 +178,15 @@ internal sealed class WorkflowExecutableInspector : IWorkflowExecutableInspector
             compiledInputs);
     }
 
-    private static bool IsInspectableReference(
-        WorkflowExecutableSourceReference reference,
-        DateTimeOffset now,
-        bool pinnedByExecution) =>
-        reference.Scope switch
+    private async ValueTask<bool> IsInspectableAsync(WorkflowExecutableSourceReference reference, DateTimeOffset now, CancellationToken cancellationToken) =>
+        reference.IsLive(now) || reference.Scope switch
         {
             // A replaced publication remains useful provenance for a retained execution that pins this exact row.
             WorkflowExecutableReferenceScope.Published =>
-                pinnedByExecution || (reference.DeletedAt is null && !reference.IsExpired(now)),
+                await _retention.IsPinnedAsync(reference, cancellationToken),
             // Test-run references have a deliberately stricter lifecycle: expiry may be retained, retirement may not.
             WorkflowExecutableReferenceScope.TestRun =>
-                reference.DeletedAt is null && (!reference.IsExpired(now) || pinnedByExecution),
+                reference.DeletedAt is null && await _retention.IsPinnedAsync(reference, cancellationToken),
             _ => false
         };
 
@@ -213,18 +200,13 @@ internal sealed class WorkflowExecutableInspector : IWorkflowExecutableInspector
             .OrderByDescending(reference => reference.CreatedAt)
             .ThenBy(reference => reference.SourceReferenceId, StringComparer.Ordinal)
             .ToArray();
-        var retained = (await _retention.ReadAsync(RetentionQuery(executable, references, null), cancellationToken)).CountFor(artifactId);
+        var retained = (await _retention.CountRunsAsync(cancellationToken)).GetValueOrDefault(artifactId);
         return new ExecutableProvenanceView(
             artifactId,
             references.Select(reference => ExecutableSourceReferenceView.From(reference, now)).ToArray(),
             retained,
             retained > 0 || references.Any(reference => reference.IsLive(now)));
     }
-
-    private static WorkflowExecutableRetentionQuery RetentionQuery(WorkflowExecutable executable,
-        IEnumerable<WorkflowExecutableSourceReference> references, WorkflowExecutableSourceReference? selected) =>
-        new(executable.Identity.ArtifactId, references.Select(reference => reference.DefinitionId).Append(executable.Identity.DefinitionId)
-            .Distinct(StringComparer.Ordinal).ToArray(), selected);
 
     /// <summary>
     /// An authored input's own sensitivity flag is only the author's choice: an activity's input declaration reaches the
