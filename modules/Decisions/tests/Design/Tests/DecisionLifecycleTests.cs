@@ -222,7 +222,7 @@ public sealed class DecisionLifecycleTests
         Assert.Equal("limit", refusal.Code); Assert.Contains("Delete a retained run", refusal.Message);
         Assert.Null(await fixture.Reader.FindOperationAsync(new(fixture.Caller.TenantId, fixture.Caller.SubjectId, retry.OperationId)));
         Assert.Equal(1000, (await fixture.Reader.ListRunsAsync(fixture.Caller.TenantId, asset.Id)).Count);
-        await fixture.Service.DeleteRunAsync(fixture.Caller, asset.Id, "seed-run-0000", "delete-retained");
+        await fixture.Service.DeleteRunAsync(fixture.Caller, new(asset.Id, "seed-run-0000"), "delete-retained");
         var afterDelete = await fixture.Service.TestAsync(fixture.Caller, asset.Id, retry);
         Assert.True(afterDelete.Passed); Assert.Equal(1000, (await fixture.Service.RunsAsync(fixture.Caller, asset.Id)).Count);
         Assert.Equal(afterDelete.Id, (await fixture.Service.TestAsync(fixture.Caller, asset.Id, retry)).Id);
@@ -397,7 +397,7 @@ public sealed class DecisionLifecycleTests
         var request = new TestDecisionRequest("test-1", asset.SourceHash, [new(savedCase.Id, savedCase.Revision)], asset.Revision);
         var run = await service.TestAsync(caller, asset.Id, request);
         Assert.True(run.Passed); Assert.True(run.HasDetailedPayload);
-        var history = await service.GetRunAsync(caller, asset.Id, run.Id);
+        var history = await service.GetRunAsync(caller, new(asset.Id, run.Id));
         Assert.False(history.HasDetailedPayload); Assert.Null(history.CaseInputs); Assert.Null(history.Comparisons[0].Expected); Assert.Null(history.Comparisons[0].Actual);
         _ = await service.SaveCaseAsync(caller, asset.Id, savedCase.Id, new("case-edit", "changed", Fixture.Input("1100"), "Success", Fixture.Expected("Manager"), savedCase.Revision));
         var replay = await service.TestAsync(caller, asset.Id, request);
@@ -520,7 +520,7 @@ public sealed class DecisionLifecycleTests
         var item = await service.SaveCaseAsync(caller, asset.Id, null, new("case", "one", Fixture.Input("1"), "Success", Fixture.Expected("Automatic")));
         var request = new TestDecisionRequest("run", asset.SourceHash, [new(item.Id, item.Revision)], asset.Revision);
         var run = await service.TestAsync(caller, asset.Id, request);
-        await service.DeleteRunAsync(caller, asset.Id, run.Id, "delete");
+        await service.DeleteRunAsync(caller, new(asset.Id, run.Id), "delete");
         var error = await Assert.ThrowsAsync<DecisionDesignException>(async () => await service.TestAsync(caller, asset.Id, request));
         Assert.Equal("not-found", error.Code); Assert.Empty(await fixture.Reader.ListRunsAsync(caller.TenantId, asset.Id));
     }
@@ -532,10 +532,10 @@ public sealed class DecisionLifecycleTests
         var asset = await service.SaveAsync(caller, null, new("create", "Approval", Fixture.Xml, IsSensitive: true));
         var item = await service.SaveCaseAsync(caller, asset.Id, null, new("case", "one", Fixture.Input("1"), "Success", Fixture.Expected("Automatic")));
         var run = await service.TestAsync(caller, asset.Id, new("run", asset.SourceHash, [new(item.Id, item.Revision)], asset.Revision));
-        var retained = await service.GetRunAsync(caller, asset.Id, run.Id);
+        var retained = await service.GetRunAsync(caller, new(asset.Id, run.Id));
         Assert.True(retained.HasDetailedPayload); Assert.Equal("1", retained.CaseInputs![item.Id]["amount"].Value);
         fixture.Policy.Denied.Add("decisions:sensitive-values");
-        var hidden = await service.GetRunAsync(caller, asset.Id, run.Id);
+        var hidden = await service.GetRunAsync(caller, new(asset.Id, run.Id));
         Assert.False(hidden.HasDetailedPayload); Assert.Null(hidden.CaseInputs); Assert.Null(hidden.Comparisons[0].Expected); Assert.Empty(hidden.Comparisons[0].MatchedRules);
     }
 
@@ -603,7 +603,7 @@ public sealed class DecisionLifecycleTests
         var retained = await service.TestAsync(caller, asset.Id, new("retained", asset.SourceHash, [new(item.Id, item.Revision)], asset.Revision));
         Assert.True((await fixture.Reader.FindRunAsync(caller.TenantId, asset.Id, retained.Id))!.HasDetailedPayload);
         fixture.Policy.Denied.Add("decisions:sensitive-values");
-        var redacted = await service.GetRunAsync(caller, asset.Id, retained.Id);
+        var redacted = await service.GetRunAsync(caller, new(asset.Id, retained.Id));
         Assert.False(redacted.HasDetailedPayload); Assert.Null(redacted.CaseInputs); Assert.Null(redacted.Comparisons[0].Actual);
         Assert.NotEmpty(redacted.Comparisons[0].Trace);
     }
@@ -626,7 +626,7 @@ public sealed class DecisionLifecycleTests
         services.AddSingleton<IDecisionAccessPolicy>(new MutablePolicy()); services.AddDecisionsDesign();
         using var provider = services.BuildServiceProvider();
         foreach (var guard in provider.GetServices<IShellInitializer>()) await guard.InitializeAsync();
-        var service = provider.GetRequiredService<DecisionDesignService>();
+        var service = provider.GetRequiredService<IDecisionAdministration>();
         var error = await Assert.ThrowsAsync<DecisionDesignException>(async () => await service.ListAsync(new("tenant-a", "user-a")));
         Assert.Equal("unavailable", error.Code);
     }
@@ -709,29 +709,51 @@ public sealed class DecisionLifecycleTests
 
 internal sealed class Fixture : IAsyncDisposable
 {
-    private readonly string directory;
-    private readonly ServiceProvider provider;
+    private readonly string _directory;
+    private readonly ServiceProvider _provider;
+    private readonly AsyncServiceScope _scope;
+
+    private Fixture(string directory, TestFactory factory, ServiceProvider provider)
+    {
+        _directory = directory;
+        Factory = factory;
+        _provider = provider;
+        _scope = provider.CreateAsyncScope();
+    }
+
     public TestFactory Factory { get; }
-    public MutablePolicy Policy { get; } = new();
     public DecisionCaller Caller { get; } = new("tenant-a", "user-a");
-    public IDecisionReader Reader => provider.GetRequiredService<IDecisionReader>();
-    public IDecisionWriter Writer => provider.GetRequiredService<IDecisionWriter>();
-    public DecisionDesignService Service { get; }
-    private Fixture(string directory, TestFactory factory, ServiceProvider provider, bool history)
+    public MutablePolicy Policy => (MutablePolicy)_scope.ServiceProvider.GetRequiredService<IDecisionAccessPolicy>();
+    public IDecisionReader Reader => _scope.ServiceProvider.GetRequiredService<IDecisionReader>();
+    public IDecisionWriter Writer => _scope.ServiceProvider.GetRequiredService<IDecisionWriter>();
+    public IDecisionAdministration Service => _scope.ServiceProvider.GetRequiredService<IDecisionAdministration>();
+
+    public static async Task<Fixture> Create(bool history = false, IDecisionEvaluator? evaluator = null)
     {
-        this.directory = directory; Factory = factory; this.provider = provider;
-        var engine = new DecisionEngine();
-        Service = new(Reader, provider.GetRequiredService<IDecisionWriter>(), engine, engine, Policy, new() { RetainDetailedTestHistory = history });
-    }
-    public static async Task<Fixture> Create(bool history = false)
-    {
-        var directory = Path.Combine(Path.GetTempPath(), "elsa-decisions-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
+        var directory = Directory.CreateTempSubdirectory("elsa-decisions-").FullName;
         var factory = new TestFactory(Path.Combine(directory, "decisions.db"));
-        await using (var db = factory.CreateDbContext()) await db.Database.EnsureCreatedAsync();
-        var services = new ServiceCollection(); services.AddSingleton<IDbContextFactory<TestContext>>(factory); services.AddDecisionsEntityFrameworkCore<TestContext>();
-        return new(directory, factory, services.BuildServiceProvider(), history);
+        await using (var database = factory.CreateDbContext())
+            await database.Database.EnsureCreatedAsync();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IDbContextFactory<TestContext>>(factory);
+        services.AddDecisionsEntityFrameworkCore<TestContext>();
+        if (evaluator is not null)
+            services.AddSingleton(evaluator);
+        services.AddDecisions();
+        services.AddDecisionsDesign(new DecisionDesignOptions { RetainDetailedTestHistory = history });
+        services.UseDecisionsAccessPolicy<MutablePolicy>();
+        services.ValidateDecisionsDesign();
+        return new(directory, factory, services.BuildServiceProvider(validateScopes: true));
     }
-    public async ValueTask DisposeAsync() { await provider.DisposeAsync(); Directory.Delete(directory, true); }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _scope.DisposeAsync();
+        await _provider.DisposeAsync();
+        Directory.Delete(_directory, true);
+    }
+
     public static IReadOnlyDictionary<string, DecisionValue> Input(string value) => new Dictionary<string, DecisionValue> { ["amount"] = new("number", value) };
     public static JsonElement Expected(string value) => JsonSerializer.SerializeToElement(new DecisionValue("string", value), new JsonSerializerOptions(JsonSerializerDefaults.Web));
     public const string Xml = """
