@@ -143,6 +143,34 @@ public sealed class AttentionAggregationServiceTests
         Assert.Contains("cancelled.source", entry.Message);
     }
 
+    [Fact]
+    public async Task A_contributor_that_ignores_cancellation_still_times_out()
+    {
+        var never = new TaskCompletionSource<AttentionContribution>();
+        var logger = new CapturingLogger();
+        var service = CreateService(
+            new AttentionContributorCatalog([new StubContributor("stuck.source", (_, _) => never.Task)]),
+            new AttentionOptions { ContributorTimeout = TimeSpan.FromMilliseconds(20) },
+            logger);
+
+        var result = await service.AggregateAsync(Query());
+
+        Assert.Equal(AttentionContributorStatus.TimedOut, Assert.Single(result.Contributors).Status);
+        Assert.Contains("stuck.source", Assert.Single(logger.Entries).Message);
+    }
+
+    [Fact]
+    public async Task Permissions_are_checked_one_after_another()
+    {
+        var permissions = new OverlapDetectingPermissions();
+        var catalog = new AttentionContributorCatalog(
+            [new StubContributor("one", "one:read"), new StubContributor("two", "two:read"), new StubContributor("three", "three:read")]);
+
+        var result = await CreateService(catalog, permissions: permissions).AggregateAsync(Query());
+
+        Assert.Equal(["one", "three", "two"], result.Contributors.Select(x => x.ContributorId));
+    }
+
     [Theory]
     [InlineData("", "Contributor IDs cannot be empty.")]
     [InlineData("missing.source", "Unknown attention contributor: missing.source.")]
@@ -210,10 +238,11 @@ public sealed class AttentionAggregationServiceTests
     private static AttentionAggregationService CreateService(
         AttentionContributorCatalog catalog,
         AttentionOptions? options = null,
-        ILogger<AttentionAggregationService>? logger = null) =>
+        ILogger<AttentionAggregationService>? logger = null,
+        IAttentionPermissionEvaluator? permissions = null) =>
         new(
             catalog,
-            new Permissions("attention.test:read"),
+            permissions ?? new Permissions("attention.test:read"),
             Options.Create(options ?? new AttentionOptions()),
             TimeProvider.System,
             logger ?? NullLogger<AttentionAggregationService>.Instance);
@@ -269,6 +298,20 @@ public sealed class AttentionAggregationServiceTests
     {
         public Task<bool> IsAllowedAsync(string permission, AttentionQueryContext caller, CancellationToken cancellationToken = default) =>
             Task.FromResult(granted.Contains(permission));
+    }
+
+    private sealed class OverlapDetectingPermissions : IAttentionPermissionEvaluator
+    {
+        private bool _busy;
+
+        public async Task<bool> IsAllowedAsync(string permission, AttentionQueryContext caller, CancellationToken cancellationToken = default)
+        {
+            Assert.False(_busy);
+            _busy = true;
+            await Task.Yield();
+            _busy = false;
+            return true;
+        }
     }
 
     private sealed class CapturingLogger : ILogger<AttentionAggregationService>

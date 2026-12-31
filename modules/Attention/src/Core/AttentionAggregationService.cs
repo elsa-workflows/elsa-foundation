@@ -20,22 +20,27 @@ internal sealed class AttentionAggregationService(
 
         var explicitlySelected = query.ContributorIds is { Count: > 0 };
         var contributors = explicitlySelected ? catalog.Select(query.ContributorIds!) : catalog.All;
-        var results = await Task.WhenAll(contributors.Select(contributor =>
-            EvaluateAsync(contributor, query.Context, explicitlySelected, cancellationToken)));
 
-        return new AttentionAggregationResult(timeProvider.GetUtcNow(), results.OfType<AttentionContributorResult>().ToArray());
+        // Permission rules can share a scoped database context, so they run one after another.
+        var evaluations = new List<Func<Task<AttentionContributorResult>>>();
+        foreach (var contributor in contributors)
+        {
+            if (await permissions.IsAllowedAsync(contributor.Descriptor.RequiredPermission, query.Context, cancellationToken))
+                evaluations.Add(() => EvaluateAsync(contributor, query.Context, cancellationToken));
+            else if (explicitlySelected)
+                evaluations.Add(() => Task.FromResult(Failure(contributor.Descriptor, AttentionContributorStatus.Forbidden, "CONTRIBUTOR_FORBIDDEN")));
+        }
+
+        var results = await Task.WhenAll(evaluations.Select(evaluate => evaluate()));
+        return new AttentionAggregationResult(timeProvider.GetUtcNow(), results);
     }
 
-    private async Task<AttentionContributorResult?> EvaluateAsync(
+    private async Task<AttentionContributorResult> EvaluateAsync(
         IAttentionContributor contributor,
         AttentionQueryContext query,
-        bool explicitlySelected,
         CancellationToken cancellationToken)
     {
         var descriptor = contributor.Descriptor;
-        if (!await permissions.IsAllowedAsync(descriptor.RequiredPermission, query, cancellationToken))
-            return explicitlySelected ? Failure(descriptor, AttentionContributorStatus.Forbidden, "CONTRIBUTOR_FORBIDDEN") : null;
-
         using var evaluation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         evaluation.CancelAfter(_options.ContributorTimeout);
 
@@ -52,26 +57,25 @@ internal sealed class AttentionAggregationService(
             cancellationToken.ThrowIfCancellationRequested();
             return Normalize(descriptor, contribution);
         }
+        // The caller only gets a status and a code, so the log is the one place that has the cause.
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
-        catch (OperationCanceledException) when (evaluation.IsCancellationRequested)
-        {
-            return Failure(descriptor, AttentionContributorStatus.TimedOut, "CONTRIBUTOR_TIMEOUT");
-        }
-        catch (TimeoutException)
+        catch (Exception exception) when (exception is TimeoutException
+            || exception is OperationCanceledException && evaluation.IsCancellationRequested)
         {
             evaluation.Cancel();
+            logger.LogWarning(exception, "Attention contributor {ContributorId} timed out", descriptor.Id);
             return Failure(descriptor, AttentionContributorStatus.TimedOut, "CONTRIBUTOR_TIMEOUT");
         }
-        catch (AttentionBudgetExceededException)
+        catch (AttentionBudgetExceededException exception)
         {
+            logger.LogWarning(exception, "Attention contributor {ContributorId} exceeded its call budget", descriptor.Id);
             return Failure(descriptor, AttentionContributorStatus.Failed, "CONTRIBUTOR_BUDGET_EXCEEDED");
         }
         catch (Exception exception) when (!IsCriticalException(exception))
         {
-            // The caller only learns that it failed, so this is the one place that has the cause.
             logger.LogError(exception, "Attention contributor {ContributorId} failed", descriptor.Id);
             return Failure(descriptor, AttentionContributorStatus.Failed, "CONTRIBUTOR_FAILED");
         }

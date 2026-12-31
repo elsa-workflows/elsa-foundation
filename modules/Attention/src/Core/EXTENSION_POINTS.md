@@ -15,10 +15,14 @@ services.Configure<AttentionOptions>(options => options.MaxItemsPerContributor =
 | --- | --- | --- |
 | `IAttentionContributor` | Contribution, any number | Reports the conditions of one area. Give it a unique ID and the permission that guards its data. |
 | `IAttentionPermissionEvaluator` | Required, one | Decides whether the caller holds a permission. The API registers one that asks Elsa's identity service. |
-| `IAttentionAggregationService` | Replacement, one | Collects the items. Register your own before `AddAttentionCore()`. |
+
+Call `IAttentionAggregationService` to collect the items. It is not an extension point, because it enforces the permissions.
+
+Known contributors: `ShellActivationAttentionContributor` and `ModularityAttentionContributor` in the
+[API package](../Api/EXTENSION_POINTS.md), `SecretsAttentionContributor` in `Elsa.Secrets` *(cross-domain)*.
 
 An item never carries secrets, credentials, workflow payloads, raw log properties, stack traces, telemetry attributes or
 domain mutation commands, and its summary is sanitized by the contributor. The aggregator checks shape only.
 
 A contributor that throws, takes longer than `ContributorTimeout` or exceeds its call budget is reported with a status and an
-error code. The others still answer. The exception goes to the log only.
+error code. The others still answer. The cause goes to the log only.

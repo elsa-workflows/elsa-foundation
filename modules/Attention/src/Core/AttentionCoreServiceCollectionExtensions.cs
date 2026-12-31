@@ -15,7 +15,8 @@ public static class AttentionCoreServiceCollectionExtensions
         services.AddOptions<AttentionOptions>()
             .Validate(options => options.ContributorTimeout > TimeSpan.Zero, "Attention contributor timeout must be positive.")
             .Validate(options => options.MaxItemsPerContributor > 0, "Attention item limit must be positive.")
-            .Validate(options => options.MaxDownstreamCallsPerContributor >= 0, "Attention downstream call limit cannot be negative.");
+            .Validate(options => options.MaxDownstreamCallsPerContributor >= 0, "Attention downstream call limit cannot be negative.")
+            .ValidateOnStart();
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<AttentionContributorCatalog>();
         services.TryAddScoped<IAttentionAggregationService, AttentionAggregationService>();
