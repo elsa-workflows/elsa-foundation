@@ -1,8 +1,6 @@
-using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Encryption;
-using Elsa.Secrets.Core.Stores;
 
-namespace Elsa.Secrets.Stores;
+namespace Elsa.Secrets.Core.Stores;
 
 public sealed class EncryptedSecretStore(ISecretValueProtector protector) : SecretStoreBase
 {

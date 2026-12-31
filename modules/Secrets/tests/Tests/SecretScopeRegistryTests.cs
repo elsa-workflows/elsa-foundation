@@ -1,5 +1,4 @@
 using Elsa.Secrets.Core.Scopes;
-using Elsa.Secrets.Scopes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
@@ -16,7 +15,7 @@ public sealed class SecretScopeRegistryTests
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISecretScopeProvider, ConnectionsScopeProvider>());
 
         using var provider = services.AddSecrets().AddSecrets().BuildServiceProvider();
-        var registry = provider.GetRequiredService<ISecretScopeRegistry>();
+        var registry = provider.GetRequiredService<SecretScopeRegistry>();
         var scopes = registry.List();
 
         Assert.Equal(2, provider.GetServices<ISecretScopeProvider>().Count());
@@ -33,7 +32,7 @@ public sealed class SecretScopeRegistryTests
         using var provider = new ServiceCollection().AddSecrets().BuildServiceProvider();
 
         Assert.Empty(provider.GetServices<ISecretScopeProvider>());
-        Assert.Empty(provider.GetRequiredService<ISecretScopeRegistry>().List());
+        Assert.Empty(provider.GetRequiredService<SecretScopeRegistry>().List());
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using Elsa.Secrets.Core.Management;
+using Elsa.Secrets.Core.Management.List;
 using Microsoft.AspNetCore.Http;
 using MinimalEndpoints;
 

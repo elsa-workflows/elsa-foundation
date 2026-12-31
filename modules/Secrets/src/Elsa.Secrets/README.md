@@ -8,15 +8,10 @@ Stores secrets per tenant, encrypts them, serves them over REST and resolves the
 |---|---|
 | `Management/<Operation>/` | One operation each, such as `Rotate/`: `RotateSecretEndpoint.cs` is the HTTP edge, `RotateSecret.cs` the rule |
 | `Management/` | What the operations share: `SecretEditor` loads, changes, saves and audits a secret |
-| `Resolution/` | Turning a `SecretReference` into its value at run time |
-| `Encryption/` | The key ring and the protector that encrypts stored values |
-| `Stores/` | The encrypted and configuration-backed stores, and their registry |
-| `Types/` | The kinds of secret, such as text and X.509 certificates |
-| `Scopes/`, `Naming/` | Scope suggestions and the rules for names |
-| `Persistence/` | The in-memory record store; `Elsa.Secrets.Persistence.EntityFrameworkCore` replaces it |
-| `Auditing/`, `Attention/`, `Expressions/` | The audit log, expiry alerts and the `Secret` expression type |
+| `Attention/`, `Expressions/` | Expiry alerts and the `Secret` expression type |
 
-The folder name is the namespace. Contracts that other modules use live in `Elsa.Secrets.Core`, under the same folder names. `ISecretManager` is the part of management they may call: create, find, rotate and delete.
+[Secrets Core](../Core/EXTENSION_POINTS.md) owns resolution, encryption, storage, type and scope registries, name validation and auditing.
+The host supplies the authenticated actor. `ISecretManager` supports creation, lookup, rotation and deletion for existing integrations.
 
 ## Features
 

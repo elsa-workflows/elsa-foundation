@@ -1,5 +1,5 @@
 using Elsa.Secrets.Core;
-using Elsa.Secrets.Naming;
+using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Tests.Support;
 using Xunit;
 
@@ -15,6 +15,15 @@ public sealed class SecretNameValidatorTests
     public void Normalize_Trims_And_Lowercases(string input, string expected)
     {
         Assert.Equal(expected, _validator.Normalize(input));
+    }
+
+    [Fact]
+    public void Input_allows_surrounding_spaces_but_stored_names_must_be_trimmed()
+    {
+        const string input = " Payments.Api ";
+        Assert.True(_validator.IsValid(input, out _));
+        Assert.Throws<InvalidSecretException>(() => SecretNameConstraints.Validate(input));
+        SecretNameConstraints.Validate(_validator.Normalize(input));
     }
 
     [Theory]

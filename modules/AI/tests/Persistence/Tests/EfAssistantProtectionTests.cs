@@ -1,7 +1,7 @@
 using System.Text.Json;
-using Elsa.Secrets.Encryption;
 using Elsa.AI.Core.Audit;
 using Elsa.AI.Tests;
+using Elsa.Secrets.Core.Encryption;
 
 namespace Elsa.AI.Persistence.Tests;
 

@@ -1,7 +1,7 @@
-using Elsa.Secrets.Core.Auditing;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
-namespace Elsa.Secrets.Auditing;
+namespace Elsa.Secrets.Core.Auditing;
 
 /// <summary>
 /// Default <see cref="ISecretAuditSink"/> that writes audit records to the application log so that
@@ -16,19 +16,20 @@ namespace Elsa.Secrets.Auditing;
 /// custom <see cref="ISecretAuditSink"/> replaces this sink and suppresses the warning.
 /// </para>
 /// </summary>
-internal sealed class LoggingSecretAuditSink(ILogger<LoggingSecretAuditSink> logger) : ISecretAuditSink
+internal sealed class LoggingSecretAuditSink(ILoggerFactory? loggerFactory = null) : ISecretAuditSink
 {
+    private readonly ILogger _logger = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<LoggingSecretAuditSink>();
     private int _warned;
 
     public ValueTask RecordAsync(SecretOperationAuditRecord record, CancellationToken cancellationToken = default)
     {
         if (Interlocked.Exchange(ref _warned, 1) == 0)
         {
-            logger.LogWarning(
+            _logger.LogWarning(
                 "Secret auditing is using the default logging sink. Audit events are only written to the application log; register a dedicated ISecretAuditSink to persist the secrets audit trail.");
         }
 
-        logger.LogInformation(
+        _logger.LogInformation(
             "Secret audit: operation={Operation} secret={SecretName} outcome={Outcome} actor={ActorId} reason={Reason} at {Timestamp:o}",
             record.Operation,
             record.SecretName,

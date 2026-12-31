@@ -1,4 +1,3 @@
-using Elsa.Secrets.Auditing;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Persistence;
@@ -11,7 +10,7 @@ internal sealed class CreateSecret(
     ISecretRecordStore recordStore,
     ISecretNameValidator nameValidator,
     ISecretStoreRegistry storeRegistry,
-    ISecretTypeRegistry typeRegistry,
+    SecretTypeRegistry typeRegistry,
     SecretAuditTrail audit,
     TimeProvider timeProvider)
 {

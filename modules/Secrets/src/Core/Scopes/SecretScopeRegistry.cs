@@ -1,9 +1,7 @@
-using Elsa.Secrets.Core.Scopes;
-
-namespace Elsa.Secrets.Scopes;
+namespace Elsa.Secrets.Core.Scopes;
 
 /// <summary>Builds a stable, immutable catalog of contributed scope suggestions.</summary>
-internal sealed class SecretScopeRegistry : ISecretScopeRegistry
+public sealed class SecretScopeRegistry
 {
     private readonly IReadOnlyCollection<SecretScopeDescriptor> _scopes;
 

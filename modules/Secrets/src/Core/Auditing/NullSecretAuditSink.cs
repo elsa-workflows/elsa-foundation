@@ -1,6 +1,4 @@
-using Elsa.Secrets.Core.Auditing;
-
-namespace Elsa.Secrets.Auditing;
+namespace Elsa.Secrets.Core.Auditing;
 
 public sealed class NullSecretAuditSink : ISecretAuditSink
 {

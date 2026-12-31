@@ -4,11 +4,10 @@ using Elsa.Secrets.Attention;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management.List;
 using Elsa.Secrets.Core.Persistence;
-using Elsa.Secrets.Persistence;
 using Elsa.Secrets.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 using Microsoft.Extensions.Time.Testing;
+using Xunit;
 
 namespace Elsa.Secrets.Tests;
 

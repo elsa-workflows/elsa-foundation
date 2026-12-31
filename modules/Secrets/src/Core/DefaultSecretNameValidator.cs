@@ -1,9 +1,6 @@
-using System.Text.RegularExpressions;
-using Elsa.Secrets.Core;
+namespace Elsa.Secrets.Core;
 
-namespace Elsa.Secrets.Naming;
-
-internal sealed partial class DefaultSecretNameValidator : ISecretNameValidator
+internal sealed class DefaultSecretNameValidator : ISecretNameValidator
 {
     public bool IsValid(string? name, out string? error)
     {
@@ -21,7 +18,7 @@ internal sealed partial class DefaultSecretNameValidator : ISecretNameValidator
             return false;
         }
 
-        if (!SecretNameRegex().IsMatch(trimmedName))
+        if (!SecretNameConstraints.HasValidCharacters(trimmedName))
         {
             error = "Secret name may contain only letters, numbers, dot, dash, underscore, and colon.";
             return false;
@@ -32,7 +29,4 @@ internal sealed partial class DefaultSecretNameValidator : ISecretNameValidator
     }
 
     public string Normalize(string name) => name.Trim().ToLowerInvariant();
-
-    [GeneratedRegex("^[a-zA-Z0-9._:-]+$", RegexOptions.CultureInvariant)]
-    private static partial Regex SecretNameRegex();
 }

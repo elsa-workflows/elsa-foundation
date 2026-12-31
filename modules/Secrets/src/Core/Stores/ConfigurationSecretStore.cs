@@ -1,10 +1,8 @@
-using Elsa.Secrets.Core;
-using Elsa.Secrets.Core.Stores;
 using Microsoft.Extensions.Configuration;
 
-namespace Elsa.Secrets.Stores;
+namespace Elsa.Secrets.Core.Stores;
 
-internal sealed class ConfigurationSecretStore(IConfiguration configuration) : SecretStoreBase
+internal sealed class ConfigurationSecretStore(IConfiguration? configuration = null) : SecretStoreBase
 {
     protected override string TestFailureCode => "not-found";
     protected override string TestFailureMessage => "Configured secret value could not be found.";
@@ -32,7 +30,7 @@ internal sealed class ConfigurationSecretStore(IConfiguration configuration) : S
         if (!context.Version.Payload.Metadata.TryGetValue(SecretPayload.ConfigurationKeyMetadataName, out var configurationKey) || string.IsNullOrWhiteSpace(configurationKey))
             return new((SecretPayload?)null);
 
-        var value = configuration[configurationKey];
+        var value = configuration?[configurationKey];
 
         return new(value is null
             ? null

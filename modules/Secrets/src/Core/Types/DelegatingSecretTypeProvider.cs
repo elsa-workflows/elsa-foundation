@@ -1,7 +1,6 @@
 using Elsa.Secrets.Core.Management;
-using Elsa.Secrets.Core.Types;
 
-namespace Elsa.Secrets.Types;
+namespace Elsa.Secrets.Core.Types;
 
 public abstract class DelegatingSecretTypeProvider(SecretTypeDescriptor descriptor) : ISecretTypeProvider
 {
