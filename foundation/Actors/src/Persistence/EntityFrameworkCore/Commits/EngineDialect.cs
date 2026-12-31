@@ -281,14 +281,24 @@ internal abstract partial class EngineDialect
     /// </summary>
     internal virtual Expression<Func<ActorListItemEntity, bool>> HasLabel(string label) => run => run.Labels.Contains(label);
 
-    /// <summary>The tenant's listed workflows of one type, each with its value of <paramref name="label"/>, or null when it has no such label.</summary>
+    /// <summary>
+    /// The tenant's listed workflows of one type, each with its <paramref name="label"/>, or null when it has no such label.
+    /// The label is JSON (<see cref="ReadLabel"/>), so labels are the same only when each character is: a database can ignore
+    /// spaces at the end of a text, but this one ends with a bracket.
+    /// </summary>
     internal IQueryable<ListedLabel> ListedLabels(DbContext context, string tenant, string type, string label) =>
         context.Database.SqlQueryRaw<ListedLabel>(Sql($"""
-            SELECT "Reference", {LabelValue} AS "Value" FROM "elsa_engine_actor_list" WHERE "Tenant" = {"{1}"} AND "Type" = {Document("{2}")}
-            """), label, tenant, ToDocument(DurableKeyJson.Write(type)));
+            SELECT "Reference", {Label} AS "Label" FROM "elsa_engine_actor_list" WHERE "Tenant" = {"{1}"} AND "Type" = {Document("{2}")}
+            """), LabelName(label), tenant, ToDocument(DurableKeyJson.Write(type)));
 
-    /// <summary>The value in "Labels" of the label that {0} names. Values that differ only in case stay apart.</summary>
-    protected abstract string LabelValue { get; }
+    /// <summary>The value of a label from <see cref="ListedLabels"/>.</summary>
+    internal virtual string ReadLabel(string label) => DurableKeyJson.Read<KeyValuePair<string, string>>(label).Value;
+
+    /// <summary>The label in "Labels" that {0} names, as JSON text. Labels that differ only in case stay apart.</summary>
+    protected abstract string Label { get; }
+
+    /// <summary>What {0} holds to find a label by its name. In a column of text, that is how the label starts.</summary>
+    protected virtual string LabelName(string label) => $$"""{"Key":{{DurableKeyJson.Write(label)}},""";
 
     /// <summary>A parameter that holds JSON, as the database compares it with a JSON column.</summary>
     protected virtual string Document(string parameter) => parameter;
@@ -296,6 +306,6 @@ internal abstract partial class EngineDialect
     internal sealed class ListedLabel
     {
         public required string Reference { get; init; }
-        public required string? Value { get; init; }
+        public required string? Label { get; init; }
     }
 }

@@ -25,16 +25,16 @@ internal sealed class ActorListReader(StoreSnapshot snapshot, string tenant, Fun
     internal async Task<RootLabelCounts> CountByLabelAsync(string type, string label, CancellationToken token)
     {
         var listed = snapshot.Dialect.ListedLabels(snapshot.Engine, tenant, type, label);
-        var counts = await listed.GroupBy(run => run.Value).Select(runs => new { Value = runs.Key, Count = runs.Count() }).ToListAsync(token);
+        var counts = await listed.GroupBy(run => run.Label).Select(runs => new { Label = runs.Key, Count = runs.Count() }).ToListAsync(token);
 
-        // Hardly any actor misses its label, so only a count of them pays for a second read.
+        // Most tenants have no actor without the label, so only a count of them pays for a second read.
         List<RootListItem> unlabelled = [];
-        if (counts.Any(group => group.Value is null))
+        if (counts.Any(group => group.Label is null))
         {
-            var references = listed.Where(run => run.Value == null).Select(run => run.Reference);
+            var references = listed.Where(run => run.Label == null).Select(run => run.Reference);
             unlabelled = await ToItemsAsync(Listed.Where(run => references.Contains(run.Reference)), token);
         }
-        return new(counts.Where(group => group.Value is not null).ToDictionary(group => group.Value!, group => group.Count, StringComparer.Ordinal),
+        return new(counts.Where(group => group.Label is not null).ToDictionary(group => snapshot.Dialect.ReadLabel(group.Label!), group => group.Count, StringComparer.Ordinal),
             unlabelled, snapshot.Now);
     }
 

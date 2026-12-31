@@ -90,6 +90,8 @@ internal static partial class SqliteHostLifetimeChecks
             var counts = (ActorCore.IActorLabelCounts)reads;
             Require(await counts.CountByLabelAsync(tenant, ActorReadsKind, "group", token) is { Counts: { Count: 1 } groups, Unlabelled.Count: 0 } &&
                 groups["example"] == 3, "a count by label takes every actor of the tenant and none of another");
+            Require((await counts.CountByLabelAsync(tenant, ActorReadsKind, "key\0", token)).Counts is { Count: 3 } keys &&
+                keys["a\0b"] == 1 && keys["a\\u0000b"] == 1 && keys["park"] == 1, "a count by label keeps an escaped NUL and a literal backslash apart");
             Require(await counts.CountByLabelAsync(tenant, ActorReadsKind, "GROUP", token) is { Counts.Count: 0, Unlabelled: var without } &&
                 without.Select(view => view.Header.Ref).ToHashSet().SetEquals([first, escaped, parked]),
                 "actors without the label are returned instead of counted");

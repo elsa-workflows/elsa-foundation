@@ -20,7 +20,7 @@ internal sealed class EngineWorkflowExecutableRetentionReader(EngineRuns runs, I
         if (!EngineRunStates.CanReadTenant(access.Current, runs.Tenant)) return new Dictionary<string, int>();
 
         var counts = new Dictionary<string, int>(await runs.CountByExecutableAsync(cancellationToken), StringComparer.Ordinal);
-        await foreach (var run in ListTestRunsAsync(cancellationToken))
+        await foreach (var run in ListTestRunsAsync(_ => true, cancellationToken))
             counts[run.Workflow] = counts.GetValueOrDefault(run.Workflow) + 1;
         return counts;
     }
@@ -35,15 +35,17 @@ internal sealed class EngineWorkflowExecutableRetentionReader(EngineRuns runs, I
         // The actor captured the live source. Retirement may change these two facts after the committed birth.
         var digest = EngineSourceStamp.Digest(source with { DeletedAt = null, DeletedReason = null });
         if (source.Scope == WorkflowExecutableReferenceScope.TestRun)
-            return await ListTestRunsAsync(cancellationToken).AnyAsync(run => run.TestStart!.ScopeId == source.SourceReferenceId &&
-                run.Workflow == source.ArtifactId && run.Definition == source.DefinitionId && run.TestStart.SourceDigest == digest, cancellationToken);
+            return await ListTestRunsAsync(run => run.TestStart!.ScopeId == source.SourceReferenceId && run.Workflow == source.ArtifactId &&
+                run.Definition == source.DefinitionId && run.TestStart.SourceDigest == digest, cancellationToken).AnyAsync(cancellationToken);
 
+        // Every run that a published source started has both labels from its birth.
         return await runs.ListAsync(source.DefinitionId, source.ArtifactId, cancellationToken)
             .AnyAsync(item => MatchesPublishedSource(item.Run, source, digest), cancellationToken);
     }
 
     // Expiry can leave a retained run. The inspector remains responsible for refusing retired TestRun sources.
-    private async IAsyncEnumerable<WorkflowRunHeader> ListTestRunsAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    private async IAsyncEnumerable<WorkflowRunHeader> ListTestRunsAsync(Func<WorkflowRunHeader, bool> include,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         if (testScopes is null || testRuns is null) yield break;
 
@@ -52,7 +54,7 @@ internal sealed class EngineWorkflowExecutableRetentionReader(EngineRuns runs, I
         await foreach (var (view, run) in testRuns.Reads.ListTestRunsAsync(cancellationToken))
         {
             var test = run.TestStart!;
-            if (test.ScopeId != test.SourceReferenceId || (test.Tenant ?? PersistenceScope.DefaultValue) != runs.Tenant.Tenant ||
+            if (!include(run) || test.ScopeId != test.SourceReferenceId || (test.Tenant ?? PersistenceScope.DefaultValue) != runs.Tenant.Tenant ||
                 test.Partition != partition) continue;
             if (!bindings.TryGetValue(test.ScopeId, out var stored))
                 bindings[test.ScopeId] = stored = await testScopes.FindAsync(test.ScopeId, cancellationToken);

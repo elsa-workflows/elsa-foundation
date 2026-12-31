@@ -127,7 +127,7 @@ internal static class ServerRootListChecks
         await writer.HeartbeatAsync("list-metadata", Defaults.Lease, ct);
         var ownerFence = await writer.TakeAsync(0, "list-metadata", Defaults.Lease, cancellationToken: ct)
             ?? throw new InvalidOperationException("Expected the released test partition.");
-        var odd = new Dictionary<string, string> { ["\0"] = "\uD800", ["\\u0000"] = "\uFFFD", ["with/slash"] = "\\\0" };
+        var odd = new Dictionary<string, string> { ["\0"] = "\uD800", ["\\u0000"] = "\uFFFD", ["with/slash"] = "\\\0", ["a_b"] = "v ", ["axb"] = "v" };
         var current = (await writer.LoadAsync([image.Actor.Id], ct)).Single();
         var relabelled = FormatFixture.Relabel(current, image.TypeData, odd, input);
         Check((await writer.CommitAsync(new(0, ownerFence.Epoch, ownerFence.Position, Defaults.Lease, false,
@@ -147,6 +147,9 @@ internal static class ServerRootListChecks
             "a count by label only takes actors of the exact type");
         foreach (var label in odd)
         {
+            var counted = await api.CountByLabelAsync(blue, Actor.ActorType, label.Key, ct);
+            Check(counted.Counts.Count == 1 && counted.Counts[label.Value] == 1 && counted.Unlabelled.All(row => row.Header.Ref != unusual),
+                "an actor is counted by the original UTF-16 code units of its label");
             var asked = new ActorQuery(Labels: new Dictionary<string, string> { [label.Key] = label.Value });
             var match = await api.ListAsync(blue, asked, cancellationToken: ct);
             Check(match.Items is [var row] && row.Header.Ref == unusual && row.Header.Labels[label.Key] == label.Value,

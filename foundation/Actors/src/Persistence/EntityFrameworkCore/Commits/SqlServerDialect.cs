@@ -53,9 +53,9 @@ internal sealed class SqlServerDialect : EngineDialect
     // The rows are locked in the order in which the plan reads the tables, and this keeps it the order of the query.
     internal override string ForUpdate(params string[] tables) => "OPTION (FORCE ORDER)";
 
-    protected override string LabelValue => """
-        (SELECT label."Value" COLLATE Latin1_General_100_BIN2 FROM OPENJSON("Labels") WITH ("Key" nvarchar(max), "Value" nvarchar(max)) label
-            WHERE label."Key" = {0} COLLATE Latin1_General_100_BIN2)
+    protected override string Label => """
+        (SELECT label."value" COLLATE Latin1_General_100_BIN2 FROM OPENJSON("Labels") label
+            WHERE CHARINDEX({0}, label."value" COLLATE Latin1_General_100_BIN2) = 1)
         """;
 
     protected override string SelectHeld(string table, string where, RowHold hold) =>

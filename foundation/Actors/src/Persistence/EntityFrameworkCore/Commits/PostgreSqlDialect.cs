@@ -32,8 +32,19 @@ internal sealed class PostgreSqlDialect : EngineDialect
         return run => EF.Functions.JsonContains(run.Labels, labels);
     }
 
-    protected override string LabelValue =>
-        """(jsonb_path_query_first("Labels", '$[*] ? (@.Key == $name).Value', jsonb_build_object('name', {0}::text)) #>> '{{}}')""";
+    protected override string Label =>
+        """jsonb_path_query_first("Labels", '$[*] ? (@.Key == $name)', jsonb_build_object('name', {0}::jsonb))::text""";
+
+    protected override string LabelName(string label) => ToDocument(DurableKeyJson.Write(label));
+
+    // The reverse of ToDocument.
+    internal override string ReadLabel(string label) => base.ReadLabel(DocumentCharacter.Replace(label, match => match.Value switch
+    {
+        """\\u0000""" => """\u0000""",
+        _ => """\\"""
+    }));
+
+    private static readonly Regex DocumentCharacter = new("""\\\\(?:u0000|\\\\)""", RegexOptions.CultureInvariant);
 
     protected override string Document(string parameter) => $"{parameter}::jsonb";
 
