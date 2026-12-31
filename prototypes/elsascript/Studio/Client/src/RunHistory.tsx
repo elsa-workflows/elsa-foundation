@@ -55,7 +55,7 @@ function timeline(events: Event[]) {
     counts.set(id, attempt);
     const title = phase === "returned" ? "Return" : name === "delay" ? "Delay" : name || "Expression";
     const nested = children.get(key) ?? [];
-    rows.push({ key, ...event, label: [branch, title, event.step.version && "v" + event.step.version, event.step.childRun?.slice(0,8), label].filter(Boolean).join(" · "),
+    rows.push({ key, ...event, branch, title, label: [branch, title, event.step.version && "v" + event.step.version, event.step.childRun?.slice(0,8), label].filter(Boolean).join(" · "),
       attempt, depth: path?.length ?? 0, composite: nested.length > 0 });
     for (let i = nested.length - 1; i >= 0; i--) pending.push(nested[i]);
   }
@@ -79,15 +79,27 @@ function RunDiagram({rows, current, terminal, locate}: {
   const marks = new Map<Step, RunMark>();
   const nodes = new Map<string, Step>();
   for (const row of rows) {
-    const node: Step = { label: row.label + (row.attempt > 1 ? " · Attempt " + row.attempt : ""),
-      kind: row.composite ? "group" : "call", children: [], ...row.step.at };
+    const parallel = row.step.name === "parallel" || row.step.name === "parallel for";
+    const title = row.branch ? row.title : row.label;
+    const node: Step = { label: title + (row.attempt > 1 ? " · Attempt " + row.attempt : ""),
+      kind: parallel ? "parallel" : row.composite ? "group" : row.step.phase === "returned" ? "step" : "call",
+      children: [], ...row.step.at };
     nodes.set(row.key, node);
     marks.set(node, {status: describe(row, terminal), select: () => locate(row.key)});
   }
   const roots: Step[] = [];
   for (const row of rows) {
     const parent = row.step.parent && nodes.get(row.step.parent);
-    (parent ? parent.children : roots).push(nodes.get(row.key)!);
+    const node = nodes.get(row.key)!;
+    if (parent && parent.kind === "parallel") {
+      const label = row.branch ?? row.step.frame ?? row.key;
+      let lane = parent.children.find(child => child.label === label);
+      if (!lane) {
+        lane = {kind:"branch", label, children:[]};
+        parent.children.push(lane);
+      }
+      lane.children.push(node);
+    } else (parent ? parent.children : roots).push(node);
   }
   return <ScriptCanvas trees={roots} marks={marks} valid mapping={{
     selected:current && nodes.get(current.key), starts:[], running:[]

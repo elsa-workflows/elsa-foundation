@@ -128,7 +128,7 @@ function Workspace() {
   const [creating, setCreating] = useState(false);
   const [undo, setUndo] = useState<string[]>([]);
   const [run, setRun] = useState<Run>();
-  const [canvas, setCanvas] = useState(false);
+  const [canvasPreference, setCanvas] = useState<boolean>();
   const [payload, setPayload] = useState("true");
   const [inputs, setInputs] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -136,6 +136,7 @@ function Workspace() {
   const dirty = file && (file.revision == null || text !== file.source);
   const editable = file?.writable && !busy;
   const isScript = file?.name.endsWith(".elsa");
+  const canvas = canvasPreference ?? Boolean(isScript);
   const released = mount?.package?.workflows.filter(w => w.file === file?.name);
   const current = released?.find(w => w.entry === preview?.entry);
   const nav = useRef<Navigation | null>(null);

@@ -5,6 +5,18 @@ const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 const verify = require("./connected-host.cjs");
 
+async function checkStockLanes(page) {
+  const lanes = page.locator(".es-canvas:visible .es-lane");
+  const frames = lanes.getByText("frames",{exact:true}).first();
+  const motors = lanes.getByText("motors",{exact:true}).first();
+  await expect(frames).toBeVisible();
+  await expect(motors).toBeVisible();
+  await expect.poll(async () => {
+    const [left,right] = await Promise.all([frames.boundingBox(),motors.boundingBox()]);
+    return !!left && !!right && left.x + left.width < right.x && Math.abs(left.y - right.y) < 1;
+  }).toBe(true);
+}
+
 verify(async ({ serve, visit, capture, temp }) => {
   const cli = path.resolve(process.argv[3]);
   const feed = path.resolve(process.argv[4]);
@@ -78,6 +90,7 @@ verify(async ({ serve, visit, capture, temp }) => {
     await expect(button(p,"Compare")).toBeEnabled();
     await expect(p.locator(".cm-content").first()).toContainText("stockOnHand");
     await expect(button(p,"Save")).toHaveCount(0);
+    await checkStockLanes(p);
     await capture(p,"order");
     await file.selectOption("Dispatch.json");
     await expect(p.locator(".es-map")).toContainText("Schedule delivery");
@@ -111,6 +124,7 @@ verify(async ({ serve, visit, capture, temp }) => {
     await expect(timeline.nth(1)).toHaveAttribute("aria-pressed","true");
     await expect(p.locator(".es-pinned [aria-current]")).toBeVisible();
     await expect(p.locator(".es-history [contenteditable=true]")).toHaveCount(0);
+    await checkStockLanes(p);
     await capture(p,"held");
     await button(p,"Approve").click();
     const result = p.getByLabel("Workflow result");

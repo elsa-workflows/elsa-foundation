@@ -28,7 +28,7 @@ verify(async ({ serve, visit, capture, temp }) => {
     await expect(button(p,"New script")).toHaveCount(0);
     await expect(button(p,"Compare")).toBeEnabled();
     await expect(p.locator(".cm-content").first()).toContainText("Plant.Inventory");
-    await expect(p.locator(".es-map")).toContainText("stockOnHand");
+    await expect(p.locator(".es-canvas")).toContainText("stockOnHand");
     await capture(p,"source");
     const headers = {"X-ElsaScript":"1"};
     const other = await p.request.get(new URL("/innovation/file?name=Other.elsa",url).href,{headers});

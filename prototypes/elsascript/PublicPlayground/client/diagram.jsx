@@ -13,51 +13,39 @@ import {
   Workflow,
 } from "lucide-react"
 
-const kinds = {
-  decision: [GitBranch, "amber"],
-  group: [Repeat2, "blue"],
-  loop: [Repeat2, "blue"],
-  parallel: [Layers, "blue"],
-  step: [CornerDownLeft, "green"],
-  call: [CodeXml, "blue"],
-  requestApproval: [UserRound, "purple"],
-  delay: [Timer, "amber"],
-}
+import { presentation, sequence } from "../../Studio/Client/src/diagramModel"
 
-function Step({ item, jump, focus }) {
-  const { kind, label, children, line } = item
-  const [Icon, tint] = kinds[label] ?? kinds[kind] ?? [CodeXml, "blue"]
-  const branches = children.filter((x) => x.kind === "branch")
-  const nested = children.filter((x) => x.kind !== "branch")
-  const sequence = nested.map((x, i) => <Step key={i} item={x} jump={jump} focus={focus} />)
-  if (kind === "block" || kind === "branch") return sequence
-  const action = kind === "loop" || kind === "group"
-  return (
-    <>
-      {!action && sequence}
-      <button
-        className={"node " + (focus?.line === line ? "lit" : "")}
-        onClick={() => jump(item)}
-        title={label + " · Line " + line}
-      >
-        <span className={"symbol " + tint}>
-          <Icon size={17} />
-        </span>
-        <span>{kind === "decision" ? label.slice(3) + "?" : label}</span>
-      </button>
-      {action && sequence}
-      {branches.length > 0 && (
-        <div className="fork">
-          {branches.map((branch, i) => (
-            <div className="lane" key={i}>
-              <small>{kind === "decision" ? (i ? "No" : "Yes") : branch.label}</small>
-              <Step item={branch} jump={jump} focus={focus} />
-            </div>
-          ))}
-        </div>
-      )}
-    </>
-  )
+const icons = { UserRound, GitBranch, Code: CodeXml, CornerDownLeft, Timer, Repeat: Repeat2, Layers }
+
+function Steps({ items, jump, focus }) {
+  return items.map(({ step, lanes }, index) => {
+    const { title, icon, tint } = presentation(step)
+    const Icon = icons[icon]
+    return (
+      <React.Fragment key={index}>
+        <button
+          className={"node " + (focus?.line === step.line ? "lit" : "")}
+          onClick={() => jump(step)}
+          title={step.label + " · Line " + step.line}
+        >
+          <span className={"symbol " + tint}>
+            <Icon size={17} />
+          </span>
+          <span>{title}</span>
+        </button>
+        {lanes.length > 0 && (
+          <div className="fork">
+            {lanes.map((lane, i) => (
+              <div className="lane" key={i}>
+                <small>{lane.title}</small>
+                <Steps items={lane.items} jump={jump} focus={focus} />
+              </div>
+            ))}
+          </div>
+        )}
+      </React.Fragment>
+    )
+  })
 }
 
 export function Diagram({ tree, jump, focus }) {
@@ -83,7 +71,7 @@ export function Diagram({ tree, jump, focus }) {
             <div className="start">
               <Play size={12} fill="currentColor" /> Start
             </div>
-            <Step item={tree} focus={focus} jump={jump} />
+            <Steps items={sequence([tree])} focus={focus} jump={jump} />
           </div>
         ) : (
           <p className="muted">The diagram appears when the script compiles.</p>

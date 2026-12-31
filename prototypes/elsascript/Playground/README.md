@@ -28,7 +28,9 @@ Open the **second** URL to use the current Studio shell. An optional second argu
 
 ## Inspect a run
 
-**Runs** and **Draft runs** open separate Studio collections. Search by workflow, run ID or order reference. Open a row to inspect the timeline, recorded activity cards and the exact source used by the run. Select a step or card to highlight the matching source location. The lines show nesting. Each retry has its own occurrence. Opening a new execution goes straight to its details.
+**Runs** and **Draft runs** open separate Studio collections. Search by workflow, run ID or order reference. Open a row to inspect the timeline, recorded activity cards and the exact source used by the run. Select a step or card to highlight the matching source location. Parallel branches appear side by side. The run diagram shows only recorded steps. Each retry has its own occurrence. Opening a new execution goes straight to its details.
+
+When you open an ElsaScript file, **Studio canvas** shows the workflow from top to bottom. Decisions split into **Yes** and **No** paths. A return ends its path. Select a card to jump to the script, or choose **Outline** to inspect the nesting. JSON files open in Outline by default.
 
 The shell reuses the Studio collection, activity renderer, canvas controls, status badges, timestamps and copyable IDs. The 0.15 CLI owns the run store and available actions. The script canvas stays read-only. Source edits, including four-space Tab indentation and Shift+Tab outdent, belong in the editor. Esc then Tab moves keyboard focus out of the editor.
 

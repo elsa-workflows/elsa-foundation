@@ -1,7 +1,24 @@
 import React, { useEffect, useMemo } from "react";
-import { ReactFlow, Background, Handle, Position, useNodesInitialized, useReactFlow, useStore, type Node, type NodeProps, type BuiltInEdge } from "@xyflow/react";
+import {
+  ReactFlow,
+  Background,
+  Handle,
+  Position,
+  useNodesInitialized,
+  useReactFlow,
+  useStore,
+  type Node,
+  type NodeProps,
+  BaseEdge,
+  getSmoothStepPath,
+  type Edge,
+  type EdgeProps,
+} from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { FitReadOnlyFlowView, useReadOnlyFlowNodes } from "../../../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/useReadOnlyFlowCanvas";
+import {
+  FitReadOnlyFlowView,
+  useReadOnlyFlowNodes,
+} from "../../../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/useReadOnlyFlowCanvas";
 import { ReadOnlyFlowControls } from "../../../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/ReadOnlyFlowControls";
 import { RetainFlowViewport } from "../../../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/RetainFlowViewport";
 import { WorkflowActivityNode } from "../../../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/graph";
@@ -9,88 +26,183 @@ import type { WorkflowNodeData } from "../../../../../modules/Workflows/studio/E
 import "../../../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 import "../../../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/workflowNodePresentation.css";
 import type { Step, Mapping } from "./module";
+import { Play } from "lucide-react";
+import { layout, type Placement } from "./scriptLayout";
+import { presentation } from "./diagramModel";
 
 export type RunMark = { status: string; select(): void };
-type Card = Node<{ step:Step; live:boolean; selected:boolean; open?:()=>void; status?: string }, "script">;
+type Card = Node<
+  { placement: Placement; live: boolean; selected: boolean; open?: () => void; status?: string },
+  "script"
+>;
+type Connector = Edge<{ join: boolean }, "connector">;
 
 function ScriptNode(props: NodeProps<Card>) {
-  const {step, selected, live, open, status} = props.data;
+  const { placement, selected, live, open, status } = props.data;
+  const { kind, step, title } = placement;
+  const visual = step && presentation(step);
   const data: WorkflowNodeData = {
-    label:step.label, hasAuthoredLabel:true, activityVersionId:props.id,
-    summary:step.line ? `Line ${step.line}` : step.kind, category:"ElsaScript",
-    catalogIconName:step.kind === "decision" ? "GitBranch" : step.kind === "parallel" ? "GitFork" :
-      step.kind === "loop" ? "Repeat" : step.kind === "call" ? "Code" : "Braces",
-    suppressFlowPorts:true, acceptsInbound:false, sourcePorts:[], childSlots:[],
-    runtime:status ? {status, selected, hasBlockingIncident:false, incidentCount:0} : undefined
+    label: title,
+    hasAuthoredLabel: true,
+    activityVersionId: props.id,
+    summary: step?.line ? `Line ${step.line}` : step?.kind,
+    category: "ElsaScript",
+    catalogIconName: visual?.icon,
+    suppressFlowPorts: true,
+    acceptsInbound: false,
+    sourcePorts: [],
+    childSlots: [],
+    runtime: status ? { status, selected, hasBlockingIncident: false, incidentCount: 0 } : undefined,
   };
-  return <div className="es-card" data-kind={step.kind} data-selected={selected || undefined} data-live={live || undefined}>
-    <Handle type="target" position={Position.Left}/>
-    <WorkflowActivityNode {...props} selected={selected} data={data}/>
-    {open && <button className="nodrag" onClick={open} title={step.label}>{step.label}</button>}
-    <Handle type="source" position={Position.Bottom} style={{left:12}}/>
-  </div>;
+  return (
+    <div
+      className={kind === "activity" ? "es-card" : "es-marker es-" + kind}
+      data-kind={step?.kind}
+      data-tint={visual?.tint}
+      data-selected={selected || undefined}
+      data-live={live || undefined}
+    >
+      <Handle type="target" position={Position.Top} />
+      {kind === "activity" ? (
+        <WorkflowActivityNode {...props} selected={selected} data={data} />
+      ) : (
+        <span title={kind === "start" ? step?.label : title}>
+          {kind === "start" && <Play size={12} fill="currentColor" />}
+          {title}
+        </span>
+      )}
+      {open && (
+        <button className="nodrag" onClick={open} title={step?.label}>
+          {title}
+        </button>
+      )}
+      <Handle type="source" position={Position.Bottom} />
+    </div>
+  );
 }
+
+function BranchConnector(props: EdgeProps<Connector>) {
+  // A short branch must descend past its taller neighbour before turning towards the join.
+  const [path] = getSmoothStepPath({
+    ...props,
+    centerY: props.data?.join ? props.targetY - 18 : undefined,
+    offset: 5,
+    borderRadius: 5,
+  });
+  return <BaseEdge id={props.id} path={path} style={{ stroke: "var(--studio-text-muted)", strokeWidth: 1.45 }} />;
+}
+
 const nodeTypes = { script: ScriptNode };
+const edgeTypes = { connector: BranchConnector };
 
-// Edges denote containment. A branch, a loop and a callback must never imply an unconditional next step.
-function project(trees:Step[], mapping:Mapping, marks?:Map<Step, RunMark>) {
-  const nodes:Card[] = [];
-  const edges:BuiltInEdge[] = [];
-  let y = 0;
-  function visit(step:Step, depth:number, parent?:string) {
-    if (!step.label) { step.children.forEach(child => visit(child, depth, parent)); return; }
-    const id = "step-" + nodes.length;
-    const pos = step.from ?? (step.line ? mapping.starts[step.line-1] + (step.column ?? 1) - 1 : undefined);
-    const mark = marks?.get(step);
-    const live = mark ? ["Running","Waiting"].includes(mark.status) : step.from != null && mapping.running.some(a => mapping.starts[a.line-1]+a.column-1 === step.from);
+function project(trees: Step[], mapping: Mapping, marks?: Map<Step, RunMark>) {
+  const graph = layout(trees, !!marks);
+  const nodes: Card[] = graph.nodes.map((placement) => {
+    const { step, id, x, y, width } = placement;
+    const pos = step?.from ?? (step?.line ? mapping.starts[step.line - 1] + (step.column ?? 1) - 1 : undefined);
+    const mark = step && marks?.get(step);
+    const live = mark
+      ? ["Running", "Waiting"].includes(mark.status)
+      : step?.from != null && mapping.running.some((a) => mapping.starts[a.line - 1] + a.column - 1 === step.from);
     const open = mark?.select ?? (mapping.jump && pos != null ? () => mapping.jump!(pos) : undefined);
-    nodes.push({id, type:"script", position:{x:depth*26, y}, data:{step, live, selected:mapping.selected === step, open, status:mark?.status ?? (live ? "Running" : undefined)}});
-    if (parent) edges.push({id, type:"smoothstep", pathOptions:{offset:6,borderRadius:3}, source:parent, target:id, style:{stroke:"var(--studio-text-muted)"}});
-    y += mark || live ? 114 : 86;
-    step.children.forEach(child => visit(child, depth+1, id));
-  }
-  trees.forEach(tree => { visit(tree,0); y+=14; });
-  return {nodes,edges};
+    return {
+      id,
+      type: "script",
+      width,
+      position: { x, y },
+      data: {
+        placement,
+        live,
+        selected: !!step && mapping.selected === step,
+        open,
+        status: mark?.status ?? (live ? "Running" : undefined),
+      },
+    };
+  });
+  const edges: Connector[] = graph.links.map(({ source, target, join }) => ({
+    id: source + "-" + target,
+    type: "connector",
+    source,
+    target,
+    data: { join },
+  }));
+  return { nodes, edges };
 }
 
-function Follow({id}:{id?:string}) {
+function Follow({ id }: { id?: string }) {
   const ready = useNodesInitialized();
   const { getNode, getViewport, setViewport } = useReactFlow();
-  const width = useStore(s => s.width), height = useStore(s => s.height);
+  const width = useStore((s) => s.width),
+    height = useStore((s) => s.height);
   useEffect(() => {
     const node = ready && id ? getNode(id) : null;
     if (!node) return;
     const frame = requestAnimationFrame(() => {
-      const {x,y,zoom} = getViewport();
-      const left = node.position.x * zoom + x, top = node.position.y * zoom + y;
+      const { x, y, zoom } = getViewport();
+      const left = node.position.x * zoom + x,
+        top = node.position.y * zoom + y;
       const right = left + (node.measured?.width ?? 246) * zoom;
       const bottom = top + (node.measured?.height ?? 70) * zoom;
       // Pan only far enough to reveal the selected occurrence, keeping context visible.
-      const dx = left < 8 ? 8-left : Math.min(0,width-8-right);
-      const dy = top < 8 ? 8-top : Math.min(0,height-12-bottom);
-      if (dx || dy) void setViewport({x:x+dx,y:y+dy,zoom});
+      const dx = left < 8 ? 8 - left : Math.min(0, width - 8 - right);
+      const dy = top < 8 ? 8 - top : Math.min(0, height - 12 - bottom);
+      if (dx || dy) void setViewport({ x: x + dx, y: y + dy, zoom });
     });
     return () => cancelAnimationFrame(frame);
-  }, [ready,id,getNode,getViewport,setViewport,width,height]);
+  }, [ready, id, getNode, getViewport, setViewport, width, height]);
   return null;
 }
 
-export function ScriptCanvas({trees, mapping, valid, marks}:{trees:Step[]; mapping:Mapping; valid:boolean; marks?:Map<Step, RunMark>}) {
-  const {nodes,edges} = useMemo(() => project(trees,mapping,marks), [trees,mapping,marks]);
-  const {flowNodes,onNodesChange} = useReadOnlyFlowNodes(nodes);
-  const target = nodes.find(n => n.data.selected) ?? nodes.find(n => n.data.live);
-  return <div className="es-canvas wf-tokens" data-stale={!valid || undefined}>
-    <small>{marks ? "Recorded steps · Lines show nesting" : "Lines show nesting. Pan or zoom to explore."}</small>
-    <div className="es-flow">
-      <ReactFlow nodes={flowNodes} edges={edges} nodeTypes={nodeTypes} onNodesChange={onNodesChange}
-        nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} edgesFocusable={false}
-        nodesFocusable={false} edgesReconnectable={false} deleteKeyCode={null} minZoom={0.1} maxZoom={1.6}>
-        <Background gap={18} size={1} color="var(--studio-border)"/>
-        <ReadOnlyFlowControls nodeCount={flowNodes.length} miniMap={false} showInteractive={false}/>
-        <FitReadOnlyFlowView nodeCount={flowNodes.length} miniMap={false} readable/>
-        <RetainFlowViewport/>
-        <Follow id={target?.id}/>
-      </ReactFlow>
+export function ScriptCanvas({
+  trees,
+  mapping,
+  valid,
+  marks,
+}: {
+  trees: Step[];
+  mapping: Mapping;
+  valid: boolean;
+  marks?: Map<Step, RunMark>;
+}) {
+  const { nodes, edges } = useMemo(() => project(trees, mapping, marks), [trees, mapping, marks]);
+  const { flowNodes, onNodesChange } = useReadOnlyFlowNodes(nodes);
+  const target = nodes.find((n) => n.data.selected) ?? nodes.find((n) => n.data.live);
+  return (
+    <div className="es-canvas wf-tokens" data-stale={!valid || undefined}>
+      <small>
+        {marks
+          ? "Recorded steps · Select a card to inspect its source"
+          : "Workflow structure · Pan or zoom to explore"}
+      </small>
+      <div className="es-flow">
+        <ReactFlow
+          nodes={flowNodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          onNodesChange={onNodesChange}
+          nodesDraggable={false}
+          nodesConnectable={false}
+          elementsSelectable={false}
+          edgesFocusable={false}
+          nodesFocusable={false}
+          edgesReconnectable={false}
+          deleteKeyCode={null}
+          minZoom={0.1}
+          maxZoom={1.6}
+        >
+          <Background gap={18} size={1} color="var(--studio-border)" />
+          <ReadOnlyFlowControls nodeCount={flowNodes.length} miniMap={false} showInteractive={false} />
+          <FitReadOnlyFlowView
+            nodeCount={flowNodes.length}
+            miniMap={false}
+            readable
+            focusNodeId={target?.id ?? nodes[0]?.id}
+          />
+          <RetainFlowViewport />
+          <Follow id={target?.id} />
+        </ReactFlow>
+      </div>
     </div>
-  </div>;
+  );
 }

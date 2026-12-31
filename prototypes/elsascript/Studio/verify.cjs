@@ -50,6 +50,7 @@ async function main() {
     p.setDefaultTimeout(7500);
     await p.addInitScript(m => localStorage.setItem("elsa-studio-theme-mode", m), mode);
     await p.goto(url);
+    await p.getByRole("button",{name:"Outline", exact:true}).click();
     await p.locator(".es-map").waitFor();
     await p.locator(".cm-content").first().waitFor();
     return p;
