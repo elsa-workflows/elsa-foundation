@@ -267,7 +267,7 @@ internal sealed class OAuth2TokenService(
         {
             return await PublishGrantAsync(connection, written, browserReturn, cancellationToken);
         }
-        catch (ConnectionConflictException)
+        catch
         {
             // Deleting the connection may have missed a grant that was stored only now. Left behind, it would keep a new
             // connection with this name from storing its own.

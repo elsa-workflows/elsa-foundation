@@ -6,6 +6,8 @@ using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Management;
 using Elsa.Connections.Core.NamedCredentials;
 using Elsa.Connections.Core.Persistence;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -180,7 +182,29 @@ public sealed class StoredGrantLimitsTests
     }
 
     [Fact]
-    public async Task A_run_that_stores_its_grant_after_the_connection_is_deleted_removes_it_again()
+    public async Task Deleting_a_connection_also_deletes_a_grant_that_changes_while_it_is_deleted()
+    {
+        using var preview = new MockOAuthServer();
+        await using var harness = await OAuth2TestSupport.StartAsync(OAuth2TestSupport.ClientCredentialsScheme(preview), configureServices: services =>
+        {
+            var inner = services.Last(service => service.ServiceType == typeof(ISecretRecordStore));
+            services.AddSingleton<ISecretRecordStore>(provider =>
+                new OvertakenStore((ISecretRecordStore)ActivatorUtilities.CreateInstance(provider, inner.ImplementationType!)));
+        });
+        await SendOkAsync(harness);
+        var store = (OvertakenStore)harness.Services.GetRequiredService<ISecretRecordStore>();
+        store.Overtake = true;
+
+        Assert.True(await harness.Services.GetRequiredService<IConnectionManager>().DeleteAsync(Tenant, Name));
+
+        Assert.False(store.Overtake);
+        Assert.Null(await FindGrantAsync(harness));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_run_that_stores_its_grant_after_the_connection_is_deleted_removes_it_again(bool cancelled)
     {
         await using var harness = await StartWithHooksAsync();
         var repository = Hooks(harness);
@@ -188,11 +212,16 @@ public sealed class StoredGrantLimitsTests
         harness.Server.BeforeNextTokenReply = () =>
         {
             repository.AfterFind = async () =>
+            {
                 Assert.True(await harness.Services.GetRequiredService<IConnectionManager>().DeleteAsync(Tenant, Name));
+                if (cancelled)
+                    repository.AfterFind = () => throw new OperationCanceledException();
+            };
             return Task.CompletedTask;
         };
 
-        await Assert.ThrowsAsync<ConnectionConflictException>(() => OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint));
+        await Assert.ThrowsAsync(cancelled ? typeof(OperationCanceledException) : typeof(ConnectionConflictException),
+            () => OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint));
 
         Assert.Equal(1, harness.Server.TokenRequestCount);
         Assert.Null(await FindGrantAsync(harness));
@@ -314,5 +343,34 @@ public sealed class StoredGrantLimitsTests
         public ValueTask SaveAsync(ConnectionDocument document, CancellationToken cancellationToken = default) => inner.SaveAsync(document, cancellationToken);
 
         public ValueTask<bool> TryAddAsync(ConnectionDocument document, CancellationToken cancellationToken = default) => inner.TryAddAsync(document, cancellationToken);
+    }
+
+    /// <summary>Saves the grant once more between a load and the save that follows it.</summary>
+    private sealed class OvertakenStore(ISecretRecordStore inner) : ISecretRecordStore
+    {
+        public bool Overtake { get; set; }
+
+        public async ValueTask<SecretRevisionedRecord?> FindWithRevisionAsync(string tenantId, string normalizedName, CancellationToken cancellationToken = default)
+        {
+            var loaded = await inner.FindWithRevisionAsync(tenantId, normalizedName, cancellationToken);
+            if (Overtake && normalizedName == OAuth2SecretKeys.Grant(Name))
+            {
+                Overtake = false;
+                await inner.SaveAsync(loaded!.Secret, loaded.Revision, cancellationToken);
+            }
+
+            return loaded;
+        }
+
+        public ValueTask<Secret?> FindAsync(string tenantId, string normalizedName, CancellationToken cancellationToken = default) =>
+            inner.FindAsync(tenantId, normalizedName, cancellationToken);
+
+        public ValueTask<SecretRecordStorePage> ListPageAsync(string tenantId, SecretRecordStoreListRequest request, CancellationToken cancellationToken = default) =>
+            inner.ListPageAsync(tenantId, request, cancellationToken);
+
+        public ValueTask<bool> TryAddAsync(Secret secret, CancellationToken cancellationToken = default) => inner.TryAddAsync(secret, cancellationToken);
+
+        public ValueTask<SecretRevisionSaveResult> SaveAsync(Secret secret, string? expectedRevision, CancellationToken cancellationToken = default) =>
+            inner.SaveAsync(secret, expectedRevision, cancellationToken);
     }
 }
