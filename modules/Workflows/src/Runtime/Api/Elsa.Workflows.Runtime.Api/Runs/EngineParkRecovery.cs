@@ -131,7 +131,7 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
         var admission = await ingress.SendAsync(binding, new Target.Ref(actor), Guid.NewGuid().ToString("N"), Kinds.Recover,
             JsonSerializer.Serialize(command), cancellationToken: token);
         if (admission.Outcome is AdmissionOutcome.Accepted or AdmissionOutcome.Duplicate) return Results.Accepted();
-        if (admission.Reason is RefusalReason.RateLimited or RefusalReason.NodeBusy or RefusalReason.InboxFull)
+        if (IsBusy(admission))
         {
             if (admission.RetryAfter is { } retry)
                 context.Response.Headers.RetryAfter = Math.Max(1, Math.Ceiling(retry.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
@@ -159,14 +159,9 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
             ReadActivityRetries(actor, checkpoint.State).SingleOrDefault(item => item.Token == mark) is not { } selected)
             return Results.Conflict(new { status = "StaleActivityRetrySelection" });
 
-        var binding = foundation.Tenant;
-        var ingress = await operators.Open((scope, target, kind) =>
-            scope.Tenant == binding.Tenant && target == actor && kind == NativeRetry.Kind, token);
         var request = new NativeRetry(operation, selected.ActivityExecutionId, selected.IncidentId, reason);
-        // Every repeat of this retry has the same message id, so only the first is admitted.
-        var admission = await ingress.SendAsync(binding, new Target.Ref(actor), JsonHashInput.Hash(new[] { mark, operation }), NativeRetry.Kind,
-            JsonSerializer.Serialize(request), cancellationToken: token);
-        if (admission.Reason is RefusalReason.RateLimited or RefusalReason.NodeBusy or RefusalReason.InboxFull)
+        var admission = await SendRetryAsync(await OpenRetriesAsync(token), run, request, operation, token);
+        if (IsBusy(admission))
         {
             if (admission.RetryAfter is { } retry)
                 context.Response.Headers.RetryAfter = Math.Max(1, Math.Ceiling(retry.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
@@ -176,9 +171,6 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
         }
         if (admission.Outcome == AdmissionOutcome.Refused)
             return Results.Conflict(new { status = "ActivityRetryAdmissionRefused" });
-        // The run may retry from here on, also when the caller doesn't wait for the answer.
-        if (admission.Outcome == AdmissionOutcome.Accepted)
-            await audit.ActivityRetryAcceptedAsync(run.State, request.Source, operation);
 
         // A delivery admission alone does not establish that the actor accepted the selected incident.
         while (true)
@@ -195,9 +187,33 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
         }
     }
 
-    private sealed record NativeCheckpoint(NativeState State, ActorStatus Status, bool Parked);
+    internal Task<IIngress> OpenRetriesAsync(CancellationToken token) =>
+        operators.Open((scope, _, kind) => scope.Tenant == foundation.Tenant.Tenant && kind == NativeRetry.Kind, token);
 
-    private async Task<NativeCheckpoint?> ReadNativeCheckpointAsync(ActorHeader header, CancellationToken token) =>
+    /// <summary>Whether the host turned the message down for the moment, so that the same one can be sent again.</summary>
+    internal static bool IsBusy(Admission admission) =>
+        admission.Reason is RefusalReason.RateLimited or RefusalReason.NodeBusy or RefusalReason.InboxFull;
+
+    /// <summary>Asks the run to retry one held activity. The run may do so from here on, also when the caller doesn't wait for it.</summary>
+    /// <param name="operationId">The id that the caller gave the request, for the audit.</param>
+    internal async Task<Admission> SendRetryAsync(IIngress ingress, EngineRunReader.Run run, NativeRetry request, string operationId,
+        CancellationToken token)
+    {
+        var actor = run.View.Header.Ref;
+        // Once sent, a retry is seen through to its audit event, also when the caller leaves or the time is over.
+        token.ThrowIfCancellationRequested();
+        // Every repeat of this retry has the same message id, so only the first is admitted.
+        var id = JsonHashInput.Hash(new[] { ActivityRetryToken(actor, request.Source, request.Incident), request.Id });
+        var admission = await ingress.SendAsync(foundation.Tenant, new Target.Ref(actor), id, NativeRetry.Kind,
+            JsonSerializer.Serialize(request), cancellationToken: CancellationToken.None);
+        if (admission.Outcome == AdmissionOutcome.Accepted)
+            await audit.ActivityRetryAcceptedAsync(run.State, request.Source, operationId);
+        return admission;
+    }
+
+    internal sealed record NativeCheckpoint(NativeState State, ActorStatus Status, bool Parked);
+
+    internal async Task<NativeCheckpoint?> ReadNativeCheckpointAsync(ActorHeader header, CancellationToken token) =>
         Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.DescribeRun(header)?.Model == NativeExecutionModel.ModelKey &&
         await foundation.ReadCommittedStateAsync(header.Ref, token) is { State: { } state } checkpoint &&
         JsonSerializer.Deserialize<NativeState>(state) is { } native
@@ -233,15 +249,19 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
     }
 
     private static ActivityRetry[] ReadActivityRetries(ActorRef actor, NativeState state) =>
-        [.. state.Frames.Values.Where(frame => frame.SelectiveRetry && frame.Intervention is not null)
-            .OrderBy(frame => frame.Id.Length).ThenBy(frame => frame.Id, StringComparer.Ordinal)
-            .Select(frame => new ActivityRetry(frame.Node, frame.Id, frame.Intervention!.Id,
+        [.. HeldFrames(state).Select(frame => new ActivityRetry(frame.Node, frame.Id, frame.Intervention!.Id,
                 ActivityRetryToken(actor, frame.Id, frame.Intervention.Id)))];
+
+    /// <summary>The failed activities that wait for a retry, oldest first.</summary>
+    internal static IEnumerable<Frame> HeldFrames(NativeState state) =>
+        state.Frames.Values.Where(frame => frame.SelectiveRetry && frame.Intervention is not null)
+            .OrderBy(frame => frame.Id.Length).ThenBy(frame => frame.Id, StringComparer.Ordinal);
 
     private static string ActivityRetryToken(ActorRef actor, string frameId, string incidentId) =>
         JsonHashInput.Hash(new[] { actor.Id, frameId, incidentId });
 
-    private async Task<EngineRunReader.Run?> ReadAuthorizedAsync(string workflowExecutionId, HttpContext context, CancellationToken token)
+    /// <summary>The run, when the caller may manage it. A test run is never found here.</summary>
+    internal async Task<EngineRunReader.Run?> ReadAuthorizedAsync(string workflowExecutionId, HttpContext context, CancellationToken token)
     {
         if (EngineRunOperatorCaller.Read(context.User, principals) is not { } caller || !caller.Matches(foundation.Tenant) ||
             await runs.GetAsync(workflowExecutionId, token) is not { IsolatedReads: null } run) return null;
@@ -255,6 +275,6 @@ internal sealed class EngineParkRecoveryCapabilitySource : IApiCapabilitySource
     public ValueTask<IReadOnlyCollection<ApiCapabilityDeclaration>> GetCapabilitiesAsync(CancellationToken cancellationToken = default) =>
         ValueTask.FromResult<IReadOnlyCollection<ApiCapabilityDeclaration>>([
             new(WorkflowsRuntimeApiFeature.CapabilityId, 1,
-                [new("workflow-instance-recovery", EngineParkRecovery.Route, templated: true)],
+                [new("workflow-instance-recovery", EngineParkRecovery.Route, templated: true), new("workflow-instances-retry", EngineRunsRetry.Route)],
                 $"{WorkflowsRuntimeApiFeature.FeatureName}.Recovery")]);
 }

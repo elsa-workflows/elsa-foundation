@@ -6,6 +6,7 @@ import { CopyableIdentifier } from "@elsa-workflows/studio-ui";
 import { getDefinition } from "../../workflow-model/workflowDesignApi";
 import { isActiveIncident } from "../workflowRuntimeOverlays";
 import { hasUnattributedChildDefinition } from "../workflowInstanceInspection";
+import { describeUnavailableRetry } from "./parkRecoveryApi";
 import type { IncidentStateSummary, WorkflowInstanceSummary } from "../../workflow-model/workflowTypes";
 import { WorkflowStatusBadge } from "../../shared/WorkflowStatusBadge";
 
@@ -110,7 +111,7 @@ export function IncidentNextStep({
   } else if (waitsForRetry) {
     nextStep = "The activity failed and waits for a retry. Fix the cause, then retry it at the top of this run.";
   } else if (summary.needsAttention && summary.canManage === false) {
-    nextStep = "A failed activity of this run waits for a retry by somebody who can manage this run.";
+    nextStep = describeUnavailableRetry(summary.runKind);
   } else if (!incident.isBlocking) {
     nextStep = "This incident is active but does not block the run. Review its exact activity data or recorded inputs before changing the workflow.";
   } else {

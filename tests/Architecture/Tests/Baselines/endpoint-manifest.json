@@ -3895,6 +3895,35 @@
       "contentTypes": [
         "application/json"
       ],
+      "displayName": "HTTP: POST runtime/workflows/instances/retry",
+      "methods": [
+        "POST"
+      ],
+      "owner": "WorkflowsRuntimeApi",
+      "ownerKind": "Module",
+      "responses": [
+        {
+          "bodyType": "System.Collections.Generic.IReadOnlyList\u00601[[Elsa.Workflows.Runtime.Api.Runs.EngineRunsRetry\u002BRunView, Elsa.Workflows.Runtime.Api, Version=4.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+          "contentTypes": [
+            "application/json"
+          ],
+          "statusCode": 200
+        }
+      ],
+      "route": {
+        "value": "/runtime/workflows/instances/retry"
+      },
+      "securityDisposition": {
+        "kind": "Permission",
+        "value": "Elsa.Permission:v1:s:V09SS0ZMT1dTL1JVTlRJTUU6TUFOQUdF"
+      },
+      "sourceIdentity": "RetryWorkflowRuns"
+    },
+    {
+      "authoringModel": "Minimal API",
+      "contentTypes": [
+        "application/json"
+      ],
       "displayName": "HTTP: GET runtime/workflows/instances/{workflowExecutionId}",
       "methods": [
         "GET"

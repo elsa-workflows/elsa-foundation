@@ -422,6 +422,10 @@ export function formatRunKind(runKind?: string | null) {
   }
 }
 
+export function isTestRun(runKind?: string | null) {
+  return normalizeRunKind(runKind) === "testrun";
+}
+
 function normalizeRunKind(runKind?: string | null) {
   return (runKind ?? "").replace(/[\s_-]+/g, "").toLowerCase();
 }
