@@ -10532,6 +10532,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile",
+          "path": "modules/Identity/src/ExternalAuthentication/TokenFile/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Foundation.Identity.Oidc",
           "path": "modules/Identity/src/Oidc/Elsa.Foundation.Identity.Oidc.csproj"
         },
@@ -22864,6 +22869,85 @@
       ]
     },
     {
+      "path": "modules/Identity/src/ExternalAuthentication/TokenFile/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.csproj",
+      "name": "Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile",
+      "kind": "source",
+      "domain": "Elsa.Foundation",
+      "sub_domain": "Identity.ExternalAuthentication.Oidc.TokenFile",
+      "role": "feature/implementation",
+      "declared_target_framework": null,
+      "packable": true,
+      "package_id": "Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile",
+      "line": "B",
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Foundation.Identity.ExternalAuthentication.Oidc",
+          "path": "modules/Identity/src/ExternalAuthentication/Oidc/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.csproj"
+        },
+        {
+          "type": "external",
+          "id": "CShells.Abstractions",
+          "version": "0.0.36"
+        },
+        {
+          "type": "external",
+          "id": "Elsa.Specifications.PackageManifest.Generator",
+          "version": "0.0.2"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "CShells.AspNetCore.Abstractions",
+          "version": "0.0.36"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.AspNetCore.Authentication.OpenIdConnect",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Bcl.Cryptography",
+          "version": "10.0.16"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Options",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Primitives",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "ValenceWorks.MinimalEndpoints",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
       "path": "modules/Identity/src/Oidc/Elsa.Foundation.Identity.Oidc.csproj",
       "name": "Elsa.Foundation.Identity.Oidc",
       "kind": "source",
@@ -23596,6 +23680,11 @@
           "type": "internal",
           "id": "Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore",
           "path": "modules/Identity/src/ExternalAuthentication/Persistence/EntityFrameworkCore/Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile",
+          "path": "modules/Identity/src/ExternalAuthentication/TokenFile/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.csproj"
         },
         {
           "type": "internal",
@@ -29654,6 +29743,11 @@
           "type": "internal",
           "id": "Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore",
           "path": "modules/Identity/src/ExternalAuthentication/Persistence/EntityFrameworkCore/Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile",
+          "path": "modules/Identity/src/ExternalAuthentication/TokenFile/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.csproj"
         },
         {
           "type": "internal",
