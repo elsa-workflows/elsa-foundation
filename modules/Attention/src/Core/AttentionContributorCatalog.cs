@@ -38,6 +38,8 @@ internal sealed partial class AttentionContributorCatalog
             throw new ArgumentException("Contributor ID must contain only lower-case letters, digits, dots, and hyphens.", nameof(descriptor));
         if (string.IsNullOrWhiteSpace(descriptor.DisplayName))
             throw new ArgumentException("Contributor display name is required.", nameof(descriptor));
+        if (string.IsNullOrWhiteSpace(descriptor.RequiredPermission))
+            throw new ArgumentException("Contributor permission is required.", nameof(descriptor));
 
         var thresholds = descriptor.Thresholds ?? [];
         if (thresholds.Any(x => string.IsNullOrWhiteSpace(x.Key)

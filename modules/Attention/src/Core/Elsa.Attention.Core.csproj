@@ -7,10 +7,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\foundation\Identity\src\Core\Elsa.Foundation.Identity.Core.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Attention.Core.Tests" />
   </ItemGroup>
 

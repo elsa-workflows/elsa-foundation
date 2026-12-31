@@ -45,14 +45,14 @@ Elsa.Attention.Core.AttentionContributorContext.Thresholds.get -> System.Collect
 Elsa.Attention.Core.AttentionContributorContext.Thresholds.init -> void
 Elsa.Attention.Core.AttentionContributorDescriptor
 Elsa.Attention.Core.AttentionContributorDescriptor.<Clone>$() -> Elsa.Attention.Core.AttentionContributorDescriptor!
-Elsa.Attention.Core.AttentionContributorDescriptor.AttentionContributorDescriptor(string! Id, string! DisplayName, string? RequiredPermission, System.Collections.Generic.IReadOnlyCollection<Elsa.Attention.Core.AttentionThresholdDescriptor!>? Thresholds = null) -> void
-Elsa.Attention.Core.AttentionContributorDescriptor.Deconstruct(out string! Id, out string! DisplayName, out string? RequiredPermission, out System.Collections.Generic.IReadOnlyCollection<Elsa.Attention.Core.AttentionThresholdDescriptor!>? Thresholds) -> void
+Elsa.Attention.Core.AttentionContributorDescriptor.AttentionContributorDescriptor(string! Id, string! DisplayName, string! RequiredPermission, System.Collections.Generic.IReadOnlyCollection<Elsa.Attention.Core.AttentionThresholdDescriptor!>? Thresholds = null) -> void
+Elsa.Attention.Core.AttentionContributorDescriptor.Deconstruct(out string! Id, out string! DisplayName, out string! RequiredPermission, out System.Collections.Generic.IReadOnlyCollection<Elsa.Attention.Core.AttentionThresholdDescriptor!>? Thresholds) -> void
 Elsa.Attention.Core.AttentionContributorDescriptor.DisplayName.get -> string!
 Elsa.Attention.Core.AttentionContributorDescriptor.DisplayName.init -> void
 Elsa.Attention.Core.AttentionContributorDescriptor.Equals(Elsa.Attention.Core.AttentionContributorDescriptor? other) -> bool
 Elsa.Attention.Core.AttentionContributorDescriptor.Id.get -> string!
 Elsa.Attention.Core.AttentionContributorDescriptor.Id.init -> void
-Elsa.Attention.Core.AttentionContributorDescriptor.RequiredPermission.get -> string?
+Elsa.Attention.Core.AttentionContributorDescriptor.RequiredPermission.get -> string!
 Elsa.Attention.Core.AttentionContributorDescriptor.RequiredPermission.init -> void
 Elsa.Attention.Core.AttentionContributorDescriptor.Thresholds.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Attention.Core.AttentionThresholdDescriptor!>?
 Elsa.Attention.Core.AttentionContributorDescriptor.Thresholds.init -> void
@@ -194,6 +194,8 @@ Elsa.Attention.Core.IAttentionAggregationService.AggregateAsync(Elsa.Attention.C
 Elsa.Attention.Core.IAttentionContributor
 Elsa.Attention.Core.IAttentionContributor.Descriptor.get -> Elsa.Attention.Core.AttentionContributorDescriptor!
 Elsa.Attention.Core.IAttentionContributor.EvaluateAsync(Elsa.Attention.Core.AttentionContributorContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Attention.Core.AttentionContribution!>!
+Elsa.Attention.Core.IAttentionPermissionEvaluator
+Elsa.Attention.Core.IAttentionPermissionEvaluator.IsAllowedAsync(string! permission, Elsa.Attention.Core.AttentionQueryContext! caller, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 override Elsa.Attention.Core.AttentionAggregationResult.Equals(object? obj) -> bool
 override Elsa.Attention.Core.AttentionAggregationResult.GetHashCode() -> int
 override Elsa.Attention.Core.AttentionAggregationResult.ToString() -> string!

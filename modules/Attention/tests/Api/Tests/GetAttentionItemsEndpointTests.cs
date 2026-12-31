@@ -94,6 +94,24 @@ public sealed class GetAttentionItemsEndpointTests
         Assert.DoesNotContain("items", body);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Contributor_permissions_use_the_same_authorization_service_as_endpoints(bool granted)
+    {
+        var authorization = new StubAuthorization(granted);
+        var services = new ServiceCollection().AddSingleton<IPermissionAuthorizationService>(authorization);
+        new AttentionApiFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var caller = new AttentionQueryContext(new ClaimsPrincipal(), "tenant-1");
+
+        var allowed = await scope.ServiceProvider.GetRequiredService<IAttentionPermissionEvaluator>().IsAllowedAsync("orders:read", caller);
+
+        Assert.Equal(granted, allowed);
+        Assert.Equal(new PermissionEvaluationContext(caller.Principal, "orders:read", "tenant-1"), authorization.Asked);
+    }
+
     private static RouteEndpoint GetEndpoint()
     {
         using var services = new ServiceCollection().AddRouting().AddElsaEndpoints().BuildServiceProvider();
@@ -117,6 +135,17 @@ public sealed class GetAttentionItemsEndpointTests
         if (queryString is not null)
             context.Request.QueryString = new QueryString(queryString);
         return context;
+    }
+
+    private sealed class StubAuthorization(bool granted) : IPermissionAuthorizationService
+    {
+        public PermissionEvaluationContext? Asked { get; private set; }
+
+        public ValueTask<PermissionEvaluationResult> AuthorizeAsync(PermissionEvaluationContext context, CancellationToken cancellationToken = default)
+        {
+            Asked = context;
+            return ValueTask.FromResult(granted ? PermissionEvaluationResult.Success : PermissionEvaluationResult.Denied());
+        }
     }
 
     private sealed class StubAggregationService(Exception? exception = null) : IAttentionAggregationService

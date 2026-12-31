@@ -33,6 +33,7 @@ public sealed class AttentionApiFeature : IWebShellFeature
             [new("attention-items", "_elsa/attention/items")],
             "AttentionApi"));
         services.AddAttentionCore();
+        services.TryAddScoped<IAttentionPermissionEvaluator, IdentityAttentionPermissionEvaluator>();
         if (services.Any(descriptor => descriptor.ServiceType == typeof(IShellActivationDiagnostics)))
             services.TryAddEnumerable(ServiceDescriptor.Singleton<IAttentionContributor, ShellActivationAttentionContributor>());
         services.AddPermissionContributor<AttentionPermissionContributor>();

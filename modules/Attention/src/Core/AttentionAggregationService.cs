@@ -1,4 +1,3 @@
-using Elsa.Foundation.Identity.Core.Authorization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -6,7 +5,7 @@ namespace Elsa.Attention.Core;
 
 internal sealed class AttentionAggregationService(
     AttentionContributorCatalog catalog,
-    IPermissionAuthorizationService permissions,
+    IAttentionPermissionEvaluator permissions,
     IOptions<AttentionOptions> options,
     TimeProvider timeProvider,
     ILogger<AttentionAggregationService> logger) : IAttentionAggregationService
@@ -34,7 +33,7 @@ internal sealed class AttentionAggregationService(
         CancellationToken cancellationToken)
     {
         var descriptor = contributor.Descriptor;
-        if (!await IsAuthorizedAsync(descriptor, query, cancellationToken))
+        if (!await permissions.IsAllowedAsync(descriptor.RequiredPermission, query, cancellationToken))
             return explicitlySelected ? Failure(descriptor, AttentionContributorStatus.Forbidden, "CONTRIBUTOR_FORBIDDEN") : null;
 
         using var evaluation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -86,20 +85,6 @@ internal sealed class AttentionAggregationService(
             or BadImageFormatException
             or CannotUnloadAppDomainException
             or InvalidProgramException;
-
-    private async Task<bool> IsAuthorizedAsync(
-        AttentionContributorDescriptor descriptor,
-        AttentionQueryContext query,
-        CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(descriptor.RequiredPermission))
-            return true;
-
-        var decision = await permissions.AuthorizeAsync(
-            new PermissionEvaluationContext(query.Principal, descriptor.RequiredPermission, query.TenantId),
-            cancellationToken);
-        return decision.Succeeded;
-    }
 
     private AttentionContributorResult Normalize(
         AttentionContributorDescriptor descriptor,

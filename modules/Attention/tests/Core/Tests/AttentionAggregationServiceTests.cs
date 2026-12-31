@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using Elsa.Foundation.Identity.Core.Authorization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -13,8 +12,8 @@ public sealed class AttentionAggregationServiceTests
     {
         var catalog = new AttentionContributorCatalog(
         [
-            new StubContributor("public.source", requiredPermission: null),
-            new StubContributor("private.source", requiredPermission: "private.read")
+            new StubContributor("public.source", requiredPermission: "attention.test:read"),
+            new StubContributor("private.source", requiredPermission: "private:read")
         ]);
         var service = CreateService(catalog);
         var context = new AttentionQueryContext(new ClaimsPrincipal(), "tenant-1");
@@ -130,7 +129,7 @@ public sealed class AttentionAggregationServiceTests
         var catalog = new AttentionContributorCatalog(
         [
             new StubContributor("cancelled.source", (_, _) => throw cause),
-            new StubContributor("healthy.source", requiredPermission: null)
+            new StubContributor("healthy.source", requiredPermission: "attention.test:read")
         ]);
         var logger = new CapturingLogger();
 
@@ -149,7 +148,7 @@ public sealed class AttentionAggregationServiceTests
     [InlineData("missing.source", "Unknown attention contributor: missing.source.")]
     public async Task A_query_for_an_empty_or_unknown_contributor_is_refused(string contributorId, string message)
     {
-        var service = CreateService(new AttentionContributorCatalog([new StubContributor("source", requiredPermission: null)]));
+        var service = CreateService(new AttentionContributorCatalog([new StubContributor("source", requiredPermission: "attention.test:read")]));
 
         var error = await Assert.ThrowsAsync<AttentionQueryException>(() =>
             service.AggregateAsync(Query() with { ContributorIds = ["source", contributorId] }));
@@ -214,7 +213,7 @@ public sealed class AttentionAggregationServiceTests
         ILogger<AttentionAggregationService>? logger = null) =>
         new(
             catalog,
-            new DenyAllPermissions(),
+            new Permissions("attention.test:read"),
             Options.Create(options ?? new AttentionOptions()),
             TimeProvider.System,
             logger ?? NullLogger<AttentionAggregationService>.Instance);
@@ -243,7 +242,7 @@ public sealed class AttentionAggregationServiceTests
     {
         private readonly Func<AttentionContributorContext, CancellationToken, Task<AttentionContribution>> _evaluate;
 
-        public StubContributor(string id, string? requiredPermission) : this(
+        public StubContributor(string id, string requiredPermission) : this(
             id,
             (_, _) => Task.FromResult(AttentionContribution.Ready([])),
             requiredPermission)
@@ -253,7 +252,7 @@ public sealed class AttentionAggregationServiceTests
         public StubContributor(
             string id,
             Func<AttentionContributorContext, CancellationToken, Task<AttentionContribution>> evaluate,
-            string? requiredPermission = null,
+            string requiredPermission = "attention.test:read",
             IReadOnlyCollection<AttentionThresholdDescriptor>? thresholds = null)
         {
             Descriptor = new AttentionContributorDescriptor(id, id, requiredPermission, thresholds);
@@ -266,10 +265,10 @@ public sealed class AttentionAggregationServiceTests
             _evaluate(context, cancellationToken);
     }
 
-    private sealed class DenyAllPermissions : IPermissionAuthorizationService
+    private sealed class Permissions(params string[] granted) : IAttentionPermissionEvaluator
     {
-        public ValueTask<PermissionEvaluationResult> AuthorizeAsync(PermissionEvaluationContext context, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(PermissionEvaluationResult.Denied());
+        public Task<bool> IsAllowedAsync(string permission, AttentionQueryContext caller, CancellationToken cancellationToken = default) =>
+            Task.FromResult(granted.Contains(permission));
     }
 
     private sealed class CapturingLogger : ILogger<AttentionAggregationService>

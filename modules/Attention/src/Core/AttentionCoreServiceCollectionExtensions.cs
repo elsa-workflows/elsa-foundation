@@ -7,7 +7,7 @@ namespace Elsa.Attention.Core;
 public static class AttentionCoreServiceCollectionExtensions
 {
     /// <summary>
-    /// The application supplies <see cref="Elsa.Foundation.Identity.Core.Authorization.IPermissionAuthorizationService"/>
+    /// The application supplies <see cref="IAttentionPermissionEvaluator"/>
     /// and logging, and adds its own <see cref="IAttentionContributor"/> registrations.
     /// </summary>
     public static IServiceCollection AddAttentionCore(this IServiceCollection services)

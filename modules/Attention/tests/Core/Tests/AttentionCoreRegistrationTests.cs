@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using Elsa.Foundation.Identity.Core.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -22,7 +21,7 @@ public sealed class AttentionCoreRegistrationTests
         Assert.Equal(
             [("orders", AttentionContributorStatus.Ready), ("billing", AttentionContributorStatus.Forbidden)],
             result.Contributors.Select(x => (x.ContributorId, x.Status)));
-        Assert.All(permissions.Asked, context => Assert.Equal((principal, "tenant-1"), (context.Principal, context.TenantId)));
+        Assert.All(permissions.Callers, caller => Assert.Equal((principal, "tenant-1"), (caller.Principal, caller.TenantId)));
     }
 
     [Theory]
@@ -44,29 +43,40 @@ public sealed class AttentionCoreRegistrationTests
         Assert.Throws<OptionsValidationException>(() => scope.ServiceProvider.GetRequiredService<IAttentionAggregationService>());
     }
 
+    [Fact]
+    public void A_contributor_without_a_permission_is_refused()
+    {
+        using var provider = Services(new Permissions())
+            .AddScoped<IAttentionContributor>(_ => new Contributor("open", permission: ""))
+            .BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        Assert.Throws<ArgumentException>(() => scope.ServiceProvider.GetRequiredService<IAttentionAggregationService>());
+    }
+
     private static IServiceCollection Services(Permissions permissions) => new ServiceCollection()
         .AddLogging()
-        .AddSingleton<IPermissionAuthorizationService>(permissions)
-        .AddScoped<IAttentionContributor>(_ => new Contributor("orders"))
-        .AddScoped<IAttentionContributor>(_ => new Contributor("billing"))
+        .AddSingleton<IAttentionPermissionEvaluator>(permissions)
+        .AddScoped<IAttentionContributor>(_ => new Contributor("orders", "orders:read"))
+        .AddScoped<IAttentionContributor>(_ => new Contributor("billing", "billing:read"))
         .AddAttentionCore();
 
-    private sealed class Contributor(string id) : IAttentionContributor
+    private sealed class Contributor(string id, string permission) : IAttentionContributor
     {
-        public AttentionContributorDescriptor Descriptor { get; } = new(id, id, $"{id}:read");
+        public AttentionContributorDescriptor Descriptor { get; } = new(id, id, permission);
 
         public Task<AttentionContribution> EvaluateAsync(AttentionContributorContext context, CancellationToken cancellationToken = default) =>
             Task.FromResult(AttentionContribution.Ready([]));
     }
 
-    private sealed class Permissions(params string[] granted) : IPermissionAuthorizationService
+    private sealed class Permissions(params string[] granted) : IAttentionPermissionEvaluator
     {
-        public List<PermissionEvaluationContext> Asked { get; } = [];
+        public List<AttentionQueryContext> Callers { get; } = [];
 
-        public ValueTask<PermissionEvaluationResult> AuthorizeAsync(PermissionEvaluationContext context, CancellationToken cancellationToken = default)
+        public Task<bool> IsAllowedAsync(string permission, AttentionQueryContext caller, CancellationToken cancellationToken = default)
         {
-            Asked.Add(context);
-            return ValueTask.FromResult(granted.Contains(context.Permission) ? PermissionEvaluationResult.Success : PermissionEvaluationResult.Denied());
+            Callers.Add(caller);
+            return Task.FromResult(granted.Contains(permission));
         }
     }
 }

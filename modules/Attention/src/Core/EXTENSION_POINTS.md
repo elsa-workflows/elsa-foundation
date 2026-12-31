@@ -1,10 +1,12 @@
 # Attention Core extension points
 
 `AddAttentionCore()` works from plain dependency injection. The application supplies logging and
-`IPermissionAuthorizationService`, which decides per contributor whether the caller may see it.
+`IAttentionPermissionEvaluator`. It is asked for the permission of each contributor on every call, so a caller without HTTP
+gets no more than an HTTP caller.
 
 ```csharp
 services.AddAttentionCore();
+services.AddScoped<IAttentionPermissionEvaluator, ApplicationPermissions>();
 services.AddScoped<IAttentionContributor, OverdueInvoicesContributor>();
 services.Configure<AttentionOptions>(options => options.MaxItemsPerContributor = 10);
 ```
@@ -12,6 +14,7 @@ services.Configure<AttentionOptions>(options => options.MaxItemsPerContributor =
 | Contract | Kind | Use |
 | --- | --- | --- |
 | `IAttentionContributor` | Contribution, any number | Reports the conditions of one area. Give it a unique ID and the permission that guards its data. |
+| `IAttentionPermissionEvaluator` | Required, one | Decides whether the caller holds a permission. The API registers one that asks Elsa's identity service. |
 | `IAttentionAggregationService` | Replacement, one | Collects the items. Register your own before `AddAttentionCore()`. |
 
 An item never carries secrets, credentials, workflow payloads, raw log properties, stack traces, telemetry attributes or

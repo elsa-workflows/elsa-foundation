@@ -33,9 +33,6 @@
           "Microsoft.Extensions.Primitives": "10.0.10"
         }
       },
-      "elsa.foundation.identity.core": {
-        "type": "Project"
-      },
       "Microsoft.Extensions.Primitives": {
         "type": "CentralTransitive",
         "requested": "[10.0.12, )",
