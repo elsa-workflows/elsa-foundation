@@ -89,6 +89,7 @@ internal static class EngineDocuments
             "PendingRootStart.IssuancePrefix", "PreparedStartRules.InlineOperationPrefix", "EventStartRules.OutsidePrefix", "OperatorEnvelope.OccurrencePrefix",
             "FoundationChildIssuance.Prefix", "RootPublicEventTicket.Prefix", "EngineStartIdempotency.Prefix"),
         ["versions of the state"] = Values("StoredState.Data", "StoredState.Identity", "StoredState.MetadataIdentity", "StoredState.Absent", "RootState.Prefix"),
+        ["first byte of compressed content"] = [StoredDocument.StaticMember<byte>("CompressedContent.Brotli").ToString("X2")],
         ["locations of saved values"] = Values(
             "Burst.InputLocation", "Burst.OutputLocation", "Burst.ResultLocation", "Burst.PassResultLocation", "Burst.AssignedLocation",
             "Burst.WorkflowLocation")

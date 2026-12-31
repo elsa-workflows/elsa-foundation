@@ -713,6 +713,8 @@ versions of the state
   !engine-state/2:identity-metadata
   !engine-state/2:identity-only
   !engine-state/3:absent
+first byte of compressed content
+  FE
 locations of saved values
   a:
   i:/

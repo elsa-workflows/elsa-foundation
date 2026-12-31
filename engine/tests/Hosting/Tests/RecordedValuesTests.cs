@@ -137,6 +137,19 @@ public sealed class RecordedValuesTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_large_value_takes_less_room_than_its_text_and_is_read_back_whole()
+    {
+        var text = string.Concat(Enumerable.Repeat("a line of the order\n", 1_000));
+        var run = await RunAsync(WithValueRecording(Executable(Sequence("root", Set("assign", "v-order", Literal("value", text, "String"))),
+            Variable("v-order", "Order"))), turnBytes: 100_000, runBytes: 100_000);
+
+        Assert.Equal(["Input value", "Variable v-order"], (await ListAsync(run, "assign")).Select(value => $"{value.Kind} {value.Key}"));
+        foreach (var value in await ListAsync(run, "assign"))
+            Assert.Equal(text, JsonSerializer.Deserialize<string>((await ReadAsync(run, value))!.Payload));
+        Assert.Equal(0, await ScalarAsync("""SELECT count(*) FROM "elsa_engine_recorded_value" WHERE length("Payload") > 1000"""));
+    }
+
+    [Fact]
     public async Task What_earlier_turns_recorded_counts_towards_the_limit_of_the_run()
     {
         var text = new string('x', 30);

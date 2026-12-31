@@ -18,8 +18,11 @@ internal interface IRecordedValueTransaction : IStoreHeadTransaction
     /// <summary>Keeps a record of who read the held value.</summary>
     Task AddRecordedValueReadAsync(RecordedValueKey key, string subject, string correlation, long at, CancellationToken token);
 
-    /// <summary>Removes the payload of the held value, which is <see cref="ActorRecordedValueStatus.Erased"/> from then on.</summary>
-    Task EraseRecordedValueAsync(RecordedValueKey key, CancellationToken token);
+    /// <summary>
+    /// Removes the payload of the value, which is <see cref="ActorRecordedValueStatus.Erased"/> from then on. A value that has no payload any more
+    /// stays as it is. False when there is no such value.
+    /// </summary>
+    Task<bool> EraseRecordedValueAsync(RecordedValueKey key, CancellationToken token);
 
     /// <summary>
     /// Removes the payloads of at most <paramref name="limit"/> of the tenant's values whose time is over at <paramref name="now"/>, and returns how

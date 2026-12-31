@@ -102,7 +102,7 @@ internal sealed class EfWorkerAssignmentTransaction(ActorDb db, DbContext engine
 
     public async Task<string?> ReadActorStateAsync(WorkerJobIdentity job, CancellationToken token) =>
         await Actors.Where(actor => actor.Id == job.Actor).Select(actor => actor.StateWire).SingleOrDefaultAsync(token) is { } state
-            ? RootSelfContent.Decode(state) : null;
+            ? RootSelfContent.Decode(CompressedContent.Decompress(state)) : null;
 
     public Task<int[]> ReadTakenSlotsAsync(WorkerJobOrigin origin, int limit, CancellationToken token) =>
         Jobs.Where(row => row.Slot != null && row.Tenant == origin.Tenant && row.OriginPartition == origin.Partition &&

@@ -169,7 +169,7 @@ internal sealed partial class EfStore
         if (header.EscapedState || logical.FoundationNullState != (row.StateWire is null) ||
             !logical.FoundationNullState && logical.State != StableBodyMarker)
             throw new StoreException(Failure.Definite, "Invalid stable-body checkpoint.");
-        try { state = row.StateWire is null ? null : RootSelfContent.Decode(row.StateWire); }
+        try { state = row.StateWire is null ? null : RootSelfContent.Decode(CompressedContent.Decompress(row.StateWire)); }
         catch (Exception error) when (error is FormatException or DecoderFallbackException)
         {
             throw new StoreException(Failure.Definite, "Invalid stable-body encoding.", error);
