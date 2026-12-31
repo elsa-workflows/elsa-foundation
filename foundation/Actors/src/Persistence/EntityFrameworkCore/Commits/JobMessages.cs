@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.EfStore;
 using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.MessageEntity;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
@@ -13,16 +12,16 @@ internal sealed class JobMessages(EngineDialect dialect, DbContext engine, strin
     private readonly int _partition = new InstanceRef(actor).Partition;
 
     private IQueryable<StoredMessage> All => engine.Set<StoredMessage>().Where(row => row.Partition == _partition && row.Target == actor &&
-        row.InboxScope == RootTimedJobScope && row.EventMatch == null);
+        row.InboxScope == JobRows.Scope && row.EventMatch == null);
 
     private IQueryable<StoredMessage> Pending => All.Where(row => !row.Done);
 
     /// <summary>The ticket of a job that has not ended, or null.</summary>
     internal async Task<Message?> ReadTicketAsync(JobRegistration job, CancellationToken token)
     {
-        var id = StoredJobId(InboxKey.Ticket(actor, job.Key, 1, job.Generation));
+        var id = JobRows.RowId(InboxKey.Ticket(actor, job.Key, 1, job.Generation));
         return await Pending.AsNoTracking().SingleOrDefaultAsync(row => row.Id == id, token) is { } row
-            ? DecodeRootTimedRow(WorkflowInbox.ToEngine(row)) : null;
+            ? JobRows.Decode(WorkflowInbox.ToEngine(row)) : null;
     }
 
     /// <summary>
@@ -34,7 +33,7 @@ internal sealed class JobMessages(EngineDialect dialect, DbContext engine, strin
     /// <summary>Takes the result of a job. False when it is not there any more.</summary>
     internal async Task<bool> TryDeleteResultAsync(Message result, CancellationToken token)
     {
-        var id = StoredJobId(result.InboxKey);
+        var id = JobRows.RowId(result.InboxKey);
         return await Pending.Where(row => row.Id == id && row.Kind == Kinds.JobFinished).ExecuteDeleteAsync(token) == 1;
     }
 
@@ -45,7 +44,7 @@ internal sealed class JobMessages(EngineDialect dialect, DbContext engine, strin
         var message = RootJobTicket.RecordedResult(actor, job.Key, job.Generation, result);
         var row = new StoredMessage
         {
-            Id = StoredJobId(message.InboxKey), InboxScope = RootTimedJobScope, JobGeneration = job.Generation, Partition = _partition, Target = actor,
+            Id = JobRows.RowId(message.InboxKey), InboxScope = JobRows.Scope, JobGeneration = job.Generation, Partition = _partition, Target = actor,
             Kind = message.Kind, Payload = result, Sender = actor
         };
         await dialect.NumberAsync(engine, [row], token);
@@ -65,5 +64,5 @@ internal sealed class JobMessages(EngineDialect dialect, DbContext engine, strin
 
     /// <summary>The jobs of <paramref name="registry"/> that go on when a workflow failed on the result <paramref name="failedResult"/>.</summary>
     internal static string? WithoutFailed(string? registry, string actor, string? failedResult) => failedResult is null ? registry
-        : JobRegistry.Write(JobRegistry.Read(registry).FindAll(job => StoredJobId(InboxKey.JobResult(actor, job.Key, 1, job.Generation)) != failedResult));
+        : JobRegistry.Write(JobRegistry.Read(registry).FindAll(job => JobRows.RowId(InboxKey.JobResult(actor, job.Key, 1, job.Generation)) != failedResult));
 }

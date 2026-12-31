@@ -31,6 +31,6 @@ internal sealed partial class EfStore
 
         private Message Decode(ActorDb db, MessageEntity row) => Refused.InboxKey.Scope == 0
             ? CreatorRows.Decode(row) with { FoundationRootBinding = (Root.Actor, Root.Tenant, Root.Reference) }
-            : DecodeRootInput(db, row, Root.Reference, issue: null);
+            : InboxRows.Decode(db, row, Root.Reference, issuer: null);
     }
 }

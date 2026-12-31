@@ -70,7 +70,7 @@ internal sealed class RootTurnWriter(ActorDb db, DbContext engine, IReadOnlyList
         var ending = turns.Where(Ends).ToArray();
         var ended = Array.ConvertAll(ending, turn => turn.Root.Actor);
         string[] settled = [.. ending.SelectMany(turn => turn.Inputs.Select(input => input.InboxKey.Id).Concat(turn.Recalls))];
-        var timers = engine.Set<StoredMessage>().Where(row => row.EventMatch == null && row.InboxScope == RootSelfScope && row.Kind == RootSelfTimerWire &&
+        var timers = engine.Set<StoredMessage>().Where(row => row.EventMatch == null && row.InboxScope == SelfRows.Scope && row.Kind == SelfRows.TimerWire &&
             row.KeptBy == null && !settled.Contains(row.Id));
         var before = await _dialect.HoldWorkflows(engine, [.. turns.Select(turn => turn.Root.Actor)])
             .Where(row => !row.Retired && row.ParkAt == null && row.Status == (int)InstanceStatus.Running)
@@ -122,7 +122,7 @@ internal sealed class RootTurnWriter(ActorDb db, DbContext engine, IReadOnlyList
         // A job has a ticket and a deadline until it ends.
         dialect.Checked(command, dialect.DeleteJoin("elsa_engine_message", dialect.Set(command, "s", columns[1..4], Array.ConvertAll(jobs, job => job[1..4])), $"""
             t."Partition" = s."vPartition" AND t."Target" = s."vActor" AND t."JobGeneration" = s."vGeneration" AND
-            t."InboxScope" = {RootTimedJobScope} AND t."EventMatch" IS NULL AND t."Done" = {dialect.False} AND t."Kind" <> '{Kinds.JobFinished}'
+            t."InboxScope" = {JobRows.Scope} AND t."EventMatch" IS NULL AND t."Done" = {dialect.False} AND t."Kind" <> '{Kinds.JobFinished}'
             """), 2 * jobs.Length);
         return (await RunAsync(db, dialect, command, fenceIgnoresCount: false, token)).Landed;
     }
@@ -136,7 +136,7 @@ internal sealed class RootTurnWriter(ActorDb db, DbContext engine, IReadOnlyList
 
     /// <summary>A recalled message can be gone already.</summary>
     private static Task RecallAsync(WorkflowInbox inbox, string[] ids, CancellationToken token) =>
-        inbox.Messages.Where(row => row.InboxScope == RootSelfScope && ids.Contains(row.Id) && !row.Done).ExecuteDeleteAsync(token);
+        inbox.Messages.Where(row => row.InboxScope == SelfRows.Scope && ids.Contains(row.Id) && !row.Done).ExecuteDeleteAsync(token);
 
     private void Update(RootTurnCheckpoint turn, StoredActor row)
     {

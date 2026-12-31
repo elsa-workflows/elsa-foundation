@@ -13,14 +13,14 @@ internal sealed partial class EfStore
             FirstRootCheckpoint first => first with { Contributions = contributions },
             InlineRootCheckpoint start => start with { First = start.First with { Contributions = contributions } },
             RootTurnCheckpoint next => next with { Contributions = contributions },
-            _ => throw RootShape()
+            _ => throw new RootShapeRefusal()
         };
 
     internal static void StageContributions(ActorDb db, DbContext engine, TurnContributions? contributions,
         string tenant, string reference, long revision)
     {
         if (contributions is null) return;
-        var bindings = db.Contributions ?? throw RootShape();
+        var bindings = db.Contributions ?? throw new RootShapeRefusal();
         bindings.Stage(contributions, tenant, reference, revision, db.FencedAt, row => engine.Add(row));
     }
 }

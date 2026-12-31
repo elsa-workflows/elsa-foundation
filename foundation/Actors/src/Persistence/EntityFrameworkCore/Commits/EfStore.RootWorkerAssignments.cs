@@ -30,7 +30,7 @@ internal sealed partial class EfStore
         var taken = await ReadTakenSlotsAsync(db, engine, root, turns, token);
         foreach (var turn in turns)
         {
-            var tickets = turn.Sent.Where(message => message is { Kind: Kinds.Job, InboxScope: RootTimedJobScope }).ToArray();
+            var tickets = turn.Sent.Where(message => message is { Kind: Kinds.Job, InboxScope: JobRows.Scope }).ToArray();
             if (tickets.Length == 0) continue;
             if (root is not RootCheckpoints roots) return false;
             // Promotion carries the same authenticated birth as an ordinary first checkpoint.
@@ -41,12 +41,12 @@ internal sealed partial class EfStore
             var (tenant, actor, model, definition, starter) = checkpoint switch
             {
                 FirstRootCheckpoint { Creator: { Start: { } start } creator } first => (first.Tenant,
-                    new CreationAddress(first.Row.Id, creator.TargetCreation ?? throw RootShape()), start.Model, start.Definition,
+                    new CreationAddress(first.Row.Id, creator.TargetCreation ?? throw new RootShapeRefusal()), start.Model, start.Definition,
                     creator is { BindFoundationChild: true, Sender: { } sender, SenderCreation: > 0 } && start.Parent is null
                         ? new CreationAddress(sender, creator.SenderCreation) : (CreationAddress?)null),
                 RootTurnCheckpoint { Row: var row } next => (next.Root.Tenant, new(row.Id, row.Creation), row.Model, row.Definition,
                     row.Parent is null && next is { Inputs: [var input], Issuer: { } issuer } && FailedStart.Is(issuer, input) ? FailedStart.Starter(input) : null),
-                _ => throw RootShape()
+                _ => throw new RootShapeRefusal()
             };
             var partition = new InstanceRef(actor.Id).Partition;
             var origin = new WorkerJobOrigin(tenant, partition, actor.Id, actor.Creation);
@@ -71,7 +71,7 @@ internal sealed partial class EfStore
                 var job = new WorkerAssignmentEntity
                 {
                     Tenant = tenant, Partition = partition, Actor = actor.Id, Creation = actor.Creation,
-                    Generation = message.JobGeneration, JobKey = DurableKeyJson.Write(ticket.Key), Deadline = ticket.Deadline ?? throw RootShape(),
+                    Generation = message.JobGeneration, JobKey = DurableKeyJson.Write(ticket.Key), Deadline = ticket.Deadline ?? throw new RootShapeRefusal(),
                     OriginPartition = origin.Partition, OriginActor = origin.Actor, OriginCreation = origin.Creation,
                     Pool = ticket.Pool ?? JobPool.Default
                 };
@@ -97,7 +97,7 @@ internal sealed partial class EfStore
             {
                 FirstRootCheckpoint first => (first.Reference, first.Row, first.Header),
                 RootTurnCheckpoint next => (next.Root.Reference, next.Row, next.Header),
-                _ => throw RootShape()
+                _ => throw new RootShapeRefusal()
             };
             var header = DurableKeyJson.Read<RootHeader>(stored);
             return new(reference, header.Model, header.TypeData, header.Labels, row.Parent, row.Fault);

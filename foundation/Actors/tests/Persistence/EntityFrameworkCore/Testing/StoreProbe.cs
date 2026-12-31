@@ -8,9 +8,9 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Testing;
 public class StoreProbe(Func<ActorDb> create, JournalProjection projection, IReadOnlyList<ContributionMapping> mappings)
 {
     public static string OperationDigest(string id) => FoundationRootCreator.OperationDigest(id);
-    public const long RootSelfScope = EfStore.RootSelfScope;
-    public const long RootTimedJobScope = EfStore.RootTimedJobScope;
-    public const string RootSelfWire = EfStore.RootSelfWire;
+    public const long RootSelfScope = SelfRows.Scope;
+    public const long RootTimedJobScope = JobRows.Scope;
+    public const string RootSelfWire = SelfRows.Wire;
     public const int RootContentBytes = EfStore.RootContentBytes;
 
     public RootAdmissionPressure? AdmissionPressure { get; init; }
@@ -72,7 +72,7 @@ public class StoreProbe(Func<ActorDb> create, JournalProjection projection, IRea
     public Message EncodeImmediate(string actor, long revision, int ordinal, string kind)
     {
         var key = IssueSelf(CreationAddress.Origin(actor, 1), revision, ordinal, null);
-        return Physical.EncodeRootSelf(actor, revision, ordinal, FoundationSelfSend.Create(actor, 1, key, kind, null));
+        return SelfRows.Encode(Physical.RootSelfIssuer, actor, revision, ordinal, FoundationSelfSend.Create(actor, 1, key, kind, null));
     }
 
     public sealed class Binding

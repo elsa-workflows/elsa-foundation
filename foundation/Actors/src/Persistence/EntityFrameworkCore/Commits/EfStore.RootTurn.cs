@@ -19,20 +19,4 @@ internal sealed partial class EfStore
         internal override Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken cancellationToken) =>
             RootTurnWriter.TrySaveAsync(db, [this], cancellationToken);
     }
-
-    internal static Message DecodeRootInput(ActorDb db, MessageEntity row, string reference, FoundationSelfIssuer? issue, bool timed = false) =>
-        row.InboxScope switch
-        {
-            RootTimedJobScope => timed ? DecodeRootTimedRow(row) : throw RootShape(),
-            RootSelfScope => DecodeRootSelf(row, issue),
-            InboxKey.OccurrenceScope when IsStoredRootChildNotice(row.Start) =>
-                DecodeRootChildNotice(row, reference),
-            InboxKey.OccurrenceScope when IsStoredRootChildInput(row.Start) =>
-                DecodeRootChildInput(row, reference),
-            InboxKey.OccurrenceScope when row.Start == RootChildCascadeWire =>
-                DecodeChildCascadeControl(row, reference),
-            _ => OperatorEnvelope.IsOccurrence(new(row.Id, row.InboxScope))
-                ? OperatorRows.Decode(row, reference)
-                : DirectRows.Decode(db, row, reference)
-        };
 }

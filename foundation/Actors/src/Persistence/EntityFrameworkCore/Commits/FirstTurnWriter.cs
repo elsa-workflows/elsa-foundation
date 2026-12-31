@@ -29,7 +29,7 @@ internal static class FirstTurnWriter
     /// <summary>Puts <paramref name="failed"/> in the place of the start, so that a recovery delivers it before everything that arrived later.</summary>
     private static async Task<bool> KeepFailedAsync(DbContext engine, StoredMessage start, Message failed, CancellationToken token) =>
         await engine.Set<StoredMessage>().Where(row => row.Id == start.Id && row.InboxScope == start.InboxScope && !row.Done)
-            .ExecuteUpdateAsync(set => set.SetProperty(row => row.Id, failed.InboxKey.Id).SetProperty(row => row.InboxScope, RootSelfScope)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.Id, failed.InboxKey.Id).SetProperty(row => row.InboxScope, SelfRows.Scope)
                 .SetProperty(row => row.Kind, failed.Kind).SetProperty(row => row.Payload, failed.Payload).SetProperty(row => row.Start, (string?)null)
                 .SetProperty(row => row.Sender, failed.Sender).SetProperty(row => row.ReplyTo, (string?)null).SetProperty(row => row.Due, 0)
                 .SetProperty(row => row.Done, true).SetProperty(row => row.Trial, 0)

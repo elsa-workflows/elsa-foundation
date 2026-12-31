@@ -104,9 +104,9 @@ internal sealed partial class EfStore(Func<ActorDb> create, JournalProjection? p
     {
         if (batch.Seen.Concat(batch.Trial)
             .Concat(batch.Turns.SelectMany(turn => turn.Consumed.Concat(turn.Done).Concat(turn.Held ?? [])))
-            .Any(key => key.Match is null && (key.Scope is InboxKey.OccurrenceScope or RootSelfScope or RootTimedJobScope)) ||
+            .Any(key => key.Match is null && (key.Scope is InboxKey.OccurrenceScope or SelfRows.Scope or JobRows.Scope)) ||
             batch.Turns.Any(turn => turn.Sent.Any(message => message.InboxKey is { Match: null } key &&
-                (key.Scope == InboxKey.OccurrenceScope || root is null && (key.Scope is RootSelfScope or RootTimedJobScope)))))
+                (key.Scope == InboxKey.OccurrenceScope || root is null && (key.Scope is SelfRows.Scope or JobRows.Scope)))))
             throw new StoreException(Failure.Definite, "Qualified inputs require their root checkpoint writer.");
         if (batch.Turns.Any(turn => turn.FoundationRootPublications is not null))
             throw new StoreException(Failure.Definite, "Generated-root event publication requires its qualified writer.");

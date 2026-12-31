@@ -19,7 +19,7 @@ internal static class EndedWorkflowWriter
             workflow.Row is not { TerminalAt: not null, ParkAt: null } row || row.TerminalRevision != row.Revision) return false;
         var inbox = new WorkflowInbox(db, engine, row);
         if (inputs.SettledJobs.Length > 0 && await inbox.Messages.AnyAsync(message =>
-                message.InboxScope == RootTimedJobScope && inputs.SettledJobs.Contains(message.Id) && !message.Done, token)) return false;
+                message.InboxScope == JobRows.Scope && inputs.SettledJobs.Contains(message.Id) && !message.Done, token)) return false;
         if (await inbox.SettleDueAsync(root.Reference, inputs.Keys, inputs.HeldOperator is null ? null : [inputs.HeldOperator], inputs.Issue,
                 commandsOnly: false, token) is not { } messages) return false;
         ForgetEndedChildren(row, messages);
