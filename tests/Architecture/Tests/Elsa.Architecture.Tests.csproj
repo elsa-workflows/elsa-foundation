@@ -61,6 +61,7 @@
     <ProjectReference Include="../../../modules/Decisions/src/Workflows/Elsa.Decisions.Workflows.csproj" />
     <ProjectReference Include="../../../modules/Decisions/src/Persistence/Core/Elsa.Decisions.Persistence.Core.csproj" />
     <ProjectReference Include="../../../modules/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../modules/PacedCalls/src/Api/Elsa.PacedCalls.Api.csproj" />
     <ProjectReference Include="../../../modules/PacedCalls/src/Core/Elsa.PacedCalls.Core.csproj" />
     <ProjectReference Include="../../../modules/PacedCalls/src/Elsa.PacedCalls/Elsa.PacedCalls.csproj" />
     <ProjectReference Include="../../../modules/PacedCalls/src/Http/Elsa.PacedCalls.Http.csproj" />

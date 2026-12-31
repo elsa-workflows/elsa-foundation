@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Text.Json;
 using Elsa.Activities;
 using Elsa.PacedCalls.Core;
@@ -84,6 +85,34 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
         await Worker.StartAsync();
 
         Assert.Equal((PacedCallOutcome.Accepted, 3), ((await _workflows.ResultAsync("call-1")) is var result ? (result.Outcome, result.Attempts) : default));
+    }
+
+    [Fact]
+    public async Task A_monitoring_tool_sees_what_waits_for_each_endpoint()
+    {
+        var values = new ConcurrentDictionary<(string, string), double>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, self) =>
+        {
+            if (instrument.Meter.Name == "Elsa.PacedCalls") self.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) => values[(instrument.Name, (string)tags[0].Value!)] = value);
+        listener.Start();
+        await HandOverAsync("call-1", "able");
+        await HandOverAsync("call-2", "able");
+        await using var scope = await _host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Tenant);
+        await scope.ServiceProvider.GetRequiredService<IPacedCallBacklog>().PauseAsync("able");
+
+        await Worker.StartAsync();
+        await UntilAsync(() =>
+        {
+            listener.RecordObservableInstruments();
+            return Task.FromResult(!values.IsEmpty);
+        });
+
+        Assert.Equal((2, 0, 0, 1), (values[("elsa.paced_calls.waiting", "able")], values[("elsa.paced_calls.under_way", "able")],
+            values[("elsa.paced_calls.closed", "able")], values[("elsa.paced_calls.paused", "able")]));
+        Assert.InRange(values[("elsa.paced_calls.oldest_age", "able")], 0.001, 60);
     }
 
     [Theory]

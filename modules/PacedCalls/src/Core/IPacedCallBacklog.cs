@@ -7,8 +7,8 @@ public interface IPacedCallBacklog
     Task<IReadOnlyList<EndpointBacklog>> GetEndpointsAsync(CancellationToken cancellationToken = default);
 
     /// <summary>The waiting calls of an endpoint, in the order they are due.</summary>
-    /// <param name="after">The last call of the page before this one.</param>
-    Task<IReadOnlyList<WaitingCall>> GetWaitingAsync(string endpoint, int count, WaitingCall? after = null, CancellationToken cancellationToken = default);
+    /// <param name="after">Where the page before this one ended.</param>
+    Task<IReadOnlyList<WaitingCall>> GetWaitingAsync(string endpoint, int count, WaitingCallPosition? after = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Sends no more calls and health checks to the endpoint. Calls under way finish. Calls that wait grow older, and give up
@@ -26,8 +26,11 @@ public interface IPacedCallBacklog
     Task<CallChange> RejectAsync(string callId, string reason, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Whether a call could be changed.</summary>
-public enum CallChange
+/// <summary>What became of a change to a call.</summary>
+/// <param name="Call">The call as it was, when it was changed.</param>
+public sealed record CallChange(CallChangeStatus Status, WaitingCall? Call = null);
+
+public enum CallChangeStatus
 {
     /// <summary>There is no such call, or its workflow has its result already.</summary>
     NotFound,

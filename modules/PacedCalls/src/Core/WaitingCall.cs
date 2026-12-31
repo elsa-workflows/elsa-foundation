@@ -7,3 +7,6 @@ namespace Elsa.PacedCalls.Core;
 /// <param name="Reason">Why the last attempt failed.</param>
 public sealed record WaitingCall(string Id, string Endpoint, string RunId, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset DueAt,
     int Attempts, bool MayHaveArrived, string? Reason);
+
+/// <summary>A place in the list of waiting calls, which stays valid when the call itself has gone.</summary>
+public sealed record WaitingCallPosition(DateTimeOffset DueAt, string Id);

@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Elsa.PacedCalls.Core;
 using Elsa.Persistence.Core.Contracts;
 using Microsoft.EntityFrameworkCore;
@@ -7,6 +8,10 @@ namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore;
 internal sealed class EfPacedCallBacklog<TContext>(IDbContextFactory<TContext> contexts, IPersistenceAccessContextAccessor access)
     : EfPacedCallAccess<TContext>(contexts, access), IPacedCallBacklog where TContext : PacedCallsDbContext
 {
+    private static readonly Expression<Func<PacedCall, WaitingCall>> ToView = call =>
+        new(call.Id, call.Endpoint, call.RunId, call.CreatedAt, call.ExpiresAt, call.DueAt, call.Attempt, call.MayHaveArrived, call.Reason);
+    private static readonly Func<PacedCall, WaitingCall> View = ToView.Compile();
+
     public Task<IReadOnlyList<EndpointBacklog>> GetEndpointsAsync(CancellationToken cancellationToken = default) =>
         RunAsync<IReadOnlyList<EndpointBacklog>>(async db =>
         {
@@ -25,15 +30,13 @@ internal sealed class EfPacedCallBacklog<TContext>(IDbContextFactory<TContext> c
             }).ToList();
         }, cancellationToken);
 
-    public Task<IReadOnlyList<WaitingCall>> GetWaitingAsync(string endpoint, int count, WaitingCall? after = null, CancellationToken cancellationToken = default) =>
+    public Task<IReadOnlyList<WaitingCall>> GetWaitingAsync(string endpoint, int count, WaitingCallPosition? after = null, CancellationToken cancellationToken = default) =>
         RunAsync<IReadOnlyList<WaitingCall>>(async db =>
         {
             var calls = Calls(db).Where(call => call.Status == PacedCallStatus.Waiting && call.Endpoint == endpoint);
             if (after is not null)
                 calls = calls.Where(call => call.DueAt > after.DueAt || call.DueAt == after.DueAt && string.Compare(call.Id, after.Id) > 0);
-            return await calls.OrderBy(call => call.DueAt).ThenBy(call => call.Id).Take(count)
-                .Select(call => new WaitingCall(call.Id, call.Endpoint, call.RunId, call.CreatedAt, call.ExpiresAt, call.DueAt, call.Attempt, call.MayHaveArrived, call.Reason))
-                .ToListAsync(cancellationToken);
+            return await calls.OrderBy(call => call.DueAt).ThenBy(call => call.Id).Take(count).Select(ToView).ToListAsync(cancellationToken);
         }, cancellationToken);
 
     public Task<bool> PauseAsync(string endpoint, CancellationToken cancellationToken = default) =>
@@ -59,13 +62,13 @@ internal sealed class EfPacedCallBacklog<TContext>(IDbContextFactory<TContext> c
         RunAsync(async db =>
         {
             if (await Calls(db).Where(call => call.Id == callId).Select(call => call.Endpoint).FirstOrDefaultAsync(cancellationToken) is not { } endpoint)
-                return CallChange.NotFound;
+                return new CallChange(CallChangeStatus.NotFound);
             return await WithGateAsync(db, endpoint, async (_, now) =>
             {
-                if (await FindCallAsync(db, callId, cancellationToken) is not { } call) return CallChange.NotFound;
-                if (call.Status != PacedCallStatus.Waiting) return CallChange.NotWaiting;
+                if (await FindCallAsync(db, callId, cancellationToken) is not { } call) return new CallChange(CallChangeStatus.NotFound);
+                if (call.Status != PacedCallStatus.Waiting) return new CallChange(CallChangeStatus.NotWaiting);
                 Update(db, call, change(call, now));
-                return CallChange.Changed;
+                return new CallChange(CallChangeStatus.Changed, View(call));
             }, cancellationToken);
         }, cancellationToken);
 }

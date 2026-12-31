@@ -33,8 +33,10 @@ public static class PacedCallsServiceCollectionExtensions
 
     private static void Check(PacedEndpoint endpoint)
     {
-        Require(!string.IsNullOrWhiteSpace(endpoint.Name) && endpoint.Name.Length <= PacedEndpoint.MaxNameLength,
-            nameof(endpoint.Name), $"needs 1 to {PacedEndpoint.MaxNameLength} characters");
+        // The name is part of a URL in the API.
+        Require(endpoint.Name.Length is >= 1 and <= PacedEndpoint.MaxNameLength && char.IsAsciiLetterOrDigit(endpoint.Name[0])
+            && endpoint.Name.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.'),
+            nameof(endpoint.Name), $"has 1 to {PacedEndpoint.MaxNameLength} letters, digits, '-', '_' or '.', and starts with a letter or digit");
         Require(endpoint.MaxParallelCalls >= 1, nameof(endpoint.MaxParallelCalls), "is at least 1");
         Require(endpoint.MaxAttempts >= 1, nameof(endpoint.MaxAttempts), "is at least 1");
         Require(endpoint.FailuresBeforeClosing >= 1, nameof(endpoint.FailuresBeforeClosing), "is at least 1");

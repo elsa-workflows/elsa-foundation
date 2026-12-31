@@ -78,6 +78,11 @@ The host sends all metrics of Elsa, the HTTP requests of ASP.NET Core, and memor
 | | `elsa.engine.heartbeats.missed` | Times that a node could not renew its lease, because the database didn't answer or the host hung. Each node tries every second. |
 | | `elsa.engine.lease.takeovers` | Partitions taken from a host that died, hung or was cut off. A normal stop hands them over and doesn't count. |
 | | `elsa.engine.node.forced_stops` | Stops that ran out of time. |
+| Do calls to [external endpoints](../modules/PacedCalls/src/Core/EXTENSION_POINTS.md) pile up? | `elsa.paced_calls.waiting`, `elsa.paced_calls.under_way` | Calls that wait and that are being sent, per `endpoint`. |
+| | `elsa.paced_calls.oldest_age` | How long ago the oldest call without a result was handed over. |
+| | `elsa.paced_calls.closed`, `elsa.paced_calls.paused` | 1 while the endpoint counts as down, and while a person holds its calls. |
+
+The hosts share the calls to external endpoints, so each host sends the same values. Take their maximum, not their sum. They are at most 15 seconds old.
 
 A dead host can't report itself, and a host that has to be ended after a forced stop can't either. The takeovers of the other hosts show both. After a host is gone, Prometheus still shows its last values for five minutes.
 
@@ -103,6 +108,8 @@ groups:
         for: 2m
       - alert: ElsaWorkflowsFail
         expr: sum(increase(elsa_engine_instance_outcomes_total{job="elsa", outcome=~"faulted|parked"}[10m])) > 10
+      - alert: ElsaEndpointBehind
+        expr: max by (endpoint) (elsa_paced_calls_oldest_age_seconds{job="elsa"}) > 3600
       - alert: ElsaServerErrors
         expr: sum(rate(http_server_request_duration_seconds_count{job="elsa", http_response_status_code=~"5..", http_route!="/health/ready"}[5m])) > 0
         for: 5m
@@ -113,6 +120,7 @@ groups:
 - `ElsaHostLost`: other hosts took over the work of a host that no longer answered. Nothing is lost, but interrupted steps run again. With a single host, this alert can miss a crash, because the host takes over its own work before its first export.
 - `ElsaDatabaseUnreachable`: a host keeps failing to renew its lease. Without a lease it stops working until the database answers.
 - `ElsaWorkflowsFail`: choose a number that is normal for your workflows.
+- `ElsaEndpointBehind`: a call to an external endpoint has waited for an hour. Choose a time well below the `MaxAge` of your endpoints, because calls give up then.
 - `ElsaServerErrors`: status 503 means that a host is busy or that its database is away. Elsa's log tells which.
 
 In the first two cases, add hosts or see [PostgreSQL tuning](postgresql-tuning.md). An orchestrator should watch `/health/live` and `/health/ready` instead of metrics.

@@ -47,7 +47,7 @@ public abstract partial class PacedCallStoreTests
         var backlog = Backlog();
 
         var first = await backlog.GetWaitingAsync(_endpoint.Name, 2);
-        var second = await backlog.GetWaitingAsync(_endpoint.Name, 3, first[^1]);
+        var second = await backlog.GetWaitingAsync(_endpoint.Name, 3, new(first[^1].DueAt, first[^1].Id));
 
         Assert.Equal(["call-2", "call-3", "call-4", "call-0"], first.Concat(second).Select(call => call.Id));
         var failed = second[^1];
@@ -98,7 +98,7 @@ public abstract partial class PacedCallStoreTests
         var failed = await store.SettleAsync((await store.StartNextAsync(endpoint))!, Unavailable, endpoint);
         Assert.Null(await store.StartNextAsync(endpoint));
 
-        Assert.Equal(CallChange.Changed, await Backlog().RetryNowAsync(failed!.Id));
+        Assert.Equal(CallChangeStatus.Changed, (await Backlog().RetryNowAsync(failed!.Id)).Status);
 
         var again = (await store.StartNextAsync(endpoint))!;
         Assert.Equal(PacedCallStatus.Waiting, (await store.SettleAsync(again, Unavailable, endpoint))!.Status);
@@ -109,7 +109,9 @@ public abstract partial class PacedCallStoreTests
     {
         await AddAsync(1);
 
-        Assert.Equal(CallChange.Changed, await Backlog().RejectAsync("call-0", "The order was cancelled by phone."));
+        var change = await Backlog().RejectAsync("call-0", "The order was cancelled by phone.");
+
+        Assert.Equal((CallChangeStatus.Changed, "run"), (change.Status, change.Call?.RunId));
 
         Assert.Null(await Store().StartNextAsync(_endpoint));
         var call = (await Store().FindAsync("call-0"))!;
@@ -123,10 +125,10 @@ public abstract partial class PacedCallStoreTests
         await Store().StartNextAsync(_endpoint);
         var backlog = Backlog();
 
-        Assert.Equal(CallChange.NotWaiting, await backlog.RetryNowAsync("call-0"));
-        Assert.Equal(CallChange.NotWaiting, await backlog.RejectAsync("call-0", "no"));
-        Assert.Equal(CallChange.NotFound, await backlog.RetryNowAsync("no-such-call"));
-        Assert.Equal(CallChange.NotFound, await Backlog("other-tenant").RejectAsync("call-0", "no"));
+        Assert.Equal(CallChangeStatus.NotWaiting, (await backlog.RetryNowAsync("call-0")).Status);
+        Assert.Equal(CallChangeStatus.NotWaiting, (await backlog.RejectAsync("call-0", "no")).Status);
+        Assert.Equal(CallChangeStatus.NotFound, (await backlog.RetryNowAsync("no-such-call")).Status);
+        Assert.Equal(CallChangeStatus.NotFound, (await Backlog("other-tenant").RejectAsync("call-0", "no")).Status);
     }
 
     private IPacedCallBacklog Backlog(string tenant = "tenant") =>
