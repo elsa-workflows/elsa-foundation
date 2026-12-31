@@ -1777,7 +1777,7 @@
     {
       "activityTypeKey": "Elsa.SendHttpRequest",
       "version": "4.0.0-dev",
-      "contractHash": "699EAF44ED96D3695D1712FDE83C282C57215E00DFCCED6BE5760F6D6D72A64E",
+      "contractHash": "24742F1C32504F5D299C6771EACB38E158C59F82C315B791CC5B364B3ACE22E7",
       "category": "Http",
       "executionType": "Action",
       "inputs": [
@@ -1922,6 +1922,18 @@
               }
             ]
           }
+        },
+        {
+          "key": "FailWhenRequestFails",
+          "name": "FailWhenRequestFails",
+          "type": "Boolean",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": false,
+          "defaultSyntax": "Literal",
+          "uiSpecifications": null
         },
         {
           "key": "Method",

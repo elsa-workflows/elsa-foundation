@@ -200,7 +200,7 @@ declared traits, with the meaning they have today:
 | Trait | Declared with | The kernel uses it to |
 |---|---|---|
 | Side effects: replay-safe or external | `[ActivitySideEffectProfile]` (exists; replaces `Kernel.Native.[External]`) | Commit an external attempt before it runs in Durable mode |
-| Background placement | Registered `Elsa.Activities` leaf with `[Background(TimeoutInput, DefaultTimeoutMilliseconds, TimeoutOutcome, MaxAttempts, FirstRetryDelayMilliseconds)]` | Run the leaf as background work after its requesting turn commits, complete on the timeout outcome if configured, and run it again after a retryable fault if it allows more than one attempt |
+| Background placement | Registered `Elsa.Activities` leaf with `[Background(TimeoutInput, DefaultTimeoutMilliseconds, TimeoutOutcome, TimeoutFaultInput, MaxAttempts, FirstRetryDelayMilliseconds)]` | Run the leaf as background work after its requesting turn commits, complete on the timeout outcome if configured, and run it again after a retryable fault if it allows more than one attempt |
 
 (Changed 2026-12-31: the traits `[EffectFree]` and `[WaitsOnTimerOnly]`, which allowed a first burst before the run was recorded, are
 removed. Whether a run and its first burst are stored together now follows from the side effects and the background placement of its

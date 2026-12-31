@@ -240,7 +240,8 @@ internal sealed record NativeSecretReference(string Name, string? TypeName = nul
 /// An installed activity's background placement (spec 1263): it runs as a background job. All null and 0 for a node an author placed in the
 /// background whose activity declares no placement: no time limit. Internal, as <see cref="NativeSecretReference"/> is.
 /// </summary>
-internal sealed record NativeBackgroundPlacement(string? TimeoutInput = null, long DefaultTimeoutMilliseconds = 0, string? TimeoutOutcome = null);
+internal sealed record NativeBackgroundPlacement(string? TimeoutInput = null, long DefaultTimeoutMilliseconds = 0, string? TimeoutOutcome = null,
+    string? TimeoutFaultInput = null);
 
 /// <summary>
 /// A warning a step raised (#6795), recorded on its execution: a stable code, a message that carries no value, whether it

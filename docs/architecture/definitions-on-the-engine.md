@@ -181,7 +181,7 @@ input key or the property name that declares it. At scheduling, a positive timeo
 positive default, if one is declared. Without a usable input or a positive default, the activity has no time limit.
 The limit counts from the moment a host starts the activity, so waiting in the queue costs nothing. On expiry the
 activity completes on `TimeoutOutcome` if declared, or faults if none is declared, also when its code ignores its
-cancellation.
+cancellation. It faults too when the boolean input that `TimeoutFaultInput` names is on.
 A worker can also validate its own inputs. Send HTTP Request refuses an invalid timeout before sending.
 
 Connection admission, secret resolution and recorded-fault masking follow the same tenant-scoped rules as an inline

@@ -224,7 +224,8 @@ internal sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExec
         if (args.TimeLimit is not { } limit) return Result(await RunAsync(cancellationToken));
 
         if (await TimeLimited.RunAsync(RunAsync, TimeSpan.FromMilliseconds(limit), cancellationToken) is { } completed) return Result(await completed);
-        return Result(node.BackgroundPlacement?.TimeoutOutcome is { } outcome
+        var faults = node.BackgroundPlacement?.TimeoutFaultInput is { } input && args.Inputs[input]?.GetValueKind() == JsonValueKind.True;
+        return Result(!faults && node.BackgroundPlacement?.TimeoutOutcome is { } outcome
             ? new(TransitionKind.Complete, null, outcome)
             : new(TransitionKind.Fault, null, "Faulted", new ActivityFault("job", "timeout")));
 

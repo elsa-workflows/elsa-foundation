@@ -45,8 +45,9 @@ internal static class ActivityClassDescriptor
             structure is null ? null : new(structure.Kind, structure.SchemaVersion, structure.Mode, structure.SupportsScopedVariables),
             type.IsDefined(typeof(TriggerActivityAttribute)),
             type.GetCustomAttribute<ActivitySideEffectProfileAttribute>()?.Profile ?? SideEffectProfile.External,
-            background is null ? null : new(TimeoutInputKey(type, background.TimeoutInput), background.DefaultTimeoutMilliseconds, background.TimeoutOutcome)
+            background is null ? null : new(InputKey(type, background.TimeoutInput), background.DefaultTimeoutMilliseconds, background.TimeoutOutcome)
             {
+                TimeoutFaultInput = InputKey(type, background.TimeoutFaultInput),
                 MaxAttempts = background.MaxAttempts, FirstRetryDelayMilliseconds = background.FirstRetryDelayMilliseconds
             },
             new ActivityPresentation(DisplayName(type), Category(type), type.GetCustomAttribute<DescriptionAttribute>()?.Description, declaration?.Icon)
@@ -77,7 +78,7 @@ internal static class ActivityClassDescriptor
             ? category
             : type.Assembly.GetName().Name?.Split('.', StringSplitOptions.RemoveEmptyEntries).LastOrDefault()?.Humanize();
 
-    private static string? TimeoutInputKey(Type type, string? name) =>
+    private static string? InputKey(Type type, string? name) =>
         ActivityInputAttribute.InputsOf(type).FirstOrDefault(input => input.Property.Name == name).Key ?? name;
 
     private static ActivityKind Kind(Type type)

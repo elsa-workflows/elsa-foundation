@@ -497,6 +497,27 @@ public sealed class InstalledCredentialAndBackgroundTests
     }
 
     // The host gives a cancelled job back, or its workflow is gone. Neither is a timeout.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_workflow_can_let_a_time_limit_fault_instead_of_selecting_the_outcome(bool faults)
+    {
+        var node = new Native.Node("partner", typeof(Native.RegisteredLeaf))
+        {
+            Hosted = new Native.HostedActivityRef(Alias) { Background = new(null, 50, "TimedOut", "failWhenLate") }
+        };
+        node.Inputs["failWhenLate"] = Native.Binding.Literal(JsonValue.Create(faults));
+        var workflow = Native.Wf.Workflow("background", node);
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
+            new FixtureNativeOptions { RunRegisteredLeaf = Hang(ignoresCancellation: false) });
+        var first = await NativeTurn.StartAsync(model, workflow);
+        var (key, arguments) = Assert.Single(first.Jobs);
+
+        var result = Assert.IsType<Native.BackgroundResult>(await model.ExecuteJobAsync(new TenantJob(first.Instance.Ref, key, arguments, Tenant), CancellationToken.None));
+
+        Assert.Equal(faults ? ("Faulted", "timeout") : ("TimedOut", null), (result.Outcome, result.Fault?.Message));
+    }
+
     [Fact]
     public async Task A_cancelled_job_does_not_time_out()
     {
