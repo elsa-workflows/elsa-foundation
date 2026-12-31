@@ -40,15 +40,15 @@ COPY *.props *.targets .editorconfig NuGet.config ./
 
 # Restore inputs: the host, its shared endpoint-metadata project, Line A, its cluster membership, the EF closure that membership's
 # durable provider carries (Elsa.Persistence.EntityFrameworkCore plus the EF Core packages, #2151), its Data Protection key store,
-# which carries the same closure (#2191), and the computed-production-settings
-# swap Elsa.Foundation.Host.csproj imports from hosts/src/ (shared with Elsa.Workbench.Host.csproj, #2126) -- MSBuild
-# treats a missing <Import> as an error, not a no-op the way it does for the root files above, so this one has
+# which carries the same closure (#2191), and the two files Elsa.Foundation.Host.csproj imports from hosts/src/
+# (shared with the other hosts, #2126) -- MSBuild
+# treats a missing <Import> as an error, not a no-op the way it does for the root files above, so these have
 # to be copied before restore too, or restore fails outright with MSB4019 rather than silently.
 # Each project comes with its committed NuGet lock file, and both restores below are locked (#2122): they
 # restore exactly the versions those files name, and fail when one no longer matches its project or names a
 # version the feed no longer has. A project whose lock file is missing would restore unlocked without a word,
 # which is why HostEndpointMetadataTests requires each one here. See docs/reference/nuget-lock-files.md.
-COPY hosts/src/ComputedProductionSettings.targets hosts/src/
+COPY hosts/src/ComputedProductionSettings.targets hosts/src/RuntimeSettings.targets hosts/src/
 COPY hosts/src/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj hosts/src/Elsa.Foundation.Host/packages.lock.json hosts/src/Elsa.Foundation.Host/
 COPY foundation/Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj foundation/Api/src/AspNetCore/packages.lock.json foundation/Api/src/AspNetCore/
 COPY foundation/Cluster/src/Core/Elsa.Cluster.Core.csproj foundation/Cluster/src/Core/packages.lock.json foundation/Cluster/src/Core/

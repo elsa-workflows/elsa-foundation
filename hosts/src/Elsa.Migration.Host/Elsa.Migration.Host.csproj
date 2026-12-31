@@ -107,4 +107,6 @@
     <None Remove="data/**" />
   </ItemGroup>
 
+  <Import Project="$(MSBuildThisFileDirectory)../RuntimeSettings.targets" />
+
 </Project>

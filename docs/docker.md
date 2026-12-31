@@ -176,6 +176,7 @@ recovery signing key. Standard .NET double-underscore (`__`) environment keys ov
 |---|---|---|
 | `ASPNETCORE_ENVIRONMENT` | Hosting environment | `Production` |
 | `ASPNETCORE_URLS` | Kestrel bind (already set in the image) | `http://+:8080` |
+| `DOTNET_GCLOHThreshold` | The size in bytes, in hexadecimal, from which .NET puts an object on the large object heap. The host uses 1 MiB instead of the 85,000 bytes of .NET, because workflows with large values otherwise spend much processor time in garbage collection. A value below 85,000 has no effect; `14C08` restores the default of .NET. | *(unset: `100000`, which is 1 MiB)* |
 | `Elsa__ModuleManagement__ApiKey` | The Elsa host management key the server accepts on its `/_elsa/module-management` API (header `X-Elsa-Module-Management-Key`). Server-side only — the browser never sees or sends it. **Must match** Studio's `Studio__BackendModuleManagementApiKey`. | `elsa-docker-demo-key` |
 | `Cors__AllowedOrigins__0`, `__1`, … | Browser origins allowed by the `ElsaStudio` CORS policy. The Studio container's **published host origin** must be listed. | `http://localhost:14000` |
 | `CShells__Shells__default__Features__FoundationIdentityAspNetCoreIdentity__AllowedReturnUrlOrigins__0`, `__1`, … | Origins the development login provider may redirect back to after sign-in. Add the Studio origin when Studio is hosted separately from the backend. | `http://localhost:14000` |
