@@ -29488,6 +29488,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Foundation.Identity.Core",
+          "path": "foundation/Identity/src/Core/Elsa.Foundation.Identity.Core.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Architecture.Analyzers",
           "path": "tools/Analyzers/Elsa.Architecture.Analyzers.csproj"
         },
