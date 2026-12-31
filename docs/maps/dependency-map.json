@@ -16240,19 +16240,9 @@
           "path": "foundation/Primitives/src/Primitives/Elsa.Primitives.csproj"
         },
         {
-          "type": "internal",
-          "id": "Elsa.Serialization.Core",
-          "path": "foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj"
-        },
-        {
           "type": "external",
           "id": "Microsoft.Extensions.AI.Abstractions",
           "version": "10.10.1"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
-          "version": "10.0.12"
         }
       ]
     },
@@ -16369,18 +16359,13 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Agent.Core",
-          "path": "modules/Agent/src/Core/Elsa.Agent.Core.csproj"
+          "id": "Elsa.Serialization.Core",
+          "path": "foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj"
         },
         {
           "type": "external",
           "id": "JsonSchema.Net",
           "version": "9.2.0"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.AI.Abstractions",
-          "version": "10.10.1"
         },
         {
           "type": "pinned-transitive",
