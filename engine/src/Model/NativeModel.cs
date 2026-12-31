@@ -569,8 +569,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             }
             frame.RecoveryInputs = (JsonObject?)work.RecoveryInputs?.DeepClone();
             frame.InputEvaluation = source.InputEvaluation;
-            frame.RecoveryMaterial = (JsonObject)work.RecoveryMaterial!.DeepClone();
-            if (!JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf)))
+            frame.WorkflowDescriptionHash = work.WorkflowDescriptionHash;
+            if (frame.WorkflowDescriptionHash != _wf.DescriptionHash?.Value)
             {
                 EndOnChangedMaterial("Scheduled retry", frame);
                 return;

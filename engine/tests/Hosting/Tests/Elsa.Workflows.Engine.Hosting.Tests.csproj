@@ -71,4 +71,7 @@
     <ProjectReference Include="../../../../foundation/Actors/tests/Persistence/EntityFrameworkCore/Testing/Elsa.Actors.Persistence.EntityFrameworkCore.Testing.csproj" />
   </ItemGroup>
   <ItemGroup><Using Include="Elsa.Actors.Testing" /></ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Fixtures/workflow-description.json" LogicalName="workflow-description.json" />
+  </ItemGroup>
 </Project>

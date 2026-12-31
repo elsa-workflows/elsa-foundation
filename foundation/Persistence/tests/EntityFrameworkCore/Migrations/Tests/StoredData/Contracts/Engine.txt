@@ -8,13 +8,13 @@ state (workflow run)
   $.Agenda[].Parent: string
   $.Agenda[].Payload: any
   $.Agenda[].RecoveryInputs: any object
-  $.Agenda[].RecoveryMaterial: any object
   $.Agenda[].Resume: boolean
   $.Agenda[].RetrySource: string
   $.Agenda[].Scope.*: any
   $.Agenda[].SelectiveRetry: boolean
   $.Agenda[].Tag: string
   $.Agenda[].Wait: string
+  $.Agenda[].WorkflowDescriptionHash: string
   $.ChildIncidents.IncidentCount: integer
   $.ChildIncidents.IncidentCount: required
   $.ChildIncidents.IncidentIds: required
@@ -54,7 +54,6 @@ state (workflow run)
   $.Frames.*.OperationKey: string
   $.Frames.*.Parent: string
   $.Frames.*.RecoveryInputs: any object
-  $.Frames.*.RecoveryMaterial: any object
   $.Frames.*.RegisteredWaitInputs: any object
   $.Frames.*.RegisteredWaitIterationPath: string
   $.Frames.*.RegisteredWorkPublicWaitId: string
@@ -66,6 +65,7 @@ state (workflow run)
   $.Frames.*.Tag: string
   $.Frames.*.VariableReadValues.*: any
   $.Frames.*.VariableReads.*: integer
+  $.Frames.*.WorkflowDescriptionHash: string
   $.InstanceName: string
   $.InterventionEnabled: boolean
   $.JobQueueWait.Due: integer
@@ -122,7 +122,6 @@ state (workflow run)
   $.Retries.*.Source.OperationKey: string
   $.Retries.*.Source.Parent: string
   $.Retries.*.Source.RecoveryInputs: any object
-  $.Retries.*.Source.RecoveryMaterial: any object
   $.Retries.*.Source.RegisteredWaitInputs: any object
   $.Retries.*.Source.RegisteredWaitIterationPath: string
   $.Retries.*.Source.RegisteredWorkPublicWaitId: string
@@ -134,6 +133,7 @@ state (workflow run)
   $.Retries.*.Source.Tag: string
   $.Retries.*.Source.VariableReadValues.*: any
   $.Retries.*.Source.VariableReads.*: integer
+  $.Retries.*.Source.WorkflowDescriptionHash: string
   $.Retries.*.Successor: string
   $.Started: boolean
   $.StoredValues.*.Driver: string

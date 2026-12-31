@@ -45,6 +45,7 @@ internal sealed record InstanceBinding(InstanceField Field) : Binding;
 /// The instance's id, or the correlation id Set Correlation Id last set (null until then). A correlation id given when the
 /// instance starts is K10's start path's to carry.
 /// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<InstanceField>))]
 internal enum InstanceField { Id, CorrelationId }
 
 /// <summary>
@@ -351,6 +352,13 @@ internal sealed class Workflow
     /// <summary>What a run of this workflow can record, worked out when a run first records; null on a workflow that no publication mapped.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public Lazy<RecordableValues>? Recordable { get; internal set; }
+
+    /// <summary>
+    /// The hash of <see cref="NativeRecoveryMaterial.Describe"/>, worked out when a run first saves a retryable step; null on a
+    /// workflow that no publication mapped, whose steps can't be retried.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Lazy<string>? DescriptionHash { get; internal set; }
 
     public Dictionary<string, Node> Nodes { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, Node> Parents { get; } = new(StringComparer.Ordinal);

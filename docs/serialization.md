@@ -223,9 +223,11 @@ the same. Two kinds of classes have a name that is stored itself:
 
 - A type that a workflow stores by its alias. The alias is its full name, so keep that, or keep the old namespace in the
   alias with the assembly metadata `Elsa.TypeAliasNamespace`.
-- The nodes and bindings of a compiled workflow. A saved run holds their names
-  ([`RecoveryMaterial.cs`](../engine/src/Model/RecoveryMaterial.cs)), and
-  [`RetryAfterUpgradeTests`](../engine/tests/Hosting/Tests/RetryAfterUpgradeTests.cs) fails when one changes.
+- The nodes and bindings of a compiled workflow. A saved run holds the names of its node types, and a step that
+  can be retried holds a hash of the workflow's description ([`RecoveryMaterial.cs`](../engine/src/Model/RecoveryMaterial.cs)).
+  Another name ends the runs in flight or refuses their retries.
+  [`RetryAfterUpgradeTests`](../engine/tests/Hosting/Tests/RetryAfterUpgradeTests.cs) and
+  [`WorkflowDescriptionTests`](../engine/tests/Hosting/Tests/WorkflowDescriptionTests.cs) fail when one changes.
 
 **You did mean to.**
 

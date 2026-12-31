@@ -3,10 +3,12 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>What a <see cref="Conversion"/> does to a value.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ConversionKind>))]
 internal enum ConversionKind
 {
     /// <summary>A finite number becomes its shortest round-trip text, in the invariant culture.</summary>
@@ -24,6 +26,7 @@ internal enum ConversionKind
 }
 
 /// <summary>What a <see cref="ConversionKind.Json"/> conversion accepts.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<JsonShape>))]
 internal enum JsonShape
 {
     /// <summary>Any JSON value.</summary>
