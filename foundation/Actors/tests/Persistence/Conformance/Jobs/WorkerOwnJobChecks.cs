@@ -20,7 +20,7 @@ public static partial class WorkerStagedWakeChecks
         var pump = new JobWorkers([Tenant], stateForActorType: null, FindAsync, jobsPerHost: 1, jobsPerWorkflow: 1);
         var loop = pump.RunAsync(store, adapter, store.AcceptAsync, 8, store.Owns, () => stop.IsCancellationRequested,
             errors.Enqueue, TimeSpan.FromMinutes(1), token);
-        IJobStarter starter = pump;
+        var starter = pump.OwnJobs;
         try
         {
             await store.StartupScan.Task.WaitAsync(token);

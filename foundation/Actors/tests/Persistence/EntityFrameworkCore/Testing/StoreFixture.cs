@@ -34,7 +34,7 @@ public static class StoreFixture
             bool taken = false) =>
             store.CommitQualifiedWorkerJobResultAsync(grant, result, fence, TimeSpan.FromSeconds(30), receiptRetention, token, taken);
 
-        Worker CreateOwner(ActorType workflow, ActorType schedule, IJobStarter? starter)
+        Worker CreateOwner(ActorType workflow, ActorType schedule, JobStarter? starter)
         {
             var scope = store.BindOwner(ContributionMapping.Bind(workflow, schedule, mappings));
             var adapter = new ActorAdapter(store.WorkerHeaders(scope), workflow, store.RootSelfIssuer, store.RootJobHandle,

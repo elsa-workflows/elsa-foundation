@@ -303,7 +303,7 @@ public static class JobChecks
     private static async Task OwnJob(JobHost host)
     {
         var starter = new RecordingStarter(limit: 2);
-        host.Starter = starter;
+        host.Starter = starter.Starter;
         var workflow = await StartAsync(host, "order", "mail");
         var start = starter.Started.Single();
         Equal(0, (await WaitingAsync(host)).Length, "jobs that wait for a worker");
@@ -317,7 +317,7 @@ public static class JobChecks
     private static async Task OwnJobsWithinLimit(JobHost host)
     {
         var starter = new RecordingStarter(limit: 1);
-        host.Starter = starter;
+        host.Starter = starter.Starter;
         await StartAsync(host, "order", "mail", "invoice");
         That(starter.Started is [var mail, var invoice] && await host.Jobs.ReadStartedWorkerJobAsync(mail, null, default) is not null &&
             await host.Jobs.ReadStartedWorkerJobAsync(invoice, null, default) is null, "the host got more jobs than one, or none");
@@ -327,7 +327,7 @@ public static class JobChecks
     private static async Task OwnJobReturned(JobHost host)
     {
         var starter = new RecordingStarter(limit: 2);
-        host.Starter = starter;
+        host.Starter = starter.Starter;
         await StartAsync(host, "order", "mail");
         That(await host.Jobs.TryReturnStartedWorkerJobAsync(starter.Started.Single(), default), "the host could not give the job back");
         Equal(1, (await TakeAsync(host, "mail")).Grant.AttemptNumber, "the first attempt that can run");
@@ -336,7 +336,7 @@ public static class JobChecks
     private static async Task OwnJobOfLostHost(JobHost host)
     {
         var starter = new RecordingStarter(limit: 2, ShortLease);
-        host.Starter = starter;
+        host.Starter = starter.Starter;
         await StartAsync(host, "order", "mail");
         await Task.Delay(ShortLease);
         var lost = (await ExpiredAsync(host)).Single();
@@ -346,17 +346,15 @@ public static class JobChecks
     }
 
     /// <summary>Asks for every job, and leaves it to the case to run it.</summary>
-    private sealed class RecordingStarter(int limit, TimeSpan? lease = null) : IJobStarter
+    private sealed class RecordingStarter(int limit, TimeSpan? lease = null)
     {
+        internal JobStarter Starter => new(Reserve, Started.Add, _ => throw new ConformanceException("the job was not created"));
         internal List<JobStart> Started { get; } = [];
 
-        public IReadOnlyList<JobStart> Reserve(TurnOutcome turn) =>
+        private IReadOnlyList<JobStart> Reserve(TurnOutcome turn) =>
             [.. turn.Sent.Where(message => message is { Kind: Kinds.Job, InboxScope: > 0 }).Select(message => new JobStart(
                 new(Tenant, message.Target.Partition, turn.Instance, turn.Row!.Creation, message.Read<JobTicket>().Key, message.JobGeneration),
                 "host", Guid.NewGuid().ToString("N"), lease ?? Lease, limit))];
-
-        public void Start(JobStart start) => Started.Add(start);
-        public void Withdraw(JobStart start) => throw new ConformanceException("the job was not created");
     }
 
     private static async Task ExpiredReceipt(JobHost host)

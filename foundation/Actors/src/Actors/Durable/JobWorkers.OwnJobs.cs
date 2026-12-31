@@ -6,9 +6,11 @@ namespace Elsa.Actors.Durable;
 // The jobs that the owners of this host create, and that this host runs at once when it has room.
 internal sealed partial class JobWorkers
 {
+    internal JobStarter OwnJobs => new(ReserveOwnJobs, StartOwnJob, _ => _slots.Release());
+
     // Jobs that wait for a slot of the host go first. Work that a workflow does for its starter shares the starter's limit with workflows of
     // other owners, so it always waits for a worker.
-    IReadOnlyList<JobStart> IJobStarter.Reserve(TurnOutcome turn)
+    private IReadOnlyList<JobStart> ReserveOwnJobs(TurnOutcome turn)
     {
         if (offer is not null || Volatile.Read(ref _host) is null || turn is not { OpensPark: false, Delete: false } ||
             turn.Row is not { Status: InstanceStatus.Running, Suspended: false, Retired: false, Creation: 1, FoundationDispatchHeader.Tenant: var tenant } row ||
@@ -28,9 +30,7 @@ internal sealed partial class JobWorkers
         return starts;
     }
 
-    void IJobStarter.Withdraw(JobStart _) => _slots.Release();
-
-    void IJobStarter.Start(JobStart start)
+    private void StartOwnJob(JobStart start)
     {
         // Without a host the lease ends the attempt, as when a worker is lost.
         if (Volatile.Read(ref _host) is not { } host || !host.Started.TryRun(() => RunAsync(host, start))) _slots.Release();

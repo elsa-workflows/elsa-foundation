@@ -13,7 +13,7 @@ namespace Elsa.Actors.Durable;
 internal sealed partial class JobWorkers(IReadOnlyList<string> tenants, string? stateForActorType,
     Func<QueuedWorkerDispatch, CancellationToken, ValueTask<JobRoute?>> find, int jobsPerHost, int jobsPerWorkflow,
     TimeSpan? workerLease = null, Action<JobQueueState>? queueChanged = null, Func<JobOffer, CancellationToken, ValueTask>? offer = null,
-    IReadOnlyList<string>? pools = null, IReadOnlyList<string>? otherPools = null, CancellationToken hostStopping = default) : IJobStarter
+    IReadOnlyList<string>? pools = null, IReadOnlyList<string>? otherPools = null, CancellationToken hostStopping = default)
 {
     /// <summary>The tenants whose jobs this host runs.</summary>
     internal IReadOnlyList<string> Tenants => tenants;
@@ -101,7 +101,7 @@ internal sealed partial class JobWorkers(IReadOnlyList<string> tenants, string? 
         if (Interlocked.CompareExchange(ref adapter.WakeQueued, signalWaiting, null) != null)
             throw new InvalidOperationException("The adapter already has job workers.");
         Volatile.Write(ref adapter.WakeRunning, signalRunning);
-        Volatile.Write(ref adapter.JobStarter, this);
+        Volatile.Write(ref adapter.JobStarter, OwnJobs);
         var results = CreatePending(tenants.Count);
         ImmutableInterlocked.Update(ref _results, current => current.AddRange(results));
         var owner = handIn is null ? null : new LocalOwner(owns, handIn);
