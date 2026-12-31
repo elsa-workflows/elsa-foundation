@@ -200,7 +200,7 @@ server outside Docker; the compose file adds the Studio container origin.
 | Container path | Purpose |
 |---|---|
 | `/app/shells.json` (ro) | Shell composition. The compose stack mounts `elsa-workbench.shells.json`. |
-| `/app/packages` | Nuplane directory feed — drop `.nupkg` activity/extension packages here (watched). The default shell uses them after a [restart](host-feeds/updating-packages.md#what-needs-a-restart). Backed by a named volume in compose. |
+| `/app/packages` | Nuplane directory feed — drop `.nupkg` activity/extension packages here (watched). With the engine on SQLite, the default shell uses them after a [restart](host-feeds/updating-packages.md#what-needs-a-restart); on another database after a reload. Backed by a named volume in compose. |
 | `/app/workflow-definitions` (ro) | Workflow definition JSON files deployed at startup by the `JsonWorkflowReconciliation` feature (`FolderPath` + optional `PublishOnReconcile`). Path is conventional — it is whatever the feature's `FolderPath` points at. See [Deploying workflow definitions from files](docker-hub-quickstart.md#deploying-workflow-definitions-from-files). |
 | `/app/data` | SQLite files meant to outlive the container; the image creates it writable by its runtime user. The published-images stack puts the engine database, shared platform database, and Data Protection key ring on the `elsa-data` volume there. See [Data Protection keys](#data-protection-keys). |
 

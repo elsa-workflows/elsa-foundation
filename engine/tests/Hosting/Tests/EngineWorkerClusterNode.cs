@@ -9,6 +9,8 @@ using Elsa.Expressions.Core.Contracts;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
+using Elsa.Integrations.Connectors.Slack;
+using Elsa.Integrations.Sdk.Delivery;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Serialization.Core;
@@ -51,7 +53,7 @@ internal static class EngineWorkerClusterNode
     /// <param name="ServicePool">The pool that the host sets for the jobs of <see cref="CallService"/> and <see cref="RequestServiceCall"/>.</param>
     /// <param name="EngineDatabase">Where the engine is, when it does not share the Runtime store's database. A path for SQLite.</param>
     internal sealed record Settings(string Name, string Database, int HostCapacity = 2, int? Owners = null,
-        string? Provider = null, string? EngineDatabase = null, int? JobAttempts = null, TimeSpan? ServiceRetryDelay = null,
+        string? Provider = null, string? EngineDatabase = null, int? JobAttempts = null, int? LostJobAttempts = null, TimeSpan? ServiceRetryDelay = null,
         string[]? Pools = null, string? ServicePool = null);
 
     internal static async Task<int> RunAsync(string settings)
@@ -104,6 +106,8 @@ internal static class EngineWorkerClusterNode
         services.AddActivity<RequestServiceCall>();
         services.AddJob<ServiceCall, ServiceAnswer, ServiceCallHandler>(ServiceCallHandler.Job,
             new(error => error is HttpRequestException { StatusCode: HttpStatusCode.ServiceUnavailable }) { FirstDelay = TimeSpan.FromMilliseconds(200) });
+        services.AddSlackConnector();
+        services.AddHttpClient(Elsa.Activities.Http.Sending.HttpActivityConstants.HttpClientName).AddHttpMessageHandler(() => new SlackAtReceiver());
         // Each outgoing workflow request names the process that made it.
         services.ConfigureHttpClientDefaults(clients => clients.ConfigureHttpClient(client =>
             client.DefaultRequestHeaders.Add(NodeHeader, settings.Name)));
@@ -122,6 +126,7 @@ internal static class EngineWorkerClusterNode
             },
             AtomicFirstTurnOwners = settings.Owners
         };
+        if (settings.LostJobAttempts is { } lost) hosting.LostJobAttempts = lost;
         hosting.ConfigureServices(services);
         engine.PostConfigureServices(services);
         api.PostConfigureServices(services);
@@ -226,10 +231,19 @@ internal static class EngineWorkerClusterNode
         Jobs(id, receiver, mode, call => Sequence("ordered", branches.Select(call).ToArray()));
 
     /// <summary>One request by <see cref="CallService"/> or <see cref="RequestServiceCall"/>, then one by Send HTTP Request.</summary>
-    internal static WorkflowExecutable ServiceCall(string id, string receiver, PersistenceMode mode, string activity = CallService.Type, bool detached = false) =>
+    internal static WorkflowExecutable ServiceCall(string id, string receiver, PersistenceMode mode, string activity = CallService.Type, bool detached = false,
+        TimeSpan? timeLimit = null, TimeSpan? totalLimit = null) =>
         Jobs(id, receiver, mode, _ => Node("service", activity, activity == CallService.Type
             ? [Literal("url", $"{receiver}/job/{id}/service", "String")]
-            : [Literal("url", $"{receiver}/job/{id}/service", "String"), Literal("detached", detached, "Boolean")]));
+            : [Literal("url", $"{receiver}/job/{id}/service", "String"), Literal("detached", detached, "Boolean"),
+                .. new[] { (Key: "timeLimit", Limit: timeLimit), (Key: "totalLimit", Limit: totalLimit) }.Where(input => input.Limit is not null)
+                    .Select(input => Literal(input.Key, input.Limit, "TimeSpan"))]));
+
+    /// <summary>One message by Slack's Send Message, then one request by Send HTTP Request.</summary>
+    internal static WorkflowExecutable Message(string id, string receiver, UncertainDelivery ifUncertain) =>
+        Jobs(id, receiver, PersistenceMode.Balanced, _ => Node("message", "Slack.SendMessage",
+            [Literal("Channel", $"{receiver}/job/{id}/message", "String"), Literal("Text", "Hello", "String"), Literal("IfUncertain", ifUncertain.ToString(), "String")],
+            version: "2.1.0"));
 
     private static WorkflowExecutable Jobs(string id, string receiver, PersistenceMode mode, Func<Func<string, ExecutableNode>, ExecutableNode> work)
     {
@@ -244,6 +258,20 @@ internal static class EngineWorkerClusterNode
     {
         public ValueTask<WorkflowExecutableStartDecision> EvaluateAsync(WorkflowExecutableStartPolicyContext context, CancellationToken cancellationToken) =>
             ValueTask.FromResult(WorkflowExecutableStartDecision.Allow());
+    }
+
+    /// <summary>Takes a message for Slack to the receiver of the test, at the address that the test gave as its channel.</summary>
+    private sealed class SlackAtReceiver : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri!.Host != "slack.com") return await base.SendAsync(request, cancellationToken);
+            var message = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            using var call = new HttpRequestMessage(HttpMethod.Get, message.GetProperty("channel").GetString());
+            foreach (var header in request.Headers) call.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            using var answer = await base.SendAsync(call, cancellationToken);
+            return new(answer.StatusCode) { Content = new StringContent("""{"ok":true,"channel":"C1","ts":"1.2"}""") };
+        }
     }
 
     private sealed class NoExpressions : IPortableExpressionEvaluator
@@ -286,12 +314,21 @@ public sealed class RequestServiceCall : StatefulActivity<ActivityUnit, int, Ser
     [ActivityInput(Key = "detached")]
     public bool Detached { get; set; }
 
-    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context, ServiceAnswer? start) => new(Detached
-        ? Complete(ActivityUnit.Value).With(Effect.StartJob(ServiceCallHandler.Job, new(Url)))
-        : Suspend(0, Wait.ForJob(ServiceCallHandler.Job, new(Url))));
+    [ActivityInput(Key = "timeLimit")]
+    public TimeSpan? TimeLimit { get; set; }
+
+    [ActivityInput(Key = "totalLimit")]
+    public TimeSpan? TotalLimit { get; set; }
+
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context, ServiceAnswer? start)
+    {
+        if (Detached) return new(Complete(ActivityUnit.Value).With(Effect.StartJob(ServiceCallHandler.Job, new(Url), TimeLimit)));
+        var answer = Wait.ForJob(ServiceCallHandler.Job, new(Url), TimeLimit);
+        return new(TotalLimit is { } limit ? Suspend(0, answer, Wait.For(limit)) : Suspend(0, answer));
+    }
 
     protected override ValueTask<ActivityTransition> ResumeAsync(ActivityExecutionContext context, int state, ServiceAnswer? payload) =>
-        new(Complete(ActivityUnit.Value));
+        new(payload is null ? Fault("service.too-late", "The service did not answer in time.") : Complete(ActivityUnit.Value));
 }
 
 public sealed record ServiceCall(string Url);

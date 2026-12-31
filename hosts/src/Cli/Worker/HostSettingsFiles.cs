@@ -10,11 +10,12 @@ namespace Elsa.Cli.Worker;
 /// </remarks>
 public static class HostSettingsFiles
 {
-    /// <summary>The shells file and its <paramref name="environment"/> overlay.</summary>
+    /// <summary>The shells file, its <paramref name="environment"/> overlay, and the file that a deployment mounts, which wins.</summary>
     public static IReadOnlyList<string> Shells(string hostDirectory, string environment) =>
     [
         ImageBuilderProfile.Open(hostDirectory)?.ShellSettingsPath ?? Path.Join(hostDirectory, "shells.json"),
-        Path.Join(hostDirectory, $"shells.{environment}.json")
+        Path.Join(hostDirectory, $"shells.{environment}.json"),
+        Path.Join(hostDirectory, "settings", "shells.json")
     ];
 
     /// <summary>The appsettings files, then the shells files, which win.</summary>

@@ -2,6 +2,7 @@ using System.Net;
 using Elsa.Integrations.Connectors.Slack;
 using Elsa.Connections.Core;
 using Elsa.Integrations.Connectors.Slack.Activities;
+using Elsa.Integrations.Sdk.Delivery;
 using Elsa.Integrations.Sdk.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -220,5 +221,31 @@ public sealed class SlackErrorTests
     {
         public ValueTask ApplyAsync(HttpRequestMessage request, ConnectionReference? connection,
             CancellationToken cancellationToken = default) => throw refusal;
+    }
+
+    [Theory]
+    [InlineData("{\"ok\":false,\"error\":\"fatal_error\"}", null)]
+    [InlineData("{\"ok\":false,\"error\":\"internal_error\"}", null)]
+    [InlineData("{}", null)]
+    [InlineData("[]", null)]
+    [InlineData("", null)]
+    [InlineData("{\"ok\":false,\"error\":\"channel_not_found\"}", "channel_not_found")]
+    public async Task A_message_is_uncertain_unless_slack_confirms_or_refuses_it(string answer, string? refusal)
+    {
+        await using var harness = SlackTestSupport.CreateHarness();
+        harness.Http.ResponseContent = answer;
+        IActivity[] sends =
+        [
+            SlackTestSupport.Activity<SendMessage>(harness, send => (send.Channel, send.Text, send.IfUncertain) = ("C1", "hello", UncertainDelivery.ContinueAsUnknown)),
+            SlackTestSupport.Activity<ReplyInThread>(harness, reply =>
+                (reply.Channel, reply.ThreadTs, reply.Text, reply.IfUncertain) = ("C1", "1.2", "hello", UncertainDelivery.ContinueAsUnknown))
+        ];
+
+        foreach (var send in sends)
+        {
+            var transition = await send.RunAsync();
+            Assert.Equal(refusal, transition.Fault?.Code);
+            if (refusal is null) Assert.Equal("Unknown", transition.Outcome);
+        }
     }
 }

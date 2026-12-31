@@ -14,6 +14,8 @@ internal sealed partial class SqliteDialect : EngineDialect
     internal static readonly SqliteDialect Instance = new();
 
 
+    internal override bool HasPartitionGroups => false;
+
     internal override string ForUpdate(params string[] tables) => "";
 
     internal override async Task NumberAsync(DbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
@@ -44,6 +46,10 @@ internal sealed partial class SqliteDialect : EngineDialect
         19 => Failure.Definite, // SQLITE_CONSTRAINT
         _ => Failure.Unknown
     };
+
+    protected override string Label => """
+        (SELECT label.value FROM json_each("Labels") label WHERE instr(label.value, {0}) = 1)
+        """;
 
     protected override string SelectHeld(string table, string where, RowHold hold) => $"SELECT * FROM {table} WHERE {where}";
 

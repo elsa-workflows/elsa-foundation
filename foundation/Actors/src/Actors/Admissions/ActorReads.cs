@@ -10,7 +10,8 @@ namespace Elsa.Actors.Admissions;
 /// <summary>Applies tenant, selection and paging rules to committed actor data.</summary>
 [System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class ActorReads
-    : IActorReads, IActorSequencedJournalReads, IActorParkInboxReads, IActorCommittedStateReads, IActorCommittedRetirementReads
+    : IActorReads, IActorSequencedJournalReads, IActorParkInboxReads, IActorCommittedStateReads, IActorCommittedRetirementReads,
+      IActorLabelCounts
 {
     private const int MaxParkInboxCursorBytes = 1024;
     private readonly int _pageSize;
@@ -132,6 +133,13 @@ public sealed class ActorReads
             ListedAt = row.SortAt
         }).ToArray();
         return new(items, page.Items.Count > _pageSize ? items[^1].Continuation : null, page.AsOf);
+    }
+
+    public async ValueTask<ActorLabelCounts> CountByLabelAsync(BoundScope scope, string type, string label, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        var read = await _store.CountByLabelAsync(scope.Tenant, type, label, cancellationToken);
+        return new(read.Counts, read.Unlabelled.Select(row => View(scope, row, read.AsOf)).ToArray());
     }
 
     private ActorView View(BoundScope scope, RootListItem row, long asOf)

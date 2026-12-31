@@ -281,16 +281,25 @@ internal static partial class NativeExecutableMapper
     }
 
     /// <summary>
-    /// The incident strategy the publication pinned (#6727): the two built-ins run; any other is refused at publication,
+    /// The incident strategy the publication pinned (#6727): the three built-ins run; any other is refused at publication,
     /// located on the root, since this host has no way to run it.
     /// </summary>
     private static Native.IncidentStrategy IncidentStrategyOf(WorkflowExecutable executable, string root) => executable.IncidentStrategy switch
     {
         var strategy when strategy.Equals(IncidentStrategyBuiltIns.FaultReference) => Native.IncidentStrategy.Fault,
         var strategy when strategy.Equals(IncidentStrategyBuiltIns.ContinueWithIncidentsReference) => Native.IncidentStrategy.ContinueWithIncidents,
+        var strategy when strategy.Equals(IncidentStrategyBuiltIns.WaitForRetryReference) => Native.IncidentStrategy.WaitForRetry,
         var strategy => throw NativeMappingRefusedException.Activity(root,
-            $"Incident strategy '{strategy.Alias}' version {strategy.Version} does not run on this host, which runs Fault and ContinueWithIncidents (version 1). Choose one of them."),
+            $"Incident strategy '{strategy.Alias}' version {strategy.Version} does not run on this host, which runs Fault, ContinueWithIncidents and WaitForRetry (version 1). Choose one of them."),
     };
+
+    /// <summary>Refuses to hold a faulted activity for a retry in a run that is not saved.</summary>
+    internal static NativeMappingRefusedException? FindUnsupportedIncidentStrategy(WorkflowExecutable executable, PersistenceMode mode) =>
+        mode == PersistenceMode.Ephemeral && executable.IncidentStrategy.Equals(IncidentStrategyBuiltIns.WaitForRetryReference)
+            ? NativeMappingRefusedException.PersistenceMode(executable.RootActivity.ExecutableNodeId,
+                "Incident strategy 'Wait for retry' needs a saved run, which an Ephemeral workflow does not have. Set the workflow's persistence mode to Balanced or Durable, or choose another incident strategy.",
+                DisplayNameOf(executable, executable.RootActivity.ExecutableNodeId))
+            : null;
 
     /// <summary>The node metadata a display name is carried under, where the compiled node has one.</summary>
     private const string DisplayNameMetadataKey = "displayName";

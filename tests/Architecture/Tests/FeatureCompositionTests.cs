@@ -96,7 +96,7 @@ public sealed class FeatureCompositionTests
 
         var (compositions, withoutHttp, inProcess, embedded) = Compositions(features);
         await using var host = await CompositionHost.StartAsync(compositions);
-        // Each engine host owns its default shell and requires a host restart to change that selection.
+        // The engine takes only a host's default shell, so each alternative needs its own host.
         await using var withoutHttpHost = await CompositionHost.StartAsync([withoutHttp]);
         await using var inProcessHost = await CompositionHost.StartAsync([inProcess]);
         await using var embeddedHost = await CompositionHost.StartAsync([embedded]);

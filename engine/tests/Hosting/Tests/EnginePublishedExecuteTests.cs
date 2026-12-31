@@ -1205,6 +1205,8 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 var replyFirst = HeldExecutable("held-reply-first", HeldResponse(),
                     Node("wait", Types.Delay, [Literal("Duration", "00:00:01", "TimeSpan")]),
                     Node("script", Types.RunJavaScript, [Literal("Script", BlockingScript.AfterReplySource, "String")]));
+                var waitsForRetry = WithIncidentStrategy(HeldExecutable("held-waits-for-retry", HeldResponse()), IncidentStrategyBuiltIns.WaitForRetryReference);
+                await materials.SaveAsync(waitsForRetry, token);
                 await materials.SaveAsync(immediate, token);
                 await materials.SaveAsync(blocked, token);
                 await materials.SaveAsync(replyFirst, token);
@@ -1214,6 +1216,8 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 var production = app.Services.GetRequiredService<EngineRuns>();
                 var scopeStore = services.GetRequiredService<IWorkflowTestScopeStore>();
                 var durableBefore = await DurableRowCountAsync();
+                var unsaved = await DispatchAsync((await PrepareAsync(waitsForRetry)).Request, TimeSpan.FromSeconds(5));
+                Assert.Contains("'Wait for retry' needs a saved run", unsaved.CommandDispatch.Reason, StringComparison.Ordinal);
                 var prepared = await PrepareAsync(immediate);
                 var lostAcknowledgments = 0;
                 scopeAdmission.BeganHeld = async (scope, attempt, cancellation) =>

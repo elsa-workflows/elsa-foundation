@@ -248,10 +248,12 @@ with no outcome, so no connection from it is followed; its composite is told thr
 starts no further pass and ends with no outcome in turn, a ParallelForEach gives the remaining items their pass first and
 then ends the same way, a Parallel counts the branch as faulted
 rather than toward its threshold, a reusable workflow whose body faults selects no outcome, and the run ends Finished
-with its incidents. The journal records the incident with its code and
+with its incidents. Under `WaitForRetry/1` the faulted activity is
+held with the inputs it had until an operator retries it, as [Runtime faults](../runtime-fault-behavior.md) explains, and
+a fault that can't be held ends the run as under `Fault/1`. The journal records the incident with its code and
 message, and a run read shows it on the activity. Any other strategy, a custom one or another version, is refused at
-publication on the root: "Incident strategy '{alias}' version {version} does not run on this host, which runs Fault
-and ContinueWithIncidents (version 1). Choose one of them." Strategy resolution batches (FR-023 to FR-027), custom
+publication on the root: "Incident strategy '{alias}' version {version} does not run on this host, which runs Fault,
+ContinueWithIncidents and WaitForRetry (version 1). Choose one of them." Strategy resolution batches (FR-023 to FR-027), custom
 strategies and actions, and incident resolution are not run on an engine host.
 
 **Step warnings (#6795).** A step records a warning on its execution through `ActivityContext.Warn`, a host expression

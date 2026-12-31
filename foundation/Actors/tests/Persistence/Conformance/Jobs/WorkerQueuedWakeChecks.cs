@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Elsa.Actors.Metrics;
 using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Persistence.Conformance.Jobs;
@@ -15,6 +16,7 @@ public static partial class WorkerStagedWakeChecks
         await VerifySweepsWithoutDatabaseAsync(128);
         await VerifySweepsWithoutDatabaseAsync(128, onlyBrokenPartition: 3);
         await VerifyQueueWatchAsync();
+        await VerifyJobWithoutCodeAsync();
         await VerifyOriginRefillAsync();
         await VerifySlotsWithAnotherSchedulerAsync();
         await VerifyOfferedScheduleAsync(createHost);
@@ -146,6 +148,37 @@ public static partial class WorkerStagedWakeChecks
             stop.Cancel();
             store.ReleaseStartup.TrySetResult();
             store.ReleasePage.TrySetResult();
+            await loop;
+        }
+    }
+
+    /// <summary>A host leaves a job whose code it does not have to another host, and counts it.</summary>
+    private static async Task VerifyJobWithoutCodeAsync()
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var store = new SaturatedStore();
+        store.Admit(1, "unknown");
+        store.ReleaseStartup.TrySetResult();
+        var adapter = new ActorAdapter(new Headers(), new Actor(), store.WorkerIssuer, key => key);
+        var errors = new ConcurrentQueue<Exception>();
+        var skipped = EngineMetrics.SkippedJobs.Count;
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pump = new JobWorkers([Tenant], stateForActorType: null, (_, _) =>
+        {
+            asked.TrySetResult();
+            return ValueTask.FromResult<JobRoute?>(null);
+        }, jobsPerHost: 1, jobsPerWorkflow: 2);
+        var loop = pump.RunAsync(store, adapter, store.AcceptAsync, 8, store.Owns, () => stop.IsCancellationRequested,
+            errors.Enqueue, TimeSpan.FromMinutes(1), stop.Token);
+        try
+        {
+            await asked.Task.WaitAsync(stop.Token);
+            while (EngineMetrics.SkippedJobs.Count == skipped) await Task.Delay(TimeSpan.FromMilliseconds(20), stop.Token);
+            Check(store.Grants.IsEmpty && errors.IsEmpty, "a job without code on this host stays in the queue");
+        }
+        finally
+        {
+            stop.Cancel();
             await loop;
         }
     }

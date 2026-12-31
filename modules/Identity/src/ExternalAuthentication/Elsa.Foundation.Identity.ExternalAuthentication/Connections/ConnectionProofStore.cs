@@ -7,6 +7,7 @@ using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Elsa.Foundation.Identity.ExternalAuthentication.Connections;
@@ -22,7 +23,7 @@ internal sealed record ConnectionProof(string RecordId, string MaterialRevision,
 
 /// <summary>Private, protected successful-login observations; deliberately separate from authentication material.</summary>
 internal sealed class ConnectionProofStore(IServiceScopeFactory scopes, IDataProtectionProvider protection,
-    IOptions<ExternalAuthenticationOptions> options)
+    IOptions<ExternalAuthenticationOptions> options, ILogger<ConnectionProofStore> logger)
 {
     // This protected owner metadata retains its established CLR member names. Carried JSON
     // still uses the shared baseline; no tolerant reader or workflow conversion policy is added.
@@ -58,8 +59,9 @@ internal sealed class ConnectionProofStore(IServiceScopeFactory scopes, IDataPro
         if (store is null) return; // Normal sign-in also works without database management/persistence.
         for (var attempt = 0; attempt < 3; attempt++)
         {
+            var unreadable = false;
             var current = await store.FindGlobalWithRevisionAsync(Provider(key), token);
-            var previous = current is null ? [] : Read(current.Record, key);
+            var previous = current is null ? [] : ReadReplaceable(current.Record, key, out unreadable);
             var merged = previous.Where(item => item.ObservedAt >= oldest &&
                 !(item.RecordId == proof.RecordId && item.UserId == proof.UserId && item.Issuer == proof.Issuer && item.Subject == proof.Subject))
                 .Append(proof).OrderByDescending(item => item.ObservedAt).ThenBy(item => item.UserId, StringComparer.Ordinal)
@@ -69,9 +71,20 @@ internal sealed class ConnectionProofStore(IServiceScopeFactory scopes, IDataPro
             var record = new ProviderConfigurationRecord(Provider(key), null, Kind, true, false, ProviderCapabilities.FoundationReference,
                 new Dictionary<string, string> { [Setting] = payload });
             var saved = await store.SaveWithRevisionAsync(record, current?.Revision, token);
-            if (saved.Status == IamRevisionSaveStatus.Saved) return;
+            if (saved.Status != IamRevisionSaveStatus.Saved) continue;
+            if (unreadable)
+                logger.LogWarning("The recovery observations of connection {Connection} were replaced, because the Data Protection keys of this host cannot decrypt them.", key);
+            return;
         }
         throw new InvalidOperationException("Recovery observation changed concurrently.");
+    }
+
+    // Observations whose key is lost can't be checked anymore, so a new one takes their place.
+    private IReadOnlyList<ConnectionProof> ReadReplaceable(ProviderConfigurationRecord record, string key, out bool unreadable)
+    {
+        unreadable = false;
+        try { return Read(record, key); }
+        catch (InvalidOperationException exception) when (exception.InnerException is CryptographicException) { unreadable = true; return []; }
     }
 
     private IReadOnlyList<ConnectionProof> Read(ProviderConfigurationRecord record, string key)
@@ -88,7 +101,7 @@ internal sealed class ConnectionProofStore(IServiceScopeFactory scopes, IDataPro
             return envelope.Proofs;
         }
         catch (Exception exception) when (exception is JsonException or CryptographicException)
-        { throw new InvalidOperationException("Recovery observations cannot be read."); }
+        { throw new InvalidOperationException("Recovery observations cannot be read.", exception); }
     }
 
     private IDataProtector Protector(string key) => protection.CreateProtector("Elsa.ExternalAuthentication.Recovery.v1", options.Value.TenantId, key);

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Elsa.Actors.Metrics;
 
 namespace Elsa.Actors.Durable;
 
@@ -30,10 +31,14 @@ internal sealed class JobQueueWatch(IReadOnlyList<string> tenants, IReadOnlyList
     {
         internal bool IsFull { get; set; }
         internal bool IsStuck { get; set; }
+        internal int Stranded { get; set; }
         internal long? CountedAt { get; set; }
         /// <summary>When the watch first saw that jobs wait and none runs, or null when that is not so.</summary>
         internal long? StandsStillSince { get; set; }
     }
+
+    /// <summary>For each pool that the host is not in, how many jobs wait while it stands still.</summary>
+    internal IEnumerable<(string Name, int Jobs)> Stranded => _pools.Where(pool => pool.IsOther).Select(pool => (pool.Name, pool.Stranded));
 
     /// <summary>The pickup of a queue found all work it can start, and waits for more.</summary>
     internal void Idle(JobQueue queue) => _busySince[queue] = null;
@@ -42,6 +47,7 @@ internal sealed class JobQueueWatch(IReadOnlyList<string> tenants, IReadOnlyList
     internal async Task RunAsync(IWorkerJobStore store, Action<Exception> reportError, TimeSpan poll, CancellationToken stop)
     {
         using var timer = new PeriodicTimer(poll);
+        EngineMetrics.StrandedJobs.Add(this);
         try
         {
             while (await timer.WaitForNextTickAsync(stop))
@@ -49,6 +55,7 @@ internal sealed class JobQueueWatch(IReadOnlyList<string> tenants, IReadOnlyList
                 catch (Exception error) when (!stop.IsCancellationRequested) { reportError(error); }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        finally { EngineMetrics.StrandedJobs.Remove(this); }
     }
 
     internal async Task LookAsync(Func<JobQueue, int, int?, CancellationToken, Task<WorkerJobCount>> count, CancellationToken stop)
@@ -71,6 +78,7 @@ internal sealed class JobQueueWatch(IReadOnlyList<string> tenants, IReadOnlyList
             var isFull = waiting >= (pool.IsFull ? limit / 2 : limit);
             pool.StandsStillSince = pool.IsOther && waiting > 0 && running == 0 ? pool.StandsStillSince ?? clock.GetTimestamp() : null;
             var isStuck = HasPassed(StuckFor, pool.StandsStillSince);
+            pool.Stranded = isStuck ? waiting : 0;
             if (isFull == pool.IsFull && isStuck == pool.IsStuck) continue;
             (pool.IsFull, pool.IsStuck) = (isFull, isStuck);
             changed(new(pool.Name, isFull, isStuck, waiting, running));

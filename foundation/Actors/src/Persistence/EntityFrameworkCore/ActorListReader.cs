@@ -22,6 +22,22 @@ internal sealed class ActorListReader(StoreSnapshot snapshot, string tenant, Fun
     internal async Task<RootListPage> ReadPageAsync(ActorQuery query, ActorListBookmark after, int limit, CancellationToken token) =>
         new(await ToItemsAsync(Sort(After(Filter(query, after), query.Order, after), query.Order).Take(limit), token), snapshot.Now);
 
+    internal async Task<RootLabelCounts> CountByLabelAsync(string type, string label, CancellationToken token)
+    {
+        var listed = snapshot.Dialect.ListedLabels(snapshot.Engine, tenant, type, label);
+        var counts = await listed.GroupBy(run => run.Label).Select(runs => new { Label = runs.Key, Count = runs.Count() }).ToListAsync(token);
+
+        // Most tenants have no actor without the label, so only a count of them pays for a second read.
+        List<RootListItem> unlabelled = [];
+        if (counts.Any(group => group.Label is null))
+        {
+            var references = listed.Where(run => run.Label == null).Select(run => run.Reference);
+            unlabelled = await ToItemsAsync(Listed.Where(run => references.Contains(run.Reference)), token);
+        }
+        return new(counts.Where(group => group.Label is not null).ToDictionary(group => snapshot.Dialect.ReadLabel(group.Label!), group => group.Count, StringComparer.Ordinal),
+            unlabelled, snapshot.Now);
+    }
+
     private IQueryable<ActorListItemEntity> Filter(ActorQuery query, ActorListBookmark after)
     {
         // A page that goes on from a bookmark starts there. With a second bound on the same side, SQLite could start from that one instead.

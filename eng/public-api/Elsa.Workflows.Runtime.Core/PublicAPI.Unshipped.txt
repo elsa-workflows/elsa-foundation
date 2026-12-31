@@ -5440,6 +5440,8 @@ static readonly Elsa.Workflows.Runtime.Core.Models.IncidentStrategyBuiltIns.Cont
 static readonly Elsa.Workflows.Runtime.Core.Models.IncidentStrategyBuiltIns.ContinueWithIncidentsReference -> Elsa.Primitives.Models.IncidentStrategyReference!
 static readonly Elsa.Workflows.Runtime.Core.Models.IncidentStrategyBuiltIns.Fault -> Elsa.Workflows.Runtime.Core.Models.IncidentStrategyDescriptor!
 static readonly Elsa.Workflows.Runtime.Core.Models.IncidentStrategyBuiltIns.FaultReference -> Elsa.Primitives.Models.IncidentStrategyReference!
+static readonly Elsa.Workflows.Runtime.Core.Models.IncidentStrategyBuiltIns.WaitForRetry -> Elsa.Workflows.Runtime.Core.Models.IncidentStrategyDescriptor!
+static readonly Elsa.Workflows.Runtime.Core.Models.IncidentStrategyBuiltIns.WaitForRetryReference -> Elsa.Primitives.Models.IncidentStrategyReference!
 static readonly Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.Default -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions!
 virtual Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStoreDecorator.CancelDeletionAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableDeletionGuard! guard, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 virtual Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStoreDecorator.DeleteAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableDeletionGuard! guard, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>

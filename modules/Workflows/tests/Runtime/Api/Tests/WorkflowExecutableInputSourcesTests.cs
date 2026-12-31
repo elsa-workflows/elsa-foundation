@@ -53,7 +53,9 @@ public sealed class WorkflowExecutableInputSourcesTests
 
     private sealed class NoRetention : IWorkflowExecutableRetentionReader
     {
-        public ValueTask<WorkflowExecutableRetention> ReadAsync(WorkflowExecutableRetentionQuery query, CancellationToken cancellationToken) =>
-            ValueTask.FromResult(new WorkflowExecutableRetention());
+        public ValueTask<IReadOnlyDictionary<string, int>> CountRunsAsync(CancellationToken cancellationToken) =>
+            ValueTask.FromResult<IReadOnlyDictionary<string, int>>(new Dictionary<string, int>());
+
+        public ValueTask<bool> IsPinnedAsync(WorkflowExecutableSourceReference source, CancellationToken cancellationToken) => ValueTask.FromResult(false);
     }
 }

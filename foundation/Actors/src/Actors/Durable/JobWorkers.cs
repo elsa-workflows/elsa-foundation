@@ -39,8 +39,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
     private SemaphoreSlim PickupSlots => _offerSlots ?? _slots;
     private readonly string _worker = $"{LocalWorkerPrefix}{Guid.NewGuid():N}";
     private readonly string _carrierWorker = $"{CarrierWorkerPrefix}{Guid.NewGuid():N}";
-    // A one-minute job must leave time for another worker to take over after early loss.
-    // Healthy attempts renew independently and remain bounded by the original deadline.
+    // A lost job soon goes to another worker. A healthy attempt renews its lease for as long as it runs.
     private readonly TimeSpan _workerLease = ValidateLease(workerLease ?? TimeSpan.FromSeconds(15));
 
     // How long an offered job may wait in the other scheduler before it is offered again.
@@ -294,8 +293,12 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
             SemaphoreSlim? running = null;
             try
             {
-                if (await store.ReadQueuedWorkerDispatchAsync(queued, stateForActorType, closing.Token) is not { } dispatch ||
-                    await FindAsync(dispatch, closing.Token) is not { } handler) return;
+                if (await store.ReadQueuedWorkerDispatchAsync(queued, stateForActorType, closing.Token) is not { } dispatch) return;
+                if (await FindAsync(dispatch, closing.Token) is not { } handler)
+                {
+                    EngineMetrics.SkippedJobs.Add();
+                    return;
+                }
                 var offers = offer is not null && handler.Name is not null;
                 if (_offerSlots is not null && !offers)
                 {

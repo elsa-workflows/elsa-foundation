@@ -34,6 +34,8 @@ public static class ActorOwners
         var pressure = settings.Pressure;
         var requestEdge = settings.RequestEdge;
         var partitions = settings.Partitions;
+        var groups = PartitionGroups.RoomBehind(partitions);
+        var scopes = PartitionGroups.Total(partitions, groups);
         if (settings.ProtectsRootStarts) ArgumentNullException.ThrowIfNull(ownerWake);
         var jobWorkers = settings.Jobs?.Workers;
         if (jobWorkers is not null) workerResults ??= new();
@@ -70,9 +72,9 @@ public static class ActorOwners
         // Starts, events and commands are committed by the edge of whichever node receives them, and an owner's commit can
         // write to another owner's inbox. The node that commits tells the owner of the partition, on this node or another.
         IWakeSignal? wake = !settings.ProtectsRootStarts ? null : relay as NodeSignals
-            ?? (IWakeSignal)new PostgresWakeSignal(create, partitions, RecordLoopError);
+            ?? (IWakeSignal)new PostgresWakeSignal(create, scopes, RecordLoopError);
         var runtime = new RuntimeNode(node, watched, partitions, settings.Loops, wake: wake, beside: RunBesideAsync,
-            beforeRelease: host.DrainEnteredTurnsAsync, onFault: settings.OnFault)
+            beforeRelease: host.DrainEnteredTurnsAsync, onFault: settings.OnFault, groups: groups)
         {
             InitialLocalOwners = inlineStarts?.CommitOwners ?? 1,
             AfterReleaseAsync = relay is null ? null : relay.FlushAsync
@@ -138,7 +140,7 @@ public static class ActorOwners
         async Task RunJobWorkersAsync(JobWorkers workers, CancellationToken stop)
         {
             await workersReady!.Task.WaitAsync(stop);
-            await workers.RunAsync(store.WorkerJobs, adapter, workerResults!.AcceptStagedAsync, partitions,
+            await workers.RunAsync(store.WorkerJobs, adapter, workerResults!.AcceptStagedAsync, scopes,
                 scope => reporter!.Runtime.Activation(scope) is not null, () => reporter!.IsStopping,
                 RecordLoopError, settings.Loops.PollInterval, stop);
         }

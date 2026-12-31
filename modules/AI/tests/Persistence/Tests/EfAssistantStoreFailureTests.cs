@@ -1,11 +1,11 @@
 using System.Text.Json;
-using Elsa.Secrets.Encryption;
 using Elsa.AI.Core.Contributions;
 using Elsa.AI.Core.Proposals;
 using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Storage;
 using Elsa.AI.Persistence.EntityFrameworkCore.Services;
 using Elsa.AI.Tests;
+using Elsa.Secrets.Core.Encryption;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -57,7 +57,7 @@ public sealed class EfAssistantStoreFailureTests
     {
         using var database = new AssistantSqliteDatabase();
         await SeedAsync(database.RecordStore(new RestartTestClock()));
-        var foreignKeys = new AssistantRecordCodec(new Elsa.Secrets.Encryption.DefaultSecretValueProtector(new TestKeyRing()));
+        var foreignKeys = new AssistantRecordCodec(new DefaultSecretValueProtector(new TestKeyRing()));
 
         var failure = await Assert.ThrowsAsync<AssistantSessionUnavailableException>(() =>
             database.RecordStore(new RestartTestClock(), foreignKeys).LoadAsync("session-1"));

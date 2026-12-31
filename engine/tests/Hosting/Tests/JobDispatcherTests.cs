@@ -88,6 +88,30 @@ public sealed class JobDispatcherTests
         Assert.Single(run.ServiceCalls.Select(call => call.EffectKey).Distinct());
     }
 
+    [Theory]
+    [InlineData(CallService.Type)]
+    [InlineData(RequestServiceCall.Type)]
+    public async Task A_job_that_loses_too_many_attempts_fails_without_running_again(string activity)
+    {
+        var scheduler = new Scheduler();
+        await using var run = await ServiceCallRun.StartAsync((_, _) => HttpStatusCode.OK, activity: activity, dispatcher: scheduler, holdCalls: true,
+            lostJobAttempts: 2);
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            using var stop = new CancellationTokenSource();
+            var running = run.Runner.RunAsync((await scheduler.NextAsync()).Reference, stop.Token);
+            await run.Receiver.WaitForAsync(calls => calls.Length == attempt);
+            await stop.CancelAsync();
+            await running;
+        }
+        run.Receiver.ReleaseAll();
+
+        await run.Runner.RunAsync((await scheduler.NextAsync()).Reference, CancellationToken.None);
+
+        Assert.Equal((ActorStatus.Faulted, "job.lost"), await run.WaitForEndAsync());
+        Assert.Equal(2, run.ServiceCalls.Length);
+    }
+
     [Fact]
     public async Task A_job_that_the_scheduler_refuses_is_offered_again()
     {
@@ -232,6 +256,48 @@ public sealed class JobDispatcherTests
             await database.DisposeAsync();
             deadline.Dispose();
         }
+    }
+
+    [Fact]
+    public async Task The_time_limit_of_a_job_leaves_out_its_wait_for_a_host()
+    {
+        var timeLimit = TimeSpan.FromSeconds(3);
+        var scheduler = new Scheduler();
+        await using var run = await ServiceCallRun.StartAsync((_, _) => HttpStatusCode.OK, activity: RequestServiceCall.Type, dispatcher: scheduler,
+            timeLimit: timeLimit);
+        var delivery = await scheduler.NextAsync();
+
+        await Task.Delay(timeLimit + TimeSpan.FromMilliseconds(500));
+        await run.Runner.RunAsync(delivery.Reference, CancellationToken.None);
+        await run.Runner.RunAsync((await scheduler.NextAsync()).Reference, CancellationToken.None);
+
+        Assert.Equal(ActorStatus.Finished, (await run.WaitForEndAsync()).Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_attempt_ends_at_the_time_limit_of_its_job(bool detached)
+    {
+        var scheduler = new Scheduler();
+        await using var run = await ServiceCallRun.StartAsync((_, _) => HttpStatusCode.OK, activity: RequestServiceCall.Type, detached: detached,
+            dispatcher: scheduler, holdCalls: true, timeLimit: TimeSpan.FromMilliseconds(500));
+        var delivery = await scheduler.NextAsync();
+        while (delivery.JobName != "fixture.service-call") delivery = await scheduler.NextAsync();
+
+        await run.Runner.RunAsync(delivery.Reference, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Single(run.ServiceCalls);
+        if (!detached) Assert.Equal((ActorStatus.Faulted, "hosted.work-timeout"), await run.WaitForEndAsync());
+    }
+
+    [Fact]
+    public async Task A_second_wait_limits_how_long_an_activity_waits_for_its_job()
+    {
+        await using var run = await ServiceCallRun.StartAsync((_, _) => HttpStatusCode.OK, activity: RequestServiceCall.Type, dispatcher: new Scheduler(),
+            totalLimit: TimeSpan.FromMilliseconds(500));
+
+        Assert.Equal((ActorStatus.Faulted, "service.too-late"), await run.WaitForEndAsync());
     }
 
     private sealed class HangingScheduler(ManualResetEventSlim hang) : IJobDispatcher

@@ -1,4 +1,5 @@
 using CShells.Features;
+using Elsa.Secrets.Core;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -46,7 +47,7 @@ public class SecretsFeature : IShellFeature
 
         // Only settings that are set are applied, so a host that configures SecretsOptions itself keeps its keys when
         // the shell configures none. A key id declared by both is refused by the key ring as a duplicate.
-        services.Configure<SecretsOptions>(options =>
+        services.PostConfigure<SecretsOptions>(options =>
         {
             if (!string.IsNullOrWhiteSpace(EncryptionKey))
                 options.EncryptionKey = EncryptionKey;

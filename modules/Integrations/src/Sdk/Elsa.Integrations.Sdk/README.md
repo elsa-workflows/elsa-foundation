@@ -17,6 +17,30 @@ One NuGet package per connector contains activity classes and one extension meth
 9. **Loading.** Activities only. This package registers no `IShellFeature`, hosted service, or EF context. Packages are intended to be collectible; collectible loading is unproven (ADR 0068).
 10. **No shims.** Elsa 4 only. No Elsa 3 compatibility layer.
 
+## When it is unclear whether a message was sent
+
+Mail, Teams and Slack recognise no key, so nothing can tell whether a message went out when the host dies during the send or the
+answer is lost. The send activities have an **If uncertain** input for that:
+
+| Choice | After a crash | After a lost answer |
+|---|---|---|
+| **Send again** (default) | Sends the message once more, so it can arrive twice | Faults with the error. Microsoft Graph's 503 is tried again first, up to three times in all |
+| **Fail** | Sends nothing and faults with `DeliveryUnknown` | Faults with `DeliveryUnknown` |
+| **Continue as unknown** | Sends nothing and takes the `Unknown` outcome | Takes the `Unknown` outcome |
+
+- Connect `Unknown`, for example to a user task. An outcome without a connection ends its path without an error. Use **Fail** in a
+  sequence, which follows no outcomes.
+- A lost answer is a connection that breaks after it opened, a send that takes more than two minutes with its waits for a rate limit, a 5xx, or an answer that can't be read.
+  A 4xx, or a 503 with `Retry-After`, is an ordinary fault, because the service refused the message.
+- On `Unknown` the activity has no result, so its outputs and the variables they are saved to become null.
+- An uncertain message may never have been sent: the host can die just before the send.
+- An operator who retries the activity sends the message again.
+
+An activity of your own gets the same choice from `DeliverAsync`. Mark it `[Background]`, because an inline activity isn't told that
+an earlier attempt was lost, declare both `DeliveryOutcomes`, and declare no required output. Limit the wait with the `timeout` of
+`DeliverAsync`: a time limit on `[Background]` ends the activity without asking what the author chose. A client
+that repeats requests by itself checks `DeliveryTracker.MayRepeat` first.
+
 ## Usage
 
 ```csharp

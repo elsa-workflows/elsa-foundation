@@ -9,7 +9,8 @@ This page used to hold the whole reference. It is now split into the pages below
 ## Profile settings and shell overlays
 
 A profile image can supply its settings in `/app/appsettings.json` and `/app/appsettings.<environment>.json`.
-Foundation then loads `/app/shells.json` and the environment-specific shell overlay. Environment variables
+Foundation then loads `/app/shells.json`, the environment-specific shell overlay and the optional
+`/app/settings/shells.json`, which a deployment can [mount and change later](host-feeds/updating-packages.md#reload-when-the-settings-change). Environment variables
 and command-line arguments take precedence.
 
 For a browser-based Studio, set `Cors:AllowedOrigins` to the Studio origins. For shell-provided sign-in, see

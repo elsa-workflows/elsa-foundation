@@ -128,7 +128,7 @@ never portable.
 
 `GET /_admin/composition/default-shell/observation` reports the active shell generation; `POST …/reload` reloads it.
 Both need the management API key header. A reload answers `ready`, `reload-failed` or `reload-uncertain`.
-A shell with the workflow engine always answers `reload-failed`: it
+A shell with the workflow engine on SQLite answers `reload-failed`: it
 [needs a restart](../../../../docs/host-feeds/updating-packages.md#what-needs-a-restart).
 `candidateMatch` is always `unverified`: neither call proves that your candidate files are what runs. If the POST
 response is lost, do not retry blindly; read the observation. A changed `processInstanceId` means a new process, which
@@ -242,8 +242,8 @@ exactly as it is; the run says so in one line on stderr and proceeds normally. `
 `--packages` is a usage error (exit 2): a `--packages` root is an already-assembled set, with nothing to
 populate it from.
 
-**What it reads.** The host's own `appsettings.json`, `appsettings.<environment>.json`, `shells.json` and
-`shells.<environment>.json` (`--environment`, default `Production`), layered in that order through the same JSON
+**What it reads.** The host's own `appsettings.json`, `appsettings.<environment>.json`, `shells.json`,
+`shells.<environment>.json` and `settings/shells.json` (`--environment`, default `Production`), layered in that order through the same JSON
 configuration providers the host uses at startup. In a host image with baked packages (a `profile` folder with a
 `profile-desired.json`) `profile/shells.json` takes the place of `shells.json`, and the baked packages and their lock
 replace every configured feed, exactly as when that image starts. Nothing else is layered:
@@ -322,7 +322,7 @@ file records them — and then proceeds exactly as if the state file had been th
 ## Provider agreement
 
 `--provider` is authoritative (D4). Whenever the host's shell configuration is found beside its output —
-`shells.json` (or that of a baked `profile`) plus the `shells.<environment>.json` overlay when that file exists — the tool compares it
+`shells.json` (or that of a baked `profile`) plus `shells.<environment>.json` and `settings/shells.json` when those files exist — the tool compares it
 against `--provider` and exits 3 on any disagreement, under **any** selector and not only `--from-host`.
 
 The comparison is **per feature, not per module**. `Workflows.Runtime` alone is backed by several shell

@@ -2,34 +2,106 @@
 
 **Part of:** [Elsa.Foundation.Host package feeds](../foundation-host-feeds.md).
 
-When a new or updated package arrives on a feed, the host **reconciles** (downloads and loads the desired package set) and then **reloads** its shells so they use it. A shell with the workflow engine refuses that reload and needs a [host restart](#what-needs-a-restart). This page explains when that happens on each host, what the reload endpoint answers when a shell refuses, and how to trigger a reconcile on demand.
+When a new or updated package arrives on a feed, the host **reconciles** (downloads and loads the desired package set) and then **reloads** its shells so they use it. A shell with the workflow engine on SQLite refuses that reload and needs a [host restart](#what-needs-a-restart). This page explains when that happens on each host, what the reload endpoint answers when a shell refuses, and how to trigger a reconcile on demand.
 
 | | `Elsa.Foundation.Host` | `Elsa.Workbench` |
 |---|---|---|
-| Reloads shells without the engine after a package change | Yes, by default (`Elsa:Shells:ReloadOnPackageChange` defaults to `true`) | No, by default (its `appsettings.json` sets it to `false`); reload by hand |
+| Reloads shells after a package change | Yes, by default (`Elsa:Shells:ReloadOnPackageChange` defaults to `true`) | No, by default (its `appsettings.json` sets it to `false`); reload by hand |
 
 ## What needs a restart
 
-The workflow engine runs in the default shell of both hosts and of the images built from the profiles. A shell with the
-engine can't be replaced while the host runs, so these changes wait for a host restart:
+A reload builds the shell again from the settings as they are now, moves the traffic to it, and then stops the old one.
+New requests are answered all the time, and workflow runs go on. If the new shell can't start, for example because of a
+wrong setting or a file that is not valid JSON, the old one keeps serving and the reload reports the failure.
 
-| Change | On a running host with the engine |
+| Change | How it takes effect |
 |---|---|
-| A feature or feature setting, edited in `shells.json` | Nothing happens. `POST /_module-management/reload` (`Elsa.Foundation.Host`) answers `500`. |
-| The same through Studio or `POST /modularity/features/apply` | It is saved. The answer is `200` with `reloadedShellCount: 0`. |
-| A new or updated package | It is loaded and its features are listed, but no shell uses it. |
-| Workflow files of `JsonWorkflowReconciliation` | They are read again at the next start. |
+| A feature or feature setting, edited in `shells.json` | At `POST /_module-management/reload` (`Elsa.Foundation.Host`), or [by itself](#reload-when-the-settings-change) when you turn that on. |
+| The same through Studio or `POST /modularity/features/apply` | At once, on the host that answered. When `reloadedShellCount` is `0`, the change is saved but not in effect, and the host log says why. |
+| A new or updated package | [After the reconcile](#hot-reload-after-a-package-change) |
+| Workflow files of `JsonWorkflowReconciliation` | At a reload |
+| A workflow published through Studio or the API | At once, on every host |
+| An environment variable | Restart. A running process can't get new ones, and a variable wins over the file, so keep a setting that you want to change in the file. |
+| Settings outside `CShells`, such as cluster membership, Data Protection, the management key and package feeds | Restart |
+| Another database, also through `ConnectionStrings:Elsa` | Stop all hosts before you change the setting. A reload would move the shell to the new database while the services of the host itself stay on the old one, and hosts on two databases don't see each other's runs. |
 
-A workflow published through Studio or the API runs at once, without a restart. In a cluster, restart the hosts
-[one by one](clustering.md).
+**An engine on SQLite needs a restart for every change to its shell**, because a SQLite file has one owner and a reload
+runs the old and the new engine side by side for a moment. The Workbench and the SQLite preset of the images use it. There
+a reload is refused, and the old shell keeps serving.
 
-A shell without the engine takes over a change to `shells.json` at the next reload. Editing the file alone reloads nothing.
+Things to know about a reload:
+
+- It reaches one host. In a cluster, give each host the same settings and reload the hosts one by one, or let them [do that themselves](#reload-when-the-settings-change).
+- An HTTP caller that waits for the answer of a workflow can get a `503`, because the new shell takes over part of the
+  work at once. The same happens when a host joins or leaves a cluster. The run itself goes on.
+- The old shell gets 30 seconds to finish its requests. After that, the new shell or another
+  host repeats an activity that was still running. Ephemeral runs and other unfinished work in memory can be lost, as when a host
+  stops.
+- Until the old shell has finished, the host runs two. It can then use up to twice its database connections and run up
+  to twice the jobs that `JobsPerHost` allows.
+- An activity that never returns stays behind in memory with the old shell until the host restarts. If it blocks a thread,
+  the host log reports it as critical.
+- An optional settings file that is missing counts as empty. Replace a file in one step instead of deleting it first.
+- A role that is removed from the settings stays in the database, and a shell that is removed keeps serving until the host restarts.
+
+## Reload when the settings change
+
+Set `Elsa:Shells:ReloadOnSettingsChange` to `true`, and each host reloads its shells when its settings files change. It is off
+by default. Any host with `AddFoundationShellHosting` has it, also the Workbench. The host reads the setting when it starts.
+
+- Every 5 seconds the host reads its settings files itself, because a mounted volume often reports no changes. Once two
+  reads are equal, whoever writes them has finished, and the host reloads.
+- Hosts of a cluster take turns through the shell's [distributed lock](clustering.md), so the others keep serving. Hosts
+  that share no lock may reload at the same time.
+- When a file can't be read or a setting is refused, the old shell keeps serving. The host logs why, and tries the
+  shells that didn't reload again every minute and when the files change.
+- Leave it off for an engine on SQLite, which refuses every reload.
+- What you change through Studio is saved in the host's own shell file, so a setting in the mounted file wins over it.
+- An environment variable still wins over the files, and [some changes still need a restart](#what-needs-a-restart).
+
+In a container, mount a folder with a `shells.json` at `/app/settings`. `Elsa.Foundation.Host` reads
+`settings/shells.json` after its other shell files, so the mounted file only needs the settings that differ. Mount the
+folder and not the file: a single mounted file, or a Kubernetes ConfigMap with `subPath`, never changes in a running container.
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: elsa-settings
+data:
+  shells.json: |
+    { "CShells": { "Shells": { "default": { "Features": {
+        "WorkflowsRuntimeHosting": { "JobsPerHost": 32 } } } } } }
+---
+# In the pod template of the deployment
+containers:
+  - name: elsa
+    env:
+      - { name: Elsa__Shells__ReloadOnSettingsChange, value: "true" }
+    volumeMounts:
+      - { name: settings, mountPath: /app/settings, readOnly: true }
+volumes:
+  - name: settings
+    configMap: { name: elsa-settings }
+```
+
+Kubernetes brings a changed ConfigMap to each pod after up to about a minute. Keep passwords and connection strings in a
+Secret. To see on each host whether the change is in effect, send `GET /_module-management/settings` with the management key:
+
+| Field | Meaning |
+| --- | --- |
+| `version` | A short hash of what the files set. Hosts with the same files show the same one. `null` when a file can't be read. |
+| `inEffect` | Whether every active shell uses that version. |
+| `shells` | The version that each active shell uses. `null` when the files changed while it was built. |
+| `lastReload` | When the host last reloaded its shells and whether all of them succeeded, or `null`. A reload after a package change doesn't count. |
+
+The metric `elsa.host.settings.pending` reports the same for [monitoring](../monitoring.md). To decide yourself when a host
+reloads, leave the setting off and send `POST /_module-management/reload` from your own tooling.
 
 ## Hot reload after a package change
 
-This section is about shells without the workflow engine. `Elsa.Foundation.Host` picks up a newly reconciled package
-without a restart. `Elsa.Workbench` refreshes its feature catalog when a package arrives and switches at the next shell
-reload (below).
+`Elsa.Foundation.Host` picks up a newly reconciled package without a restart. `Elsa.Workbench` refreshes its feature
+catalog when a package arrives and switches at the next shell reload (below).
 Both hosts configure `CShells.Nuplane` with `AddFoundationNuplane()`, and register it with
 `WithNuplaneFeatureDiscovery()` after Nuplane's auto-loader. When a reconciliation cycle that added, updated or removed a
 package completes — not when packages land on disk, which is before their assemblies are loaded — the integration
@@ -37,8 +109,8 @@ refreshes the CShells runtime feature catalog, and reloads the active shells unl
 `Elsa:Shells:ReloadOnPackageChange` is `false`. Before any shell is active, it records catalog freshness for
 the next shell build and does not schedule an automatic reload. A cycle that changed nothing is skipped, so an edited
 shell configuration waits for an explicit reload or a restart. A change the integration could not act on (the refresh
-failed, or a shell stayed on its previous generation) is retried after every cycle until it succeeds. A shell with the
-workflow engine refuses each retry, so the host logs that error after every cycle until it is restarted. The
+failed, or a shell stayed on its previous generation) is retried after every cycle until it succeeds. A shell with an
+engine on SQLite refuses each retry, so the host logs that error after every cycle until it is restarted. The
 integration performs no compatibility check of its own: it reloads whatever the cycle applied, which is why the refusal
 above has to happen at reconciliation — a refused package is never applied, so there is nothing for the reload to pick
 up.
@@ -54,8 +126,11 @@ of `200`:
 - `500 Internal Server Error` when any failed shell was not such a refusal. Only the exception's type name is
   reported for it; its message stays in the host's log.
 
-The body is `application/problem+json` in both cases, with the standard `type`, `title`, `status` and `detail`
-(one sentence per shell) and these fields:
+When a settings file can't be read, no shell reloads and the answer is a `500` with the title `Configuration not
+readable`.
+
+The body is always `application/problem+json`, with the standard `type`, `title`, `status` and `detail`
+(one sentence per shell). Unless a settings file couldn't be read, it also has these fields:
 
 | Field | Meaning |
 | --- | --- |
@@ -133,7 +208,7 @@ integration, described in the section [Hot reload after a package change](#hot-r
 shells at the end of the cycle only when `Elsa:Shells:ReloadOnPackageChange` is on and a shell is already active. With it
 off, an active shell keeps the feature set it was built with until `POST /_module-management/reload` (or a restart). Before
 the first activation, the next shell build consumes the pending catalog freshness without an automatic reload. A shell
-with the workflow engine keeps its feature set until a [restart](#what-needs-a-restart). A shell whose reload was
+with an engine on SQLite keeps its feature set until a [restart](#what-needs-a-restart). A shell whose reload was
 refused after the cycle is not reported by this request: the host logs it, and `reload` answers it with the `409` or
 `500` documented in that same section.
 

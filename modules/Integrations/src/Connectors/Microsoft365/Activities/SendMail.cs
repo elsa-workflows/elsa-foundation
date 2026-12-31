@@ -1,12 +1,15 @@
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
+using Elsa.Integrations.Sdk.Delivery;
 using Microsoft.Graph.Models;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
 [Activity("Microsoft365.SendMail", Icon = "send")]
-[Version("2.0.0")]
+[Version("2.1.0")]
 [Background]
+[ActivityOutcome(DeliveryOutcomes.Done)]
+[ActivityOutcome(DeliveryOutcomes.Unknown)]
 [RefusesSecretBinding(nameof(Subject), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(Body), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class SendMail(
@@ -39,6 +42,9 @@ public sealed class SendMail(
     [ActivityInput(Key = nameof(UserId), DisplayName = "User id", Tier = InputTier.Optional, Description = "User id or UPN for a shared mailbox the signed-in user can access. Default /me.")]
     public string? UserId { get; set; }
 
+    [ActivityInput(Key = nameof(IfUncertain), DisplayName = "If uncertain", Tier = InputTier.Optional, Description = "What to do when a crash or a lost answer leaves it unclear whether the message was sent.", DefaultValue = nameof(UncertainDelivery.SendAgain))]
+    public UncertainDelivery IfUncertain { get; set; } = UncertainDelivery.SendAgain;
+
     protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         try
@@ -60,16 +66,16 @@ public sealed class SendMail(
                 BccRecipients = bcc.Count > 0 ? bcc : null
             };
 
-            var token = context.CancellationToken;
-            var result = await CreateClient().ExecuteGraphAsync(Connection, Microsoft365Scopes.MailSend, token, async graph =>
-            {
-                if (string.IsNullOrWhiteSpace(UserId))
-                    await graph.Me.SendMail.PostAsync(new() { Message = message, SaveToSentItems = SaveToSentItems }, cancellationToken: token);
-                else
-                    await graph.Users[UserId.Trim()].SendMail.PostAsync(new() { Message = message, SaveToSentItems = SaveToSentItems }, cancellationToken: token);
-                return ActivityUnit.Value;
-            });
-            return Complete(result);
+            var client = CreateClient();
+            return await DeliverAsync(context, IfUncertain, client.Delivery, async token => Complete(
+                await client.ExecuteGraphAsync(Connection, Microsoft365Scopes.MailSend, token, async graph =>
+                {
+                    if (string.IsNullOrWhiteSpace(UserId))
+                        await graph.Me.SendMail.PostAsync(new() { Message = message, SaveToSentItems = SaveToSentItems }, cancellationToken: token);
+                    else
+                        await graph.Users[UserId.Trim()].SendMail.PostAsync(new() { Message = message, SaveToSentItems = SaveToSentItems }, cancellationToken: token);
+                    return ActivityUnit.Value;
+                })));
         }
         catch (Microsoft365ApiException exception)
         {

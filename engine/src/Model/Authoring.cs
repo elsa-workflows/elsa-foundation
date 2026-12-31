@@ -319,7 +319,8 @@ internal sealed class Workflow
     /// ends the run at once. With one, a faulting activity records an incident. Under <see cref="IncidentStrategy.Fault"/> it
     /// stays faulted, its parent is told as without a strategy, and the run ends faulted once no scheduled work is left. Under
     /// <see cref="IncidentStrategy.ContinueWithIncidents"/> it ends with no outcome, its composite hears outcome
-    /// <c>Faulted</c>, sibling branches carry on, and the run ends Finished with its incidents (ADR 0101 decision 3).
+    /// <c>Faulted</c>, sibling branches carry on, and the run ends Finished with its incidents (ADR 0101 decision 3). Under
+    /// <see cref="IncidentStrategy.WaitForRetry"/> it is held until an operator retries it.
     /// </summary>
     public IncidentStrategy? IncidentStrategy { get; init; }
 

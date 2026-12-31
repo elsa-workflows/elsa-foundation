@@ -6,7 +6,6 @@ using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Scopes;
 using Elsa.Secrets.Core.Types;
-using Elsa.Secrets.Persistence;
 using Elsa.Secrets.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -177,7 +176,7 @@ public sealed class SecretsApiReadContractTests
 
         await using var providerRemovedHost = await SecretsCanaryHost.StartMigratedAsync(services => services.AddSingleton<ISecretRecordStore>(recordStore));
 
-        Assert.Empty(providerRemovedHost.Services.GetRequiredService<ISecretScopeRegistry>().List());
+        Assert.Empty(providerRemovedHost.Services.GetRequiredService<SecretScopeRegistry>().List());
 
         var contributedScopeStillResolves = await ResolveAsync(providerRemovedHost, "contributed-scope-secret", "connections");
         Assert.True(contributedScopeStillResolves.Succeeded);

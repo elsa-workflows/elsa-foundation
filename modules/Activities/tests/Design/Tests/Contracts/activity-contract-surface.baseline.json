@@ -3074,8 +3074,8 @@
     },
     {
       "activityTypeKey": "Microsoft365.PostTeamsChannelMessage",
-      "version": "2.0.0",
-      "contractHash": "025896E76C7EDAD5FA31A86B440C01516A039CE310198758CBF063901E6A21E6",
+      "version": "2.1.0",
+      "contractHash": "0CC81A1E6C7B514AD069DAB1EB2400A255931893C55E0558DFE242E022A0F593",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -3152,6 +3152,33 @@
           "uiSpecifications": null
         },
         {
+          "key": "IfUncertain",
+          "name": "IfUncertain",
+          "type": "Elsa.Integrations.Sdk.Delivery.UncertainDelivery",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": "SendAgain",
+          "defaultSyntax": null,
+          "uiSpecifications": {
+            "options": [
+              {
+                "label": "Send Again",
+                "value": "SendAgain"
+              },
+              {
+                "label": "Fail",
+                "value": "Fail"
+              },
+              {
+                "label": "Continue As Unknown",
+                "value": "ContinueAsUnknown"
+              }
+            ]
+          }
+        },
+        {
           "key": "TeamId",
           "name": "TeamId",
           "type": "String",
@@ -3185,16 +3212,19 @@
         }
       ],
       "outcomes": {
-        "declared": false,
-        "ports": [],
+        "declared": true,
+        "ports": [
+          "Done",
+          "Unknown"
+        ],
         "dynamic": null
       },
       "structure": null
     },
     {
       "activityTypeKey": "Microsoft365.SendMail",
-      "version": "2.0.0",
-      "contractHash": "9B993DE0000509DCD88D4CAC0F4877939AAFA5684659C9F7601416CBCE9B403C",
+      "version": "2.1.0",
+      "contractHash": "34B8B2EAB8F21F495D92475F6E2DEEDD389713330655423FF629EED6EBFA63B2",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -3271,6 +3301,33 @@
           "uiSpecifications": null
         },
         {
+          "key": "IfUncertain",
+          "name": "IfUncertain",
+          "type": "Elsa.Integrations.Sdk.Delivery.UncertainDelivery",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": "SendAgain",
+          "defaultSyntax": null,
+          "uiSpecifications": {
+            "options": [
+              {
+                "label": "Send Again",
+                "value": "SendAgain"
+              },
+              {
+                "label": "Fail",
+                "value": "Fail"
+              },
+              {
+                "label": "Continue As Unknown",
+                "value": "ContinueAsUnknown"
+              }
+            ]
+          }
+        },
+        {
           "key": "SaveToSentItems",
           "name": "SaveToSentItems",
           "type": "Boolean",
@@ -3321,8 +3378,11 @@
       ],
       "outputs": [],
       "outcomes": {
-        "declared": false,
-        "ports": [],
+        "declared": true,
+        "ports": [
+          "Done",
+          "Unknown"
+        ],
         "dynamic": null
       },
       "structure": null
@@ -3754,8 +3814,8 @@
     },
     {
       "activityTypeKey": "Slack.ReplyInThread",
-      "version": "2.0.0",
-      "contractHash": "0C029B72B992FFC1A8D44225158C4BC342A4E0D6D45B69C90A89244B24598AA3",
+      "version": "2.1.0",
+      "contractHash": "1EC65B68E10F1675C48C1808AB06A6D9FC249614879698954969579303520F26",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [
@@ -3794,6 +3854,33 @@
           "defaultValue": null,
           "defaultSyntax": "Connection",
           "uiSpecifications": null
+        },
+        {
+          "key": "IfUncertain",
+          "name": "IfUncertain",
+          "type": "Elsa.Integrations.Sdk.Delivery.UncertainDelivery",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": "SendAgain",
+          "defaultSyntax": null,
+          "uiSpecifications": {
+            "options": [
+              {
+                "label": "Send Again",
+                "value": "SendAgain"
+              },
+              {
+                "label": "Fail",
+                "value": "Fail"
+              },
+              {
+                "label": "Continue As Unknown",
+                "value": "ContinueAsUnknown"
+              }
+            ]
+          }
         },
         {
           "key": "ReplyBroadcast",
@@ -3853,16 +3940,19 @@
         }
       ],
       "outcomes": {
-        "declared": false,
-        "ports": [],
+        "declared": true,
+        "ports": [
+          "Done",
+          "Unknown"
+        ],
         "dynamic": null
       },
       "structure": null
     },
     {
       "activityTypeKey": "Slack.SendMessage",
-      "version": "2.0.0",
-      "contractHash": "AF75B9C1CE0F78A4340787F4F6C30AE9F9E1C20941782F9DEC5684E31E4C6E63",
+      "version": "2.1.0",
+      "contractHash": "9636B504F55B55EFE27DE64DE356C3E11C5137F9BC03A380818BCDE59EEC7F66",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [
@@ -3901,6 +3991,33 @@
           "defaultValue": null,
           "defaultSyntax": "Connection",
           "uiSpecifications": null
+        },
+        {
+          "key": "IfUncertain",
+          "name": "IfUncertain",
+          "type": "Elsa.Integrations.Sdk.Delivery.UncertainDelivery",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": "SendAgain",
+          "defaultSyntax": null,
+          "uiSpecifications": {
+            "options": [
+              {
+                "label": "Send Again",
+                "value": "SendAgain"
+              },
+              {
+                "label": "Fail",
+                "value": "Fail"
+              },
+              {
+                "label": "Continue As Unknown",
+                "value": "ContinueAsUnknown"
+              }
+            ]
+          }
         },
         {
           "key": "Text",
@@ -3960,8 +4077,11 @@
         }
       ],
       "outcomes": {
-        "declared": false,
-        "ports": [],
+        "declared": true,
+        "ports": [
+          "Done",
+          "Unknown"
+        ],
         "dynamic": null
       },
       "structure": null

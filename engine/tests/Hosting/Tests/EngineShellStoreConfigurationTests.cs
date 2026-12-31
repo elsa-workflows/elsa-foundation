@@ -1,6 +1,7 @@
 using Elsa.Workflows.Engine.Serving;
 using CShells.DependencyInjection;
 using CShells.Lifecycle;
+using Elsa.Modularity.Core.Models;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Hosting;
 using Elsa.Workflows.Engine.Actors;
@@ -29,6 +30,8 @@ public sealed class EngineShellStoreConfigurationTests
 
         var registration = Assert.Single(services, descriptor => descriptor.ServiceType == typeof(EngineShellStorage));
         Assert.True(Assert.IsType<EngineShellStorage>(registration.ImplementationInstance).IsSelected);
+        // A reload runs two engines for a while, and a SQLite file has one owner.
+        Assert.Equal(provider == "SQLite", services.Any(descriptor => descriptor.ServiceType == typeof(ShellRestartRequirement)));
     }
 
     [Theory]
@@ -46,6 +49,7 @@ public sealed class EngineShellStoreConfigurationTests
     /// <summary>The refusals also show that a shell's configuration reaches these settings.</summary>
     [Theory]
     [InlineData("JobAttempts", "0", "Set JobAttempts, and MaxAttempts under Jobs")]
+    [InlineData("LostJobAttempts", "0", "Set LostJobAttempts to 1 or more")]
     [InlineData("Jobs:Acme.SendInvoice:MaxAttempts", "0", "Set JobAttempts, and MaxAttempts under Jobs")]
     [InlineData("Jobs:Acme.SendInvoice:FirstDelay", "-00:00:01", "Set JobAttempts, and MaxAttempts under Jobs")]
     [InlineData("Jobs:Acme.SendInvoice:Pool", "e mail", "Name at least one pool in JobPools")]

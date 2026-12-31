@@ -280,7 +280,7 @@ requirements for GA. [What is built](../architecture/job-workers.md#what-is-buil
    distinct. The execution timeout starts when the worker begins the operation. Preserve durable ownership through
    settlement, even after the originating workflow ends, and retain the original idempotency key across recovery and
    retry. [`Wait.ForJob`](0101-unobtrusive-activities-on-the-kernel.md#3-a-generic-wait-and-trigger-contract)
-   retains its schedule-to-result deadline, including queue time and downtime.
+   times out the same way.
 8. Count active worker assignments against the originating workflow instance across all pools and nodes, including
    detached work after the parent finishes. An unassigned job consumes no execution slot. Reserve a slot atomically
    when a grant becomes valid, and release it exactly once on settlement or invalidation. An assignment that
@@ -317,7 +317,7 @@ retain PostgreSQL owner-loss recovery with one job settled and an older one outs
 across eligible nodes with no pool configuration, isolation in both directions despite spare capacity elsewhere,
 and recovery when the selected pool is unavailable. Verify that detached work queued beyond the former five-minute
 budget survives restart, starts in its selected pool with the full execution budget and retains its effect identity.
-A waiting activity under the same conditions keeps its original deadline. Verify competing grants for the last
+A waiting activity under the same conditions gets its result. Verify competing grants for the last
 execution slot and continued progress in an eligible pool while another is offline. Verify that a valid grant
 keeps its slot across owner transfer and that worker loss or settlement releases it once, including on settlement
 replay. Verify the default, an explicit limit of one, and a higher override across local and remote assignments.

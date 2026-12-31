@@ -8,7 +8,7 @@ namespace Elsa.Secrets.Management.Descriptors;
 
 [Get("/secrets/descriptors")]
 [RequirePermission(SecretsPermissions.Read)]
-internal sealed class GetSecretDescriptorsEndpoint(ISecretTypeRegistry types, ISecretStoreRegistry stores, ISecretScopeRegistry scopes) : ApiEndpointWithoutRequest<SecretDescriptorsResponse>
+internal sealed class GetSecretDescriptorsEndpoint(SecretTypeRegistry types, ISecretStoreRegistry stores, SecretScopeRegistry scopes) : ApiEndpointWithoutRequest<SecretDescriptorsResponse>
 {
     public override void Configure(ApiEndpointOptions options)
     {

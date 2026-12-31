@@ -30,7 +30,8 @@ namespace Elsa.Workflows.Engine.Hosting;
 
 internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServing serving, PortableNativeExpressions expressions, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, EngineRetentionActivation retention, TimeProvider clock,
-    BoundScope testTenant, EngineJobs jobs, TimeSpan jobStopGrace, CancellationToken hostStopping, IRuntimeDurableValueStorageDriverRegistry storageDrivers, Func<IJobDispatcher?> findJobDispatcher, EngineEventPublicationRelay? events = null,
+    BoundScope testTenant, EngineJobs jobs, TimeSpan jobStopGrace, CancellationToken hostStopping, IRuntimeDurableValueStorageDriverRegistry storageDrivers, Func<IJobDispatcher?> findJobDispatcher, Action<string> endProcess,
+    EngineEventPublicationRelay? events = null,
     bool preparedStandaloneStarts = false, ValueRecordingLimits? valueRecording = null)
     : IAsyncDisposable
 {
@@ -128,6 +129,7 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
             // One rule with the activities: milliseconds or a time span, at most a day.
             ReadBackgroundTimeout = value => BoundedTimeout.TryParse(value, BoundedTimeout.OneDay, out var timeout) ? timeout : null,
             RetryDelay = jobs.DelayAfterFault,
+            RefuseLostJob = jobs.RefuseLostJob,
             DetachedRegisteredWork = true,
             JobPool = jobs.Settings.PoolOf,
             JobQueueIsFull = queue.IsFull,
@@ -164,12 +166,11 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
         bool MatchesInlineMaterial(StartSpec spec, object material) =>
             WorkflowActor.DescribeStart(spec.Type, spec.TypeData) is { } selected &&
             model.MatchesInlineMaterial(material, selected.Workflow, selected.Definition, selected.ExecutableSelection);
-        var actor = new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync, jobs.Settings.PoolOf,
-            (request, timeout) => jobs.ReportFailure(request.Work.Name, request.RunId, timeout))]);
+        var actor = new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync, jobs.Settings.PoolOf)]);
         var auxiliary = schedules is null ? null : new ScheduleActor(schedules.Value.Calendar, schedules.Value.Worker.CreateAcceptor());
         var handlers = new EngineJobHandlers(jobs, persistenceScope, tenant, model, actor, auxiliary);
         var jobDispatcher = findJobDispatcher();
-        _owner = storage.CreateOwner(new(actor, auxiliary, protection.ProtectAsync, inline, Environment.FailFast, logs,
+        _owner = storage.CreateOwner(new(actor, auxiliary, protection.ProtectAsync, inline, endProcess, logs,
             new(handlers, [tenant, testTenant], jobs.Settings.Pools, jobs.Settings.OtherPools, jobs.Settings.PerHost, jobs.Settings.PerWorkflow, queue.Changed, jobStopGrace,
                 jobDispatcher is null ? null : (offer, stopping) => jobDispatcher.DispatchAsync(new(offer.Reference, offer.Name, offer.Pool), stopping),
                 hostStopping)));
@@ -708,23 +709,34 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
         if (ConnectionTenantFor(job.Tenant) is null)
             throw new InvalidOperationException("The background job belongs to another shell.");
         var registration = jobs.Find(request.Name) ?? throw new InvalidOperationException($"No module of this host registers the background job '{request.Name}'.");
-        await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
-        var arguments = request.Arguments is null ? (JsonElement?)null : JsonSerializer.SerializeToElement(request.Arguments);
-        Func<JsonElement?>? readResult = null;
-        try
+        jobs.RefuseLostJob(registration.Name, runId, job.LostAttempts);
+        if (await TimeLimited.RunAsync(RunAttemptAsync, request.TimeLimit, cancellationToken) is { } attempt) return await attempt;
+        // A job that its host gives back has not failed, however long its code goes on.
+        cancellationToken.ThrowIfCancellationRequested();
+        var timeout = new TimeoutException(RegisteredWork.TimeoutError);
+        jobs.ReportFailure(registration.Name, runId, timeout);
+        throw timeout;
+
+        async Task<object?> RunAttemptAsync(CancellationToken token)
         {
-            readResult = await registration.RunAsync(scope.ServiceProvider, arguments,
-                new(runId, request.Node, waitId, request.EffectKey, job.AttemptNumber) { LostAttempts = job.LostAttempts }, cancellationToken);
-            return waitId is null ? null : readResult();
-        }
-        // The cancellation may have caused the failure. A job that its host gives back has not failed.
-        catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
-        {
-            jobs.ReportFailure(registration.Name, runId, failure);
-            // A job that has done its work does not run again because its result cannot be saved.
-            if (readResult is null && jobs.DelayAfterFailure(registration, failure, job.FailedAttempts) is { } delay)
-                return new RetryableJobFailure(delay, Error: failure);
-            throw;
+            await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+            var arguments = request.Arguments is null ? (JsonElement?)null : JsonSerializer.SerializeToElement(request.Arguments);
+            Func<JsonElement?>? readResult = null;
+            try
+            {
+                readResult = await registration.RunAsync(scope.ServiceProvider, arguments,
+                    new(runId, request.Node, waitId, request.EffectKey, job.AttemptNumber) { LostAttempts = job.LostAttempts }, token);
+                return waitId is null ? null : readResult();
+            }
+            // The cancellation may have caused the failure. A job that its host gives back has not failed.
+            catch (Exception failure) when (!token.IsCancellationRequested)
+            {
+                jobs.ReportFailure(registration.Name, runId, failure);
+                // A job that has done its work does not run again because its result cannot be saved.
+                if (readResult is null && jobs.DelayAfterFailure(registration, failure, job.FailedAttempts) is { } delay)
+                    return new RetryableJobFailure(delay, Error: failure);
+                throw;
+            }
         }
     }
 
@@ -742,18 +754,13 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
     internal string? ConnectionTenantFor(string? admitted) => ConnectionTenant(admitted, tenant.Tenant, testTenant.Tenant);
 }
 
-internal sealed class PrepareEngineShell(IShell shell, IShellRegistry registry, ILogger<PrepareEngineShell> logger) : IShellInitializer
+internal sealed class PrepareEngineShell(IShell shell) : IShellInitializer
 {
     public Task InitializeAsync(CancellationToken cancellationToken)
     {
         const string defaultShell = "default";
         if (!StringComparer.Ordinal.Equals(shell.Descriptor.Name, defaultShell))
             throw new InvalidOperationException("Engine hosting is available on the default shell only.");
-        if (registry.GetActive(defaultShell) is { } active && active.Descriptor.Generation != shell.Descriptor.Generation)
-        {
-            logger.LogWarning("Engine hosting requires a host restart to replace the active shell {ShellName}.", defaultShell);
-            throw new InvalidOperationException("Engine hosting requires a host restart to replace the active shell.");
-        }
         return Task.CompletedTask;
     }
 }

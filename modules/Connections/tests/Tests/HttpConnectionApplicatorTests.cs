@@ -215,6 +215,19 @@ public sealed class HttpConnectionApplicatorTests
         Assert.Equal(ConnectionFaultCodes.HostNotAllowed, refused.Code);
     }
 
+    // Otherwise a request with "?notify=true" gets an answer in which every "true" is masked.
+    [Fact]
+    public async Task Only_the_query_values_of_the_connection_are_secret()
+    {
+        await using var provider = CustomAuthenticatorProvider(new QueryAuthenticator(QueryAuthenticator.ReplaceToken));
+        await using var scope = provider.CreateAsyncScope();
+        using var request = await ApplyCustomAsync(scope, "https://api.example/v1?notify=true&token=placeholder");
+
+        var mask = (RecordingMask)scope.ServiceProvider.GetRequiredService<IRuntimeSecretMask>();
+        Assert.Contains("tok-direct", mask.Values);
+        Assert.DoesNotContain("true", mask.Values);
+    }
+
     // Every query value a custom authenticator adds is a credential: none of them goes on to a redirect that leaves HTTPS.
     [Fact]
     public async Task Every_query_value_a_custom_authenticator_adds_is_stripped_from_a_redirect_to_plain_http()
@@ -342,9 +355,13 @@ public sealed class HttpConnectionApplicatorTests
     private sealed class RecordingMask : IRuntimeSecretMask
     {
         private readonly DefaultRuntimeSecretMask _inner = new();
+        public List<string> Values { get; } = [];
 
-        public void Register(string activityExecutionId, string referenceName, string value) =>
+        public void Register(string activityExecutionId, string referenceName, string value)
+        {
+            Values.Add(value);
             _inner.Register(activityExecutionId, referenceName, value);
+        }
 
         public bool HasRegistrations(string activityExecutionId) => _inner.HasRegistrations(activityExecutionId);
 

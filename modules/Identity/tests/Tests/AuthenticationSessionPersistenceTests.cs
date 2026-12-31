@@ -141,6 +141,29 @@ public sealed class AuthenticationSessionPersistenceTests
     }
 
     [Fact]
+    public async Task A_session_written_with_a_lost_key_does_not_hide_the_other_sessions_of_the_user()
+    {
+        using var data = new OwnedData();
+        await using (var former = await Node(data, keyPurpose: "lost-key"))
+        {
+            await using var formerScope = Scope(former);
+            Assert.True(await formerScope.ServiceProvider.GetRequiredService<IAuthenticationSessionStore>().TryCreateAsync(Session()));
+        }
+        await using var node = await Node(data); await using var scope = Scope(node);
+        var store = scope.ServiceProvider.GetRequiredService<IAuthenticationSessionStore>();
+        Assert.True(await store.TryCreateAsync(Session() with { Id = new('b', 64), CreatedAt = Now.AddMinutes(1) }));
+
+        var page = await store.ListAsync("default", "user", new(0, 10));
+
+        Assert.Equal(new('b', 64), Assert.Single(page.Items).Id);
+        Assert.Equal(1, page.TotalCount);
+        // A page that holds only the unreadable session is the last page.
+        var last = await store.ListAsync("default", "user", new(1, 1));
+        Assert.Empty(last.Items);
+        Assert.Equal(1, last.TotalCount);
+    }
+
+    [Fact]
     public async Task Ambient_transactions_invalid_envelopes_and_oversized_pages_are_refused_before_acknowledgment()
     {
         using var data = new OwnedData(); await using var node = await Node(data); await using var scope = Scope(node);

@@ -47,7 +47,7 @@ public abstract partial class ActorDb(DbContextOptions options) : DbContext(opti
         await EfStore.RequireWorkerIndexesAsync(this, token);
         var create = await StoreIssuer.InstallIfEmptyAsync(this, engine, partitions, token);
         await InstallHostAsync(create, token);
-        await StoreIssuer.RequirePartitionsAsync(engine, (await StoreIssuer.ReadAsync(this, token)).PartitionCount, token);
+        await StoreIssuer.RequirePartitionsAsync(dialect, engine, (await StoreIssuer.ReadAsync(this, token)).PartitionCount, token);
         await transaction.CommitAsync(token);
     }
 

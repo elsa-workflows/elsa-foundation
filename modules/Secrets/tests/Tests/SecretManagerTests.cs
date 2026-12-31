@@ -1,4 +1,3 @@
-using Elsa.Secrets.Management.List;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Auditing;
 using Elsa.Secrets.Core.Management;
@@ -6,8 +5,8 @@ using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
+using Elsa.Secrets.Management.List;
 using Elsa.Secrets.Tests.Support;
-using Elsa.Secrets.Types;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;

@@ -29,6 +29,9 @@ internal interface IActorReadStore
     /// <summary>The first <paramref name="limit"/> actors that <paramref name="query"/> selects after <paramref name="after"/>, in its order.</summary>
     Task<RootListPage> ListActorsAsync(string tenant, ActorQuery query, ActorListBookmark after, int limit, CancellationToken token);
 
+    /// <summary>How many listed actors of <paramref name="type"/> have each value of <paramref name="label"/>, and the ones without it.</summary>
+    Task<RootLabelCounts> CountByLabelAsync(string tenant, string type, string label, CancellationToken token);
+
     /// <summary>The first <paramref name="limit"/> commits of an actor from <paramref name="fromPosition"/>, that position included.</summary>
     Task<RootJournalPage> ReadJournalAsync(string tenant, string reference, long fromPosition, int limit, CancellationToken token);
 
@@ -61,6 +64,7 @@ internal sealed record RootListItem(string Reference, string Type, InstanceStatu
     internal long SortAt { get; init; }
 }
 internal sealed record RootListPage(IReadOnlyList<RootListItem> Items, long AsOf);
+internal sealed record RootLabelCounts(IReadOnlyDictionary<string, int> Counts, IReadOnlyList<RootListItem> Unlabelled, long AsOf);
 
 internal sealed record RootJournalEntry(long Position, long Revision, string Entries);
 internal sealed record RootJournalHead(long Revision, long Position, long? CancellationRevision, long? CancellationAt);

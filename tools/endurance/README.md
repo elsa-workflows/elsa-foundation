@@ -56,6 +56,7 @@ exactly once. Elsa promises this instead:
 | Nothing stays behind. | At the end the tables of the engine hold no run, overdue message, wait or job of an ended run that is still there a minute later. What stays is named. |
 | A host that was down or cut off takes part again, and no host ends by itself, also when PostgreSQL is silent for a minute. | A restarted host is ready within five minutes. Every ten minutes everything is repaired, and within two minutes every host must own a share of the work. A host that can't reach PostgreSQL while it starts waits for it. |
 | A host that is asked to stop ends within a minute, unless PostgreSQL hangs meanwhile. Then it is killed, and the other promises still hold. | The test measures it at every deployment. |
+| The shell of a host can be reloaded while it works. | A reload succeeds within five minutes, also when PostgreSQL is away at first, and the other promises still hold. |
 | A newer release can replace a host while the others still run the older one. | With `--upgradeTo`, all promises on this list hold for the mixed cluster too. |
 | A host that disappears does not hold up the others. | The connections of a host without power stay open in PostgreSQL. The orders of the other hosts must still finish in time. |
 | A host does not leak, and tables do not grow once runs are deleted at the same rate as they are added. | Memory, threads, files and connections of a host that lives through the whole run, and the size of every table, in the last quarter against the second quarter. Four tables keep a small row for a week after a run is deleted, so only a run of more than a week could judge them. A run with an upgrade judges the tables only, because no host lives through it. |
@@ -70,7 +71,7 @@ Each machine has faults of its own, so several things can be broken at the same 
 
 | Machine | Faults |
 |---|---|
-| Every host | Its connections to PostgreSQL break, or stay open while no byte arrives |
+| Every host | Its connections to PostgreSQL break, or stay open while no byte arrives. Its shell is reloaded, as after a change of settings |
 | Every host but the first | Killed, frozen for up to 40 seconds, stopped and started like a deployment, or without power: gone, and PostgreSQL is never told |
 | PostgreSQL | All sessions ended, restarted, killed, or frozen for up to a minute |
 

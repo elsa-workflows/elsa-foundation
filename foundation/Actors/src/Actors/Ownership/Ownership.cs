@@ -1,12 +1,25 @@
+using Elsa.Actors.Partitions;
+
 namespace Elsa.Actors.Ownership;
 
 /// <summary>
-/// What a heartbeat sees: how many nodes were heard from within the window, and which partitions nobody holds.
-/// <paramref name="Rank"/> is this node's place among them in name order, where the membership knows it (0 otherwise);
+/// What a heartbeat sees: how many nodes of the ordinary partitions were heard from within the window, and which partitions
+/// nobody holds. <paramref name="Rank"/> is this node's place among them in name order, where the membership knows it (0 otherwise);
 /// only a test mutation of the balancer reads it.
 /// </summary>
 [System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
-public sealed record ClusterView(int Nodes, IReadOnlyList<int> Free, long Now, int Rank = 0);
+public sealed record ClusterView(int Nodes, IReadOnlyList<int> Free, long Now, int Rank = 0)
+{
+    private readonly Dictionary<int, int> _nodesOfGroups = [];
+
+    /// <param name="heard">The names of the nodes heard from within the window.</param>
+    internal ClusterView(IReadOnlyCollection<string> heard, IReadOnlyList<int> free, long now, int rank = 0)
+        : this(heard.Count(node => PartitionGroups.ServedBy(node) == 0), free, now, rank) =>
+        _nodesOfGroups = heard.Select(PartitionGroups.ServedBy).Where(group => group > 0).CountBy(group => group).ToDictionary();
+
+    /// <summary>How many nodes that serve <paramref name="group"/> were heard from (<see cref="PartitionGroups"/>).</summary>
+    internal int NodesOfGroup(int group) => _nodesOfGroups.GetValueOrDefault(group);
+}
 
 /// <summary>The built-in runtime's view of the cluster, kept by the store: a node's heartbeat and the partitions nobody holds.</summary>
 [System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]

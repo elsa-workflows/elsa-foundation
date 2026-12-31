@@ -114,6 +114,7 @@ public sealed class IncidentStrategyRegistryTests
     [Theory]
     [InlineData("Fault")]
     [InlineData("ContinueWithIncidents")]
+    [InlineData("WaitForRetry")]
     public void Registration_rejects_third_party_claims_of_reserved_builtin_aliases(string alias)
     {
         var services = new ServiceCollection();
@@ -142,9 +143,9 @@ public sealed class IncidentStrategyRegistryTests
             new IncidentStrategySafeIntentDescriptor("Contoso.SchedulerControl")));
     }
 
-    // Kept beside the composition test: idempotence, composing the runtime twice registers both built-ins once.
+    // Kept beside the composition test: idempotence, composing the runtime twice registers each built-in once.
     [Fact]
-    public void Runtime_composition_idempotently_registers_both_builtin_strategies()
+    public void Runtime_composition_idempotently_registers_the_builtin_strategies()
     {
         var services = new ServiceCollection();
 
@@ -157,6 +158,7 @@ public sealed class IncidentStrategyRegistryTests
             .ToArray();
         Assert.Contains(IncidentStrategyBuiltIns.FaultReference, references);
         Assert.Contains(IncidentStrategyBuiltIns.ContinueWithIncidentsReference, references);
+        Assert.Contains(IncidentStrategyBuiltIns.WaitForRetryReference, references);
     }
 
     // Kept beside the composition test: retry after a failed built-in registration completes it.

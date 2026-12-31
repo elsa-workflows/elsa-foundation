@@ -446,6 +446,22 @@ public sealed class EngineCoordinatorTests
     }
 
     [Fact]
+    public async Task An_Ephemeral_workflow_that_waits_for_a_retry_is_refused()
+    {
+        using var host = new Host();
+        var orders = WithIncidentStrategy(Orders("orders@1"), IncidentStrategyBuiltIns.WaitForRetryReference);
+        var ephemeral = new WorkflowExecutable(orders.Identity, orders.RootActivity, orders.CreatedAt, orders.CompatibilityMetadata,
+            orders.IncidentStrategy, orders.InputContract, orders.Dependencies, orders.RuntimeRequirements, orders.StorageDriverRequirements,
+            PersistenceMode.Ephemeral);
+
+        var refused = await host.ActivateAsync(ephemeral, "orders-1");
+
+        Assert.Equal(WorkflowActivationOutcome.Failed, refused.Outcome);
+        Assert.Contains(NativeMappingRefusedException.PersistenceModeUnsupported, refused.Diagnostic, StringComparison.Ordinal);
+        Assert.Contains("'Wait for retry' needs a saved run", refused.Diagnostic, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_host_without_the_strategy_does_not_serve_the_workflow_until_a_version_without_it_replaces_it()
     {
         using var host = new Host();

@@ -28,7 +28,8 @@ public static partial class SqliteEmbeddedHosting
     private sealed class SqliteEmbeddedReads(string path, int pageSize)
         : ActorCore.IActorReads, Contract.IActorTerminalOutputReads, ActorCore.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
           ActorCore.IActorParkInboxReads, Contract.IActorRecordedValues,
-          ActorCore.IActorCommittedStateReads, ActorCore.IActorCommittedRetirementReads, IPendingRootStartReads
+          ActorCore.IActorCommittedStateReads, ActorCore.IActorCommittedRetirementReads, ActorCore.IActorLabelCounts,
+          IPendingRootStartReads
     {
         public ValueTask<IReadOnlyList<PendingRootStartHeader>> ReadPendingStartsAsync(ActorCore.BoundScope scope,
             string? after, int limit, CancellationToken token) =>
@@ -91,6 +92,10 @@ public static partial class SqliteEmbeddedHosting
         public ValueTask<ActorCore.Page<ActorCore.ActorView>> ListAsync(ActorCore.BoundScope scope, ActorCore.ActorQuery query,
             ActorCore.PageToken? from = null, CancellationToken cancellationToken = default) =>
             ReadAsync(reads => reads.ListAsync(scope, query, from, cancellationToken), cancellationToken);
+
+        public ValueTask<ActorCore.ActorLabelCounts> CountByLabelAsync(ActorCore.BoundScope scope, string type, string label,
+            CancellationToken cancellationToken = default) =>
+            ReadAsync(reads => reads.CountByLabelAsync(scope, type, label, cancellationToken), cancellationToken);
 
         public ValueTask<ActorCore.Page<ActorCore.JournalEntry>> TailAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
             ActorCore.PageToken? from = null, CancellationToken cancellationToken = default) =>

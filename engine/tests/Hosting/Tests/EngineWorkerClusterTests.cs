@@ -4,6 +4,7 @@ using System.Linq.Expressions;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Elsa.Integrations.Sdk.Delivery;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Persistence.Core.Models;
@@ -311,6 +312,28 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         await cluster.WaitForFinishedAsync(1);
         Assert.Equal(["one:0", "one:0", "two:1"],
             cluster.Receiver.Calls.Where(call => call.Branch == "service").Select(call => $"{call.Node}:{call.LostAttempts}"));
+    }
+
+    /// <summary>The host dies after the service got the message and before the host has its answer.</summary>
+    [Trait("Database", "Server")]
+    [SkippableTheory]
+    [InlineData(UncertainDelivery.SendAgain, new[] { "one", "two" })]
+    [InlineData(UncertainDelivery.ContinueAsUnknown, new[] { "one" })]
+    public async Task The_author_decides_whether_a_message_is_sent_again_when_its_host_is_killed(UncertainDelivery ifUncertain, string[] senders)
+    {
+        await using var cluster = await Cluster.CreateAsync(output, TimeSpan.FromSeconds(90), 1,
+            (id, receiver) => EngineWorkerClusterNode.Message(id, receiver, ifUncertain));
+        var one = await cluster.StartNodeAsync("one");
+        await cluster.ExecuteAsync(one, 0);
+        await cluster.Receiver.WaitForAsync(calls => calls.Length == 1);
+        await cluster.StartNodeAsync("two");
+        one.Kill();
+        cluster.Mark("host one killed while the service has its message");
+        cluster.Receiver.ReleaseAll();
+        await cluster.WaitForFinishedAsync(1);
+
+        Assert.Equal(senders, cluster.Receiver.Calls.Where(call => call.Branch == "message").Select(call => call.Node));
+        Assert.Equal("two", Assert.Single(cluster.Receiver.Calls, call => call.Branch == "downstream").Node);
     }
 
     internal sealed record Call(string Workflow, string Branch, string Node, TimeSpan At, string? EffectKey, string? LostAttempts);

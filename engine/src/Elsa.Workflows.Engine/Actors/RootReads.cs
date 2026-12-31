@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Engine.Actors;
 internal sealed class RootReads(IReadStore store, IDeliveryStore deliveries, FoundationReadCursor cursor, int pageSize)
     : IActorReads, IActorTerminalOutputReads, IActorSequencedJournalReads, IActorPlaybackReads,
       IActorParkInboxReads, IActorRecordedValues, IActorCommittedStateReads, IActorCommittedRetirementReads,
-      IPendingRootStartReads
+      IActorLabelCounts, IPendingRootStartReads
 {
     private readonly ActorReads _actors = store.OpenActorReads(cursor, pageSize);
     private readonly RecordedValues _recordedValues = new(store, deliveries);
@@ -38,6 +38,9 @@ internal sealed class RootReads(IReadStore store, IDeliveryStore deliveries, Fou
     public ValueTask<Page<ActorView>> ListAsync(BoundScope scope, ActorQuery query, PageToken? from = null,
         CancellationToken cancellationToken = default) =>
         _actors.ListAsync(scope, query, from, cancellationToken);
+
+    public ValueTask<ActorLabelCounts> CountByLabelAsync(BoundScope scope, string type, string label, CancellationToken cancellationToken = default) =>
+        _actors.CountByLabelAsync(scope, type, label, cancellationToken);
 
     public ValueTask<ActorSequencedJournalPage?> ReadSequencedJournalAsync(BoundScope scope, ActorRef actor,
         long afterSequence, long? upperSequence, int limit, CancellationToken cancellationToken = default) =>

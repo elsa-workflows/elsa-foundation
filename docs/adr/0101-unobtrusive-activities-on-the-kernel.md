@@ -281,8 +281,9 @@ about who uses them:
 | `Wait.ForJob(type, arguments, timeout)` | The result of a [background job](../architecture/job-workers.md#a-job-of-a-module) that a module registers | CreateUserTask's task journal, any module |
 
 If `Wait.ForJob` omits its timeout, the host uses five minutes. An explicit timeout must be positive
-and takes precedence. The host commits the deadline from the initial scheduling time. Time waiting
-for a worker slot counts toward the deadline, and reopening the workflow keeps the original budget.
+and takes precedence. It limits each attempt from the moment a worker starts it. Time waiting for a worker, and time that no
+host runs, does not count. A second wait, such as `Wait.For(delay)`, limits how long the
+activity waits, but does not stop the job.
 The work handler receives the host's cancellation token.
 
 The first wait that arrives resumes the activity with its payload; the engine withdraws the others. A resumed

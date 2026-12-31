@@ -128,6 +128,8 @@ public sealed class EngineShellChildExecutableTests
                 Check(pin.Executable == material.Identity && pin.Tenant == scope.Tenant &&
                     waiting!.Header.Labels.GetValueOrDefault("definition") == child.Identity.DefinitionId,
                     "the installed child retains the canonical material and the selected logical definition");
+                Assert.Equal(new Dictionary<string, int> { [parent.Identity.ArtifactId] = 1, [child.Identity.ArtifactId] = 1 },
+                    await services.GetRequiredService<EngineRuns>().CountByExecutableAsync(token));
 
                 var slot = await runtimeServices.GetRequiredService<IWorkflowActivationAuthority>().FindAsync(child.Identity.DefinitionId,
                     EngineServing.DefaultSlotName, token);

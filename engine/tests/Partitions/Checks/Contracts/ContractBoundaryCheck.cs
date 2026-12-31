@@ -36,7 +36,8 @@ internal static class ContractBoundaryCheck
         Type[] actorReads =
         [
             typeof(IActorReads), typeof(IActorParkInboxReads), typeof(IActorCommittedStateReads),
-            typeof(IActorCommittedRetirementReads), typeof(IActorSequencedJournalReads), typeof(IActorRetentionPolicies)
+            typeof(IActorCommittedRetirementReads), typeof(IActorSequencedJournalReads), typeof(IActorLabelCounts),
+            typeof(IActorRetentionPolicies)
         ];
         foreach (var contract in actorReads)
         {

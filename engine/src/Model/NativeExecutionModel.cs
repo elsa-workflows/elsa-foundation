@@ -192,6 +192,7 @@ internal sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExec
         var executable = args.ExecutableSelection is { } selection
             ? await SelectAsync(args.Workflow, selection, cancellationToken)
             : registry.Get(args.Workflow);
+        if (executable.Nodes[args.Node].Hosted is { } background) _options.RefuseLostJob?.Invoke(background.Activity, job.Actor.Id, job.LostAttempts);
         var result = await ExecuteBackground(executable, job.Actor, args, cancellationToken, _options.RunRegisteredLeaf, job.Tenant, job.LostAttempts);
         if (result.Fault is not { IsRetryable: true } || executable.Nodes[args.Node].Hosted is not { } activity) return result;
         // The activity may report the cancellation as its fault. A job that its host gives back has not failed.

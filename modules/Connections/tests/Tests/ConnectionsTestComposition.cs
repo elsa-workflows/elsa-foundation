@@ -1,5 +1,6 @@
 using Elsa.Connections.Workflows;
 using Elsa.Secrets;
+using Elsa.Secrets.Core;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

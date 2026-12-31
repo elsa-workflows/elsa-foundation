@@ -25,10 +25,12 @@ public sealed class PacedCallTests
         Assert.Equal((PacedCallStatus.Done, PacedCallOutcome.Accepted, "order 7"), (call.Status, call.Outcome, call.Response));
     }
 
-    [Fact]
-    public void A_rejected_call_is_done_without_a_retry()
+    [Theory]
+    [InlineData(CallResultKind.Rejected)]
+    [InlineData(CallResultKind.Invalid)]
+    public void A_call_that_cannot_be_right_is_done_without_a_retry(CallResultKind kind)
     {
-        var call = Settle(Start(NewCall()), CallResult.Rejected("amount is missing"));
+        var call = Settle(Start(NewCall()), new(kind, null, "amount is missing"));
 
         Assert.Equal((PacedCallStatus.Done, PacedCallOutcome.Rejected, "amount is missing"), (call.Status, call.Outcome, call.Reason));
     }

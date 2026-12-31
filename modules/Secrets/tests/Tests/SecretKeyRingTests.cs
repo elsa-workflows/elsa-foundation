@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
-using Elsa.Secrets.Encryption;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Encryption;
 using Xunit;
 
 namespace Elsa.Secrets.Tests;

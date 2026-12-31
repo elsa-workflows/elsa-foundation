@@ -1,6 +1,6 @@
 # Secrets Extension Points
 
-The `Elsa.Secrets` package provides default services and shell feature registration for named secret management.
+The `Elsa.Secrets` package adds management operations and shell features to the [Core defaults](../Core/EXTENSION_POINTS.md).
 
 ## Persistence
 
@@ -58,11 +58,10 @@ The default writable store (`encrypted` unless configured) applies when creating
 connection-owned fields, OAuth grants and PKCE. Resolution and rotation use the store name saved
 with each secret.
 
-In a plain .NET host, call `services.AddSecrets(configuration)` to bind
-`Elsa:Secrets:DefaultWritableStoreName` or set `SecretsOptions.DefaultWritableStoreName` in code.
+Use `services.AddSecretsCore(configuration)` for an embedded host or `services.AddSecrets(configuration)` for the full module.
+Both read `Elsa:Secrets:DefaultWritableStoreName` and `Elsa:Secrets:EncryptionKey`. Explicit `SecretsOptions` settings take precedence.
 In CShells, set `DefaultWritableStoreName` under `CShells:Shells:<shell>:Features:Secrets`.
-Register a custom writable store under its own name. Startup fails if the selected store is missing
-or read-only.
+Register a custom writable store under its own name. The full module checks at startup that the selected store exists and is writable.
 
 ## Runtime Integration
 

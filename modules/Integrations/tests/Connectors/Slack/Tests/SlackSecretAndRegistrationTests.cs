@@ -42,7 +42,7 @@ public sealed class SlackSecretAndRegistrationTests
             activities.Select(activity => activity.Type).Order(StringComparer.Ordinal));
         Assert.All(activities, activity =>
         {
-            Assert.Equal(activity.Background is null ? "1.0.0" : "2.0.0", activity.Version);
+            Assert.Equal(activity.Background is null ? "1.0.0" : "2.1.0", activity.Version);
             Assert.False(string.IsNullOrWhiteSpace(activity.Presentation.Icon));
             Assert.False(activity.IsTrigger);
             Assert.Contains(activity.Inputs, input => input is { Key: "Connection", DisplayName: "Connection", ConnectionType: "http" });

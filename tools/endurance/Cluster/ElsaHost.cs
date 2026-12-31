@@ -100,6 +100,24 @@ internal sealed class ElsaHost : IAsyncDisposable
         await StartAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Replaces the shell of the running host, as an administrator does after a change of its settings. While PostgreSQL is away the
+    /// new shell can't start, and the old one goes on.
+    /// </summary>
+    public async Task ReloadAsync(CancellationToken cancellationToken)
+    {
+        var limit = Stopwatch.StartNew();
+        using var client = new HttpClient { BaseAddress = Address, Timeout = TimeSpan.FromMinutes(2) };
+        client.DefaultRequestHeaders.Add("X-Elsa-Module-Management-Key", _configuration.ManagementKey);
+        while (true)
+        {
+            using var answer = await client.PostAsync("_module-management/reload", null, cancellationToken);
+            if (limit.Elapsed > TimeSpan.FromMinutes(5)) throw new TimeoutException($"{Name} did not reload within five minutes: {await answer.Content.ReadAsStringAsync(cancellationToken)}");
+            if (answer.IsSuccessStatusCode) return;
+            await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
+        }
+    }
+
     /// <summary>Freezes the host, as a paused virtual machine does. It doesn't notice that time passes.</summary>
     public Task PauseAsync() => Command.RunAsync("docker", "pause", _container);
 

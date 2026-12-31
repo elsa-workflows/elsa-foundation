@@ -18,17 +18,10 @@ internal sealed class HandOverPacedCall(PacedEndpoints endpoints, IPacedCallStor
         using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         try
         {
-            switch ((await waits.FindAsync(context.RunId, waitId, attempt.Token)).State)
-            {
-                case WaitState.Opening:
-                    await store.AddAsync(new(call.Id, context.RunId, waitId, call.Request), endpoint.Endpoint, attempt.Token);
-                    endpoint.Wake();
-                    return HandOverResult.Done;
-                case WaitState.Parked:
-                    break;
-                default:
-                    return HandOverResult.Refused;
-            }
+            // Not every database driver ends when its token is cancelled. An attempt that is left behind does no harm: the store
+            // takes a call once, and a call whose workflow no longer waits is dropped.
+            if (await Task.Run(() => StoreAsync(call, endpoint, context.RunId, waitId, attempt.Token), CancellationToken.None).WaitAsync(attempt.Token) is { } result)
+                return result;
         }
         catch (Exception error) when (!cancellationToken.IsCancellationRequested)
         {
@@ -37,5 +30,21 @@ internal sealed class HandOverPacedCall(PacedEndpoints endpoints, IPacedCallStor
         }
         await Task.Delay(RetryDelay, time, cancellationToken);
         return HandOverResult.TryAgain;
+    }
+
+    /// <summary>Returns nothing when it is too early to tell.</summary>
+    private async Task<HandOverResult?> StoreAsync(CallToHandOver call, LocalEndpoint endpoint, string runId, string waitId, CancellationToken cancellationToken)
+    {
+        switch ((await waits.FindAsync(runId, waitId, cancellationToken)).State)
+        {
+            case WaitState.Opening:
+                await store.AddAsync(new(call.Id, runId, waitId, call.Request), endpoint.Endpoint, cancellationToken);
+                endpoint.Wake();
+                return HandOverResult.Done;
+            case WaitState.Parked:
+                return null;
+            default:
+                return HandOverResult.Refused;
+        }
     }
 }
