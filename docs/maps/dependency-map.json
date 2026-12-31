@@ -16467,11 +16467,6 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.Core",
-          "path": "engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Persistence.EntityFrameworkCore",
           "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
