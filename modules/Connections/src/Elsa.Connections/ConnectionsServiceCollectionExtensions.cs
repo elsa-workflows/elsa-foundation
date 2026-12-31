@@ -32,7 +32,7 @@ using Elsa.Secrets.Core.Stores;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Primitives;
+using Microsoft.Extensions.Options;
 
 namespace Elsa.Connections;
 
@@ -44,12 +44,19 @@ public static class ConnectionsServiceCollectionExtensions
         services.AddOptions<WritableSecretStoreOptions>();
         if (configuration is not null)
         {
-            var section = configuration.GetSection(ConnectionsOptions.SectionName);
-            services.Configure<ConnectionsOptions>(options => options.PublicBaseUrl = section[nameof(ConnectionsOptions.PublicBaseUrl)]);
+            var settings = services.Where(descriptor => !descriptor.IsKeyedService)
+                .Select(descriptor => descriptor.ImplementationInstance).OfType<ConnectionSettings>().SingleOrDefault();
+            if (settings is null)
+            {
+                services.TryAddSingleton(configuration);
+                // Host options override application settings even when registered before this module.
+                services.Insert(0, ServiceDescriptor.Singleton<IConfigureOptions<ConnectionsOptions>>(new ConnectionSettings(configuration)));
+            }
+            else if (!ReferenceEquals(configuration, settings.Configuration))
+                throw new InvalidOperationException("Select one configuration for Connections.");
         }
 
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton<IConfiguration>(_ => configuration ?? EmptyConfiguration.Instance);
         services.TryAddSingleton<IConnectionStore, InMemoryConnectionStore>();
         if (!services.Any(descriptor => descriptor.ServiceType == typeof(ConnectionSecrets)))
             services.AddManagedSecrets(ConnectionSecrets.Prefix, ConnectionsPermissions.Manage, ConnectionsPermissions.BindSecret,
@@ -89,40 +96,11 @@ public static class ConnectionsServiceCollectionExtensions
         return services;
     }
 
-    private sealed class EmptyConfiguration : IConfiguration, IConfigurationSection
+    private sealed class ConnectionSettings(IConfiguration configuration) : IConfigureOptions<ConnectionsOptions>
     {
-        public static readonly EmptyConfiguration Instance = new();
+        public IConfiguration Configuration { get; } = configuration;
 
-        public string? this[string key]
-        {
-            get => null;
-            set { }
-        }
-
-        public string Key => "";
-        public string Path => "";
-        public string? Value { get; set; }
-
-        public IEnumerable<IConfigurationSection> GetChildren() => [];
-        public IChangeToken GetReloadToken() => EmptyChangeToken.Instance;
-        public IConfigurationSection GetSection(string key) => this;
-    }
-
-    private sealed class EmptyChangeToken : IChangeToken
-    {
-        public static readonly EmptyChangeToken Instance = new();
-
-        public bool HasChanged => false;
-        public bool ActiveChangeCallbacks => false;
-        public IDisposable RegisterChangeCallback(Action<object?> callback, object? state) => EmptyDisposable.Instance;
-    }
-
-    private sealed class EmptyDisposable : IDisposable
-    {
-        public static readonly EmptyDisposable Instance = new();
-
-        public void Dispose()
-        {
-        }
+        public void Configure(ConnectionsOptions options) =>
+            options.PublicBaseUrl = Configuration[$"{ConnectionsOptions.SectionName}:{nameof(ConnectionsOptions.PublicBaseUrl)}"];
     }
 }

@@ -22,7 +22,7 @@ public static class AzureNamedCredentialsExtensions
     {
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAccessTokenSource, AzureAccessTokenSource>(provider => new(
             credential ?? new DefaultAzureCredential(),
-            provider.GetRequiredService<IConfiguration>(),
+            provider.GetService<IConfiguration>(),
             provider.GetRequiredService<ILogger<AzureAccessTokenSource>>())));
         return services;
     }

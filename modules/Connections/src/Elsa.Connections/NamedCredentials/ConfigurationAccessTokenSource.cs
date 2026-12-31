@@ -8,7 +8,9 @@ namespace Elsa.Connections.NamedCredentials;
 /// kind is <c>configuration</c>; a host registers additional <see cref="IAccessTokenSource"/> kinds
 /// (including cloud-vendor packages) without changing this type.
 /// </summary>
-internal sealed class ConfigurationAccessTokenSource(IConfiguration configuration, TimeProvider timeProvider) : IAccessTokenSource
+internal sealed class ConfigurationAccessTokenSource(
+    TimeProvider timeProvider,
+    IConfiguration? configuration = null) : IAccessTokenSource
 {
     public const string KindName = "configuration";
 
@@ -19,12 +21,12 @@ internal sealed class ConfigurationAccessTokenSource(IConfiguration configuratio
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.Name);
 
-        var section = configuration.GetSection($"{NamedCredentialOptionKeys.SectionName}:{request.Name}");
-        var token = section[NamedCredentialOptionKeys.Token];
+        var section = configuration?.GetSection($"{NamedCredentialOptionKeys.SectionName}:{request.Name}");
+        var token = section?[NamedCredentialOptionKeys.Token];
         if (string.IsNullOrWhiteSpace(token))
             throw new InvalidOperationException($"Named credential '{request.Name}' is not configured.");
 
-        var tokenType = section[NamedCredentialOptionKeys.TokenType];
+        var tokenType = section?[NamedCredentialOptionKeys.TokenType];
         if (string.IsNullOrWhiteSpace(tokenType))
             tokenType = "Bearer";
 

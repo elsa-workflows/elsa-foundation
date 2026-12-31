@@ -16,8 +16,8 @@ namespace Elsa.Connections.Credentials;
 internal sealed class NamedCredentialConnectionCredentialSource(
     IAccessTokenSourceRegistry registry,
     NamedCredentialLimits limits,
-    IConfiguration configuration,
-    ILogger<NamedCredentialConnectionCredentialSource> logger) : IConnectionCredentialSource
+    ILogger<NamedCredentialConnectionCredentialSource> logger,
+    IConfiguration? configuration = null) : IConnectionCredentialSource
 {
     public string Kind => ConnectionCredentialSourceKinds.NamedCredential;
 
@@ -34,7 +34,7 @@ internal sealed class NamedCredentialConnectionCredentialSource(
     public async ValueTask<SensitiveValue> ResolveAsync(ConnectionCredentialRequest request, CancellationToken cancellationToken = default)
     {
         EnsureAllowed(request);
-        var kind = configuration[$"{NamedCredentialOptionKeys.SectionName}:{request.NamedCredentialName}:{NamedCredentialOptionKeys.Kind}"];
+        var kind = configuration?[$"{NamedCredentialOptionKeys.SectionName}:{request.NamedCredentialName}:{NamedCredentialOptionKeys.Kind}"];
         if (string.IsNullOrWhiteSpace(kind))
             kind = ConfigurationAccessTokenSource.KindName;
 
