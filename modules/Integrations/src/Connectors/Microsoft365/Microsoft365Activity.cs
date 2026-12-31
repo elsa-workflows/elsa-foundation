@@ -1,16 +1,21 @@
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
 using Elsa.Integrations.Sdk;
+using Elsa.Integrations.Sdk.Delivery;
 
 namespace Elsa.Integrations.Connectors.Microsoft365;
 
 public abstract class Microsoft365Activity<TResult> : ConnectorActivity<TResult>
 {
+    private readonly ConnectorRetryPolicy _retry;
+
     protected Microsoft365Activity(
         IHttpClientFactory httpClientFactory,
-        IHttpConnectionApplicator connectionApplicator)
+        IHttpConnectionApplicator connectionApplicator,
+        ConnectorRetryPolicy? retryPolicy = null)
         : base(httpClientFactory, connectionApplicator)
     {
+        _retry = retryPolicy ?? new ConnectorRetryPolicy();
     }
 
     [ActivityInput(Key = nameof(Connection), DisplayName = "Connection", Tier = InputTier.Essential)]
@@ -24,12 +29,10 @@ public abstract class Microsoft365Activity<TResult> : ConnectorActivity<TResult>
         Description = "Microsoft Graph host. Default https://graph.microsoft.com. Use the national-cloud Graph URL when the Entra tenant is not commercial.")]
     public string? GraphBaseUrl { get; set; }
 
-    internal Microsoft365RetryOptions Retry { get; set; } = Microsoft365RetryOptions.Default;
-
     internal Microsoft365UploadOptions Upload { get; set; } = Microsoft365UploadOptions.Default;
 
     internal Microsoft365ApiClient CreateClient() =>
-        new(CreateHttpClient(), ApplyConnectionAsync, ResolveGraphBaseUri(), Retry, Upload);
+        new(CreateHttpClient(), ApplyConnectionAsync, ResolveGraphBaseUri(), _retry, Upload);
 
     internal static ActivityTransition GraphFault(Microsoft365ApiException exception) =>
         new(ActivityTransitionKind.Fault, Fault: new ActivityFault(exception.Code, exception.Message, exception.IsRetryable));

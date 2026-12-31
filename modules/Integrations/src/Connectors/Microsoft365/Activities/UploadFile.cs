@@ -1,5 +1,6 @@
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
+using Elsa.Integrations.Sdk.Delivery;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
@@ -8,8 +9,9 @@ namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 [RefusesSecretBinding(nameof(Content), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class UploadFile(
     IHttpClientFactory httpClientFactory,
-    IHttpConnectionApplicator connectionApplicator)
-    : Microsoft365Activity<GraphDriveItem>(httpClientFactory, connectionApplicator)
+    IHttpConnectionApplicator connectionApplicator,
+    ConnectorRetryPolicy? retryPolicy = null)
+    : Microsoft365Activity<GraphDriveItem>(httpClientFactory, connectionApplicator, retryPolicy)
 {
     [ActivityInput(Key = nameof(DriveId), DisplayName = "Drive id", Tier = InputTier.Optional, Description = "OneDrive or SharePoint drive id. Default the signed-in user's drive.")]
     public string? DriveId { get; set; }

@@ -14,8 +14,9 @@ namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 [RefusesSecretBinding(nameof(Body), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class SendMail(
     IHttpClientFactory httpClientFactory,
-    IHttpConnectionApplicator connectionApplicator)
-    : Microsoft365Activity<ActivityUnit>(httpClientFactory, connectionApplicator)
+    IHttpConnectionApplicator connectionApplicator,
+    ConnectorRetryPolicy? retryPolicy = null)
+    : Microsoft365Activity<ActivityUnit>(httpClientFactory, connectionApplicator, retryPolicy)
 {
     [ActivityInput(Key = nameof(To), DisplayName = "To", Tier = InputTier.Essential, Description = "Comma-separated addresses, or a JSON array. Requires Mail.Send.")]
     [Required]

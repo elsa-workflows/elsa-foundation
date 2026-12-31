@@ -1,13 +1,15 @@
 using System.Net;
-using Elsa.Integrations.Connectors.Slack;
+using Elsa.Activities.Http.Connections;
+using Elsa.Activities;
 using Elsa.Connections.Core;
 using Elsa.Integrations.Connectors.Slack.Activities;
+using Elsa.Integrations.Connectors.Slack;
 using Elsa.Integrations.Sdk.Delivery;
 using Elsa.Integrations.Sdk.Testing;
-using Microsoft.Extensions.DependencyInjection;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Activities;
-using Elsa.Activities.Http.Connections;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Elsa.Integrations.Connectors.Slack.Tests;
 
@@ -21,11 +23,7 @@ public sealed class SlackErrorTests
     {
         await using var harness = SlackTestSupport.CreateHarness();
         harness.Http.ResponseContent = $$"""{"ok":false,"error":"{{error}}"}""";
-        var activity = SlackTestSupport.Activity<SendMessage>(harness, send =>
-        {
-            send.Channel = "C1";
-            send.Text = "hello";
-        });
+        var activity = CreateMessage(harness);
 
         var fault = await activity.FaultAsync();
         Assert.Equal(error, fault.Code);
@@ -38,11 +36,7 @@ public sealed class SlackErrorTests
     {
         await using var harness = SlackTestSupport.CreateHarness();
         harness.Http.ResponseContent = """{"ok":false,"error":"missing_scope","needed":"chat:write"}""";
-        var activity = SlackTestSupport.Activity<SendMessage>(harness, send =>
-        {
-            send.Channel = "C1";
-            send.Text = "hello";
-        });
+        var activity = CreateMessage(harness);
 
         var fault = await activity.FaultAsync();
         Assert.Equal("missing_scope", fault.Code);
@@ -57,11 +51,7 @@ public sealed class SlackErrorTests
     {
         await using var harness = SlackTestSupport.CreateHarness();
         harness.Http.ResponseContent = $$"""{"ok":false,"error":"{{error}}"}""";
-        var activity = SlackTestSupport.Activity<SendMessage>(harness, send =>
-        {
-            send.Channel = "C1";
-            send.Text = "hello";
-        });
+        var activity = CreateMessage(harness);
 
         var exception = await Assert.ThrowsAsync<ConnectionUnavailableException>(
             () => activity.RunAsync());
@@ -76,11 +66,7 @@ public sealed class SlackErrorTests
     {
         await using var harness = SlackTestSupport.CreateHarness();
         harness.Http.ResponseContent = """{"ok":true,"channel":"C1","ts":"1.2","warning":"missing_charset"}""";
-        var activity = SlackTestSupport.Activity<SendMessage>(harness, send =>
-        {
-            send.Channel = "C1";
-            send.Text = "hello";
-        });
+        var activity = CreateMessage(harness);
 
         var result = await activity.CompleteAsync();
         Assert.Equal("C1", result.Channel);
@@ -88,34 +74,40 @@ public sealed class SlackErrorTests
     }
 
     [Fact]
+    public async Task A_retry_date_uses_the_host_clock_for_the_deadline_and_the_wait()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2001, 1, 2, 10, 0, 0, TimeSpan.Zero));
+        await using var harness = SlackTestSupport.CreateHarness(services => services.AddSingleton<TimeProvider>(clock));
+        var retryAt = clock.GetUtcNow().AddSeconds(8);
+        harness.Http.Enqueue(CannedHttpResponse.WithStatus(HttpStatusCode.TooManyRequests, "{}",
+            new Dictionary<string, string> { ["Retry-After"] = retryAt.ToString("R") }));
+        harness.Http.EnqueueJson("""{"ok":true,"channel":"C1","ts":"1.2"}""");
+        var activity = CreateMessage(harness);
+
+        var pending = activity.RunAsync();
+        clock.Advance(TimeSpan.FromSeconds(7));
+        Assert.Single(harness.Http.Recorded);
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        var result = await pending.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(ActivityTransitionKind.Complete, result.Kind);
+        Assert.Equal(2, harness.Http.Recorded.Count);
+    }
+
+    [Fact]
     public async Task Rate_limit_retries_then_succeeds()
     {
         await using var harness = SlackTestSupport.CreateHarness();
-        var delays = new List<TimeSpan>();
         harness.Http.Enqueue(CannedHttpResponse.WithStatus(
             HttpStatusCode.TooManyRequests,
             """{"ok":false,"error":"ratelimited"}""",
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Retry-After"] = "0" }));
         harness.Http.EnqueueJson("""{"ok":true,"channel":"C1","ts":"1.2"}""");
-        var activity = SlackTestSupport.Activity<SendMessage>(harness, send =>
-        {
-            send.Channel = "C1";
-            send.Text = "hello";
-            send.Retry = new SlackRetryOptions
-            {
-                MaxAttempts = 3,
-                DelayAsync = (delay, _) =>
-                {
-                    delays.Add(delay);
-                    return Task.CompletedTask;
-                }
-            };
-        });
+        var activity = CreateMessage(harness);
 
         var result = await activity.CompleteAsync();
         Assert.Equal("C1", result.Channel);
         Assert.Equal(2, harness.Http.Recorded.Count);
-        Assert.Equal([TimeSpan.Zero], delays);
     }
 
     [Fact]
@@ -127,19 +119,10 @@ public sealed class SlackErrorTests
             harness.Http.Enqueue(CannedHttpResponse.WithStatus(
                 HttpStatusCode.TooManyRequests,
                 """{"ok":false,"error":"ratelimited"}""",
-                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Retry-After"] = "2" }));
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Retry-After"] = "0" }));
         }
 
-        var activity = SlackTestSupport.Activity<SendMessage>(harness, send =>
-        {
-            send.Channel = "C1";
-            send.Text = "hello";
-            send.Retry = new SlackRetryOptions
-            {
-                MaxAttempts = 3,
-                DelayAsync = (_, _) => Task.CompletedTask
-            };
-        });
+        var activity = CreateMessage(harness);
 
         var fault = await activity.FaultAsync();
         Assert.Equal("rate_limited", fault.Code);
@@ -150,23 +133,13 @@ public sealed class SlackErrorTests
     [Fact]
     public async Task Rate_limit_faults_when_retry_after_would_exceed_the_total_cap()
     {
-        await using var harness = SlackTestSupport.CreateHarness();
+        await using var harness = SlackTestSupport.CreateHarness(services =>
+            services.Replace(ServiceDescriptor.Singleton(new ConnectorRetryPolicy { MaxTotalWait = TimeSpan.FromSeconds(20) })));
         harness.Http.Enqueue(CannedHttpResponse.WithStatus(
             HttpStatusCode.TooManyRequests,
             "{}",
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Retry-After"] = "120" }));
-        var activity = SlackTestSupport.Activity<SendMessage>(harness, send =>
-        {
-            send.Channel = "C1";
-            send.Text = "hello";
-            send.Retry = new SlackRetryOptions
-            {
-                MaxAttempts = 3,
-                MaxRetryAfter = TimeSpan.FromSeconds(30),
-                MaxTotalWait = TimeSpan.FromSeconds(20),
-                DelayAsync = (_, _) => Task.CompletedTask
-            };
-        });
+        var activity = CreateMessage(harness);
 
         var fault = await activity.FaultAsync();
         Assert.Equal("rate_limited", fault.Code);
@@ -179,11 +152,7 @@ public sealed class SlackErrorTests
         await using var harness = SlackTestSupport.CreateHarness();
         harness.Http.ResponseStatus = HttpStatusCode.BadGateway;
         harness.Http.ResponseContent = "unavailable";
-        var activity = SlackTestSupport.Activity<SendMessage>(harness, send =>
-        {
-            send.Channel = "C1";
-            send.Text = "hello";
-        });
+        var activity = CreateMessage(harness);
 
         var fault = await activity.FaultAsync();
         Assert.Equal("http_error", fault.Code);
@@ -203,11 +172,7 @@ public sealed class SlackErrorTests
             services.AddSlackConnector();
             services.AddSingleton<IHttpConnectionApplicator>(new RefusingApplicator(refusal));
         });
-        var activity = SlackTestSupport.Activity<SendMessage>(harness, send =>
-        {
-            send.Channel = "C1";
-            send.Text = "hello";
-        });
+        var activity = CreateMessage(harness);
 
         var thrown = await Assert.ThrowsAsync<ConnectionUnavailableException>(
             () => activity.RunAsync());
@@ -248,4 +213,11 @@ public sealed class SlackErrorTests
             if (refusal is null) Assert.Equal("Unknown", transition.Outcome);
         }
     }
+
+    private static SendMessage CreateMessage(ConnectorHarness harness) =>
+        SlackTestSupport.Activity<SendMessage>(harness, send =>
+        {
+            send.Channel = "C1";
+            send.Text = "hello";
+        });
 }

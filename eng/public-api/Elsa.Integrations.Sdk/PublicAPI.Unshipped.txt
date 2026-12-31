@@ -6,6 +6,18 @@ Elsa.Integrations.Sdk.ConnectorActivity<TResult>.ConnectorActivity() -> void
 Elsa.Integrations.Sdk.ConnectorActivity<TResult>.ConnectorActivity(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
 Elsa.Integrations.Sdk.ConnectorActivity<TResult>.CreateHttpClient() -> System.Net.Http.HttpClient!
 Elsa.Integrations.Sdk.ConnectorActivity<TResult>.HttpClientFactory.get -> System.Net.Http.IHttpClientFactory?
+Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy
+Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy.ConnectorRetryPolicy(System.TimeProvider? timeProvider = null) -> void
+Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy.DefaultRetryAfter.get -> System.TimeSpan
+Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy.DefaultRetryAfter.init -> void
+Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy.DelayAsync(System.TimeSpan delay, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy.GetDelay(System.Net.Http.Headers.HttpResponseHeaders! headers) -> System.TimeSpan
+Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy.MaxAttempts.get -> int
+Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy.MaxAttempts.init -> void
+Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy.MaxRetryAfter.get -> System.TimeSpan
+Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy.MaxRetryAfter.init -> void
+Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy.MaxTotalWait.get -> System.TimeSpan
+Elsa.Integrations.Sdk.Delivery.ConnectorRetryPolicy.MaxTotalWait.init -> void
 Elsa.Integrations.Sdk.Delivery.DeliveryOutcomes
 Elsa.Integrations.Sdk.Delivery.DeliveryTracker
 Elsa.Integrations.Sdk.Delivery.DeliveryTracker.DeliverAsync(Elsa.Activities.ActivityExecutionContext! context, Elsa.Integrations.Sdk.Delivery.UncertainDelivery choice, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>>! send, System.TimeSpan? timeout = null) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>

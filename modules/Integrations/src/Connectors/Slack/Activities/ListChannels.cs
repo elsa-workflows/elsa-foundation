@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
+using Elsa.Integrations.Sdk.Delivery;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Integrations.Connectors.Slack.Activities;
@@ -10,8 +11,9 @@ namespace Elsa.Integrations.Connectors.Slack.Activities;
 public sealed class ListChannels(
     IHttpClientFactory httpClientFactory,
     IHttpConnectionApplicator connectionApplicator,
-    ILoggerFactory loggerFactory)
-    : SlackActivity<IReadOnlyList<SlackChannel>>(httpClientFactory, connectionApplicator, loggerFactory)
+    ILoggerFactory loggerFactory,
+    ConnectorRetryPolicy? retryPolicy = null)
+    : SlackActivity<IReadOnlyList<SlackChannel>>(httpClientFactory, connectionApplicator, loggerFactory, retryPolicy)
 {
     [ActivityInput(Tier = InputTier.Optional, Description = "Comma-separated Slack conversation types. Default public_channel. Extra types need groups:read, im:read, or mpim:read.")]
     public string? Types { get; set; }
