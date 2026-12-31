@@ -286,8 +286,9 @@ for it. A host adds the groups of its classes when it starts.
 
 Every host on a server database keeps room for the groups, so it also takes over a group that was added after it started. A host of a
 release from before groups doesn't start on a database that has one, and ignores the group when it already runs. So every
-host needs a release with workload classes before the first class is set up. Elsa never removes a group, so there is no way back to an
-older release after that.
+host needs a release with workload classes before the first class is set up. A release that knows groups but doesn't store the group
+of a scheduled start isn't enough: its hosts look for that start in the ordinary partitions, and would start the workflow a second
+time. Elsa never removes a group, so there is no way back to an older release after that.
 
 ## What the fence transaction also does
 
