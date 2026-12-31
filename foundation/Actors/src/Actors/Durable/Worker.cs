@@ -66,17 +66,14 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private readonly Dictionary<int, ChildIssuer> _issuers = [];
 
     // The node lease ("Liveness follows the Worker's passes"): the partitions a guard expiry stood down, at the epoch
-    // they were held. They count as held for the host's pass gate, no answer releases them, and they move only through a
-    // retake that counts a death. Reset leaves them.
+    // they were held, and those whose take was answered too late, at the epoch it returned. They count as held for the
+    // host's pass gate, no answer releases them, and they move only through a retake that counts a death. Reset leaves them.
     private readonly SortedDictionary<int, long> _pending = [];
     private long _lastPass, _takesStarted, _takeAt, _retakeAt;     // when the take, or the reset's retake, in flight started: for the gate
-    private Answered? _answered;     // The last answer's stand-down side, for the next pass
-    private Answered? _takenAnswer;  // the answer the last judgement took, under _turnSync
+    private readonly HeartbeatAnswers _heartbeatAnswers = new();     // lives across resets: an answer from before a reset is dropped when it is taken
 
-    /// <summary>When the recorded answer was sent; for witnesses of which answer a drain round left pending.</summary>
-    internal long? PendingAnswerSentAt { get { lock (_turnSync) return _answered?.Sent.At; } }
-    private long _judgedAt = long.MinValue;     // CR-4: the send time of the last answer judged; anything older is refused
-    private sealed record Answered(HeartbeatSent Sent, NodeBeat Answer, Func<int, bool>? Sibling);
+    /// <summary>When the heartbeat of the waiting answer was sent; for witnesses of which answer a drain round left waiting.</summary>
+    internal long? WaitingAnswerSentAt { get { lock (_turnSync) return _heartbeatAnswers.WaitingSentAt; } }
     private int[] _gaining = [];
     private bool _coldGain;     // an initial take gets its lease window for the pass gate
     private bool _retaking, _retakeStoodDown;      // a stand-down during a retake (RetakeAsync) cancels it
@@ -441,7 +438,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         if (_memory.Releasing) return null;
         if (Owns && !LeaseUsable()) return null;
         // The last heartbeat answer's stand-down side, under the host's turn, before the pass reads or writes.
-        if (Volatile.Read(ref _answered) is not null && !cancellationToken.IsCancellationRequested) await AnsweredAsync(cancellationToken);
+        if (AnswerWaiting && !cancellationToken.IsCancellationRequested) await AnsweredAsync(cancellationToken);
         if (!LeaseUsable()) return null;
         if (cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
         PolledLookups? lookups = null;
@@ -548,19 +545,11 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     internal IWorkerStore Store => _store;      // The host's heartbeat goes to the Workers' store
     internal TimeSpan Lease => _options.Lease;
 
-    /// <summary>What the host records just before it sends the node's heartbeat, to judge its answer by.</summary>
-    public sealed record HeartbeatSent(long At, long Generation, IReadOnlyList<PartitionFence> Held, long Takes = 0, bool Taking = false)
-    {
-        internal IReadOnlyDictionary<int, long>? PendingAtSend { get; init; }
-    }
-
     /// <summary>Taken by the host just before it sends the heartbeat: the monotonic time, this generation, what is held and the takes so far.</summary>
     public HeartbeatSent BeforeHeartbeat()
     {
-        lock (_turnSync) return new(_options.Monotonic(), _generation, Fences, Interlocked.Read(ref _takesStarted), _taking)
-        {
-            PendingAtSend = _pending.Count == 0 ? null : new Dictionary<int, long>(_pending)
-        };
+        lock (_turnSync) return new(_options.Monotonic(), _generation, Fences, Interlocked.Read(ref _takesStarted), _taking,
+            _pending.Count == 0 ? null : new Dictionary<int, long>(_pending));
     }
 
     /// <summary>
@@ -571,7 +560,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     /// beside a pass. It runs only the renewal side, at once, so a long pass never makes a timely reply look late: the
     /// guard moves to the send time plus the lease if the reply came within it, and the store's clock is observed. A
     /// heartbeat sent after the guard had expired renews nothing; the next pass stands everything down, pending. The rest
-    /// is recorded (the latest answer only, since a newer one judges the same rows again) and the next pass runs it at its
+    /// waits (the latest answer only, since a newer one judges the same rows again) and the next pass runs it at its
     /// start, under the host's turn (<see cref="AnsweredAsync"/>): a stand-down never runs beside a pass, whose flush
     /// state sits outside the turn's lock. While one waits (<see cref="AnswerWaiting"/>), the host gives the Worker a pass.
     /// </para>
@@ -590,14 +579,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             if (Owns && _leaseGuard.DeadlinePassedAt(sent.At)) return;     // sent after the guard expired: the next pass stands down
             _leaseGuard.Renew(sent.At);
             Observe(answer.Now);
-            // Recorded only when it may ask something of the pass: a partition pending, or held and listed apart. An answer
-            // that matches what is held leaves nothing to do, and replaces an older record, whose rows it judged again.
-            var listed = answer.Owned.ToDictionary(o => o.Partition, o => o.Epoch);
-            var waits = _pending.Count > 0 || listed.Count != _memory.Held.Count || sent.Held.Count != _memory.Held.Count
-                || listed.Any(l => !(_memory.Held.TryGetValue(l.Key, out var held) && held.Epoch == l.Value))
-                || sent.Held.Any(f => listed.GetValueOrDefault(f.Partition, -1) != f.Epoch);
-            // CR-4: an older answer that arrives last never replaces a newer one's record.
-            if (sent.At >= _judgedAt && (_answered is not { } recorded || sent.At >= recorded.Sent.At)) _answered = waits ? new(sent, answer, sibling) : null;
+            _heartbeatAnswers.Arrived(sent, answer, sibling, _memory.Held, anyPending: _pending.Count > 0);
         }
     }
 
@@ -605,54 +587,41 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     /// A heartbeat answer waits for the stand-down side, which runs at the start of the next pass. The host gives the
     /// Worker a pass, whether or not it holds a partition: an answer can release rows of a Worker that holds none.
     /// </summary>
-    public bool AnswerWaiting => Volatile.Read(ref _answered) is not null;
+    public bool AnswerWaiting => _heartbeatAnswers.AnyWaiting;
 
     /// <summary>
-    /// The stand-down side of the last answer, at the start of a pass. Every partition held at the send that the
-    /// answer omits or lists at another epoch, and still held at that epoch, is stood down through <see cref="LoseAsync"/>:
-    /// when nothing of those partitions is in flight their memory goes and the rest keep their epochs, otherwise the Worker
-    /// resets and takes the rest back. While a release or retake is in flight the answer stays recorded, for a later pass.
-    /// The other way: a partition the answer lists as this process's, at an epoch the Worker does not hold, is released at
-    /// that epoch, unless a take of this Worker ran since the send, it is pending, or <c>sibling</c> (another Worker of the
-    /// host) claims it; a release that fails is retried at the next answer. A pending partition listed at its epoch is
-    /// retaken, counting the death. An omitted or different epoch retires only a claim already pending at the send.
-    /// A later take may have established a new pending epoch while the heartbeat or its pass was waiting.
+    /// The stand-down side of the answer that waits, at the start of a pass: what the answer asks
+    /// (<see cref="HeartbeatAnswer.Judge"/>), carried out in this order. The pending partitions it retires stop being
+    /// pending. The partitions it says are lost are stood down through <see cref="LoseAsync"/>: when nothing of those
+    /// partitions is in flight their memory goes and the rest keep their epochs, otherwise the Worker resets and takes
+    /// the rest back. The rows to release are released, except those <c>sibling</c> (another Worker of the host) claims;
+    /// a release that fails is retried at the next answer. The pending partitions the answer confirms are retaken,
+    /// counting the death. While a release or retake is in flight the answer keeps waiting, for a later pass. An answer
+    /// sent in another generation is taken and dropped.
     /// </summary>
     private async Task AnsweredAsync(CancellationToken cancellationToken)
     {
-        HashSet<int> lost;
-        List<PartitionFence> release = [];
-        List<int> retake = [];
-        HeartbeatSent sent;
-        NodeBeat answer;
-        Func<int, bool>? sibling;
+        HeartbeatAnswer? answer;
+        HeartbeatJudgement judgement;
         lock (_turnSync)
         {
-            if (_answered is not { } answered || _memory.Releasing || _retaking) return;
-            (sent, answer, sibling) = answered;
-            _answered = null;
-            _takenAnswer = answered;  // a drain round whose judgement fails puts this one back (KeepDrainLiveAsync)
-            _judgedAt = Math.Max(_judgedAt, sent.At);
-            if (sent.Generation != _generation && !Has(Flaw.ReleaseDuringTake)) return;     // MUTATION ReleaseDuringTake: also below
-            var listed = answer.Owned.ToDictionary(o => o.Partition, o => o.Epoch);
-            foreach (var (partition, epoch) in _pending.ToList())
-                if (listed.GetValueOrDefault(partition, -1) == epoch) retake.Add(partition);
-                else if (sent.PendingAtSend?.GetValueOrDefault(partition, -1) == epoch) _pending.Remove(partition);
-            if (!Has(Flaw.KeepUnheldRows) && (Has(Flaw.ReleaseDuringTake) || !sent.Taking && !_taking && sent.Takes == Interlocked.Read(ref _takesStarted)))
-                release = [.. listed.Where(l => !(_memory.Held.TryGetValue(l.Key, out var held) && held.Epoch == l.Value) && !_pending.ContainsKey(l.Key))
-                    .Select(l => new PartitionFence(l.Key, l.Value, 0))];
-            lost = Has(Flaw.HeartbeatIgnoresAnswer) ? [] : sent.Held.Where(f => (!listed.TryGetValue(f.Partition, out var epoch) || epoch != f.Epoch)
-                && _memory.Held.TryGetValue(f.Partition, out var held) && held.Epoch == f.Epoch).Select(f => f.Partition).ToHashSet();
+            if (_memory.Releasing || _retaking) return;
+            answer = _heartbeatAnswers.Take();      // a drain round whose judgement fails puts it back (KeepDrainLiveAsync)
+            if (answer is null) return;
+            if (answer.Sent.Generation != _generation && !Has(Flaw.ReleaseDuringTake)) return;     // MUTATION ReleaseDuringTake: also in the judgement
+            judgement = answer.Judge(_pending, _memory.Held, _taking, Interlocked.Read(ref _takesStarted), _options.Flaws);
+            foreach (var partition in judgement.Retired) _pending.Remove(partition);
         }
         _options.AfterAnswerConsumed?.Invoke();
         // As a cooperative hand-over goes: drain, then drop when quiet, or reset and take the rest back. Its release of the
         // lost rows at their old epochs is a no-op, by the store's epoch guard: they moved to another epoch.
-        if (lost.Count > 0) await LoseAsync(lost, cancellationToken);
-        release = [.. release.Where(f => !(sibling?.Invoke(f.Partition) ?? false))];     // outside this Worker's lock: a sibling's pass may ask this one
+        if (judgement.Lost.Count > 0) await LoseAsync(judgement.Lost, cancellationToken);
+        // Outside this Worker's lock: a sibling's pass may ask this one.
+        List<PartitionFence> release = [.. judgement.Release.Where(fence => !(answer.Sibling?.Invoke(fence.Partition) ?? false))];
         if (release.Count > 0)
             try { await _store.ReleaseAsync(release, cancellationToken); }
             catch (Exception) { /* retried at the next answer, which lists them again */ }
-        if (retake.Count > 0) await RetakePendingAsync(retake, cancellationToken, byItself: true);
+        if (judgement.Retake.Count > 0) await RetakePendingAsync(judgement.Retake, cancellationToken, byItself: true);
     }
 
     /// <summary>
@@ -761,7 +730,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         return false;
     }
 
-    /// <summary>The partitions a guard expiry stood down, at the epochs they were held. A detached copy.</summary>
+    /// <summary>The pending partitions, each with its epoch (<see cref="HeartbeatAnswers"/> defines the term). A detached copy.</summary>
     public IReadOnlyDictionary<int, long> Pending { get { lock (_turnSync) return new Dictionary<int, long>(_pending); } }
 
     /// <summary>
@@ -2088,7 +2057,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (Volatile.Read(ref _answered) is not null) await AnsweredAsync(cancellationToken);
+            if (AnswerWaiting) await AnsweredAsync(cancellationToken);
             RequireDrainFence();
             if (_memory.CommitQueue.Count > 0) await FlushAsync(cancellationToken);
             RequireDrainFence();
@@ -2238,11 +2207,11 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     {
         cancellationToken.ThrowIfCancellationRequested();
         _options.BeforeDrainRound?.Invoke();
-        lock (_turnSync) _takenAnswer = null;
+        lock (_turnSync) _heartbeatAnswers.ForgetTaken();
         try
         {
             _options.BeforeDrainAnswer?.Invoke();
-            if (Volatile.Read(ref _answered) is not null) await AnsweredAsync(cancellationToken);
+            if (AnswerWaiting) await AnsweredAsync(cancellationToken);
         }
         catch (StoreException error) when (error.Failure is Failure.Transient or Failure.Unknown or Failure.WindowExpired &&
             !cancellationToken.IsCancellationRequested)
@@ -2251,21 +2220,11 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             Volatile.Write(ref _lastDrainStoreError, error);
             try { _options.OnDrainStoreError?.Invoke(error); }
             catch (Exception) { }     // a failing report must not end the drain
-            // The failed judgement may have consumed an answer: the one it actually took, which can be newer than any
-            // read before. Put that one back for the next round unless a newer one has come since, and report a loss
-            // it names now, in case every drain ends this round.
-            Answered? consumed;
+            // The failed judgement may have taken an answer: the one it actually took, which can be newer than any
+            // read before. Put that one back for the next round unless another answer waits, and report a loss it
+            // names now, in case every drain ends this round.
             bool namesLoss;
-            lock (_turnSync)
-            {
-                consumed = _takenAnswer;
-                _takenAnswer = null;
-                if (consumed is not null && _answered is null) _answered = consumed;
-                // As AnsweredAsync judges a loss: a fence the answer omits that this Worker still holds at that epoch.
-                namesLoss = consumed is not null && consumed.Sent.Held.Any(fence =>
-                    !consumed.Answer.Owned.Any(owned => owned.Partition == fence.Partition && owned.Epoch == fence.Epoch) &&
-                    _memory.Held.TryGetValue(fence.Partition, out var held) && held.Epoch == fence.Epoch);
-            }
+            lock (_turnSync) namesLoss = _heartbeatAnswers.PutBackTaken() is { } taken && taken.Lost(_memory.Held).Count > 0;
             return !(namesLoss || ownedAtStart && _generation != generation);
         }
         var usable = !Owns || LeaseUsable();
