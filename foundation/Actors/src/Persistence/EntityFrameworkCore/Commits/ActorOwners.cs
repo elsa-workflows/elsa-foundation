@@ -1,4 +1,5 @@
 using Elsa.Actors.Nodes;
+using Elsa.Actors.Persistence.EntityFrameworkCore.Admissions;
 using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
@@ -19,10 +20,10 @@ public static class ActorOwners
         store.BindOwner(ContributionMapping.Bind(actor, auxiliary, mappings));
 
     public static Task PrimeAdmissionPressureAsync(Func<ActorDb> create, RootAdmissionPressure pressure, CancellationToken token) =>
-        new EfStore(create) { AdmissionPressure = pressure }.PrimeAdmissionPressureAsync(token);
+        new AdmissionPressureRefresh(create, pressure).PrimeAsync(token);
 
     public static Task<RootAdmissionPressure> OpenStandaloneServerPressureAsync(Func<ActorDb> create, CancellationToken token) =>
-        EfStore.OpenStandaloneServerPressureAsync(create, token);
+        AdmissionPressureRefresh.OpenStandaloneServerPressureAsync(create, token);
 
     public static ValueTask<FoundationChildBirthProof> ConfirmRootChildBirthAsync(Func<ActorDb> create, ActorCore.BoundScope scope,
         ActorCore.ActorRef child, string issuance, CancellationToken token) =>

@@ -1,18 +1,110 @@
+using Elsa.Actors.Metrics;
+using Elsa.Actors.Persistence.EntityFrameworkCore.Admissions;
+using Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.MessageEntity;
 using StoredNode = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.NodeEntity;
 using StoredPartition = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.PartitionEntity;
 
-namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
+namespace Elsa.Actors.Persistence.EntityFrameworkCore.Ownership;
 
 /// <summary>
-/// The node lease on the EF store (ownership-and-fencing.md, "The partition record" and "The node's heartbeat"):
-/// the take's order and bounds, the node heartbeat, and the retake that writes the taker's record and may count deaths.
+/// Partition ownership on the EF store (ownership-and-fencing.md, "The partition record" and "The node's heartbeat"):
+/// the take's order and bounds, the retake that writes the taker's record and may count deaths, the release, the node
+/// heartbeat, the membership reads and the number of partitions. The commit that checks these epochs is <see cref="EfStore"/>'s.
 /// </summary>
-internal sealed partial class EfStore
+/// <param name="create">Opens the store.</param>
+/// <param name="dialect">The database's dialect, found once for the whole store.</param>
+/// <param name="admission">
+/// The admission pressure of this host, or null on a store without it. A node heartbeat writes the lag that the pressure
+/// wants published into the node's record, and then tells the pressure what it read.
+/// </param>
+internal sealed class EfActorOwnershipStore(Func<ActorDb> create, Lazy<EngineDialect> dialect, AdmissionPressureRefresh? admission) : IActorOwnershipStore
 {
+    private EngineDialect Database => dialect.Value;
+
     /// <summary>MUTATION, for NL-9: the take holds the other owners' node records that it reads until it ends.</summary>
     internal bool HoldsNodeRead { get; init; }
+
+    public async ValueTask<Lease?> TakeAsync(int partition, string node, TimeSpan lease, CancellationToken cancellationToken = default) =>
+        await TakeAsync([partition], node, lease, cancellationToken) is { Taken: [var one] } set ? new Lease(one.Epoch, one.Position, set.Now) : null;
+
+    /// <summary>Takes the partitions that are free, that this node had already, or whose owner's lease has expired.</summary>
+    public async ValueTask<OwnedLease> TakeAsync(IReadOnlyCollection<int> partitions, string node, TimeSpan lease, CancellationToken cancellationToken = default)
+    {
+        if (partitions.Count == 0) return new([], 0);
+        var takenOver = 0;
+        var owned = await TakeInTransactionAsync(lease, cancellationToken, async (db, abort, token) =>
+        {
+            var (now, takeable, expired) = await ReadAndRenewAsync(db, partitions, node, lease, abort, token);
+            await using var engine = Database.Open(db);
+            var taken = (await HoldPartitionsAsync(engine, takeable, token))
+                .Where(row => row.Owner is null || row.Owner == node || expired.Contains(row.Owner)).ToList();
+            if (taken.Count == 0) return new([], 0);
+            foreach (var row in taken) (row.Died, row.Owner, row.Epoch) = (row.Owner is not null && row.Owner != node, node, row.Epoch + 1);
+            await engine.SaveChangesAsync(token);
+            var died = taken.Where(row => row.Died).Select(row => row.Id).ToArray();
+            await CountDeathsAsync(engine, died, token);
+            takenOver = died.Length;
+            return new([.. taken.Select(row => new PartitionFence(row.Id, row.Epoch, row.Position))], now);
+        });
+        EngineMetrics.LeaseTakeovers.Add(takenOver);
+        return owned;
+    }
+
+    /// <summary>
+    /// Takes the partitions again that this node still has at the epochs of <paramref name="held"/>. With <paramref name="countDeaths"/>
+    /// (#4837, pending partitions) it counts an attempt as a take from an expired owner does.
+    /// The taker's node record is written also when nothing is retaken.
+    /// </summary>
+    public async ValueTask<OwnedLease> RetakeAsync(IReadOnlyCollection<PartitionFence> held, string node, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default)
+    {
+        var epochs = held.ToDictionary(fence => fence.Partition, fence => fence.Epoch);
+        return await TakeInTransactionAsync(lease, cancellationToken, async (db, abort, token) =>
+        {
+            var (now, _, _) = await ReadAndRenewAsync(db, [], node, lease, abort, token);
+            await using var engine = Database.Open(db);
+            var taken = (await HoldPartitionsAsync(engine, epochs.Keys, token)).Where(row => row.Owner == node && row.Epoch == epochs[row.Id]).ToList();
+            foreach (var row in taken) row.Epoch++;
+            await engine.SaveChangesAsync(token);
+            if (countDeaths) await CountDeathsAsync(engine, [.. taken.Select(row => row.Id)], token);
+            return new([.. taken.Select(row => new PartitionFence(row.Id, row.Epoch, row.Position))], now);
+        });
+    }
+
+    public ValueTask ReleaseAsync(int partition, long epoch, CancellationToken cancellationToken = default) =>
+        ReleaseAsync([new PartitionFence(partition, epoch, 0)], cancellationToken);
+
+    /// <summary>Gives back the partitions that still have the epoch of <paramref name="owned"/>.</summary>
+    public async ValueTask ReleaseAsync(IReadOnlyCollection<PartitionFence> owned, CancellationToken cancellationToken = default)
+    {
+        if (owned.Count == 0) return;
+        await using var db = create();
+        await using var transaction = await Database.BeginHoldingFormatAsync(db, readOnly: false, cancellationToken);
+        await using var engine = Database.Open(db);
+        var epochs = owned.ToLookup(fence => fence.Partition, fence => fence.Epoch);
+        foreach (var row in await HoldPartitionsAsync(engine, [.. epochs.Select(group => group.Key)], cancellationToken))
+            if (epochs[row.Id].Contains(row.Epoch)) row.Owner = null;
+        await engine.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    // Every transaction locks partitions in the order of their ids, so that no two of them wait for each other. They are then saved one by one:
+    // for one UPDATE of all of them, SQL Server can read the whole table and wait for the partitions of others.
+    private async Task<List<StoredPartition>> HoldPartitionsAsync(DbContext engine, IReadOnlyCollection<int> ids, CancellationToken token) =>
+        ids.Count == 0 ? [] : await Database.Hold<StoredPartition>(engine, $"""
+            "Id" IN ({string.Join(", ", ids)}) ORDER BY "Id"
+            """).ToListAsync(token);
+
+    /// <summary>One more attempt for every unfinished message that the last owner of <paramref name="partitions"/>, which have a new epoch, had on trial.</summary>
+    private static async Task CountDeathsAsync(DbContext engine, int[] partitions, CancellationToken token)
+    {
+        if (partitions.Length == 0) return;
+        await engine.Set<StoredMessage>().Where(message => !message.Done && partitions.Contains(message.Partition) &&
+                engine.Set<StoredPartition>().Any(partition => partition.Id == message.Partition && partition.Epoch - 1 == message.Trial))
+            .ExecuteUpdateAsync(set => set.SetProperty(message => message.Attempts, message => message.Attempts + 1), token);
+    }
 
     private delegate Task<OwnedLease> Take(ActorDb db, MySqlSessionAbort? abort, CancellationToken token);
 
@@ -51,7 +143,7 @@ internal sealed partial class EfStore
                 ? new StoreException(Failure.Unknown, "The take's COMMIT outlasted the lease and its session was ended.", error)
                 : new StoreException(Failure.Transient, "The take outlasted the lease and its session was ended.", error);
         }
-        catch (Exception error) when (error is not StoreException && Classify(error) is { Failure: Failure.Transient } transient) { throw transient; }
+        catch (Exception error) when (error is not StoreException && Database.ToStoreException(error) is { Failure: Failure.Transient } transient) { throw transient; }
     }
 
     /// <summary>
@@ -77,13 +169,6 @@ internal sealed partial class EfStore
             catch (Exception) { }
         }
     }
-
-    /// <summary>
-    /// The store's commit-step deadline under the node lease: when the monotonic time since the batch was sent has passed
-    /// the lease (<see cref="CommitBatch.Lease"/>), the owner's guard has expired too, so the store rolls back instead of
-    /// sending COMMIT and answers "not landed". This covers a client that pauses between the batch's answer and COMMIT.
-    /// </summary>
-    private bool PastCommitStep(long sent, CommitBatch batch) => System.Diagnostics.Stopwatch.GetElapsedTime(sent) > batch.Lease;
 
     // A caller that cancels must not wait for a driver that ignores it.
     private LeaseIoDeadline? ProtectCaller(CancellationToken cancellationToken) =>
@@ -172,14 +257,14 @@ internal sealed partial class EfStore
                 await Database.HoldFormatAsync(db, deadline.Token);
                 deadline.CheckRenewalWindow();
                 now = await Database.BeatAsync(db, node, lease, deadline.Token);
-                var lag = AdmissionPressure?.Brake.ToPublish(node);
+                var lag = admission?.Pressure.Brake.ToPublish(node);
                 if (lag is { } changed)
                     await db.Nodes.Where(row => row.Id == node).ExecuteUpdateAsync(row => row.SetProperty(n => n.LagMs, changed), deadline.Token);
                 deadline.CheckRenewalWindow();
                 owned = await db.Partitions.AsNoTracking().Where(p => p.Owner == node).OrderBy(p => p.Id).Select(p => new OwnedEpoch(p.Id, p.Epoch)).ToListAsync(deadline.Token);
                 deadline.CheckRenewalWindow();
                 await transaction.CommitAsync(deadline.Token);
-                if (lag is { } published) AdmissionPressure!.Brake.Published(node, published);
+                if (lag is { } published) admission!.Pressure.Brake.Published(node, published);
                 deadline.CheckRenewalWindow();
             }
             catch (Exception error) when (deadline.CallerCancelled)
@@ -195,7 +280,33 @@ internal sealed partial class EfStore
         await using var read = create();
         await using var pinned = await Database.BeginHoldingFormatAsync(read, readOnly: true, cancellationToken);
         var cluster = await MembershipAsync(read, now, window, cancellationToken);
-        await RefreshAdmissionPressureAsync(read, (node, owned, now), cancellationToken);
+        if (admission is not null) await admission.RefreshAsync(read, (node, owned, now), cancellationToken);
         return new NodeBeat(owned, now, cluster);
+    }
+
+    public async ValueTask<ClusterView> HeartbeatAsync(string node, TimeSpan window, CancellationToken cancellationToken = default)
+    {
+        await using var db = create();
+        await using var transaction = await Database.BeginHoldingFormatAsync(db, readOnly: false, cancellationToken);
+        var now = await Database.BeatAsync(db, node, lease: null, cancellationToken);
+        var membership = await MembershipAsync(db, now, window, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return membership;
+    }
+
+    // The membership reads: the nodes heard within the window, and the free partitions. Under the node lease a partition
+    // is free when it has no owner, or its owner's node record is missing or expired.
+    private async Task<ClusterView> MembershipAsync(ActorDb db, long now, TimeSpan window, CancellationToken cancellationToken)
+    {
+        var heard = await db.Nodes.Where(n => n.SeenAt >= now - (long)window.TotalMilliseconds).Select(n => n.Id).ToListAsync(cancellationToken);
+        var free = await db.Partitions.Where(p => p.Owner == null || !db.Nodes.Any(n => n.Id == p.Owner && n.LeaseUntil >= now)).OrderBy(p => p.Id).Select(p => p.Id).ToListAsync(cancellationToken);
+        return new ClusterView(heard, free, now);
+    }
+
+    public async ValueTask<int?> PartitionCountAsync(CancellationToken cancellationToken = default)
+    {
+        await using var db = create();
+        await using var pinned = await Database.BeginHoldingFormatAsync(db, readOnly: true, cancellationToken);
+        return (await StoreIssuer.ReadAsync(db, cancellationToken)).PartitionCount;
     }
 }
