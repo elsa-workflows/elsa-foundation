@@ -1,4 +1,5 @@
 using CShells.Lifecycle;
+using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management.List;
 using Elsa.Secrets.Core.Stores;
 using Microsoft.Extensions.DependencyInjection;

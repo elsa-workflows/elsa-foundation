@@ -10,9 +10,6 @@ using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Scopes;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Management;
-using Elsa.Secrets.Persistence;
-using Elsa.Secrets.Resolution;
-using Elsa.Secrets.Stores;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -60,8 +57,8 @@ public sealed class SecretsFeatureRegistrationTests
         using var enabled = ComposeShell(new ScopeCatalogFeature(), new SecretsFeature());
         using var disabled = ComposeShell(new SecretsFeature());
 
-        Assert.Equal("billing", Assert.Single(enabled.GetRequiredService<ISecretScopeRegistry>().List()).Name);
-        Assert.Empty(disabled.GetRequiredService<ISecretScopeRegistry>().List());
+        Assert.Equal("billing", Assert.Single(enabled.GetRequiredService<SecretScopeRegistry>().List()).Name);
+        Assert.Empty(disabled.GetRequiredService<SecretScopeRegistry>().List());
     }
 
     private sealed class CustomValueResolver : ISecretValueResolver

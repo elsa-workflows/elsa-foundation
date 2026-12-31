@@ -1,10 +1,8 @@
-using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Stores;
-using Elsa.Secrets.Core.Types;
 using Microsoft.Extensions.Options;
 
-namespace Elsa.Secrets.Types;
+namespace Elsa.Secrets.Core.Types;
 
 internal sealed class TextSecretTypeProvider : ISecretTypeProvider
 {

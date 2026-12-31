@@ -30,6 +30,10 @@ public sealed class SecretNameFilter
     /// <summary>Matches a stored name using the case-insensitive identity of Secrets.</summary>
     public bool Matches(string name) => _names.Contains(name) != Exclude;
 
+    /// <summary>Checks a page that excludes deleted records. Each selected name can represent at most one live row.</summary>
+    public bool CoversLivePage(SecretRecordStorePage page) =>
+        (Exclude || page.TotalCount <= NormalizedNames.Count) && page.Items.All(secret => Matches(secret.Name));
+
     /// <summary>No restriction beyond the tenant and other query filters.</summary>
     public static SecretNameFilter All { get; } = Except([]);
 

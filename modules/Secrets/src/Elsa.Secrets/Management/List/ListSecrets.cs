@@ -1,5 +1,6 @@
 using Elsa.Primitives.Persistence;
 using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Management.List;
 using Elsa.Secrets.Core.Persistence;
 
 namespace Elsa.Secrets.Management.List;
@@ -12,8 +13,7 @@ internal sealed class ListSecrets(ISecretRecordStore recordStore, SecretInventor
         var pageSize = Math.Clamp(query.PageSize ?? 50, 1, 250);
         var page = Math.Max(query.Page ?? 0, 0);
         var skip = (int)Math.Min((long)page * pageSize, int.MaxValue);
-        var names = await inventory.GetFilterAsync(tenantId, cancellationToken)
-            ?? throw new SecretInventoryUnavailableException();
+        var names = await inventory.GetFilterAsync(tenantId, cancellationToken);
         var now = timeProvider.GetUtcNow();
         var result = await recordStore.ListPageAsync(
             tenantId,
@@ -32,7 +32,7 @@ internal sealed class ListSecrets(ISecretRecordStore recordStore, SecretInventor
                 take: pageSize,
                 names: names),
             cancellationToken);
-        if (!SecretInventoryScope.CoversLivePage(names, result) ||
+        if (!names.CoversLivePage(result) ||
             result.Items.Any(secret => !string.Equals(secret.TenantId, tenantId, StringComparison.Ordinal)))
             throw new SecretInventoryUnavailableException();
 

@@ -1,7 +1,6 @@
 using Elsa.Secrets.Core.Stores;
-using Elsa.Secrets.Core.Types;
 
-namespace Elsa.Secrets.Types;
+namespace Elsa.Secrets.Core.Types;
 
 internal sealed class RsaKeySecretTypeProvider : DelegatingSecretTypeProvider
 {

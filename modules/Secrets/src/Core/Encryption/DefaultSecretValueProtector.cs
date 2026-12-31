@@ -1,8 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
-using Elsa.Secrets.Core.Encryption;
 
-namespace Elsa.Secrets.Encryption;
+namespace Elsa.Secrets.Core.Encryption;
 
 /// <summary>
 /// Protects secret values with AES-GCM using the active key from the <see cref="ISecretKeyRing"/>.

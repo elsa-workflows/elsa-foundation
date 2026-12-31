@@ -9,7 +9,7 @@ internal sealed class RotateSecret(
     SecretEditor editor,
     ISecretNameValidator nameValidator,
     ISecretStoreRegistry storeRegistry,
-    ISecretTypeRegistry typeRegistry,
+    SecretTypeRegistry typeRegistry,
     TimeProvider timeProvider)
 {
     public async ValueTask<SecretMetadata> HandleAsync(string tenantId, string name, RotateSecretRequest request, CancellationToken cancellationToken)

@@ -5,7 +5,6 @@ using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Stores;
-using Elsa.Secrets.Stores;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;

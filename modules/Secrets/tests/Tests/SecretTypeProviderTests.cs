@@ -1,6 +1,6 @@
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Stores;
-using Elsa.Secrets.Types;
+using Elsa.Secrets.Core.Types;
 using Xunit;
 
 namespace Elsa.Secrets.Tests;

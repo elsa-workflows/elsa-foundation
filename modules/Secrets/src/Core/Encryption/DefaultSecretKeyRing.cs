@@ -1,9 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using Elsa.Secrets.Core.Encryption;
 using Microsoft.Extensions.Options;
 
-namespace Elsa.Secrets.Encryption;
+namespace Elsa.Secrets.Core.Encryption;
 
 /// <summary>
 /// Builds the secret encryption key-ring from <see cref="SecretsOptions"/> and validates it eagerly

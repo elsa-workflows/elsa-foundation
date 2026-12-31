@@ -4,8 +4,6 @@ using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
 using Elsa.Secrets.Management.Rotate;
-using Elsa.Secrets.Persistence;
-using Elsa.Secrets.Stores;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

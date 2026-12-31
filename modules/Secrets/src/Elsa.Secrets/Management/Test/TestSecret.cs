@@ -1,4 +1,3 @@
-using Elsa.Secrets.Auditing;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Stores;

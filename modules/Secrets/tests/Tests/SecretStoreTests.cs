@@ -1,7 +1,6 @@
 using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Encryption;
 using Elsa.Secrets.Core.Stores;
-using Elsa.Secrets.Encryption;
-using Elsa.Secrets.Stores;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 

@@ -1,7 +1,4 @@
-using Elsa.Secrets.Core;
-using Elsa.Secrets.Core.Persistence;
-
-namespace Elsa.Secrets.Persistence;
+namespace Elsa.Secrets.Core.Persistence;
 
 internal sealed class InMemorySecretRecordStore : ISecretRecordStore
 {

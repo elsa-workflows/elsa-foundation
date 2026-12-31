@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using Elsa.Foundation.Identity;
 using Elsa.Foundation.Identity.Core.Authorization;
-using Elsa.Secrets.Auditing;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Auditing;
 using Elsa.Secrets.Core.Management;

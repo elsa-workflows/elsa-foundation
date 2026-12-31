@@ -1,6 +1,6 @@
 using Elsa.Secrets.Core.Stores;
 
-namespace Elsa.Secrets;
+namespace Elsa.Secrets.Core;
 
 public sealed class SecretsOptions
 {

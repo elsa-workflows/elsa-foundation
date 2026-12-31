@@ -1,7 +1,4 @@
-using Elsa.Secrets.Core;
-using Elsa.Secrets.Core.Stores;
-
-namespace Elsa.Secrets.Stores;
+namespace Elsa.Secrets.Core.Stores;
 
 /// <summary>
 /// Provides the shared shape for <see cref="ISecretStore"/> implementations: a no-op delete and a

@@ -1,6 +1,4 @@
-using Elsa.Secrets.Core;
-
-namespace Elsa.Secrets.Resolution;
+namespace Elsa.Secrets.Core.Resolution;
 
 public static class SecretLifecyclePolicy
 {

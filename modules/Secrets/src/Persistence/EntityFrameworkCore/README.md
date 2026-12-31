@@ -56,8 +56,19 @@ and its dependency, `ApiCapabilitiesFeature`.
 
 `ConnectionName` looks up `ConnectionStrings:<name>` when `ConnectionString` is omitted.
 
-In a plain .NET host, call `AddSecrets()` and `AddSecretsEntityFrameworkCore(options)` on the
-service collection.
+For storage and resolution in a plain .NET host, register [Secrets Core](../../Core/EXTENSION_POINTS.md)
+and the EF provider. Install the database driver for the selected provider.
+
+```csharp
+using Elsa.Secrets.Core.Management;
+using Elsa.Secrets.Persistence.EntityFrameworkCore.DependencyInjection;
+
+services.AddSecretsCore();
+services.AddSecretsEntityFrameworkCore(options);
+```
+
+Resolve the record store and value resolver inside a scope. Keep the same [encryption keys](../../../../../docs/secrets-key-rotation.md)
+across restarts so the host can read existing values.
 
 For a package feed, load the module and keep `SecretsEntityFrameworkCore` enabled in the shell.
 Include the shell's provider in the [Nuplane provider selection](../../../../../docs/host-feeds/pinning-and-closures.md#selecting-the-ef-provider-engine).

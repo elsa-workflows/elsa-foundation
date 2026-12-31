@@ -1,6 +1,4 @@
-using Elsa.Secrets.Core.Stores;
-
-namespace Elsa.Secrets.Stores;
+namespace Elsa.Secrets.Core.Stores;
 
 internal sealed class SecretStoreRegistry(IEnumerable<ISecretStore> stores) : ISecretStoreRegistry
 {
