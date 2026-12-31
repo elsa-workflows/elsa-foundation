@@ -49,6 +49,7 @@ public sealed class PacedCallsApiTests
     [InlineData("count=201")]
     [InlineData("count=many")]
     [InlineData("after=nonsense")]
+    [InlineData("after=5_%00")]
     [InlineData("after=99999999999999999999_call-0")]
     [InlineData("after=9223372036854775807_call-0")]
     public async Task A_page_that_cannot_be_is_refused(string query)
@@ -97,6 +98,7 @@ public sealed class PacedCallsApiTests
     [Theory]
     [InlineData("")]
     [InlineData(" ")]
+    [InlineData("a\0b")]
     [InlineData(null)]
     public async Task A_call_is_not_rejected_without_a_reason(string? reason)
     {
@@ -115,6 +117,7 @@ public sealed class PacedCallsApiTests
 
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync("waiting-calls/call-0/retry", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("waiting-calls/no-such-call/retry", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("endpoints/no-such-endpoint/waiting-calls")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("endpoints/no-such-endpoint/pause", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("endpoints/no-such-endpoint/resume", null)).StatusCode);
         Assert.Empty(host.Audit.Events);
@@ -135,6 +138,26 @@ public sealed class PacedCallsApiTests
             host.Audit.Events.Select(change => (change.Action, change.Target)));
         Assert.All(host.Audit.Events, change => Assert.Equal((AuditEventCategory.Operation, "operator", "tenant"), (change.Category, change.Actor, change.TenantId)));
         Assert.Equal(("run-0", "orders"), (host.Audit.Events.Last().Detail["WorkflowExecutionId"], host.Audit.Events.Last().Detail["Endpoint"]));
+    }
+
+    [Fact]
+    public async Task A_change_that_fails_is_recorded_too_because_it_may_have_been_made()
+    {
+        await using var host = await ApiHost.StartAsync(calls: 0);
+        host.LoseDatabase();
+
+        Assert.False((await host.Client().PostAsync("endpoints/orders/pause", null)).IsSuccessStatusCode);
+
+        var change = Assert.Single(host.Audit.Events);
+        Assert.Equal(("paced-calls.pause", "orders", AuditEventOutcome.Failure), (change.Action, change.Target, change.Outcome));
+    }
+
+    [Fact]
+    public async Task Who_may_change_may_also_see()
+    {
+        await using var host = await ApiHost.StartAsync(calls: 0);
+
+        Assert.Equal(HttpStatusCode.OK, (await host.Client("paced-calls:manage").GetAsync("endpoints")).StatusCode);
     }
 
     [Theory]

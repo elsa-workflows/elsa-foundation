@@ -53,7 +53,7 @@ store. A name that no user has is left out for the same reason.
 | `workflow-values.payload` | A recorded value was read (`Success`) or refused (`Denied`). |
 | `workflow-values.list` | A page of runs showed correlation ids or instance names. One event names all those runs in `WorkflowExecutionIds`. |
 | `paced-calls.pause`, `paced-calls.resume` | Someone held or released the calls to an external endpoint. |
-| `paced-calls.retry`, `paced-calls.reject` | Someone made a waiting call due now, or ended it. The reason they gave goes to the workflow and is not in the event. |
+| `paced-calls.retry`, `paced-calls.reject` | Someone made a waiting call due now, or ended it. The reason they gave goes to the workflow and is not in the event. For all four, `Failure` means that the database failed, so the change may or may not have been made. |
 
 `preview.*`, `connection.*`, `link.*` and `session.*` cover the administration of external sign-in. A reader who gets only
 the structure of a run, with every value redacted, causes no data access event.

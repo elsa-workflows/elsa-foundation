@@ -61,6 +61,9 @@ internal sealed class ApiHost : IAsyncDisposable
         return await step(scope.ServiceProvider.GetRequiredService<IPacedCallStore>());
     }
 
+    /// <summary>Leaves an empty database, without the tables.</summary>
+    public void LoseDatabase() => File.Delete(_database);
+
     public HttpClient Client(string permissions = "paced-calls:read,paced-calls:manage")
     {
         var client = _app.GetTestClient();

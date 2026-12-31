@@ -6,9 +6,9 @@ public interface IPacedCallBacklog
     /// <summary>Every endpoint that ever got a call, by name.</summary>
     Task<IReadOnlyList<EndpointBacklog>> GetEndpointsAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>The waiting calls of an endpoint, in the order they are due.</summary>
+    /// <summary>The waiting calls of an endpoint, in the order they are due, or <c>null</c> when the endpoint never got a call.</summary>
     /// <param name="after">Where the page before this one ended.</param>
-    Task<IReadOnlyList<WaitingCall>> GetWaitingAsync(string endpoint, int count, WaitingCallPosition? after = null, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<WaitingCall>?> GetWaitingAsync(string endpoint, int count, WaitingCallPosition? after = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Sends no more calls and health checks to the endpoint. Calls under way finish. Calls that wait grow older, and give up
@@ -27,7 +27,7 @@ public interface IPacedCallBacklog
 }
 
 /// <summary>What became of a change to a call.</summary>
-/// <param name="Call">The call as it was, when it was changed.</param>
+/// <param name="Call">The changed call, as it was before the change.</param>
 public sealed record CallChange(CallChangeStatus Status, WaitingCall? Call = null);
 
 public enum CallChangeStatus

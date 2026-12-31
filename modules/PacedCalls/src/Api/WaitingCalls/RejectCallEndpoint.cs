@@ -22,9 +22,10 @@ internal sealed class RejectCallEndpoint(IPacedCallBacklog backlog, PacedCallsAu
 
     public override async Task HandleAsync(RejectCallRequest request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Length > MaxReasonLength)
-            throw new PacedCallsApiException(StatusCodes.Status400BadRequest, $"reason needs 1 to {MaxReasonLength} characters.");
-        var call = (await backlog.RejectAsync(request.Id, request.Reason, CancellationToken.None)).ChangedCall(request.Id);
-        await audit.CallChangedAsync("paced-calls.reject", call);
+        // PostgreSQL can't store a NUL character.
+        if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Length > MaxReasonLength || request.Reason.Contains('\0'))
+            throw new PacedCallsApiException(StatusCodes.Status400BadRequest, $"reason needs 1 to {MaxReasonLength} characters, and no NUL character.");
+        (await audit.ChangeCallAsync("paced-calls.reject", request.Id, () => backlog.RejectAsync(request.Id, request.Reason, CancellationToken.None)))
+            .ThrowUnlessChanged(request.Id);
     }
 }

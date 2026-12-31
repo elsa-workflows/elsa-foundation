@@ -27,6 +27,8 @@ endpoint did nothing with the call, and `Invalid` when it refuses to send a requ
 reports `Unavailable`, and that counts against the endpoint for all hosts. Turn `RecognizesRepeats` on only when the
 handler sends `PacedCall.Id` along and the endpoint ignores an id that it has seen.
 
+Operators see the reason of a failed attempt, also when it is the message of an exception. Leave out what the call sends.
+
 For an endpoint with an HTTP API you need no handler: see [Paced Calls over HTTP](../Http/EXTENSION_POINTS.md).
 
 A handler can do two more things, by implementing another interface next to `IPacedCallHandler`:

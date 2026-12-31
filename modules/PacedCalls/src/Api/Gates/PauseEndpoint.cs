@@ -14,10 +14,9 @@ internal sealed class PauseEndpoint(IPacedCallBacklog backlog, PacedCallsAudit a
         options.BodyMode = EndpointBodyMode.None;
     }
 
-    // A caller who goes away doesn't stop the change halfway, so that every change is audited.
     public override async Task HandleAsync(EndpointByName request, CancellationToken cancellationToken)
     {
-        if (!await backlog.PauseAsync(request.Name, CancellationToken.None)) throw PacedCallsApiException.NoSuchEndpoint(request.Name);
-        await audit.EndpointChangedAsync("paced-calls.pause", request.Name);
+        if (!await audit.ChangeEndpointAsync("paced-calls.pause", request.Name, () => backlog.PauseAsync(request.Name, CancellationToken.None)))
+            throw PacedCallsApiException.NoSuchEndpoint(request.Name);
     }
 }

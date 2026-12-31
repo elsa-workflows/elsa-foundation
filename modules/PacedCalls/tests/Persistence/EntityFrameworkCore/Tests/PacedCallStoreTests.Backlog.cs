@@ -47,9 +47,11 @@ public abstract partial class PacedCallStoreTests
         var backlog = Backlog();
 
         var first = await backlog.GetWaitingAsync(_endpoint.Name, 2);
-        var second = await backlog.GetWaitingAsync(_endpoint.Name, 3, new(first[^1].DueAt, first[^1].Id));
+        var second = await backlog.GetWaitingAsync(_endpoint.Name, 3, new(first![^1].DueAt, first[^1].Id));
 
-        Assert.Equal(["call-2", "call-3", "call-4", "call-0"], first.Concat(second).Select(call => call.Id));
+        Assert.Equal(["call-2", "call-3", "call-4", "call-0"], first.Concat(second!).Select(call => call.Id));
+        Assert.Empty((await backlog.GetWaitingAsync(_endpoint.Name, 3, new(second![^1].DueAt, second[^1].Id)))!);
+        Assert.Null(await backlog.GetWaitingAsync("no-such-endpoint", 3));
         var failed = second[^1];
         Assert.Equal((1, "503", "run", false), (failed.Attempts, failed.Reason, failed.RunId, failed.MayHaveArrived));
     }
@@ -105,13 +107,23 @@ public abstract partial class PacedCallStoreTests
     }
 
     [SkippableFact]
+    public async Task A_call_that_is_due_already_keeps_its_place_when_it_is_retried()
+    {
+        await AddAsync(3);
+
+        await Backlog().RetryNowAsync("call-0");
+
+        Assert.Equal("call-0", (await Store().StartNextAsync(_endpoint))!.Id);
+    }
+
+    [SkippableFact]
     public async Task A_waiting_call_can_be_rejected_and_its_workflow_hears_why()
     {
         await AddAsync(1);
 
         var change = await Backlog().RejectAsync("call-0", "The order was cancelled by phone.");
 
-        Assert.Equal((CallChangeStatus.Changed, "run"), (change.Status, change.Call?.RunId));
+        Assert.Equal((CallChangeStatus.Changed, "run", (string?)null), (change.Status, change.Call?.RunId, change.Call?.Reason));
 
         Assert.Null(await Store().StartNextAsync(_endpoint));
         var call = (await Store().FindAsync("call-0"))!;

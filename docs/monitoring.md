@@ -82,7 +82,7 @@ The host sends all metrics of Elsa, the HTTP requests of ASP.NET Core, and memor
 | | `elsa.paced_calls.oldest_age` | How long ago the oldest call without a result was handed over. |
 | | `elsa.paced_calls.closed`, `elsa.paced_calls.paused` | 1 while the endpoint counts as down, and while a person holds its calls. |
 
-The hosts share the calls to external endpoints, so each host sends the same values. Take their maximum, not their sum. They are at most 15 seconds old.
+The hosts share the calls to external endpoints, so each host sends the same values. Take their maximum, not their sum. They are about 15 seconds old. When shells in one host use the same endpoint name, their calls are added up.
 
 A dead host can't report itself, and a host that has to be ended after a forced stop can't either. The takeovers of the other hosts show both. After a host is gone, Prometheus still shows its last values for five minutes.
 

@@ -18,7 +18,7 @@ internal sealed class RetryCallEndpoint(IPacedCallBacklog backlog, PacedCallsAud
 
     public override async Task HandleAsync(CallById request, CancellationToken cancellationToken)
     {
-        var call = (await backlog.RetryNowAsync(request.Id, CancellationToken.None)).ChangedCall(request.Id);
-        await audit.CallChangedAsync("paced-calls.retry", call);
+        (await audit.ChangeCallAsync("paced-calls.retry", request.Id, () => backlog.RetryNowAsync(request.Id, CancellationToken.None)))
+            .ThrowUnlessChanged(request.Id);
     }
 }

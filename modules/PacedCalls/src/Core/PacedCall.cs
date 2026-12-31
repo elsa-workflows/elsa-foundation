@@ -91,8 +91,8 @@ public sealed record PacedCall
             : failed.GiveUp(now, $"Gave up after {failed.FailedAttempts} failed attempts. The last one: {result.Reason}");
     }
 
-    /// <summary>Makes a waiting call due now, as if no attempt had failed.</summary>
-    public PacedCall RetryNow(DateTimeOffset now) => this with { FailedAttempts = 0, DueAt = now };
+    /// <summary>Makes a waiting call due now, as if no attempt had failed. A call that is due already keeps its place.</summary>
+    public PacedCall RetryNow(DateTimeOffset now) => this with { FailedAttempts = 0, DueAt = DueAt < now ? DueAt : now };
 
     /// <summary>Ends a waiting call because a person decided so.</summary>
     public PacedCall Reject(string reason, DateTimeOffset now) => Finish(now, PacedCallOutcome.Rejected, reason);

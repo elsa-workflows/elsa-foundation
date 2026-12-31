@@ -16,7 +16,7 @@ internal sealed class ResumeEndpoint(IPacedCallBacklog backlog, PacedCallsAudit 
 
     public override async Task HandleAsync(EndpointByName request, CancellationToken cancellationToken)
     {
-        if (!await backlog.ResumeAsync(request.Name, CancellationToken.None)) throw PacedCallsApiException.NoSuchEndpoint(request.Name);
-        await audit.EndpointChangedAsync("paced-calls.resume", request.Name);
+        if (!await audit.ChangeEndpointAsync("paced-calls.resume", request.Name, () => backlog.ResumeAsync(request.Name, CancellationToken.None)))
+            throw PacedCallsApiException.NoSuchEndpoint(request.Name);
     }
 }

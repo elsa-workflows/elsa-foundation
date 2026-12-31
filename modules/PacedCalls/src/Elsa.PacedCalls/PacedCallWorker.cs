@@ -26,6 +26,7 @@ internal sealed class PacedCallWorker(IServiceScopeFactory scopes, PersistenceSc
     {
         // A host without a store fails here, with a clear error.
         await RunAsync<IPacedCallStore>(_ => Task.CompletedTask);
+        await RunAsync<IPacedCallBacklog>(_ => Task.CompletedTask);
         _loops = Task.WhenAll([HandBackAsync(), ExpireAsync(), MeasureAsync(), .. endpoints.All.Select(StartCallsAsync)]);
     }
 
@@ -92,7 +93,7 @@ internal sealed class PacedCallWorker(IServiceScopeFactory scopes, PersistenceSc
         IReadOnlyList<EndpointBacklog> endpoints = [];
         try
         {
-            if (metrics.IsWatched) endpoints = await backlog.GetEndpointsAsync(_stop.Token);
+            if (BacklogMetrics.IsWatched) endpoints = await backlog.GetEndpointsAsync(_stop.Token);
         }
         finally
         {

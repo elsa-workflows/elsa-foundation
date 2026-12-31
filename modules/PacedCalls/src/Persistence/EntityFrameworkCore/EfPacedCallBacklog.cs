@@ -30,13 +30,14 @@ internal sealed class EfPacedCallBacklog<TContext>(IDbContextFactory<TContext> c
             }).ToList();
         }, cancellationToken);
 
-    public Task<IReadOnlyList<WaitingCall>> GetWaitingAsync(string endpoint, int count, WaitingCallPosition? after = null, CancellationToken cancellationToken = default) =>
-        RunAsync<IReadOnlyList<WaitingCall>>(async db =>
+    public Task<IReadOnlyList<WaitingCall>?> GetWaitingAsync(string endpoint, int count, WaitingCallPosition? after = null, CancellationToken cancellationToken = default) =>
+        RunAsync<IReadOnlyList<WaitingCall>?>(async db =>
         {
             var calls = Calls(db).Where(call => call.Status == PacedCallStatus.Waiting && call.Endpoint == endpoint);
             if (after is not null)
                 calls = calls.Where(call => call.DueAt > after.DueAt || call.DueAt == after.DueAt && string.Compare(call.Id, after.Id) > 0);
-            return await calls.OrderBy(call => call.DueAt).ThenBy(call => call.Id).Take(count).Select(ToView).ToListAsync(cancellationToken);
+            var page = await calls.OrderBy(call => call.DueAt).ThenBy(call => call.Id).Take(count).Select(ToView).ToListAsync(cancellationToken);
+            return page.Count > 0 || await Gates(db, endpoint).AnyAsync(cancellationToken) ? page : null;
         }, cancellationToken);
 
     public Task<bool> PauseAsync(string endpoint, CancellationToken cancellationToken = default) =>
@@ -67,8 +68,9 @@ internal sealed class EfPacedCallBacklog<TContext>(IDbContextFactory<TContext> c
             {
                 if (await FindCallAsync(db, callId, cancellationToken) is not { } call) return new CallChange(CallChangeStatus.NotFound);
                 if (call.Status != PacedCallStatus.Waiting) return new CallChange(CallChangeStatus.NotWaiting);
+                var before = View(call);
                 Update(db, call, change(call, now));
-                return new CallChange(CallChangeStatus.Changed, View(call));
+                return new CallChange(CallChangeStatus.Changed, before);
             }, cancellationToken) ?? new CallChange(CallChangeStatus.NotFound);
         }, cancellationToken);
 }

@@ -26,7 +26,8 @@ internal sealed class ListWaitingCallsEndpoint(IPacedCallBacklog backlog) : ApiE
     public override async Task<WaitingCallsPage> HandleAsync(WaitingCallsQuery request, CancellationToken cancellationToken)
     {
         if (request.Count is < 1 or > MaxCount) throw new PacedCallsApiException(StatusCodes.Status400BadRequest, $"count is 1 to {MaxCount}.");
-        var calls = await backlog.GetWaitingAsync(request.Name, request.Count + 1, request.After is null ? null : Parse(request.After), cancellationToken);
+        var calls = await backlog.GetWaitingAsync(request.Name, request.Count + 1, request.After is null ? null : Parse(request.After), cancellationToken)
+            ?? throw PacedCallsApiException.NoSuchEndpoint(request.Name);
         return calls.Count <= request.Count
             ? new(calls, null)
             : new([.. calls.Take(request.Count)], Format(calls[request.Count - 1]));
@@ -38,7 +39,7 @@ internal sealed class ListWaitingCallsEndpoint(IPacedCallBacklog backlog) : ApiE
     {
         var parts = after.Split('_', 2);
         return parts is [var ticks, { Length: > 0 } id] && long.TryParse(ticks, NumberStyles.None, CultureInfo.InvariantCulture, out var dueAt)
-            && dueAt <= DateTimeOffset.MaxValue.UtcTicks
+            && dueAt <= DateTimeOffset.MaxValue.UtcTicks && !id.Contains('\0')
             ? new(new DateTimeOffset(dueAt, TimeSpan.Zero), id)
             : throw new PacedCallsApiException(StatusCodes.Status400BadRequest, "after is not the 'next' of an earlier page.");
     }
