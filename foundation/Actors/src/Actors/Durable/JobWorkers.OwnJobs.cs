@@ -30,28 +30,35 @@ internal sealed partial class JobWorkers
         return starts;
     }
 
-    private void StartOwnJob(JobStart start)
+    private void StartOwnJob(JobStart start, StartedJob? started)
     {
         // Without a host the lease ends the attempt, as when a worker is lost.
-        if (Volatile.Read(ref _host) is not { } host || !host.Started.TryRun(() => RunAsync(host, start))) _slots.Release();
+        if (Volatile.Read(ref _host) is not { } host || !host.Started.TryRun(() => RunAsync(host, start, started))) _slots.Release();
     }
 
-    private async Task RunAsync(Host host, JobStart start)
+    private async Task RunAsync(Host host, JobStart start, StartedJob? started)
     {
         // A closing host starts no more jobs.
         using var starting = CancellationTokenSource.CreateLinkedTokenSource(host.Stop, _closing.Token, hostStopping);
         var isRunning = new OneTimeClaim();
         try
         {
-            var readAt = Stopwatch.GetTimestamp();
-            if (await host.Store.ReadStartedWorkerJobAsync(start, stateForActorType, starting.Token) is not { } started)
+            // The store's clock was read after the reservation, so counting from there ends the lease early rather than late.
+            var clockReadAfter = start.ReservedAt;
+            // The commit does not report the state of the actor.
+            if (started is null || started.Work?.Dispatch.Model == stateForActorType)
+            {
+                clockReadAfter = Stopwatch.GetTimestamp();
+                started = await host.Store.ReadStartedWorkerJobAsync(start, stateForActorType, starting.Token);
+            }
+            if (started is null)
             {
                 isRunning.TryTake();
                 SignalWaiting(start.Job.Partition);
                 return;
             }
             if (started.Work is not var (dispatch, entry) || await FindAsync(dispatch, starting.Token) is not { } handler) return;
-            var now = started.Now + (long)Stopwatch.GetElapsedTime(readAt).TotalMilliseconds;
+            var now = started.Now + (long)Stopwatch.GetElapsedTime(clockReadAfter).TotalMilliseconds;
             await ExecuteAsync(host, dispatch, started.Grant, handler.Actor, _abandoned.Token, new EnteredWork(entry, now, isRunning));
         }
         catch (OperationCanceledException) when (starting.IsCancellationRequested) { }

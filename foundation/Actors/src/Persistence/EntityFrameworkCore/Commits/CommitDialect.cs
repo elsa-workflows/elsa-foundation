@@ -103,7 +103,11 @@ internal sealed class OwnedCommand(CommitDialect dialect, IModel model)
 }
 
 /// <summary>A column of a row set: the name its values go by in the set (<c>v</c> + name) and the model column that types them.</summary>
-internal readonly record struct SetColumn(string Name, IProperty Column)
+/// <param name="Seeks">
+/// Whether the set finds stored rows by this column together with others. SQL Server uses an index for the columns behind a text column only when
+/// both sides have the same type.
+/// </param>
+internal readonly record struct SetColumn(string Name, IProperty Column, bool Seeks = false)
 {
     public string Ref(string alias) => $"{alias}.\"v{Name}\"";
 }

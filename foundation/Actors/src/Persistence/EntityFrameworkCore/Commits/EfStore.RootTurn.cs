@@ -17,7 +17,7 @@ internal sealed partial class EfStore
         internal WorkerJobGrant? EndsJob { get; init; }
 
         internal override Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken cancellationToken) =>
-            RootTurnWriter.TrySaveAsync(db, this, cancellationToken);
+            RootTurnWriter.TrySaveAsync(db, [this], cancellationToken);
     }
 
     internal static Message DecodeRootInput(ActorDb db, MessageEntity row, string reference, FoundationSelfIssuer? issue, bool timed = false) =>

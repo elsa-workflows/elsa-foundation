@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using System.Linq.Expressions;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -82,6 +83,29 @@ internal abstract partial class EngineDialect
     /// <summary>The rows of <typeparamref name="T"/> that <paramref name="where"/> finds. Nobody else holds or changes them until the transaction ends.</summary>
     internal IQueryable<T> Hold<T>(DbContext context, string where, params object[] values) where T : class =>
         context.Set<T>().FromSqlRaw(Sql(SelectHeld(Table<T>(context), where, RowHold.Alone)), values);
+
+    /// <summary>The rows of the workflows <paramref name="ids"/>. Nobody else holds or changes them until the transaction ends.</summary>
+    internal IQueryable<StoredActor> HoldWorkflows(DbContext context, string[] ids)
+    {
+        var (where, values) = WithIds(ids);
+        return Hold<StoredActor>(context, where, values);
+    }
+
+    /// <summary>The rows of the workflows <paramref name="ids"/>. They don't change until the transaction ends, and others can hold them too.</summary>
+    internal IQueryable<StoredActor> HoldWorkflowsShared(DbContext context, string[] ids)
+    {
+        var (where, values) = WithIds(ids);
+        return HoldShared<StoredActor>(context, where, values);
+    }
+
+    // Repeating the last one gives a statement with one of a few lengths, which the database and EF can reuse.
+    private static (string Where, object[] Values) WithIds(string[] ids)
+    {
+        var values = new object[BitOperations.RoundUpToPowerOf2((uint)ids.Length)];
+        Array.Fill(values, ids[^1]);
+        ids.CopyTo(values, 0);
+        return ($"\"Id\" IN ({string.Join(", ", values.Select((_, index) => $"{{{index}}}"))})", values);
+    }
 
     /// <summary>
     /// The first <paramref name="count"/> rows of <typeparamref name="T"/> by <paramref name="order"/> that <paramref name="where"/> finds and nobody

@@ -37,7 +37,7 @@ internal sealed class SqlServerCommitDialect : CommitDialect
 
     /// <summary>The WITH schema of a row: ord, then each column; OPENJSON's text compares under the stored column's collation.</summary>
     private static string Schema(IReadOnlyList<SetColumn> columns) => "\"ord\" int '$[0]'" + string.Concat(columns.Select((column, i) =>
-        $", \"v{column.Name}\" {(Bytes(column) || Text(column) ? "nvarchar(max)" : column.Column.GetColumnType())} '$[{i + 1}]'"));
+        $", \"v{column.Name}\" {(Bytes(column) || Text(column) && !column.Seeks ? "nvarchar(max)" : column.Column.GetColumnType())} '$[{i + 1}]'"));
 
     public override bool NotLanded(Exception e)
     {

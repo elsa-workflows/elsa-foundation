@@ -257,6 +257,8 @@ public sealed record Committed(bool Landed, long Now, IReadOnlyList<long> Seqs)
     internal IReadOnlyList<RetiredReply> RetiredReplies { get; init; } = [];
     // Partitions whose inbox the commit wrote beside the messages in TurnCommit.Sent: the deliveries of an event.
     internal IReadOnlyCollection<int> InboxWrites { get; init; } = [];
+    // The jobs that the commit gave to the host that asked for them (TurnCommit.JobStarts), as far as the store can tell.
+    internal IReadOnlyCollection<StartedJob> StartedJobs { get; init; } = [];
     internal IReadOnlyDictionary<string, InlineRootResult>? InlineRefusals { get; init; }
     internal IReadOnlyDictionary<string, IReadOnlyList<InboxKey>>? CascadeRemovals { get; init; }
 }

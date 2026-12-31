@@ -111,6 +111,18 @@ internal sealed class EfWorkerAssignmentTransaction(ActorDb db, DbContext engine
                 row.OriginActor == origin.Actor && row.OriginCreation == origin.Creation)
             .OrderBy(row => row.Slot).Take(limit).Select(row => row.Slot!.Value).ToArrayAsync(token);
 
+    /// <summary>The slots that jobs of each of <paramref name="origins"/> have.</summary>
+    internal async Task<ILookup<WorkerJobOrigin, int>> ReadTakenSlotsAsync(IReadOnlyCollection<WorkerJobOrigin> origins, CancellationToken token)
+    {
+        var tenants = origins.Select(origin => origin.Tenant).Distinct().ToArray();
+        var partitions = origins.Select(origin => origin.Partition).Distinct().ToArray();
+        var actors = origins.Select(origin => origin.Actor).Distinct().ToArray();
+        var taken = await Jobs.Where(row => row.Slot != null && tenants.Contains(row.Tenant) && partitions.Contains(row.OriginPartition) &&
+                actors.Contains(row.OriginActor))
+            .Select(row => new { row.Tenant, row.OriginPartition, row.OriginActor, row.OriginCreation, Slot = row.Slot!.Value }).ToArrayAsync(token);
+        return taken.ToLookup(row => new WorkerJobOrigin(row.Tenant, row.OriginPartition, row.OriginActor, row.OriginCreation), row => row.Slot);
+    }
+
     public Task<string?> ReadPendingResultAsync(WorkerJobIdentity job, CancellationToken token) =>
         Find(job).Select(row => row.PendingResult).SingleOrDefaultAsync(token);
 

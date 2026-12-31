@@ -48,10 +48,13 @@ internal sealed class HeldWorkflow
     }
 
     /// <summary>Saves everything that changed. False when a row is no longer what it was when it was read. The caller then rolls back.</summary>
-    internal async Task<bool> TrySaveAsync(CancellationToken token)
+    internal Task<bool> TrySaveAsync(CancellationToken token) => TrySaveAsync(_engine, [this], token);
+
+    /// <summary>Saves everything that changed in <paramref name="engine"/>, the context of <paramref name="workflows"/>, together.</summary>
+    internal static async Task<bool> TrySaveAsync(DbContext engine, IReadOnlyList<HeldWorkflow> workflows, CancellationToken token)
     {
-        UpdateListItem();
-        try { await _engine.SaveChangesAsync(token); }
+        foreach (var workflow in workflows) workflow.UpdateListItem();
+        try { await engine.SaveChangesAsync(token); }
         catch (DbUpdateConcurrencyException error)
         {
             if (error.Entries.Any(entry => entry.Entity is ActorListItemEntity))

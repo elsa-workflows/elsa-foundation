@@ -296,6 +296,7 @@ public static partial class WorkerStagedWakeChecks
         internal TaskCompletionSource CompleteC { get; } = Gate();
         internal TaskCompletionSource AppliedB { get; } = Gate();
         internal TaskCompletionSource AppliedC { get; } = Gate();
+        internal ConcurrentQueue<string> StartedReads { get; } = new();
         internal TaskCompletionSource FullPage { get; } = Gate();
         internal TaskCompletionSource ReleasePage { get; } = Gate();
         internal TaskCompletionSource AppliedSibling { get; } = Gate();
@@ -466,13 +467,19 @@ public static partial class WorkerStagedWakeChecks
         public Task<int> SweepWorkerReceiptsAsync(string tenant, int limit, CancellationToken token) => Task.FromResult(0);
         public Task<StartedJob?> ReadStartedWorkerJobAsync(JobStart start, string? stateForActorType, CancellationToken token)
         {
+            StartedReads.Enqueue(start.Job.Key);
+            if (start.Job.Key == "unreadable") throw new IOException("The database does not answer at the moment.");
+            return Task.FromResult(start.Job.Key == "given-elsewhere" ? null : Started(start, Model));
+        }
+
+        /// <summary>The job as the store gives it to the host.</summary>
+        internal StartedJob Started(JobStart start, string model)
+        {
             var job = start.Job;
-            if (job.Key == "unreadable") throw new IOException("The database does not answer at the moment.");
-            if (job.Key == "given-elsewhere") return Task.FromResult<StartedJob?>(null);
             var grant = new WorkerJobGrant(job, new(job.Tenant, job.Partition, job.Actor, job.Creation), start.Worker, start.Attempt, 1, 1, Deadline, Deadline);
             _entered[job] = grant;
             var entry = new WorkerEntry(Binding, InstanceRef.In(job.Partition, job.Actor), new JobTicket(Model, job.Key, null, Deadline), FailedAttempts: 0);
-            return Task.FromResult<StartedJob?>(new(grant, (new(new(job, 1, 0), Model, null, job.Key, Binding, Deadline, null), entry), Now: 10_000));
+            return new(grant, (new(new(job, 1, 0), model, null, job.Key, Binding, Deadline, null), entry), Now: 10_000);
         }
         public Task<bool> TryReturnStartedWorkerJobAsync(JobStart start, CancellationToken token)
         {
