@@ -190,6 +190,8 @@ public sealed class ReadableResultsEngineTests
         var turn = await (await NativeTurn.StartAsync(model, workflow)).FinishJobsAsync(model);
 
         Assert.Equal(ActorCore.ActorStatus.Faulted, turn.Status);
+        // The time limit of the engine and that of the activity itself are the same, so either can end it.
+        Assert.Contains(turn.SubStatus, new[] { "job", "http.request.failed" });
     }
 
     [Theory]
