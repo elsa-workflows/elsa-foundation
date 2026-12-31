@@ -37,6 +37,9 @@ public sealed class FoundationHostReloadEndpointTests : IAsyncLifetime
         var builder = WebApplication.CreateBuilder();
         builder.Configuration.AddJsonFile(_settings, optional: false, reloadOnChange: false);
         builder.WebHost.UseTestServer();
+        builder.Configuration["Elsa:Boot:EagerShellActivation:Enabled"] = "false";
+        builder.AddNuplaneHostIntegration();
+        builder.AddFoundationShellHosting();
         builder.Services.AddSingleton<IShellRegistry>(_registry);
         builder.Services.AddSingleton<IRuntimeFeatureCatalog>(new FakeRuntimeFeatureCatalog());
         builder.Services.AddSingleton<INuplaneAdminOperations>(new FakeNuplaneAdminOperations());

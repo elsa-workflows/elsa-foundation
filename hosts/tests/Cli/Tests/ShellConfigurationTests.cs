@@ -95,17 +95,19 @@ public sealed class ShellConfigurationTests : IDisposable
 
     /// <summary>A baked image keeps the base host's demo shells beside the host, and starts from the profile's shells instead.</summary>
     [Fact]
-    public void A_baked_profiles_shells_replace_the_ones_beside_the_host_and_the_overlay_still_applies()
+    public void A_baked_profiles_shells_replace_the_ones_beside_the_host_and_the_overlay_and_mounted_settings_still_apply()
     {
         Directory.CreateDirectory(host.File("profile"));
         File.WriteAllText(host.File("profile/profile-desired.json"), "{}");
         File.WriteAllText(host.File("profile/shells.json"), Shells("Baked"));
         File.WriteAllText(host.File("shells.json"), Shells("Demo"));
         File.WriteAllText(host.File("shells.Production.json"), Shells("Overlay"));
+        Directory.CreateDirectory(host.File("settings"));
+        File.WriteAllText(host.File("settings/shells.json"), Shells("Mounted"));
 
         var features = ShellConfiguration.Read(host.Path, "Production")!.EnabledFeatures("default");
 
-        Assert.Equal(["Baked", "Overlay"], features.Select(feature => feature.Feature));
+        Assert.Equal(["Baked", "Mounted", "Overlay"], features.Select(feature => feature.Feature));
 
         static string Shells(string feature) => $$"""{ "CShells": { "Shells": { "default": { "Features": { "{{feature}}": {} } } } } }""";
     }

@@ -294,13 +294,13 @@ internal static class Report
 
     /// <summary>
     /// What the manifest's <c>host.providerAgreement</c> field cannot say for itself: the check
-    /// reads <c>shells.json</c> plus its environment overlay, not a running host's own environment-variable
+    /// reads <c>shells.json</c> and what is layered over it, not a running host's own environment-variable
     /// configuration overrides, so a live host's effective provider can differ from the one verified here.
     /// Stated here, where an operator reading the run actually sees it, rather than as a manifest field —
     /// the manifest's key set is frozen.
     /// </summary>
     private const string ProviderAgreementNote =
-        "note: providerAgreement reflects shells.json plus its shells.<environment>.json overlay only. A " +
+        "note: providerAgreement reflects shells.json, shells.<environment>.json and settings/shells.json only. A " +
         "running host's own environment-variable configuration overrides are invisible to this check, so " +
         "its effective provider can differ from the one verified here.";
 

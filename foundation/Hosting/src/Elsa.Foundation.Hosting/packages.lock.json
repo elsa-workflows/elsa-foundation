@@ -203,6 +203,9 @@
           "Elsa.Pipelines.Core": "[4.0.0-dev, )"
         }
       },
+      "elsa.locking.core": {
+        "type": "Project"
+      },
       "elsa.modularity.core": {
         "type": "Project"
       },
