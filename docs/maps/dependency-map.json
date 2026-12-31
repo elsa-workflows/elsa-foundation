@@ -1929,6 +1929,16 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Integrations.Connectors.Microsoft365",
+          "path": "modules/Integrations/src/Connectors/Microsoft365/Elsa.Integrations.Connectors.Microsoft365.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Integrations.Connectors.Slack",
+          "path": "modules/Integrations/src/Connectors/Slack/Elsa.Integrations.Connectors.Slack.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Secrets",
           "path": "modules/Secrets/src/Elsa.Secrets/Elsa.Secrets.csproj"
         },
