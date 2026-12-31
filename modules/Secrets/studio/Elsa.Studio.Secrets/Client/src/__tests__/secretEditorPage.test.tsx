@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudioWorkspaceTabProvider, requestStudioNavigation, reviewStudioNavigation, settleStudioNavigationReview, type ElsaStudioModuleApi, type StudioEndpointContext, type StudioWorkspaceTabHandle } from "@elsa-workflows/studio-sdk";
 import { SecretEditorPage } from "../SecretEditorPage";
+import { encryptedStore } from "./storeDescriptors.json";
 
 const auth = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
 vi.mock("@elsa-workflows/studio-sdk", async original => {
@@ -16,7 +17,7 @@ const disposers = new Set<() => void>();
 afterEach(() => { auth.permissions = undefined; for (const dispose of disposers) dispose(); window.history.replaceState(null, "", "/"); });
 const descriptors = {
   types: [{ name: "text", displayName: "Text", supportedStoreNames: ["encrypted"] }],
-  stores: [{ name: "encrypted", displayName: "Encrypted", isReadOnly: false }], scopes: []
+  stores: [encryptedStore], scopes: []
 };
 function deferred<T>() { let resolve!: (value: T) => void; let reject!: (error: unknown) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 function endpoint(post = vi.fn(async () => ({ name: "DbConnectionString" }))) {
