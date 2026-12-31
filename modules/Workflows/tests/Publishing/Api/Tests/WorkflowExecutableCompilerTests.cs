@@ -1454,7 +1454,7 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
-    public async Task HttpEndpoint_remains_external_when_response_candidate_is_replay_safe()
+    public async Task HttpEndpoint_and_its_response_are_replay_safe()
     {
         var endpoint = await SecretBindingCompilerFixture.CompileAsync(
             SecretBindingCompilerFixture.Node(
@@ -1463,7 +1463,7 @@ public sealed partial class WorkflowExecutableCompilerTests
             [typeof(HttpEndpoint), typeof(WriteHttpResponse)]);
 
         Assert.Equal(
-            Elsa.Activities.SideEffectProfile.External,
+            Elsa.Activities.SideEffectProfile.ReplaySafe,
             endpoint.RootActivity.ActivityContract!.SideEffectProfile);
 
         var response = await SecretBindingCompilerFixture.CompileAsync(

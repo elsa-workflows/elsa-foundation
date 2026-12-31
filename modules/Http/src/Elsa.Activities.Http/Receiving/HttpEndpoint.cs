@@ -24,7 +24,8 @@ namespace Elsa.Activities.Http.Receiving;
 [RefusesSecretBinding(nameof(AllowedMimeTypes), SecretBindingRefusalReason.FixedAtPublish)]
 [Activity(ActivityType, Icon = "Webhook")]
 [TriggerActivity]
-[Version("1.3.0")]
+[ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
+[Version("1.4.0")]
 public sealed class HttpEndpoint : StatefulActivity<HttpEndpointResult, string, JsonElement?>
 {
     public const string ActivityType = "Elsa.HttpEndpoint";

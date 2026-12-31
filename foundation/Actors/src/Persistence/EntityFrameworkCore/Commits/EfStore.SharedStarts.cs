@@ -18,7 +18,7 @@ internal sealed partial class EfStore
     // recovers from the store. A shared step that is refused refuses its own starts and nothing else. Every step is
     // checked against the lease budget counted from when the batch was sent, so a step that comes too late refuses its
     // starts and does not commit past the lease.
-    // A start that waits sends its timer, so a step of starts inserts messages too. The owner reads the insert
+    // A start that waits can send a timer, so a step of starts inserts messages too. The owner reads the insert
     // sequences of a batch in the order it submitted the turns ("submitted"), which is not the order of the steps.
     private async ValueTask<Committed> CommitWithSharedStartsAsync(CommitBatch batch, RootCheckpoints checkpoints,
         InlineRootCheckpoint[] shared, IReadOnlyDictionary<string, InlineRootResult>? prepared, string[] submitted,

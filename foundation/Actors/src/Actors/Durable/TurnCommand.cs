@@ -98,14 +98,11 @@ internal sealed class StoreInMemoryActor(InMemoryStart origin) : TurnCommand
     public bool MustShareCommit => Origin.Creator.Start is { RequiresInlineCommit: true };
 
     /// <summary>
-    /// Whether the start can share its transaction with other starts and with the host's protection of their executables. That takes a first turn that finished with
-    /// nothing left to do, or one that waits for a single timer.
+    /// Whether the start can share its transaction with other starts and with the host's protection of their executables. That takes a first turn that did not
+    /// park the run and reached no other actor: it starts no child and publishes no event.
     /// </summary>
-    public bool CanShareCommit(TurnCommit turn) => Park is null && turn is
-        {
-            Row: { Revision: 1 } row, FoundationRootPublications: null, Contributions: null, FoundationRootChildSends: null or { Count: 0 }, Subscribed.Count: 0
-        } && (row.Status == InstanceStatus.Finished ? turn.Sent.Count == 0
-            : row is { Status: InstanceStatus.Running, Jobs: null } && turn.Sent is [{ Due: not null } timer] && FoundationSelfSend.IsSelfInput(timer, row.Id, 1));
+    public bool CanShareCommit(TurnCommit turn) => Park is null &&
+        turn is { Row.Revision: 1, FoundationRootPublications: null, FoundationRootChildSends: null or { Count: 0 } };
 }
 
 /// <summary>What holds for a commit that writes a new actor, also when the actor failed: it is the actor that the start asks for.</summary>

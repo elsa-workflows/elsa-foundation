@@ -60,7 +60,7 @@ public sealed class ClrReconciliationTests
                 : input).ToArray()
         };
 
-        await AssertRetainsHistoricalVersion(source, historical, current, "1.3.0");
+        await AssertRetainsHistoricalVersion(source, historical, current, current.Version);
     }
 
     private static async Task AssertRetainsHistoricalVersion(

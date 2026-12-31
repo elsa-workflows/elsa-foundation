@@ -95,7 +95,7 @@ public sealed class InMemoryActorTests
     }
 
     [Fact]
-    public void A_first_turn_that_finished_or_waits_for_one_timer_can_share_its_commit()
+    public void A_first_turn_that_did_not_fail_can_share_its_commit()
     {
         var waiting = Stored(Now with { Revision = 1 });
         var finished = Stored(Now with { Revision = 1, Status = InstanceStatus.Finished }) with { Sent = [], Unsubscribe = true };
@@ -104,10 +104,8 @@ public sealed class InMemoryActorTests
         Assert.True(CanShareCommit(finished));
         Assert.False(CanShareCommit(Stored()));
         Assert.False(CanShareCommit(FailedOnStart));
-        Assert.False(CanShareCommit(waiting with { Sent = [Failing] }));
-        Assert.False(CanShareCommit(waiting with { Sent = [Timer, Self("second", due: 200)] }));
-        Assert.False(CanShareCommit(waiting with { Subscribed = [new("paid", Workflow, "wait")] }));
-        Assert.False(CanShareCommit(finished with { Row = finished.Row! with { Status = InstanceStatus.Cancelled } }));
+        Assert.True(CanShareCommit(waiting with { Sent = [Timer, Self("second", due: 200)], Subscribed = [new("paid", Workflow, "wait")] }));
+        Assert.False(CanShareCommit(waiting with { FoundationRootChildSends = [Failing] }));
 
         static bool CanShareCommit(TurnCommit turn) => ((StoreInMemoryActor)turn.Command!).CanShareCommit(turn);
     }

@@ -22,8 +22,9 @@ public sealed partial class EnginePublishedExecuteTests
         ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var token = deadline.Token;
-        // A text this long keeps the first start on durable admission. The second one runs its first turn on a local owner.
-        var durable = ExecutableOf("limit-durable", "limit-durable", Sequence("sequence", WriteLine("one", Literal("text", new string('x', 5_000)))));
+        // An activity that reaches others keeps the first start on durable admission. The second one runs its first turn on a local owner.
+        var durable = ExecutableOf("limit-durable", "limit-durable", Sequence("sequence",
+            Node("one", Types.PublishEvent, [Literal("EventName", "nobody-listens", "String")])));
         var immediate = ExecutableOf("limit-immediate", "limit-immediate", Sequence("sequence", WriteLine("one", Literal("text", "one"))));
         await using var first = await OneNodeHost.StartAsync("start_limit", atomicAdmission: true, [durable, immediate], token, owners: 4,
             configureHosting: hosting => hosting.TenantRequestsPerSecond = StartsPerSecond);

@@ -426,6 +426,9 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
             .FindAsync(served.DefinitionId, served.SlotName, token));
     }
 
+    /// <summary>Whether a start and its first turn can be stored in one commit.</summary>
+    internal bool CommitsFirstTurns => storage.AtomicFirstTurn;
+
     // The first turn of a durable published start, run on a local owner and committed with its executable pin.
     internal ValueTask<InlineStartOutcome> StartDurableInlinePublishedAsync(string operationId, StartSpec start, Workflow executable,
         CancellationToken token)
@@ -435,6 +438,19 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
             ? inline.Requests.StartCommittedAsync(operationId, start, inline.Model.CaptureInlineMaterial(executable), token)
             : ValueTask.FromResult(new InlineStartOutcome(InlineStartDisposition.Unavailable));
     }
+
+    /// <summary>As <see cref="StartDurableInlinePublishedAsync"/>, for a message that otherwise starts the run through the ingress.</summary>
+    internal ValueTask<InlineStartOutcome> StartDurableInlineMessageAsync(string messageId, StartSpec start, Workflow executable, CancellationToken token) =>
+        Volatile.Read(ref _publishedInlineStarts) is { } inline
+            ? inline.Requests.StartCommittedMessageAsync(messageId, start, inline.Model.CaptureInlineMaterial(executable), token)
+            : ValueTask.FromResult(new InlineStartOutcome(InlineStartDisposition.Unavailable));
+
+    /// <summary>As <see cref="StartDurableInlineMessageAsync"/>, and holds the caller until the run's first response or its end.</summary>
+    internal ValueTask<InlineHeldStartOutcome> StartDurableInlineHeldPublishedAsync(string messageId, StartSpec start, Workflow executable,
+        DateTimeOffset deadline, CancellationToken token) =>
+        Volatile.Read(ref _publishedInlineStarts) is { } inline
+            ? inline.Requests.StartCommittedHeldAsync(messageId, start, inline.Model.CaptureInlineMaterial(executable), deadline.ToUnixTimeMilliseconds(), token)
+            : ValueTask.FromResult(new InlineHeldStartOutcome(new(InlineStartDisposition.Unavailable), null));
 
     public ValueTask<IActorReads> ReadAsync(CancellationToken token) => ValueTask.FromResult(Foundation.Reads);
 
