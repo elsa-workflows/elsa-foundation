@@ -1,4 +1,4 @@
-import React, { useState } from "react"
+import React, { useLayoutEffect, useRef, useState } from "react"
 import {
   UserRound,
   GitBranch,
@@ -48,6 +48,58 @@ function Steps({ items, jump, focus }) {
   })
 }
 
+// Touch and trackpads use the native scroll container. Capture the mouse only
+// after movement so a click on an activity still navigates to its source.
+function Canvas({ children }) {
+  const canvas = useRef(null)
+  const drag = useRef(null)
+  useLayoutEffect(() => {
+    const element = canvas.current
+    const resize = new ResizeObserver(() => {
+      element.scrollLeft = (element.scrollWidth - element.clientWidth) / 2
+    })
+    resize.observe(element)
+    resize.observe(element.firstElementChild)
+    return () => resize.disconnect()
+  }, [children.type])
+
+  function start(e) {
+    if (e.pointerType !== "mouse" || e.button !== 0) return
+    const { scrollLeft, scrollTop } = e.currentTarget
+    drag.current = { x: e.clientX, y: e.clientY, scrollLeft, scrollTop }
+  }
+  function pan(e) {
+    const origin = drag.current
+    if (!origin || !(e.buttons & 1)) return
+    const dx = e.clientX - origin.x,
+      dy = e.clientY - origin.y
+    const element = e.currentTarget
+    if (!element.hasPointerCapture(e.pointerId)) {
+      if (Math.hypot(dx, dy) < 4) return
+      element.setPointerCapture(e.pointerId)
+    }
+    element.scrollTo(origin.scrollLeft - dx, origin.scrollTop - dy)
+  }
+  function stop() {
+    drag.current = null
+  }
+  return (
+    <div
+      className="canvas"
+      ref={canvas}
+      tabIndex={0}
+      role="region"
+      aria-label="Workflow diagram"
+      onPointerDown={start}
+      onPointerMove={pan}
+      onPointerUp={stop}
+      onPointerCancel={stop}
+    >
+      {children}
+    </div>
+  )
+}
+
 export function Diagram({ tree, jump, focus }) {
   const [zoom, setZoom] = useState(1)
   return (
@@ -65,7 +117,7 @@ export function Diagram({ tree, jump, focus }) {
           <Plus />
         </button>
       </div>
-      <div className="canvas">
+      <Canvas>
         {tree ? (
           <div className="flow" style={{ zoom }}>
             <div className="start">
@@ -76,7 +128,7 @@ export function Diagram({ tree, jump, focus }) {
         ) : (
           <p className="muted">The diagram appears when the script compiles.</p>
         )}
-      </div>
+      </Canvas>
     </section>
   )
 }

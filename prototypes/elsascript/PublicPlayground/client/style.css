@@ -95,7 +95,13 @@ input:focus-visible {
   flex: 1;
   min-width: 0;
 }
+#root {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
 header {
+  flex: none;
   height: 64px;
   background: #101e32;
   color: white;
@@ -134,12 +140,13 @@ header a:hover {
 }
 main {
   width: min(100%, 1840px);
-  margin: auto;
+  margin: 0 auto;
   padding: 18px clamp(16px, 2.4vw, 48px) 0;
   display: flex;
   flex-direction: column;
   gap: 15px;
-  min-height: calc(100dvh - 64px);
+  flex: 1;
+  min-height: 0;
 }
 .tools {
   color: #344962;
@@ -210,12 +217,16 @@ main {
   color: #145bd4;
   border-radius: 50%;
 }
+.pane-switch {
+  display: none;
+}
 .workspace {
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
   gap: 16px;
   flex: 1;
-  min-height: 430px;
+  min-height: 0;
 }
 .panel {
   box-shadow: 0 1px 3px #1c406009;
@@ -269,8 +280,7 @@ main {
   min-height: 0;
 }
 .es-script .cm-editor {
-  position: absolute;
-  inset: 0;
+  height: 100%;
   font:
     14px/1.68 Jet,
     monospace;
@@ -283,6 +293,15 @@ main {
 }
 .es-script .cm-editor .cm-scroller {
   font: inherit;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.cm-scroller,
+.canvas,
+.log,
+.inputs {
+  overscroll-behavior: contain;
 }
 .es-script .cm-editor .cm-content {
   padding: 14px 0;
@@ -354,7 +373,9 @@ footer {
 }
 .inputs {
   border-top: 1px solid var(--border);
-  min-height: 64px;
+  flex: none;
+  max-height: max(38px, 33%);
+  overflow: auto;
   padding: 11px 17px;
   gap: 12px 22px;
   flex-wrap: wrap;
@@ -393,6 +414,16 @@ input {
   background-size: 16px 16px;
   overflow: auto;
   display: flex;
+  cursor: grab;
+  user-select: none;
+}
+.canvas:active,
+.canvas:active .node {
+  cursor: grabbing;
+}
+.canvas:focus-visible {
+  outline: 2px solid #83b1f8;
+  outline-offset: -2px;
 }
 .flow,
 .lane {
@@ -402,6 +433,7 @@ input {
 }
 .flow {
   margin: auto;
+  flex: none;
   min-width: max-content;
   padding: 26px;
 }
@@ -519,12 +551,14 @@ input {
   background: #dcf7ed;
   color: #047657;
 }
+.output {
+  flex: none;
+}
 .output .bar {
   height: 42px;
 }
 .log {
-  min-height: 68px;
-  max-height: 190px;
+  height: clamp(80px, 12dvh, 160px);
   overflow: auto;
   padding: 16px 18px;
   color: var(--soft);
@@ -544,7 +578,7 @@ input {
 }
 .trace {
   display: grid;
-  grid-template-columns: 65px 1fr 1fr;
+  grid-template-columns: 65px minmax(0, 1fr) minmax(0, 1fr);
   white-space: normal;
   width: 100%;
   text-align: left;
@@ -711,18 +745,30 @@ article {
     padding: 10px 10px 0;
     gap: 10px;
   }
+  .pane-switch {
+    display: flex;
+    border-radius: 8px;
+    background: #e3ebf6;
+    padding: 3px;
+  }
+  .pane-switch button {
+    flex: 1;
+    padding: 4px;
+    color: var(--soft);
+  }
+  .pane-switch [aria-pressed="true"] {
+    background: white;
+    box-shadow: 0 1px 3px #162b451f;
+    color: var(--accent);
+  }
   .workspace {
-    display: contents;
+    grid-template-columns: minmax(0, 1fr);
   }
-  .editor {
-    height: 475px;
-  }
-  .diagram {
-    order: 3;
-    height: 412px;
+  [data-pane="script"] .diagram,
+  [data-pane="diagram"] .editor {
+    display: none;
   }
   footer {
-    order: 4;
     font-size: 12px;
     gap: 4px;
   }
@@ -777,20 +823,27 @@ article {
   }
   .log {
     padding: 10px;
-    max-height: 230px;
+    height: clamp(112px, 15dvh, 150px);
   }
   .task {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    gap: 6px;
+    font-size: 14px;
   }
   .task .fill {
-    min-width: 60%;
+    grid-column: 2 / -1;
+  }
+  .task .outline {
+    grid-column: 3;
+  }
+  .task button {
+    padding: 6px 12px;
   }
   .trace {
-    grid-template-columns: 42px 1fr 1fr;
+    grid-template-columns: 42px minmax(0, 1fr) minmax(0, 1fr);
     font-size: 12px;
   }
-}
-@media (max-width: 800px) {
   .es-hint {
     white-space: normal;
     font-size: 11px;
@@ -810,5 +863,153 @@ article {
   .node .symbol {
     width: 24px;
     height: 24px;
+  }
+}
+
+@media (max-height: 900px) {
+  header {
+    height: 54px;
+  }
+  main {
+    padding-top: 10px;
+    gap: 10px;
+  }
+  .guide {
+    padding: 8px 12px;
+    font-size: 14px;
+  }
+  .guideTitle {
+    font-size: 15px;
+  }
+  .bar,
+  .output .bar {
+    height: 39px;
+  }
+  .inputs {
+    padding-block: 7px;
+  }
+  .es-hint {
+    padding-block: 4px;
+  }
+  .log {
+    padding-block: 10px;
+  }
+  footer {
+    padding-bottom: 7px;
+  }
+}
+@media (max-height: 800px) {
+  .es-script .cm-editor {
+    line-height: 1.48;
+  }
+  .es-script .cm-editor .cm-content {
+    padding-block: 5px;
+  }
+}
+@media (max-height: 740px) {
+  header {
+    height: 46px;
+  }
+  main {
+    padding-top: 7px;
+    gap: 7px;
+  }
+  .tools button {
+    padding-block: 6px;
+  }
+  .guide {
+    padding: 5px 9px;
+    font-size: 13px;
+  }
+  .guideTitle {
+    font-size: 14px;
+    margin-bottom: 0;
+  }
+  .guideIcon {
+    display: none;
+  }
+  .bar,
+  .output .bar {
+    height: 35px;
+  }
+  .inputs {
+    padding-block: 4px;
+  }
+  .inputs input {
+    padding-block: 3px;
+  }
+  .log {
+    padding-block: 7px;
+  }
+  footer {
+    padding-bottom: 4px;
+  }
+}
+@media (max-height: 600px) {
+  .guide {
+    max-height: 14dvh;
+    overflow: auto;
+    flex: none;
+  }
+  .es-hint,
+  footer {
+    display: none;
+  }
+  main {
+    padding-bottom: 6px;
+  }
+  .log {
+    height: 68px;
+  }
+  .task {
+    display: flex;
+    line-height: 16px;
+    gap: 5px;
+    font-size: 13px;
+  }
+  .task .fill {
+    min-width: 0;
+  }
+  .task .symbol {
+    display: none;
+  }
+  .task button {
+    padding: 6px;
+  }
+}
+@media (max-height: 480px) {
+  main {
+    gap: 4px;
+    padding-block: 4px;
+  }
+  header {
+    height: 38px;
+  }
+  header img {
+    width: 25px;
+    height: 25px;
+  }
+  .bar,
+  .output .bar {
+    height: 30px;
+  }
+  .tools button,
+  .pane-switch button {
+    padding-block: 3px;
+  }
+  .guide {
+    padding-block: 2px;
+  }
+  .guideTitle {
+    display: inline;
+    margin-right: 6px;
+  }
+  .guideTitle small {
+    display: none;
+  }
+  .log {
+    height: 55px;
+    padding-block: 5px;
+    font-size: 13px;
   }
 }

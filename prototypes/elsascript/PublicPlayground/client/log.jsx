@@ -1,4 +1,4 @@
-import React from "react"
+import React, { useEffect, useRef } from "react"
 import { CheckCircle2, Clock3, CircleAlert, UserRound, Terminal } from "lucide-react"
 const duration = (ms) => {
   for (const [size, label] of [
@@ -13,6 +13,10 @@ const duration = (ms) => {
 const show = (x) => (typeof x === "string" ? x || '""' : JSON.stringify(x))
 
 export function Output({ event, result, busy, answer, error, jump }) {
+  const log = useRef(null)
+  useEffect(() => {
+    log.current.scrollTop = 0
+  }, [event, result, error])
   const task = event?.kind === "approval" && event.call.args[0]
   return (
     <section className="output panel" aria-label="Output">
@@ -25,7 +29,7 @@ export function Output({ event, result, busy, answer, error, jump }) {
           </span>
         )}
       </div>
-      <div className="log">
+      <div className="log" ref={log}>
         <div role="status">
           {error ? (
             <div className="problem">

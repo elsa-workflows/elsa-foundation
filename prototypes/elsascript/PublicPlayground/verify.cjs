@@ -17,6 +17,15 @@ async function test(browser, url) {
     await button("Choose example").click()
     await page.locator(".choice").filter({ hasText: title }).click()
   }
+  const fits = async () => {
+    await expect(page.locator("header")).toBeInViewport({ ratio: 1 })
+    await expect(page.locator(".output")).toBeInViewport({ ratio: 1 })
+    const overflow = await page.evaluate(() => {
+      const root = document.documentElement
+      return [root.scrollWidth - innerWidth, root.scrollHeight - innerHeight, scrollY]
+    })
+    assert.deepEqual(overflow, [0, 0, 0])
+  }
   const editor = page.locator(".cm-content")
   await expect(button("Run workflow")).toBeEnabled({ timeout: 60000 })
   const original = (await editor.locator(".cm-line").allTextContents()).join("\n")
@@ -76,6 +85,27 @@ async function test(browser, url) {
   await run()
   await result("Call purchasing")
   await expect(page.locator(".trace")).toHaveCount(3)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await fits()
+  for (const selector of [".cm-scroller", ".log"]) {
+    const pane = page.locator(selector)
+    await pane.hover({ position: { x: 12, y: 12 } })
+    await page.mouse.wheel(0, 300)
+    await expect
+      .poll(() => pane.evaluate((el) => el.scrollTop), { message: "Scroll " + selector })
+      .toBeGreaterThan(0)
+    await fits()
+  }
+  const canvas = page.locator(".canvas")
+  await button("Zoom in").click()
+  const box = await canvas.boundingBox()
+  await page.mouse.move(box.x + 20, box.y + 160)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 20, box.y + 35, { steps: 6 })
+  await page.mouse.up()
+  await expect.poll(() => canvas.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  await fits()
+  await button("Reset zoom").click()
   await button("Activity library").click()
   await page.getByRole("searchbox").fill("stock")
   await expect(page.locator("dialog")).toContainText("reserveStock")
@@ -104,10 +134,17 @@ async function test(browser, url) {
   await result("12")
   await button("Reset example").click()
   await page.setViewportSize({ width: 390, height: 844 })
+  await fits()
+  await button("Diagram").click()
+  await canvas.locator(".node").filter({ hasText: "Auto-approved" }).click()
+  await expect(page.locator(".cm-activeLine")).toContainText("Auto-approved")
+  await fits()
   await run()
+  await expect(button("Approve")).toBeInViewport({ ratio: 1 })
+  await fits()
   await button("Approve").click()
   await result("Approve")
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
+  await fits()
   assert.deepEqual(errors, [])
   console.log("Browser checks passed")
 }

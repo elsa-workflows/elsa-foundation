@@ -63,8 +63,8 @@ function App() {
     [stage, setStage] = useState(first === examples[0] ? 0 : null)
   const [message, setMessage] = useState(shared?.error),
     [version, setVersion] = useState(0)
-  const nav = useRef(null),
-    log = useRef(null)
+  const [pane, setPane] = useState("script")
+  const nav = useRef(null)
   const engine = useMemo(() => runtime(setStatus, setEvent), [])
   const ready = status === "Ready",
     current = check?.source === source && ready
@@ -109,12 +109,6 @@ function App() {
     window.addEventListener("keydown", shortcut)
     return () => window.removeEventListener("keydown", shortcut)
   })
-  useEffect(() => {
-    if (event?.kind === "approval" || result) {
-      log.current?.querySelector(".log")?.scrollTo(0, 0)
-      if (matchMedia("(max-width: 800px)").matches) log.current?.scrollIntoView({ block: "nearest" })
-    }
-  }, [event, result])
 
   function clear() {
     setMessage("")
@@ -125,6 +119,7 @@ function App() {
     if (source !== file.source && !confirm("Replace your edited script? Download it first to keep a copy."))
       return
     clear()
+    setPane("script")
     setFile(example)
     setSource(example.source)
     setValues(example.inputs)
@@ -140,7 +135,8 @@ function App() {
       .split("\n")
       .slice(0, item.line - 1)
       .reduce((sum, line) => sum + line.length + 1, 0)
-    nav.current?.jump(offset + (item.column || 1) - 1)
+    setPane("script")
+    requestAnimationFrame(() => nav.current?.jump(offset + (item.column || 1) - 1))
   }
   async function run() {
     clear()
@@ -283,7 +279,15 @@ function App() {
             }
           />
         )}
-        <div className="workspace">
+        <div className="pane-switch" role="group" aria-label="Workspace view">
+          <button aria-pressed={pane === "script"} onClick={() => setPane("script")}>
+            Script
+          </button>
+          <button aria-pressed={pane === "diagram"} onClick={() => setPane("diagram")}>
+            Diagram
+          </button>
+        </div>
+        <div className="workspace" data-pane={pane}>
           <section className="panel editor">
             <div className="bar">
               <Braces size={18} />
@@ -351,21 +355,19 @@ function App() {
               {valid && !Object.keys(fields).length && <span>No inputs</span>}
             </div>
           </section>
-          <Diagram tree={valid ? check.tree : null} jump={jump} focus={event?.call} />
+          <Diagram key={version} tree={valid ? check.tree : null} jump={jump} focus={event?.call} />
         </div>
-        <div ref={log}>
-          <Output
-            event={event}
-            result={result}
-            busy={busy}
-            answer={(value) => {
-              setEvent(undefined)
-              engine.answer(value)
-            }}
-            error={!ready && status !== "Loading" ? status : error}
-            jump={jump}
-          />
-        </div>
+        <Output
+          event={event}
+          result={result}
+          busy={busy}
+          answer={(value) => {
+            setEvent(undefined)
+            engine.answer(value)
+          }}
+          error={!ready && status !== "Loading" ? status : error}
+          jump={jump}
+        />
         <footer>
           <span className={"dot " + (ready ? "ready" : "")} />
           {ready ? "Runs in your browser" : status === "Loading" ? "Loading ElsaScript…" : "Engine offline"}

@@ -2,6 +2,8 @@
 
 Run the ElsaScript compiler and Native workflow model in a browser worker. The UI shares the Studio source editor, syntax highlighting, completion and syntax tree. The standalone diagram shows the script structure. It has no editing authority over the source.
 
+Scroll inside the editor or drag the diagram to explore a long workflow. Select an activity to jump to its source. On narrow screens, switch between **Script** and **Diagram**. Output stays visible and long activity logs scroll within the panel.
+
 ## Take the tour
 
 1. Run **Order approval** with an amount of 750. Act as the manager and choose **Approve** or **Reject**.
