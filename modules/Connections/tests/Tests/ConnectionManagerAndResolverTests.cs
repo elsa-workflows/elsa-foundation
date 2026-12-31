@@ -118,6 +118,66 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_delayed_manager_delete_preserves_the_new_connection_with_the_same_name()
+    {
+        const string name = "repeated-version";
+        var original = await CreateConnectionAsync(name);
+        ConnectionMetadata? replacement = null;
+        _interceptor.BeforeConditionalDelete = async () =>
+        {
+            Assert.True(await _manager.DeleteAsync(Tenant, name));
+            replacement = await CreateConnectionAsync(name);
+        };
+
+        Assert.False(await _manager.DeleteAsync(Tenant, name));
+
+        var current = await _manager.FindAsync(Tenant, name);
+        Assert.NotEqual(original.IncarnationId, replacement!.IncarnationId);
+        Assert.Equal(original.Version, replacement.Version);
+        Assert.Equal(replacement.IncarnationId, current!.IncarnationId);
+    }
+
+    [Fact]
+    public async Task A_failed_create_leaves_a_replacement_at_its_initial_version()
+    {
+        const string name = "concurrent-create";
+        var store = _scope.ServiceProvider.GetRequiredService<IConnectionStore>();
+        _interceptor.BeforeOuterSave = async () =>
+        {
+            var pending = (await store.FindAsync(Tenant, name))!;
+            Assert.True(await store.DeleteAsync(Tenant, name));
+            pending.Definition.IncarnationId = "new-creation";
+            Assert.True(await store.TryAddAsync(pending));
+        };
+
+        await Assert.ThrowsAsync<ConnectionConflictException>(() => CreateConnectionAsync(name).AsTask());
+
+        var current = await store.FindAsync(Tenant, name);
+        Assert.NotNull(current);
+        Assert.Equal("new-creation", current.Definition.IncarnationId);
+        Assert.Equal(0, current.State.Version);
+    }
+
+    [Fact]
+    public async Task A_delayed_delete_retries_a_new_version_of_the_original_connection()
+    {
+        const string name = "newer-version";
+        var original = await CreateConnectionAsync(name);
+        _interceptor.BeforeConditionalDelete = async () =>
+        {
+            var updated = await _operations.UpdateAsync(Tenant, name, new UpdateConnectionRequest { DisplayName = "Changed" });
+            Assert.Equal(original.IncarnationId, updated!.IncarnationId);
+            Assert.True(updated.Version > original.Version);
+        };
+
+        Assert.True(await _manager.DeleteAsync(Tenant, name));
+
+        Assert.Equal(2, _interceptor.ConnectionDeleteTokens.Count);
+        Assert.Null(await _manager.FindAsync(Tenant, name));
+    }
+
+
+    [Fact]
     public async Task Stale_manager_update_cannot_restore_a_mapping_after_delete_recreate()
     {
         var original = await CreateConnectionAsync("mapping-save-race");
@@ -1734,7 +1794,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     private static void ReplaceConnection(IConnectionStore connectionStore, string connectionName)
     {
         // The in-memory store completes synchronously, so the secret-store hook can run these inline.
-        Assert.True(connectionStore.DeleteAsync(Tenant, connectionName).AsTask().GetAwaiter().GetResult());
+        Assert.True(connectionStore.DeleteAsync(Tenant, connectionName).GetAwaiter().GetResult());
         var replacement = new ConnectionDocument
         {
             Definition = new ConnectionDefinition
@@ -1838,6 +1898,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     {
         public Func<Task>? BeforeOuterSave { get; set; }
         public Func<Task>? AfterOuterSave { get; set; }
+        public Func<Task>? BeforeConditionalDelete { get; set; }
         public Func<Exception?>? OnConnectionDelete { get; set; }
         public List<CancellationToken> ConnectionDeleteTokens { get; } = [];
     }
@@ -1888,7 +1949,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
                 await hook();
         }
 
-        public ValueTask<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default)
+        public Task<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default)
         {
             interceptor.ConnectionDeleteTokens.Add(cancellationToken);
             if (interceptor.OnConnectionDelete?.Invoke() is { } fault)
@@ -1896,12 +1957,13 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             return inner.DeleteAsync(tenantId, name, cancellationToken);
         }
 
-        public ValueTask<bool> DeleteAsync(string tenantId, string name, int expectedVersion, CancellationToken cancellationToken = default)
+        public async Task<bool> TryDeleteAsync(string tenantId, string name, ConnectionRevision expected, CancellationToken cancellationToken = default)
         {
             interceptor.ConnectionDeleteTokens.Add(cancellationToken);
             if (interceptor.OnConnectionDelete?.Invoke() is { } fault)
                 throw fault;
-            return inner.DeleteAsync(tenantId, name, expectedVersion, cancellationToken);
+            await RunOnceAsync(interceptor.BeforeConditionalDelete, () => interceptor.BeforeConditionalDelete = null);
+            return await inner.TryDeleteAsync(tenantId, name, expected, cancellationToken);
         }
     }
 

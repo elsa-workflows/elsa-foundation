@@ -12,12 +12,12 @@ Use `services.AddConnections()` to register defaults, then replace these service
   choose durable Secrets storage separately for owned credentials (`connection:<name>:<field>`),
   which are created in the store named by `Elsa:Secrets:DefaultWritableStoreName` (default `encrypted`).
   `GetCapabilitiesAsync` identifies the actual configured metadata profile; unspecified contributions
-  do not claim durability. A replacement must keep
-  the compare-and-swap contract on `SaveAsync`: it saves only when the stored `State.Version` and ordinal creation identity equal
-  the document's and then increments the revision; otherwise, including after a delete/recreate at the same revision, it throws
-  `ConnectionConflictException` and writes nothing. Its expected-version `DeleteAsync` deletes only while
-  the stored version equals the expected one, atomically. Derive the replacement's tests from
-  `ConnectionStoreContractTests` in `modules/Connections/tests/Tests/`.
+  do not claim durability. A replacement must compare both parts of `ConnectionRevision` atomically,
+  using ordinal equality for the creation identity. `SaveAsync` increments the version on a match and
+  throws `ConnectionConflictException` on a mismatch. For a conditional delete, pass the result of
+  `ConnectionDocument.GetRevision()` to `TryDeleteAsync`. It returns false if the document is missing,
+  has changed or was replaced. Derive the replacement's tests from `ConnectionStoreContractTests`
+  in `modules/Connections/tests/Tests/`.
 - `IConnectionManager` for creating, finding and deleting a connection from C# code. A replacement must keep the compare-and-swap
   contract on `IConnectionStore.SaveAsync`, and the exception contract in the `IConnectionManager` XML docs.
   The HTTP endpoints do not go through it: each calls its own operation, next to it in `Management/<Operation>/`.
@@ -34,10 +34,11 @@ Use `services.AddConnections()` to register defaults, then replace these service
 - A replaced secret that cannot be deleted after a committed save is reported as a 500 although the update was
   saved; after a conflicted rotation that cleanup failure is logged and not returned, and the replaced secret stays
   Active and unreferenced (#2855 item 2.2).
-- `DeleteAsync` deletes the owned secrets before the connection row, without a compare-and-swap (#2855 item 2.4).
-- A create's rollback deletes its row only at the version it added it at, so a connection saved since is kept.
-  A row that another request deleted and a second create re-added, still unsaved, is at that same version and
-  can be deleted; that second create's save then fails with 409 and rolls itself back (#2855 item 2.1).
+- The manager cleans up owned secrets before conditionally deleting the metadata. The two stores
+  do not share an atomic operation (#2855 item 2.4).
+- A failed create rolls back only its own metadata revision. A replacement with a new creation
+  identity survives even if it has the same version. Two documents with empty creation identities
+  and equal versions remain indistinguishable.
 - A create's or update's rollback keeps an owned secret a stored connection still references, but that check only
   protects a commit the next read can see. When a durable store fails with the commit's outcome unknown and the
   commit is not yet visible, the rollback can delete a secret the committed row uses, so the connection fails to

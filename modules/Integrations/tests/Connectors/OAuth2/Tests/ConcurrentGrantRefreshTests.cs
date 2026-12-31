@@ -214,11 +214,11 @@ public sealed class ConcurrentGrantRefreshTests
         public ValueTask<bool> TryAddAsync(ConnectionDocument document, CancellationToken cancellationToken = default) =>
             inner.TryAddAsync(document, cancellationToken);
 
-        public ValueTask<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default) =>
+        public Task<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default) =>
             inner.DeleteAsync(tenantId, name, cancellationToken);
 
-        public ValueTask<bool> DeleteAsync(string tenantId, string name, int expectedVersion, CancellationToken cancellationToken = default) =>
-            inner.DeleteAsync(tenantId, name, expectedVersion, cancellationToken);
+        public Task<bool> TryDeleteAsync(string tenantId, string name, ConnectionRevision expected, CancellationToken cancellationToken = default) =>
+            inner.TryDeleteAsync(tenantId, name, expected, cancellationToken);
 
         public ValueTask<IReadOnlyList<ConnectionDocument>> ListAsync(string tenantId, ConnectionQuery? query = null, CancellationToken cancellationToken = default) =>
             inner.ListAsync(tenantId, query, cancellationToken);

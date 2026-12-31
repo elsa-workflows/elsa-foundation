@@ -25,10 +25,10 @@ public sealed class InMemoryConnectionStoreTests() : ConnectionStoreContractTest
         Assert.Equal(firstTenant, Assert.Single(await store.ListAsync(firstTenant)).Definition.TenantId);
         Assert.Equal(secondTenant, Assert.Single(await store.ListAsync(secondTenant)).Definition.TenantId);
 
-        Assert.False(await store.DeleteAsync(firstTenant, firstName, expectedVersion: 0));
-        Assert.True(await store.DeleteAsync(firstTenant, firstName, expectedVersion: 1));
+        Assert.False(await store.TryDeleteAsync(firstTenant, firstName, new ConnectionRevision("", 0)));
+        Assert.True(await store.TryDeleteAsync(firstTenant, firstName, new ConnectionRevision("", 1)));
         Assert.NotNull(await store.FindAsync(secondTenant, secondName));
-        Assert.True(await store.DeleteAsync(secondTenant, secondName, expectedVersion: 0));
+        Assert.True(await store.TryDeleteAsync(secondTenant, secondName, new ConnectionRevision("", 0)));
     }
 
     [Theory]
@@ -41,7 +41,7 @@ public sealed class InMemoryConnectionStoreTests() : ConnectionStoreContractTest
 
         Assert.Null(await store.FindAsync(otherTenant, otherName));
         await Assert.ThrowsAsync<ConnectionConflictException>(() => store.SaveAsync(Document(otherTenant, otherName)).AsTask());
-        Assert.False(await store.DeleteAsync(otherTenant, otherName, expectedVersion: 0));
+        Assert.False(await store.TryDeleteAsync(otherTenant, otherName, new ConnectionRevision("", 0)));
         Assert.False(await store.DeleteAsync(otherTenant, otherName));
         Assert.NotNull(await store.FindAsync(storedTenant, storedName));
     }

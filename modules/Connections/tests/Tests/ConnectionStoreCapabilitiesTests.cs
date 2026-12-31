@@ -36,7 +36,7 @@ public sealed class ConnectionStoreCapabilitiesTests
         public ValueTask<bool> IsSecretReferencedAsync(string tenantId, string secretName, string? excludedConnectionName = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask<bool> TryAddAsync(ConnectionDocument document, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask SaveAsync(ConnectionDocument document, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public ValueTask<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public ValueTask<bool> DeleteAsync(string tenantId, string name, int expectedVersion, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> TryDeleteAsync(string tenantId, string name, ConnectionRevision expected, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

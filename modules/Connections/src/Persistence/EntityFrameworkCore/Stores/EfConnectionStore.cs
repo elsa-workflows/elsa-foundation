@@ -123,7 +123,7 @@ internal sealed class EfConnectionStore(DbContext context) : IConnectionStore
 
     public async ValueTask<bool> TryAddAsync(ConnectionDocument document, CancellationToken cancellationToken = default)
     {
-        var row = Prepare(document, increment: false);
+        var (row, _) = Prepare(document, increment: false);
         try
         {
             await using var transaction = await EfSharedTransaction.BeginAsync([context], cancellationToken);
@@ -141,33 +141,24 @@ internal sealed class EfConnectionStore(DbContext context) : IConnectionStore
 
     public async ValueTask SaveAsync(ConnectionDocument document, CancellationToken cancellationToken = default)
     {
-        var row = Prepare(document, increment: true);
-        var expectedVersion = row.Version - 1;
-        var expectedIncarnation = Read(row).Definition.IncarnationId;
+        var (row, expected) = Prepare(document, increment: true);
         try
         {
             await using var transaction = await EfSharedTransaction.BeginAsync([context], cancellationToken);
             var owned = transaction.Context<DbContext>();
-            var selected = owned.Set<ConnectionRecord>().Where(x => x.TenantLookupKey == row.TenantLookupKey && x.NormalizedName == row.NormalizedName);
-            // Reserve the CAS with a real write before decoding the old identity. Its row write lock fences
-            // delete/recreate until settlement, including providers whose ordinary reads are not serializable.
-            var reserved = await selected.Where(x =>
-                x.Version == expectedVersion && x.SchemaVersion == ConnectionsEfModule.SchemaVersion &&
-                !owned.Set<ConnectionSecretReferenceRecord>().Any(reference => reference.TenantLookupKey == row.TenantLookupKey && reference.NormalizedName == row.NormalizedName && reference.SchemaVersion != ConnectionsEfModule.SchemaVersion))
-                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Version, row.Version), cancellationToken);
-            if (reserved != 1) throw new ConnectionConflictException(row.NormalizedName, "The connection changed before its metadata could be saved.");
-            var locked = await selected.AsNoTracking().SingleAsync(x => x.Version == row.Version, cancellationToken);
-            // Only this private snapshot is adjusted: the reserved row still contains its original payload.
-            locked.Version = expectedVersion;
-            if (!string.Equals(Read(locked).Definition.IncarnationId, expectedIncarnation, StringComparison.Ordinal))
-                throw new ConnectionConflictException(row.NormalizedName, "The connection creation identity changed before its metadata could be saved.");
-            var changed = await selected.Where(x => x.Version == row.Version && x.SchemaVersion == ConnectionsEfModule.SchemaVersion)
+            var selected = WritableRecords(owned, row.TenantLookupKey, row.NormalizedName);
+            if (!await TryReserveAsync(selected, expected, row.Version, cancellationToken))
+                throw new ConnectionConflictException(row.NormalizedName, "The connection changed before its metadata could be saved.");
+            var changed = await selected.Where(record => record.Version == row.Version)
                 .ExecuteUpdateAsync(setters => setters
-                .SetProperty(x => x.Version, row.Version).SetProperty(x => x.Payload, row.Payload)
-                .SetProperty(x => x.NameSearchKey, row.NameSearchKey).SetProperty(x => x.DisplayNameSearchKey, row.DisplayNameSearchKey)
-                .SetProperty(x => x.TypeLookupKey, row.TypeLookupKey).SetProperty(x => x.SchemeLookupKey, row.SchemeLookupKey), cancellationToken);
-            if (changed != 1) throw new ConnectionConflictException(document.Definition.Name, "The connection changed before its metadata could be saved.");
-            await owned.Set<ConnectionSecretReferenceRecord>().Where(x => x.TenantLookupKey == row.TenantLookupKey && x.NormalizedName == row.NormalizedName).ExecuteDeleteAsync(cancellationToken);
+                    .SetProperty(record => record.Payload, row.Payload)
+                    .SetProperty(record => record.NameSearchKey, row.NameSearchKey)
+                    .SetProperty(record => record.DisplayNameSearchKey, row.DisplayNameSearchKey)
+                    .SetProperty(record => record.TypeLookupKey, row.TypeLookupKey)
+                    .SetProperty(record => record.SchemeLookupKey, row.SchemeLookupKey), cancellationToken);
+            if (changed != 1)
+                throw new ConnectionConflictException(document.Definition.Name, "The connection changed before its metadata could be saved.");
+            await DeleteReferencesAsync(owned, row.TenantLookupKey, row.NormalizedName, cancellationToken);
             owned.Set<ConnectionSecretReferenceRecord>().AddRange(References(row));
             await owned.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -177,10 +168,13 @@ internal sealed class EfConnectionStore(DbContext context) : IConnectionStore
         catch (Exception exception) { throw Failure(document.Definition.Name, exception); }
     }
 
-    public ValueTask<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default) => DeleteCoreAsync(tenantId, name, null, cancellationToken);
-    public ValueTask<bool> DeleteAsync(string tenantId, string name, int expectedVersion, CancellationToken cancellationToken = default) => DeleteCoreAsync(tenantId, name, expectedVersion, cancellationToken);
+    public Task<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default) =>
+        DeleteCoreAsync(tenantId, name, null, cancellationToken);
 
-    private async ValueTask<bool> DeleteCoreAsync(string tenantId, string name, int? expectedVersion, CancellationToken cancellationToken)
+    public Task<bool> TryDeleteAsync(string tenantId, string name, ConnectionRevision expected, CancellationToken cancellationToken = default) =>
+        DeleteCoreAsync(tenantId, name, expected, cancellationToken);
+
+    private async Task<bool> DeleteCoreAsync(string tenantId, string name, ConnectionRevision? expected, CancellationToken cancellationToken)
     {
         var tenantKey = ConnectionKeys.Tenant(tenantId);
         var key = ConnectionKeys.Name(name);
@@ -188,21 +182,60 @@ internal sealed class EfConnectionStore(DbContext context) : IConnectionStore
         {
             await using var transaction = await EfSharedTransaction.BeginAsync([context], cancellationToken);
             var owned = transaction.Context<DbContext>();
-            var changed = await owned.Set<ConnectionRecord>().Where(x => x.TenantLookupKey == tenantKey && x.NormalizedName == key && x.SchemaVersion == ConnectionsEfModule.SchemaVersion &&
-                (!expectedVersion.HasValue || x.Version == expectedVersion.Value) &&
-                !owned.Set<ConnectionSecretReferenceRecord>().Any(reference => reference.TenantLookupKey == tenantKey && reference.NormalizedName == key && reference.SchemaVersion != ConnectionsEfModule.SchemaVersion))
-                .ExecuteDeleteAsync(cancellationToken);
+            var selected = WritableRecords(owned, tenantKey, key);
+            if (expected is { } revision)
+            {
+                // A delete remains possible even after the last representable save.
+                var reservedVersion = revision.Version == int.MaxValue ? int.MaxValue - 1 : revision.Version + 1;
+                if (!await TryReserveAsync(selected, revision, reservedVersion, cancellationToken))
+                    return false;
+            }
+
+            if (await selected.ExecuteDeleteAsync(cancellationToken) != 1)
+                return false;
+
             // Keep reference cleanup atomic even when a SQLite host disabled FK enforcement.
-            if (changed == 1)
-                await owned.Set<ConnectionSecretReferenceRecord>().Where(x => x.TenantLookupKey == tenantKey && x.NormalizedName == key).ExecuteDeleteAsync(cancellationToken);
+            await DeleteReferencesAsync(owned, tenantKey, key, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return changed == 1;
+            return true;
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception) { throw Failure(name, exception); }
     }
 
-    private static ConnectionRecord Prepare(ConnectionDocument document, bool increment)
+    private static Task DeleteReferencesAsync(DbContext context, string tenantKey, string name, CancellationToken cancellationToken) =>
+        context.Set<ConnectionSecretReferenceRecord>()
+            .Where(reference => reference.TenantLookupKey == tenantKey && reference.NormalizedName == name)
+            .ExecuteDeleteAsync(cancellationToken);
+
+    private static IQueryable<ConnectionRecord> WritableRecords(DbContext context, string tenantKey, string name) =>
+        context.Set<ConnectionRecord>().Where(row =>
+            row.TenantLookupKey == tenantKey && row.NormalizedName == name &&
+            row.SchemaVersion == ConnectionsEfModule.SchemaVersion &&
+            !context.Set<ConnectionSecretReferenceRecord>().Any(reference =>
+                reference.TenantLookupKey == tenantKey && reference.NormalizedName == name &&
+                reference.SchemaVersion != ConnectionsEfModule.SchemaVersion));
+
+    private static async Task<bool> TryReserveAsync(
+        IQueryable<ConnectionRecord> selected,
+        ConnectionRevision expected,
+        int reservedVersion,
+        CancellationToken cancellationToken)
+    {
+        // The creation identity lives in the payload. Lock the row with a real write before reading it
+        // so a delete and re-create cannot intervene. Disposing an uncommitted transaction rolls it back.
+        var reserved = await selected.Where(row => row.Version == expected.Version)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.Version, reservedVersion), cancellationToken);
+        if (reserved != 1)
+            return false;
+
+        var locked = await selected.AsNoTracking().SingleAsync(row => row.Version == reservedVersion, cancellationToken);
+        // The payload still has the original version. Adjust only this private snapshot for validation.
+        locked.Version = expected.Version;
+        return Read(locked).GetRevision() == expected;
+    }
+
+    private static (ConnectionRecord Row, ConnectionRevision OriginalRevision) Prepare(ConnectionDocument document, bool increment)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(document.Definition);
@@ -214,14 +247,18 @@ internal sealed class EfConnectionStore(DbContext context) : IConnectionStore
         var snapshot = Clone(document);
         var tenantKey = ConnectionKeys.Tenant(snapshot.Definition.TenantId);
         var key = ConnectionKeys.Name(snapshot.Definition.Name);
-        if (increment) snapshot.State.Version = checked(snapshot.State.Version + 1);
-        return new()
+        var originalRevision = snapshot.GetRevision();
+        if (increment)
+            snapshot.State.Version = checked(originalRevision.Version + 1);
+
+        var row = new ConnectionRecord
         {
             TenantId = snapshot.Definition.TenantId, TenantLookupKey = tenantKey, NormalizedName = key, Version = snapshot.State.Version,
             SchemaVersion = ConnectionsEfModule.SchemaVersion, Payload = JsonSerializer.Serialize(snapshot, Json),
             NameSearchKey = ConnectionKeys.Fold(snapshot.Definition.Name), DisplayNameSearchKey = ConnectionKeys.Fold(snapshot.Definition.DisplayName),
             TypeLookupKey = ConnectionKeys.Lookup(snapshot.Definition.TypeName), SchemeLookupKey = ConnectionKeys.Lookup(snapshot.Definition.AuthScheme)
         };
+        return (row, originalRevision);
     }
 
     private static ConnectionDocument Read(ConnectionRecord row)

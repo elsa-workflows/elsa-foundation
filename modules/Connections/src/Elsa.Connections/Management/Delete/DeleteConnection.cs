@@ -17,7 +17,7 @@ internal sealed class DeleteConnection(IConnectionStore store, OwnedSecrets owne
             foreach (var field in document.Definition.SecretFields.Values)
                 await ownedSecrets.DeleteAsync(document.Definition, field, retainedFields: null, excludedConnectionName: document.Definition.Name, cancellationToken);
             await ownedSecrets.DeleteGrantAsync(document.Definition, cancellationToken);
-            if (await store.DeleteAsync(tenantId, document.Definition.Name, document.State.Version, cancellationToken))
+            if (await store.TryDeleteAsync(tenantId, document.Definition.Name, document.GetRevision(), cancellationToken))
                 return true;
 
             // Saved in the meantime, perhaps by a run that stored a new grant. Clean up again.

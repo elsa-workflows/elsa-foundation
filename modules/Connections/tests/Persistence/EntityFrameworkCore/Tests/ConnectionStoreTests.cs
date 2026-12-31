@@ -58,8 +58,8 @@ public sealed class ConnectionStoreTests
         var winner = document.Definition.SecretFields["token"].SecretName!;
         Assert.True(await store.IsSecretReferencedAsync("tenant", winner));
         Assert.False(await store.IsSecretReferencedAsync("tenant", winner == "first" ? "second" : "first"));
-        Assert.False(await store.DeleteAsync("tenant", "mail", 0));
-        Assert.True(await store.DeleteAsync("tenant", "mail", 1));
+        Assert.False(await store.TryDeleteAsync("tenant", "mail", new ConnectionRevision("", 0)));
+        Assert.True(await store.TryDeleteAsync("tenant", "mail", new ConnectionRevision("", 1)));
         Assert.False(await store.IsSecretReferencedAsync("tenant", winner));
         await Assert.ThrowsAsync<ConnectionConflictException>(async () => await store.SaveAsync(document));
     }

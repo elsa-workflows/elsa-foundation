@@ -33,7 +33,7 @@ public interface IConnectionStore
     /// <summary>
     /// Returns false without writing if the tenant already has a connection with this name.
     /// On success the store preserves the supplied <see cref="ConnectionState.Version"/> so that the manager
-    /// can roll back a failed creation with <see cref="DeleteAsync(string, string, int, CancellationToken)"/>.
+    /// can roll back a failed creation with <see cref="TryDeleteAsync"/>.
     /// </summary>
     ValueTask<bool> TryAddAsync(ConnectionDocument document, CancellationToken cancellationToken = default);
 
@@ -51,13 +51,12 @@ public interface IConnectionStore
     /// </summary>
     ValueTask SaveAsync(ConnectionDocument document, CancellationToken cancellationToken = default);
 
-    ValueTask<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default);
+    Task<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Deletes the document only while its stored <see cref="ConnectionState.Version"/> equals
-    /// <paramref name="expectedVersion"/>, checking and deleting atomically. Returns false, and deletes nothing, when
-    /// there is no document or it is at another version. The manager rolls a failed create back with it, so the
-    /// rollback cannot remove a document that another request has saved since.
+    /// Checks the creation identity and version and deletes the matching document atomically.
+    /// Returns false without writing when the document was removed, saved or replaced.
+    /// Legacy documents with an empty creation identity can only match another empty identity.
     /// </summary>
-    ValueTask<bool> DeleteAsync(string tenantId, string name, int expectedVersion, CancellationToken cancellationToken = default);
+    Task<bool> TryDeleteAsync(string tenantId, string name, ConnectionRevision expected, CancellationToken cancellationToken = default);
 }
