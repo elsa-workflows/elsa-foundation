@@ -69,8 +69,10 @@ internal sealed class InstanceCache(Flaw flaws)
     /// Evictable: its committed row is all there is to it. Not while a turn or commit is in flight (a load would read
     /// the row before that commit), not while messages wait for it, not while a caller waits for its output.
     /// </summary>
-    private bool Evictable(Slot slot) => slot.Loaded && (!slot.Busy || (flaws & Flaw.EvictBusy) != 0) && slot.Inbox.Count == 0 &&
-        slot.Replies.Count == 0 && !slot.Unwritten && !slot.DetachedAuthoredTurn;
+    private bool Evictable(Slot slot) => slot.Loaded && (!slot.Busy || (flaws & Flaw.EvictBusy) != 0) && IsOnlyItsRow(slot);
+
+    /// <summary>Whether nothing would be lost if the instance were read from the store again.</summary>
+    internal static bool IsOnlyItsRow(Slot slot) => slot.Inbox.Count == 0 && slot.Replies.Count == 0 && !slot.Unwritten && !slot.DetachedAuthoredTurn;
 
     /// <summary>
     /// Ended: its committed row has a final status, or is a retired predecessor. It takes no more turns, so the ended

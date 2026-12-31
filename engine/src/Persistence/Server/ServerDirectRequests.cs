@@ -117,7 +117,6 @@ public sealed class ServerDirectRequests : IReplyTransport
 
     internal Func<CancellationToken, ValueTask<long>> ReplyClock
     {
-        get => edge.ReplyClock;
         set => edge.ReplyClock = value;
     }
 

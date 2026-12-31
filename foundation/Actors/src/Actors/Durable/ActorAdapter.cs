@@ -18,8 +18,9 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
     private readonly bool rootHeldReplies;
     private readonly ContributionRules? primaryContributions;
     private readonly ContributionRules? auxiliaryContributions;
-    // The job workers of this host: a commit added a job to a partition, or changed the jobs of a run.
+    // The job workers of this host: a commit added a job to a partition, ended one in it, or changed the jobs of a run.
     internal Action<int>? WakeQueued;
+    internal Action<int>? JobEnded;
     internal Action<string>? WakeRunning;
     internal JobStarter? JobStarter;
     /// <summary>The worker pool for the jobs of an actor in a partition, or null.</summary>

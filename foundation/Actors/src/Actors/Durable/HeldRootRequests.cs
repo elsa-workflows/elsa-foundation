@@ -63,12 +63,13 @@ public sealed class HeldRootRequests : IReplyTransport
     private readonly Requests requests = new();
     // Replies in the order the owner sent them: a turn's response goes out before its end, and the caller takes the first.
     private readonly Channel<Reply> arrivals = Channel.CreateUnbounded<Reply>(new() { SingleReader = true });
+    private DeadlineClock clock;
     private int delivering;
 
     public HeldRootRequests(IHeldRootAdmission admission, string node, string? startType)
     {
         (this.admission, this.node, this.startType) = (admission, node, startType);
-        ReplyClock = admission.ReadClockAsync;
+        clock = new(admission.ReadClockAsync, TimeProvider.System);
     }
 
     internal Requests Pending => requests;
@@ -77,12 +78,12 @@ public sealed class HeldRootRequests : IReplyTransport
     public async ValueTask<bool> ReceiveAsync(string destination, Reply reply, CancellationToken stop)
     {
         if (destination != node) return false;
-        return requests.TryReceive(reply, await admission.ReadClockAsync(stop));
+        return requests.TryReceive(reply, (await clock.ReadAsync(requests.DeadlineOf(reply.Request) ?? 0, stop)).Latest);
     }
 
     /// <summary>
     /// Delivers an owner's replies to the callers they address, in the order the owner sent them, each checked against
-    /// database time on arrival: one reader drains what has arrived, reads the time once, and hands the batch over in order.
+    /// database time on arrival: one reader drains what has arrived, reads the time at most once, and hands the batch over in order.
     /// A batch whose time cannot be read is kept and retried, ahead of later replies. Not durable, as the transport is not:
     /// replies still waiting when the process ends are lost, and their callers with them.
     /// </summary>
@@ -93,8 +94,8 @@ public sealed class HeldRootRequests : IReplyTransport
         if (Interlocked.Exchange(ref delivering, 1) == 0) _ = Task.Run(DeliverAsync);
     }
 
-    /// <summary>Database time for a delivered batch; a check substitutes a clock that fails.</summary>
-    public Func<CancellationToken, ValueTask<long>> ReplyClock { get; set; }
+    /// <summary>Replaces the source of database time, and forgets what the source before it said. For a check with a clock that fails.</summary>
+    public Func<CancellationToken, ValueTask<long>> ReplyClock { set => Volatile.Write(ref clock, new(value, TimeProvider.System)); }
 
     private async Task DeliverAsync()
     {
@@ -112,13 +113,13 @@ public sealed class HeldRootRequests : IReplyTransport
                 continue;
             }
             long receivedAt;
-            try { receivedAt = await ReplyClock(CancellationToken.None); }
+            try { receivedAt = (await clock.ReadAsync(batch.Min(reply => requests.DeadlineOf(reply.Request)) ?? long.MaxValue, CancellationToken.None)).Latest; }
             catch (Exception)
             {
                 // The batch stays, ahead of whatever arrives meanwhile, and is delivered once the time can be read: no
                 // later reply (a turn's end) overtakes an earlier one (its response). A caller past its deadline then ends
                 // with a timeout on arrival.
-                batch.RemoveAll(reply => !requests.HasRegistration(reply.Request));
+                batch.RemoveAll(reply => requests.DeadlineOf(reply.Request) is null);
                 if (batch.Count == 0)
                 {
                     backoff = TimeSpan.FromMilliseconds(25);
@@ -245,8 +246,9 @@ public sealed class HeldRootRequests : IReplyTransport
         TimeSpan? keepFor, Func<HeldRootRequest, CancellationToken, Task<ActorCore.Reply?>> issue,
         Func<CancellationToken, ValueTask<ActorCore.ActorStatus?>> readStatus, CancellationToken stop)
     {
-        var untilDeadline = (decimal)request.Deadline - await admission.ReadClockAsync(stop);
-        if (untilDeadline <= 0) return await TimeoutAsync();
+        var now = await clock.ReadAsync(request.Deadline, stop);
+        if (request.Deadline <= now.Latest) return await TimeoutAsync();
+        var untilDeadline = (decimal)request.Deadline - now.Earliest;
 
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(stop);
         if (untilDeadline <= uint.MaxValue - 1)
@@ -262,7 +264,7 @@ public sealed class HeldRootRequests : IReplyTransport
             var completion = requests.CompletionOf(waiting);
             while (!completion.IsCompleted)
             {
-                var remaining = (decimal)waiting.Deadline - await admission.ReadClockAsync(token);
+                var remaining = (decimal)waiting.Deadline - (await clock.ReadAsync(waiting.Deadline, token)).Latest;
                 if (remaining <= 0)
                 {
                     requests.Timeout(waiting);

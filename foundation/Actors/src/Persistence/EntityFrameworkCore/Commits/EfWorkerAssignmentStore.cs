@@ -20,7 +20,7 @@ internal sealed class EfWorkerAssignmentStore(Func<ActorDb> create) : IWorkerAss
     public async Task<T> ReadAsync<T>(Func<IWorkerAssignmentTransaction, CancellationToken, Task<T>> work, CancellationToken token)
     {
         await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
-        return await work(new EfWorkerAssignmentTransaction(snapshot.Db, snapshot.Engine), token);
+        return await work(new EfWorkerAssignmentTransaction(snapshot.Db, snapshot.Engine, snapshot.Now), token);
     }
 
     public Task<T> WriteAsync<T>(Func<IWorkerAssignmentTransaction, CancellationToken, Task<T>> work, CancellationToken token) =>
@@ -34,7 +34,8 @@ internal sealed class EfWorkerAssignmentStore(Func<ActorDb> create) : IWorkerAss
 }
 
 /// <summary>Background jobs in the open transaction of <paramref name="db"/>.</summary>
-internal sealed class EfWorkerAssignmentTransaction(ActorDb db, DbContext engine) : IWorkerAssignmentTransaction
+/// <param name="snapshotTime">The moment that every query of the transaction sees. Null when each query sees the store as it is by then.</param>
+internal sealed class EfWorkerAssignmentTransaction(ActorDb db, DbContext engine, long? snapshotTime = null) : IWorkerAssignmentTransaction
 {
     private readonly EngineDialect _dialect = EngineDialect.For(db);
 
@@ -44,7 +45,8 @@ internal sealed class EfWorkerAssignmentTransaction(ActorDb db, DbContext engine
     private DbSet<StoredActor> Actors => engine.Set<StoredActor>();
     private DbSet<RootBirthEntity> Births => engine.Set<RootBirthEntity>();
 
-    public Task<long> ReadTimeAsync(CancellationToken token) => _dialect.ReadTimeAsync(db, token);
+    public Task<long> ReadTimeAsync(CancellationToken token) =>
+        snapshotTime is { } moment ? Task.FromResult(moment) : _dialect.ReadTimeAsync(db, token);
 
     public Task<WorkerAttachedParent?> ReadParentAsync(WorkerJobIdentity job, string parent, CancellationToken token) =>
         ReadParentAsync(Actors.Where(actor => actor.Id == parent), job, parent, token);

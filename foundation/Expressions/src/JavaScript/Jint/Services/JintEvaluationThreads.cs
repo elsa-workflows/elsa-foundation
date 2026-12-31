@@ -227,8 +227,8 @@ internal static class JintEvaluationThreads
     private sealed class WorkItem<T>(Func<T> work, ExecutionContext? context, long budget) : WorkItem
     {
         public override long Budget => budget;
-        // Spinning first keeps the hand-off near the cost of running inline for the usual short evaluation.
-        private readonly ManualResetEventSlim _done = new(false, 1000);
+        // The caller doesn't spin: on a busy host that takes a core from the evaluation that it waits for.
+        private readonly ManualResetEventSlim _done = new(false, 0);
         private Func<T>? _work = work;
         private ExecutionContext? _context = context;
         private T _result = default!;
@@ -271,7 +271,8 @@ internal static class JintEvaluationThreads
 
     private sealed class Worker
     {
-        private readonly SemaphoreSlim _signal = new(0);
+        // Unlike a SemaphoreSlim, it doesn't spin while the thread is idle.
+        private readonly AutoResetEvent _signal = new(false);
         private WorkItem? _item;
 
         public Worker(int stackSize)
@@ -290,7 +291,7 @@ internal static class JintEvaluationThreads
         public void Execute(WorkItem item)
         {
             _item = item;
-            _signal.Release();
+            _signal.Set();
         }
 
         private void Loop()
@@ -300,10 +301,13 @@ internal static class JintEvaluationThreads
             CleanContext = ExecutionContext.Capture()!;
             while (true)
             {
-                if (!_signal.Wait(IdleTimeout))
+                if (!_signal.WaitOne(IdleTimeout))
                 {
                     if (TryRetire(this))
+                    {
+                        _signal.Dispose();
                         return;
+                    }
                     continue;
                 }
 

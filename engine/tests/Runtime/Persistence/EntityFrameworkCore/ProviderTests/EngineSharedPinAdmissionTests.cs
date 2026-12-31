@@ -282,11 +282,6 @@ public abstract class EngineSharedPinAdmissionTests(RuntimeBookmarksProviderFixt
         parameter.Value = id;
         command.Parameters.Add(parameter);
         await command.ExecuteNonQueryAsync(token);
-        if (provider != "PostgreSql") return accept;
-        // The workflow engine pins its own namespace on the borrowed transaction. The store restores the Runtime path.
-        command.Parameters.Clear();
-        command.CommandText = "SET LOCAL search_path TO pg_catalog";
-        await command.ExecuteNonQueryAsync(token);
         return accept;
     }
 

@@ -71,7 +71,7 @@ internal sealed partial class EfRuntimeExecutablePinStore
                 foreach (var artifact in artifacts)
                     if (!await EfRuntimeExecutableProtections.IsOpenAsync(context, scope.Value, artifact, shareLock: true, budget))
                         return false;
-                if (!await engine.WriteSharedAdmissionAsync(context, transaction, write, budget)) return false;
+                if (!await write(transaction.GetDbTransaction(), budget)) return false;
                 if (sources.Any(source => !source.IsLive(clock.GetUtcNow())) || canCommit?.Invoke() == false) return false;
                 budget.ThrowIfCancellationRequested();
                 await transaction.CommitAsync(caller);
