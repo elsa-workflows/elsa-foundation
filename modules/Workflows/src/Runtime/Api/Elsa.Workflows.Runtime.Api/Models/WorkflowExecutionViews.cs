@@ -409,7 +409,11 @@ internal sealed record ActivityExecutionInspectionSummaryView(
             projection.OutcomeNames,
             projection.IncidentCount,
             ActivityExecutionInspectionDisclosure.EmptyMetadata)
-        { WorkflowStateEffects = StepWorkflowStateEffects.Read(projection.Metadata), WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(projection.Metadata), Retry = ActivityExecutionRetryView.From(projection.Retry, canInspectSensitiveValues: false) };
+        {
+            WorkflowStateEffects = StepWorkflowStateEffects.Read(projection.Metadata),
+            WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(projection.Metadata),
+            Retry = ActivityExecutionRetryView.From(projection.Retry, canInspectSensitiveValues: false)
+        };
 }
 
 internal sealed record IncidentStateView(

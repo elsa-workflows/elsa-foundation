@@ -162,7 +162,8 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
         var ingress = await operators.Open((scope, target, kind) =>
             scope.Tenant == binding.Tenant && target == actor && kind == NativeRetry.Kind, token);
         var request = new NativeRetry(operation, selected.ActivityExecutionId, selected.IncidentId, reason);
-        var admission = await ingress.SendAsync(binding, new Target.Ref(actor), Guid.NewGuid().ToString("N"), NativeRetry.Kind,
+        // Every repeat of this retry has the same message id, so only the first is admitted.
+        var admission = await ingress.SendAsync(binding, new Target.Ref(actor), JsonHashInput.Hash(new[] { mark, operation }), NativeRetry.Kind,
             JsonSerializer.Serialize(request), cancellationToken: token);
         if (admission.Reason is RefusalReason.RateLimited or RefusalReason.NodeBusy or RefusalReason.InboxFull)
         {
@@ -175,7 +176,8 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
         if (admission.Outcome == AdmissionOutcome.Refused)
             return Results.Conflict(new { status = "ActivityRetryAdmissionRefused" });
         // The run may retry from here on, also when the caller doesn't wait for the answer.
-        await audit.ActivityRetryAcceptedAsync(run.State, request.Source, operation);
+        if (admission.Outcome == AdmissionOutcome.Accepted)
+            await audit.ActivityRetryAcceptedAsync(run.State, request.Source, operation);
 
         // A delivery admission alone does not establish that the actor accepted the selected incident.
         while (true)

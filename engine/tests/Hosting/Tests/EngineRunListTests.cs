@@ -1435,7 +1435,8 @@ public sealed class EngineRunListTests
         [
             new(revision, Row(2, revision * 100, $"\"Frame\":\"{frame}\"")),
             new(revision, Row(4, revision * 100 + 1, $"\"Frame\":\"{frame}\"")),
-            new(revision, Row(6, revision * 100 + 1, $"\"Frame\":\"{frame}\",\"Code\":\"order.refused\",\"Message\":\"No stock.\",\"Open\":true"))
+            new(revision, Row(6, revision * 100 + 1, $"\"Frame\":\"{frame}\",\"Code\":\"order.refused\",\"Message\":\"No stock.\",\"Open\":true")),
+            new(revision, $"\"intervention:{frame}:i{revision}\"")
         ];
         static JournalEntry Retry(int revision, string frame, string successor) =>
             new(revision, Row(8, revision * 100, $"\"Frame\":\"{frame}\",\"Successor\":\"{successor}\",\"Reason\":\"Stock came in.\""));

@@ -52,7 +52,7 @@ store. A name that no user has is left out for the same reason.
 | `workflow-values.step` | The details of a step were shown to someone who may see values. |
 | `workflow-values.payload` | A recorded value was read (`Success`) or refused (`Denied`). |
 | `workflow-values.list` | A page of runs showed correlation ids or instance names. One event names all those runs in `WorkflowExecutionIds`. |
-| `workflow-run.retry-activity` | The host accepted someone's retry of a failed activity. The reason they gave is free text, so the event leaves it out. The details of the new attempt show it to someone who may see values. |
+| `workflow-run.retry-activity` | The host took someone's request to retry a failed activity. A request that is sent again writes no second event. The run can still turn it down, for example when somebody else retried the activity first; its details show the retry that ran. The reason they gave is free text, so the event leaves it out. The details of the new attempt show the reason to someone who may see values. |
 
 `preview.*`, `connection.*`, `link.*` and `session.*` cover the administration of external sign-in. A reader who gets only
 the structure of a run, with every value redacted, causes no data access event.

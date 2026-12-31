@@ -24,7 +24,7 @@ the activity had when it failed. Completed activities don't run again. An activi
 
 Every retry needs a reason and an operation id. Sending the same operation id again doesn't retry twice. The retry resolves
 the incident, and the new attempt shows in its details which attempt it is, which one it repeats and the reason. Only someone
-who may see values sees the reason. Each retry also writes an [audit event](reference/audit-events.md).
+who may see values sees the reason. Each request for a retry also writes an [audit event](reference/audit-events.md).
 
 - It needs persistence mode Balanced or Durable. Publishing and test runs refuse it for an Ephemeral workflow.
 - An activity runs again from its start. One that failed after it received an event or a request waits for a new one.

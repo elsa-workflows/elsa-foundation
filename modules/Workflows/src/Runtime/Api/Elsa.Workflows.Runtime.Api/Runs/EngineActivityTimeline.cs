@@ -54,6 +54,7 @@ internal sealed class EngineActivityTimeline(EngineRuns runs)
         PageToken? from = null;
         var finished = false;
         var ended = false;
+        var held = false;
         while (!finished)
         {
             var page = await source.TailAsync(actor, from, cancellationToken);
@@ -81,8 +82,8 @@ internal sealed class EngineActivityTimeline(EngineRuns runs)
                 if (entry.Revision != revision)
                 {
                     // A faulted activity read alone is read to the end of the turn that faulted it: its incident follows
-                    // its end (#6727). While that incident is open, a retry can still resolve it.
-                    if (ended && !HasOpenIncident(activity))
+                    // its end (#6727). One that waits for a retry is read on until the retry that resolves its incident.
+                    if (ended && !(held && HasOpenIncident(activity)))
                     {
                         finished = true;
                         break;
@@ -161,6 +162,9 @@ internal sealed class EngineActivityTimeline(EngineRuns runs)
                     ApplyFrame(record.Kind, frame, record.Node, record.Parent, DateTimeOffset.FromUnixTimeMilliseconds(record.At),
                         NativeWorkflowStateReceipt.Read(record.WorkflowStateReceipt), ReadTime(record.StartedAt), record.OutcomeNames);
             }
+            if (activity is not null && json.RootElement.ValueKind == JsonValueKind.String &&
+                json.RootElement.GetString()!.StartsWith($"intervention:{activity}:", StringComparison.Ordinal))
+                held = true;
             if (typedRevision || json.RootElement.ValueKind != JsonValueKind.String ||
                 json.RootElement.GetString() is not { Length: > 2 } text || text[1] != ':')
                 return false;

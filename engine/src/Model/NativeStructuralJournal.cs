@@ -28,7 +28,7 @@ internal sealed record NativeStructuralJournal(int NativeStructure, NativeJourna
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Message { get; init; }
 
-    /// <summary>An incident that ContinueWithIncidents left open rather than blocking; absent on every other record.</summary>
+    /// <summary>An incident left open rather than blocking: the run goes on, or its activity waits for a retry; absent on every other record.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool Open { get; init; }
 
