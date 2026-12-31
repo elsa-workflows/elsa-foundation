@@ -121,6 +121,7 @@ public sealed class ModuleUserTaskWaitTests
         await using var provider = ComposeSilent(waits, clock);
         await using var scope = provider.CreateAsyncScope();
         var opening = OpenAsync(scope.ServiceProvider, CancellationToken.None);
+        var asked = await waits.Asked.Task.WaitAsync(TimeSpan.FromSeconds(30));
 
         clock.Advance(TimeSpan.FromSeconds(59));
         Assert.False(opening.IsCompleted);
@@ -128,7 +129,7 @@ public sealed class ModuleUserTaskWaitTests
 
         var result = await opening.WaitAsync(TimeSpan.FromSeconds(30));
         Assert.True(result()!.Value.GetProperty("retry").GetBoolean());
-        Assert.True(waits.Asked.IsCancellationRequested);
+        Assert.True(asked.IsCancellationRequested);
     }
 
     [Fact]
@@ -377,11 +378,11 @@ public sealed class ModuleUserTaskWaitTests
         internal Dictionary<(string Run, string Handle), WaitStatus> Statuses { get; } = [];
         internal List<(string Run, string Handle, string Event)> Acknowledged { get; } = [];
         internal Silence Silence { get; init; }
-        internal CancellationToken Asked { get; private set; }
+        internal TaskCompletionSource<CancellationToken> Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public async ValueTask<WaitStatus> FindAsync(string runId, string waitId, CancellationToken cancellationToken = default)
         {
-            Asked = cancellationToken;
+            Asked.TrySetResult(cancellationToken);
             if (Silence != Silence.None) await Task.Delay(Timeout.Infinite, Silence == Silence.UntilCancelled ? cancellationToken : CancellationToken.None);
             return Statuses.GetValueOrDefault((runId, waitId), new(WaitState.Gone));
         }
