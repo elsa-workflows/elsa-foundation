@@ -1,4 +1,3 @@
-using Elsa.AI.Core.Contributions;
 using static Elsa.AI.Core.AssistantIds;
 
 namespace Elsa.AI.Core.Turns;

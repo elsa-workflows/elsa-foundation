@@ -3,7 +3,6 @@ using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using Elsa.AI.Core.Context;
-using Elsa.AI.Core.Audit;
 using Elsa.AI.Core.Contributions;
 using Elsa.AI.Core.Policy;
 using Elsa.AI.Core.Proposals;
