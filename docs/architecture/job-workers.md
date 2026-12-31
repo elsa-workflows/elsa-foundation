@@ -48,6 +48,7 @@ Every host runs background jobs, for all workflows of the cluster
 | `JobsPerHost` | 64 | Jobs that one host runs at once. |
 | `JobsPerWorkflow` | 2 | Jobs of one workflow that run at once, over all hosts. |
 | `JobAttempts` | unset | How often any job runs at most when it [reports a failure](#a-job-that-fails). 1 turns retries off. |
+| `LostJobAttempts` | 10 | How many attempts of a job may be [lost with their host](#an-attempt-that-is-lost) before the job fails. With 1, an activity never gets to act on `LostAttempts`. |
 | `JobPools` | `default` | The [worker pools](#worker-pools) that this host is in. |
 | `Jobs` | empty | `MaxAttempts`, `FirstDelay` and `Pool` of single jobs, by job name. |
 
@@ -182,9 +183,13 @@ an operator who retries the activity: that is new work with a new effect key. Th
 - **An inline activity gets no signal.** It runs again when its host dies before the turn is saved, so in Balanced and Ephemeral mode
   also when that happens during a later activity. An activity with an outside effect therefore belongs in the background.
 
-Nothing limits how often a lost attempt is repeated. A job whose code ends its host every time takes down one host after another,
-until its workflow ends. A job from `Effect.StartJob` goes on even then. A handler can stop this itself: when `LostAttempts` is too
-high, throw an exception that its `JobRetry` does not call safe.
+A job whose code ends its host would take down one host after another. So after `LostJobAttempts` lost attempts, 10 by default, the
+next host doesn't start it again: the activity faults with `job.lost`, and the host logs an error with the job and its run. A job from
+`Effect.StartJob` is then dropped with only that log. Before an operator retries the activity, two things are worth checking:
+
+- **Did the effect happen?** An earlier attempt may have sent its call before its host was gone.
+- **Is this job the cause?** Other jobs that ran on the same hosts lost their attempts too. So did a long job that its hosts gave back,
+  because they stopped, lost the database, or another scheduler cancelled it. For that reason a low limit does more harm than good.
 
 ### Worker pools
 

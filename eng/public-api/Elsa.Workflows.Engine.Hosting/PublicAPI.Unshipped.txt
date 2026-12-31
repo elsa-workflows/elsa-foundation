@@ -34,6 +34,8 @@ Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.JobsPerHost.get -> i
 Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.JobsPerHost.set -> void
 Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.JobsPerWorkflow.get -> int
 Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.JobsPerWorkflow.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.LostJobAttempts.get -> int
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.LostJobAttempts.set -> void
 Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.PostConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.PreparedStandaloneStarts.get -> bool
 Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.PreparedStandaloneStarts.set -> void

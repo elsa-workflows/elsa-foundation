@@ -133,6 +133,8 @@ internal class NativeExecutionOptions
     internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
     /// <summary>How long a background activity waits before it runs again after a retryable fault, by its earlier faults, or null when it doesn't.</summary>
     internal Func<HostedActivityRef, int, TimeSpan?>? RetryDelay { get; init; }
+    /// <summary>Throws when too many attempts of a background activity were lost, by its type, its run and that number.</summary>
+    internal Action<string, string, int>? RefuseLostJob { get; init; }
     internal bool DetachedRegisteredWork { get; init; }
     /// <summary>The worker pool for the jobs of a name, or null for the default pool.</summary>
     internal Func<string, string?>? JobPool { get; init; }
@@ -812,7 +814,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             var finished = Values.To<Contract.JobFinished>(work.Payload)!;
             if (finished.Error is { } error)
             {
-                Fail(frame, new ActivityFault("job", error));
+                Fail(frame, new ActivityFault(error == LostJob.Error ? LostJob.FaultCode : "job", error));
                 return;
             }
             var result = System.Text.Json.JsonSerializer.Deserialize<BackgroundResult>(finished.Result!)!;
@@ -823,9 +825,12 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         var workDone = wait.Kind == RegisteredWork.Kind ? Values.To<Contract.JobFinished>(work.Payload) : null;
         if (workDone?.Error is { } workError)
         {
-            var timedOut = workError == RegisteredWork.TimeoutError;
-            Fail(frame, new ActivityFault(timedOut ? "hosted.work-timeout" : "hosted.work-failed",
-                timedOut ? "The activity's background work did not finish in time." : "The activity's background work failed."));
+            Fail(frame, workError switch
+            {
+                RegisteredWork.TimeoutError => new("hosted.work-timeout", "The activity's background work did not finish in time."),
+                LostJob.Error => new(LostJob.FaultCode, LostJob.Error),
+                _ => new("hosted.work-failed", "The activity's background work failed.")
+            });
             return;
         }
         var stored = frame.RecoveryInputs ?? frame.RegisteredWaitInputs;

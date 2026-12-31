@@ -33,7 +33,7 @@ The statements of the owner's commit take every value as a parameter. Their text
 
 ## Background jobs
 
-Every host runs background jobs, also those of workflows that another host owns. With `JobPools` it runs only the jobs of the [worker pools](../../../../../docs/architecture/job-workers.md#worker-pools) that it names. `JobsPerHost` (64) limits how many this host runs at once, and `JobsPerWorkflow` (2) how many of one workflow run at once over all hosts. Raise `JobsPerHost` when the host has CPU and memory left and the log says that the job queue is full. `JobAttempts` and `Jobs` limit how often [failed jobs](../../../../../docs/architecture/job-workers.md#a-job-that-fails) run again. See [what is built](../../../../../docs/architecture/job-workers.md#what-is-built) for failures, shutdown and the full queue.
+Every host runs background jobs, also those of workflows that another host owns. With `JobPools` it runs only the jobs of the [worker pools](../../../../../docs/architecture/job-workers.md#worker-pools) that it names. `JobsPerHost` (64) limits how many this host runs at once, and `JobsPerWorkflow` (2) how many of one workflow run at once over all hosts. Raise `JobsPerHost` when the host has CPU and memory left and the log says that the job queue is full. `JobAttempts` and `Jobs` limit how often [failed jobs](../../../../../docs/architecture/job-workers.md#a-job-that-fails) run again, and `LostJobAttempts` (10) how often a job runs again after its host was lost. See [what is built](../../../../../docs/architecture/job-workers.md#what-is-built) for failures, shutdown and the full queue.
 
 ## Published starts reach their owner at once
 
