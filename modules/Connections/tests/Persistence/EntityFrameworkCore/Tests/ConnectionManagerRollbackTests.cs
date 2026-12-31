@@ -85,7 +85,7 @@ public sealed class ConnectionManagerRollbackTests
             if (commit) await inner.SaveAsync(document, cancellationToken);
             throw cause;
         }
-        public ValueTask<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default) => inner.DeleteAsync(tenantId, name, cancellationToken);
-        public ValueTask<bool> DeleteAsync(string tenantId, string name, int expectedVersion, CancellationToken cancellationToken = default) => inner.DeleteAsync(tenantId, name, expectedVersion, cancellationToken);
+        public Task<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default) => inner.DeleteAsync(tenantId, name, cancellationToken);
+        public Task<bool> TryDeleteAsync(string tenantId, string name, ConnectionRevision expected, CancellationToken cancellationToken = default) => inner.TryDeleteAsync(tenantId, name, expected, cancellationToken);
     }
 }

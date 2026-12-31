@@ -59,33 +59,28 @@ public abstract class ConnectionStoreContractTests(IConnectionStore store)
         Assert.Null(await store.FindAsync(Tenant, _name));
     }
 
-    [Fact]
-    public async Task DeleteAsync_AtTheExpectedVersionDeletesTheDocument()
-    {
-        var loaded = await AddAndLoadAsync();
-
-        Assert.True(await store.DeleteAsync(Tenant, _name, loaded.State.Version));
-
-        Assert.Null(await store.FindAsync(Tenant, _name));
-    }
-
     [Theory]
     [InlineData("incarnation-a", "incarnation-b")]
     [InlineData("incarnation", "INCARNATION")]
     [InlineData("", "new-known-incarnation")]
-    public async Task SaveAsync_CannotRestoreADeletedIncarnationWhenTheRevisionRepeats(string oldIdentity, string newIdentity)
+    [InlineData("known", "")]
+    public async Task An_earlier_revision_cannot_overwrite_or_delete_a_replacement_with_the_same_version(string oldIdentity, string newIdentity)
     {
-        var original = NewDocument(); original.Definition.IncarnationId = oldIdentity;
+        var original = NewDocument();
+        original.Definition.IncarnationId = oldIdentity;
         original.Definition.SecretFields["token"] = new() { SecretName = "stale-secret" };
         Assert.True(await store.TryAddAsync(original));
         var stale = (await store.FindAsync(Tenant, _name))!;
         Assert.True(await store.DeleteAsync(Tenant, _name));
-        var replacement = NewDocument(); replacement.Definition.IncarnationId = newIdentity;
+        var replacement = NewDocument();
+        replacement.Definition.IncarnationId = newIdentity;
         replacement.Definition.SecretFields["token"] = new() { SecretName = "replacement-secret" };
         Assert.True(await store.TryAddAsync(replacement));
+        var staleRevision = stale.GetRevision();
         stale.Definition.DisplayName = "Stale overwrite";
 
         await Assert.ThrowsAsync<ConnectionConflictException>(() => store.SaveAsync(stale).AsTask());
+        Assert.False(await store.TryDeleteAsync(Tenant, _name, staleRevision));
 
         var saved = (await store.FindAsync(Tenant, _name))!;
         Assert.Equal(newIdentity, saved.Definition.IncarnationId);
@@ -95,13 +90,17 @@ public abstract class ConnectionStoreContractTests(IConnectionStore store)
         Assert.False(await store.IsSecretReferencedAsync(Tenant, "stale-secret"));
         saved.Definition.DisplayName = "Valid subsequent save";
         await store.SaveAsync(saved);
-        Assert.Equal("Valid subsequent save", (await store.FindAsync(Tenant, _name))!.Definition.DisplayName);
+        var updated = (await store.FindAsync(Tenant, _name))!;
+        Assert.Equal("Valid subsequent save", updated.Definition.DisplayName);
+        Assert.True(await store.TryDeleteAsync(Tenant, _name, updated.GetRevision()));
+        Assert.False(await store.IsSecretReferencedAsync(Tenant, "replacement-secret"));
     }
 
     [Fact]
     public async Task SaveAsync_CannotChangeAKnownCreationIdentityAtTheCurrentRevision()
     {
-        var original = NewDocument(); original.Definition.IncarnationId = "original-incarnation";
+        var original = NewDocument();
+        original.Definition.IncarnationId = "original-incarnation";
         Assert.True(await store.TryAddAsync(original));
         var changed = (await store.FindAsync(Tenant, _name))!;
         changed.Definition.IncarnationId = "invented-incarnation";
@@ -110,34 +109,37 @@ public abstract class ConnectionStoreContractTests(IConnectionStore store)
     }
 
     [Fact]
-    public async Task TryAddAsync_StoresTheDocumentAtItsOwnVersion()
-    {
-        var document = NewDocument();
-        var addedVersion = document.State.Version;
-
-        Assert.True(await store.TryAddAsync(document));
-
-        Assert.True(await store.DeleteAsync(Tenant, _name, addedVersion));
-        Assert.Null(await store.FindAsync(Tenant, _name));
-    }
-
-    [Fact]
-    public async Task DeleteAsync_AtAnOlderVersionKeepsTheDocumentSavedSince()
+    public async Task A_stale_delete_preserves_a_newer_version_of_the_same_connection()
     {
         var loaded = await AddAndLoadAsync();
-        var addedVersion = loaded.State.Version;
+        var addedRevision = loaded.GetRevision();
         loaded.Definition.DisplayName = "Saved since";
         await store.SaveAsync(loaded);
 
-        Assert.False(await store.DeleteAsync(Tenant, _name, addedVersion));
+        Assert.False(await store.TryDeleteAsync(Tenant, _name, addedRevision));
 
         Assert.Equal("Saved since", (await store.FindAsync(Tenant, _name))!.Definition.DisplayName);
     }
 
     [Fact]
-    public async Task DeleteAsync_WithAnExpectedVersionReturnsFalseWhenThereIsNoDocument()
+    public async Task A_conditional_delete_reports_a_missing_connection()
     {
-        Assert.False(await store.DeleteAsync(Tenant, _name, expectedVersion: 0));
+        Assert.False(await store.TryDeleteAsync(Tenant, _name, new ConnectionRevision("", 0)));
+    }
+
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("current", int.MaxValue)]
+    public async Task A_matching_delete_works_at_the_initial_and_last_version(string identity, int version)
+    {
+        var document = NewDocument();
+        document.Definition.IncarnationId = identity;
+        document.State.Version = version;
+        Assert.True(await store.TryAddAsync(document));
+        var stored = (await store.FindAsync(Tenant, _name))!;
+        Assert.Equal(version, stored.State.Version);
+        Assert.True(await store.TryDeleteAsync(Tenant, _name, document.GetRevision()));
+        Assert.Null(await store.FindAsync(Tenant, _name));
     }
 
     private async Task<ConnectionDocument> AddAndLoadAsync()

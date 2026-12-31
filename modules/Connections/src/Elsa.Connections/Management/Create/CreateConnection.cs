@@ -93,7 +93,7 @@ internal sealed class CreateConnection(
         };
 
         // Read before the save, which may write the next version back onto the document.
-        var addedVersion = document.State.Version;
+        var addedRevision = document.GetRevision();
         if (!await store.TryAddAsync(document, cancellationToken))
             throw new ConnectionConflictException(name);
 
@@ -109,7 +109,7 @@ internal sealed class CreateConnection(
         catch
         {
             // The request's own failure is the one to report: the rollback never throws and ignores the request's cancellation.
-            await RollBackAsync(tenantId, name, addedVersion, createdOwnedSecrets);
+            await RollBackAsync(tenantId, name, addedRevision, createdOwnedSecrets);
             throw;
         }
 
@@ -131,17 +131,15 @@ internal sealed class CreateConnection(
     }
 
     /// <summary>
-    /// Removes what a failed create left behind: first the connection row, but only while it is still at the version
-    /// this create added it at, then the owned secrets it created. Every step is attempted whatever the earlier ones
+    /// Removes what a failed create left behind: first the connection row, but only if the original creation identity
+    /// and version still match, then the owned secrets it created. Every step is attempted whatever the earlier ones
     /// did, each failure is logged, and none escapes, so the create's original failure is the one the caller sees.
     /// </summary>
-    private async ValueTask RollBackAsync(string tenantId, string name, int addedVersion, IReadOnlyCollection<PendingCredential> createdOwnedSecrets)
+    private async ValueTask RollBackAsync(string tenantId, string name, ConnectionRevision addedRevision, IReadOnlyCollection<PendingCredential> createdOwnedSecrets)
     {
         try
         {
-            // A row at another version was saved since (this create's own save committing before it failed, or another
-            // request's connection after a concurrent delete), so it stays, and so do the secrets it references.
-            await store.DeleteAsync(tenantId, name, addedVersion, CancellationToken.None);
+            await store.TryDeleteAsync(tenantId, name, addedRevision, CancellationToken.None);
         }
         catch (Exception exception)
         {

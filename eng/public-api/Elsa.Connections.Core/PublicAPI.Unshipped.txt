@@ -72,6 +72,7 @@ Elsa.Connections.Core.ConnectionDocument
 Elsa.Connections.Core.ConnectionDocument.ConnectionDocument() -> void
 Elsa.Connections.Core.ConnectionDocument.Definition.get -> Elsa.Connections.Core.ConnectionDefinition!
 Elsa.Connections.Core.ConnectionDocument.Definition.set -> void
+Elsa.Connections.Core.ConnectionDocument.GetRevision() -> Elsa.Connections.Core.ConnectionRevision
 Elsa.Connections.Core.ConnectionDocument.State.get -> Elsa.Connections.Core.ConnectionState!
 Elsa.Connections.Core.ConnectionDocument.State.set -> void
 Elsa.Connections.Core.ConnectionExpressionTypes
@@ -111,6 +112,15 @@ Elsa.Connections.Core.ConnectionMetadata.TypeName.set -> void
 Elsa.Connections.Core.ConnectionMetadata.Version.get -> int
 Elsa.Connections.Core.ConnectionMetadata.Version.set -> void
 Elsa.Connections.Core.ConnectionOwners
+Elsa.Connections.Core.ConnectionRevision
+Elsa.Connections.Core.ConnectionRevision.ConnectionRevision() -> void
+Elsa.Connections.Core.ConnectionRevision.ConnectionRevision(string! IncarnationId, int Version) -> void
+Elsa.Connections.Core.ConnectionRevision.Deconstruct(out string! IncarnationId, out int Version) -> void
+Elsa.Connections.Core.ConnectionRevision.Equals(Elsa.Connections.Core.ConnectionRevision other) -> bool
+Elsa.Connections.Core.ConnectionRevision.IncarnationId.get -> string!
+Elsa.Connections.Core.ConnectionRevision.IncarnationId.init -> void
+Elsa.Connections.Core.ConnectionRevision.Version.get -> int
+Elsa.Connections.Core.ConnectionRevision.Version.init -> void
 Elsa.Connections.Core.ConnectionSecretField
 Elsa.Connections.Core.ConnectionSecretField.ConnectionSecretField() -> void
 Elsa.Connections.Core.ConnectionSecretField.FieldName.get -> string!
@@ -335,14 +345,14 @@ Elsa.Connections.Core.Persistence.ConnectionStoreException
 Elsa.Connections.Core.Persistence.ConnectionStoreException.ConnectionName.get -> string!
 Elsa.Connections.Core.Persistence.ConnectionStoreException.ConnectionStoreException(string! connectionName, string! message, System.Exception! innerException) -> void
 Elsa.Connections.Core.Persistence.IConnectionStore
-Elsa.Connections.Core.Persistence.IConnectionStore.DeleteAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
-Elsa.Connections.Core.Persistence.IConnectionStore.DeleteAsync(string! tenantId, string! name, int expectedVersion, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Connections.Core.Persistence.IConnectionStore.DeleteAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 Elsa.Connections.Core.Persistence.IConnectionStore.FindAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.ConnectionDocument?>
 Elsa.Connections.Core.Persistence.IConnectionStore.GetCapabilitiesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities!>
 Elsa.Connections.Core.Persistence.IConnectionStore.IsSecretReferencedAsync(string! tenantId, string! secretName, string? excludedConnectionName = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Connections.Core.Persistence.IConnectionStore.ListAsync(string! tenantId, Elsa.Connections.Core.Management.ConnectionQuery? query = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Connections.Core.ConnectionDocument!>!>
 Elsa.Connections.Core.Persistence.IConnectionStore.SaveAsync(Elsa.Connections.Core.ConnectionDocument! document, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Connections.Core.Persistence.IConnectionStore.TryAddAsync(Elsa.Connections.Core.ConnectionDocument! document, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Connections.Core.Persistence.IConnectionStore.TryDeleteAsync(string! tenantId, string! name, Elsa.Connections.Core.ConnectionRevision expected, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 Elsa.Connections.Core.Resolution.ConnectionResolveRequest
 Elsa.Connections.Core.Resolution.ConnectionResolveRequest.AllowNeedsAuthorization.get -> bool
 Elsa.Connections.Core.Resolution.ConnectionResolveRequest.AllowNeedsAuthorization.init -> void
@@ -491,6 +501,7 @@ override Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.ToStri
 override Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.Equals(object? obj) -> bool
 override Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.GetHashCode() -> int
 override Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.ToString() -> string!
+override Elsa.Connections.Core.ConnectionRevision.GetHashCode() -> int
 override Elsa.Connections.Core.Credentials.CredentialBinding.Equals(object? obj) -> bool
 override Elsa.Connections.Core.Credentials.CredentialBinding.GetHashCode() -> int
 override Elsa.Connections.Core.Credentials.CredentialBinding.ToString() -> string!
@@ -536,6 +547,8 @@ static Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.operator
 static Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.operator ==(Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor? left, Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor? right) -> bool
 static Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.operator !=(Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField? left, Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField? right) -> bool
 static Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.operator ==(Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField? left, Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField? right) -> bool
+static Elsa.Connections.Core.ConnectionRevision.operator !=(Elsa.Connections.Core.ConnectionRevision left, Elsa.Connections.Core.ConnectionRevision right) -> bool
+static Elsa.Connections.Core.ConnectionRevision.operator ==(Elsa.Connections.Core.ConnectionRevision left, Elsa.Connections.Core.ConnectionRevision right) -> bool
 static Elsa.Connections.Core.Credentials.CredentialBinding.operator !=(Elsa.Connections.Core.Credentials.CredentialBinding? left, Elsa.Connections.Core.Credentials.CredentialBinding? right) -> bool
 static Elsa.Connections.Core.Credentials.CredentialBinding.operator ==(Elsa.Connections.Core.Credentials.CredentialBinding? left, Elsa.Connections.Core.Credentials.CredentialBinding? right) -> bool
 static Elsa.Connections.Core.Credentials.CredentialDestinations.operator !=(Elsa.Connections.Core.Credentials.CredentialDestinations? left, Elsa.Connections.Core.Credentials.CredentialDestinations? right) -> bool
@@ -565,3 +578,5 @@ static Elsa.Connections.Core.Types.ConnectionSettingField.operator !=(Elsa.Conne
 static Elsa.Connections.Core.Types.ConnectionSettingField.operator ==(Elsa.Connections.Core.Types.ConnectionSettingField? left, Elsa.Connections.Core.Types.ConnectionSettingField? right) -> bool
 static Elsa.Connections.Core.Types.ConnectionTypeDescriptor.operator !=(Elsa.Connections.Core.Types.ConnectionTypeDescriptor? left, Elsa.Connections.Core.Types.ConnectionTypeDescriptor? right) -> bool
 static Elsa.Connections.Core.Types.ConnectionTypeDescriptor.operator ==(Elsa.Connections.Core.Types.ConnectionTypeDescriptor? left, Elsa.Connections.Core.Types.ConnectionTypeDescriptor? right) -> bool
+~override Elsa.Connections.Core.ConnectionRevision.Equals(object obj) -> bool
+~override Elsa.Connections.Core.ConnectionRevision.ToString() -> string

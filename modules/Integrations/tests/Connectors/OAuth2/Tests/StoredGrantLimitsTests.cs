@@ -312,16 +312,16 @@ public sealed class StoredGrantLimitsTests
         public Func<Task>? AfterFind { get; set; }
         public bool RefuseDelete { get; set; }
 
-        public async ValueTask<bool> DeleteAsync(string tenantId, string name, int expectedVersion, CancellationToken cancellationToken = default)
+        public async Task<bool> TryDeleteAsync(string tenantId, string name, ConnectionRevision expected, CancellationToken cancellationToken = default)
         {
             var hook = BeforeDelete;
             BeforeDelete = null;
             if (hook is not null)
                 await hook();
-            return !RefuseDelete && await inner.DeleteAsync(tenantId, name, expectedVersion, cancellationToken);
+            return !RefuseDelete && await inner.TryDeleteAsync(tenantId, name, expected, cancellationToken);
         }
 
-        public ValueTask<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default) =>
+        public Task<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default) =>
             inner.DeleteAsync(tenantId, name, cancellationToken);
 
         public async ValueTask<ConnectionDocument?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default)

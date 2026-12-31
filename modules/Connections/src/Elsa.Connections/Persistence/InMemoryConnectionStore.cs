@@ -86,20 +86,11 @@ internal sealed class InMemoryConnectionStore : IConnectionStore
         var next = Clone(document)!;
         Validate(next.Definition.TenantId, next.Definition.Name);
         var key = Key(next.Definition.TenantId, next.Definition.Name);
-        var expectedVersion = next.State.Version;
-        var expectedIncarnation = next.Definition.IncarnationId;
-        next.State.Version = checked(expectedVersion + 1);
+        var expected = next.GetRevision();
+        next.State.Version = checked(expected.Version + 1);
         while (true)
         {
-            if (!_documents.TryGetValue(key, out var current))
-            {
-                throw new ConnectionConflictException(
-                    document.Definition.Name,
-                    $"Connection '{document.Definition.Name}' was changed by another request.");
-            }
-
-            if (current.State.Version != expectedVersion ||
-                !string.Equals(current.Definition.IncarnationId, expectedIncarnation, StringComparison.Ordinal))
+            if (!_documents.TryGetValue(key, out var current) || current.GetRevision() != expected)
             {
                 throw new ConnectionConflictException(
                     document.Definition.Name,
@@ -111,27 +102,27 @@ internal sealed class InMemoryConnectionStore : IConnectionStore
         }
     }
 
-    public ValueTask<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default)
+    public Task<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default)
     {
         Validate(tenantId, name);
-        return new(_documents.TryRemove(Key(tenantId, name), out _));
+        return Task.FromResult(_documents.TryRemove(Key(tenantId, name), out _));
     }
 
-    public ValueTask<bool> DeleteAsync(string tenantId, string name, int expectedVersion, CancellationToken cancellationToken = default)
+    public Task<bool> TryDeleteAsync(string tenantId, string name, ConnectionRevision expected, CancellationToken cancellationToken = default)
     {
         Validate(tenantId, name);
         var key = Key(tenantId, name);
         while (_documents.TryGetValue(key, out var current))
         {
-            if (current.State.Version != expectedVersion)
-                return new(false);
+            if (current.GetRevision() != expected)
+                return Task.FromResult(false);
 
             // Removes the entry only while it is still the one read, so a concurrent save or re-add is never deleted.
             if (_documents.TryRemove(new KeyValuePair<(string TenantId, string Name), ConnectionDocument>(key, current)))
-                return new(true);
+                return Task.FromResult(true);
         }
 
-        return new(false);
+        return Task.FromResult(false);
     }
 
     private static void Validate(string tenantId, string name)

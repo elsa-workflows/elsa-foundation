@@ -96,8 +96,8 @@ internal static class ConnectionsProviderContract
         Assert.Single(await second.ListAsync(tenant, new() { TypeName = "HTTP", AuthScheme = "BEARER", Search = "MAIL" }));
         Assert.Empty(await second.ListAsync(tenant, new() { TypeName = "HTTP " }));
         Assert.Empty(await second.ListAsync(tenant, new() { AuthScheme = "BEARER " }));
-        Assert.False(await first.DeleteAsync(tenant, "mail", 0));
-        Assert.True(await first.DeleteAsync(tenant, "mail", 1));
+        Assert.False(await first.TryDeleteAsync(tenant, "mail", new ConnectionRevision("", 0)));
+        Assert.True(await first.TryDeleteAsync(tenant, "mail", new ConnectionRevision("", 1)));
         Assert.False(await second.IsSecretReferencedAsync(tenant, "winner"));
         Assert.True(await second.IsSecretReferencedAsync(tenant.ToLowerInvariant(), "foreign"));
         await Assert.ThrowsAsync<ConnectionConflictException>(async () => await second.SaveAsync(restored));
@@ -118,6 +118,7 @@ internal static class ConnectionsProviderContract
             Assert.Equal(prior.State.Version, replacement.State.Version);
             prior.Definition.DisplayName = "Stale overwrite";
             await Assert.ThrowsAsync<ConnectionConflictException>(() => second.SaveAsync(prior).AsTask());
+            Assert.False(await second.TryDeleteAsync(tenant, name, prior.GetRevision()));
             var retained = (await first.FindAsync(tenant, name))!;
             Assert.Equal(newIdentity, retained.Definition.IncarnationId);
             Assert.Equal(replacement.State.Version, retained.State.Version);
@@ -129,15 +130,25 @@ internal static class ConnectionsProviderContract
             retained.Definition.DisplayName = "Valid after refused reservation";
             await second.SaveAsync(retained);
             Assert.Equal("Valid after refused reservation", (await first.FindAsync(tenant, name))!.Definition.DisplayName);
-            Assert.True(await first.DeleteAsync(tenant, name));
+            var current = (await first.FindAsync(tenant, name))!;
+            Assert.True(await second.TryDeleteAsync(tenant, name, current.GetRevision()));
+            Assert.False(await first.IsSecretReferencedAsync(tenant, "replacement-secret"));
         }
+        var final = Document(tenant, "last-version", "final-reference");
+        final.State.Version = int.MaxValue;
+        final.Definition.IncarnationId = "at-limit";
+        Assert.True(await first.TryAddAsync(final));
+        Assert.False(await second.TryDeleteAsync(tenant, "last-version", new ConnectionRevision("AT-LIMIT", int.MaxValue)));
+        Assert.True(await first.IsSecretReferencedAsync(tenant, "final-reference"));
+        Assert.True(await second.TryDeleteAsync(tenant, "last-version", final.GetRevision()));
+        Assert.False(await first.IsSecretReferencedAsync(tenant, "final-reference"));
         // Exercise the complete declared key sizes, including the reference PK on SQL Server.
         var longestTenant = new string('T', 256);
         var longestName = new string('n', 128);
         Assert.True(await second.TryAddAsync(Document(longestTenant, longestName, "maximum-key-reference")));
         Assert.NotNull(await second.FindAsync(longestTenant, longestName));
         Assert.True(await second.IsSecretReferencedAsync(longestTenant, "maximum-key-reference"));
-        Assert.True(await second.DeleteAsync(longestTenant, longestName, 0));
+        Assert.True(await second.TryDeleteAsync(longestTenant, longestName, new ConnectionRevision("", 0)));
     }
 
     private static ConnectionDocument Document(string tenant, string name, string secret) => new()
