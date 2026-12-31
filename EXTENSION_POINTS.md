@@ -210,6 +210,7 @@ not automatic constitution violations.
 | Decision persistence ports | [Decisions persistence](modules/Decisions/src/Persistence/Core/EXTENSION_POINTS.md) |
 | Decision authoring and completed tests | [Decisions design](modules/Decisions/src/Design/EXTENSION_POINTS.md) |
 | Decision API and permission contributions | [Decisions API](modules/Decisions/src/Api/EXTENSION_POINTS.md) |
+| Workflow publication permissions | [Decisions workflow integration](modules/Decisions/src/Workflows/EXTENSION_POINTS.md) |
 | Studio authoring and version selection | [Decisions Studio](modules/Decisions/studio/Elsa.Studio.Decisions/EXTENSION_POINTS.md) |
 
 ### Legacy
