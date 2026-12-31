@@ -12178,6 +12178,11 @@
         },
         {
           "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Hosting.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
           "id": "Microsoft.Extensions.Primitives",
           "version": "10.0.12"
         }
@@ -12285,6 +12290,11 @@
           "path": "foundation/Primitives/src/Primitives/Elsa.Primitives.csproj"
         },
         {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
           "type": "external",
           "id": "Microsoft.Extensions.AI.Abstractions",
           "version": "10.10.1"
@@ -12295,9 +12305,24 @@
           "version": "10.0.10"
         },
         {
-          "type": "pinned-transitive",
+          "type": "external",
           "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
           "version": "10.0.12"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.Hosting.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.Options",
+          "version": "10.0.10"
         },
         {
           "type": "pinned-transitive",
@@ -12419,16 +12444,6 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Events.Core",
-          "path": "foundation/Events/src/Core/Elsa.Events.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Serialization.Core",
-          "path": "foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.AI.Core",
           "path": "modules/AI/src/Core/Elsa.AI.Core.csproj"
         },
@@ -12448,16 +12463,6 @@
           "version": "10.0.12"
         },
         {
-          "type": "external",
-          "id": "Microsoft.Extensions.Logging.Abstractions",
-          "version": "10.0.12"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.Extensions.Options",
-          "version": "10.0.10"
-        },
-        {
           "type": "pinned-transitive",
           "id": "Microsoft.Extensions.AI.Abstractions",
           "version": "10.10.1"
@@ -12470,6 +12475,21 @@
         {
           "type": "pinned-transitive",
           "id": "Microsoft.Extensions.Configuration.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Hosting.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Options",
           "version": "10.0.10"
         },
         {
@@ -12558,6 +12578,11 @@
         },
         {
           "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Hosting.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
           "id": "Microsoft.Extensions.Primitives",
           "version": "10.0.12"
         }
@@ -12582,8 +12607,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.AI",
-          "path": "modules/AI/src/Elsa.AI/Elsa.AI.csproj"
+          "id": "Elsa.AI.Core",
+          "path": "modules/AI/src/Core/Elsa.AI.Core.csproj"
         },
         {
           "type": "internal",
@@ -12751,6 +12776,11 @@
         },
         {
           "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Hosting.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
           "id": "Microsoft.Extensions.Logging.Abstractions",
           "version": "10.0.12"
         },
@@ -12821,6 +12851,11 @@
         {
           "type": "pinned-transitive",
           "id": "Microsoft.Extensions.Configuration.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Hosting.Abstractions",
           "version": "10.0.10"
         },
         {
