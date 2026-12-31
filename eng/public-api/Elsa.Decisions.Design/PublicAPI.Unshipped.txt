@@ -299,6 +299,7 @@ static Elsa.Decisions.Design.DecisionValidation.operator ==(Elsa.Decisions.Desig
 static Elsa.Decisions.Design.DecisionVersionView.operator !=(Elsa.Decisions.Design.DecisionVersionView? left, Elsa.Decisions.Design.DecisionVersionView? right) -> bool
 static Elsa.Decisions.Design.DecisionVersionView.operator ==(Elsa.Decisions.Design.DecisionVersionView? left, Elsa.Decisions.Design.DecisionVersionView? right) -> bool
 static Elsa.Decisions.Design.DecisionsDesignRegistration.AddDecisionsDesign(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Decisions.Design.DecisionDesignOptions? options = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Decisions.Design.DecisionsDesignRegistration.AddDecisionsDesign<TDefaultPolicy>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Decisions.Design.DecisionsDesignRegistration.UseDecisionsAccessPolicy<TPolicy>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Decisions.Design.EvaluateDecisionRequest.operator !=(Elsa.Decisions.Design.EvaluateDecisionRequest? left, Elsa.Decisions.Design.EvaluateDecisionRequest? right) -> bool
 static Elsa.Decisions.Design.EvaluateDecisionRequest.operator ==(Elsa.Decisions.Design.EvaluateDecisionRequest? left, Elsa.Decisions.Design.EvaluateDecisionRequest? right) -> bool
