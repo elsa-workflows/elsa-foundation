@@ -312,7 +312,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
             !(taken ? IsLast(stored, grant) : Matches(stored, grant) && stored.EnteredAt is not null) || payload is null && !stored.HasPendingResult ||
             await ReadTicketAsync(jobs, job, stored, token) is null) return default;
         var now = await jobs.ReadTimeAsync(token);
-        if (!taken && !WorkerJobGrant.MaySettle(now, stored.Deadline, stored.LeaseUntil, fromStoredResult: stored.HasPendingResult)) return default;
+        if (!taken && !WorkerJobGrant.MaySettle(now, stored.Deadline, stored.LeaseUntil, fromStoredResult: payload is null)) return default;
 
         var pending = stored.HasPendingResult ? await jobs.ReadPendingResultAsync(job, token) : null;
         if (pending is not null && payload is not null && pending != payload) return default;
