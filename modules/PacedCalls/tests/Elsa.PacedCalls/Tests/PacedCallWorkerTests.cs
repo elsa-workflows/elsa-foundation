@@ -111,7 +111,7 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
         await UntilAsync(() =>
         {
             listener.RecordObservableInstruments();
-            return Task.FromResult(!values.IsEmpty);
+            return Task.FromResult(values.Count == 5);
         });
 
         Assert.Equal((2, 0, 0, 1), (values["elsa.paced_calls.waiting"], values["elsa.paced_calls.under_way"],

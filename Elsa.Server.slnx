@@ -766,6 +766,9 @@
   <Folder Name="/modules/PacedCalls/tests/Api/">
     <Project Path="modules/PacedCalls/tests/Api/Tests/Elsa.PacedCalls.Api.Tests.csproj" />
   </Folder>
+  <Folder Name="/modules/PacedCalls/tests/Cluster/">
+    <Project Path="modules/PacedCalls/tests/Cluster/ProviderTests/Elsa.PacedCalls.Cluster.ProviderTests.csproj" />
+  </Folder>
   <Folder Name="/modules/PacedCalls/tests/Core/">
     <Project Path="modules/PacedCalls/tests/Core/Tests/Elsa.PacedCalls.Core.Tests.csproj" />
   </Folder>

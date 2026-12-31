@@ -17,7 +17,7 @@ public static class ElsaServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configure);
         if (services.Any(descriptor => descriptor.ServiceType == typeof(IShellRegistry)))
-            throw new InvalidOperationException("Elsa is already added to this app. Call AddElsa once, and not together with AddCShells.");
+            throw new InvalidOperationException("Elsa is already added to this app. Call AddElsa once, and before AddCShells.");
 
         var builder = new ElsaBuilder(services);
         configure(builder);

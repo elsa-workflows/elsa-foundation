@@ -16,17 +16,17 @@ internal sealed class EfPacedCallBacklog<TContext>(IDbContextFactory<TContext> c
         RunAsync<IReadOnlyList<EndpointBacklog>>(async db =>
         {
             var gates = await Gates(db).AsNoTracking().ToListAsync(cancellationToken);
-            var held = await Calls(db).Where(call => call.Status != PacedCallStatus.Done).GroupBy(call => call.Endpoint).Select(calls => new
-            {
-                Endpoint = calls.Key,
-                Waiting = calls.Count(call => call.Status == PacedCallStatus.Waiting),
-                UnderWay = calls.Count(call => call.Status == PacedCallStatus.UnderWay),
-                OldestAt = calls.Min(call => call.CreatedAt)
-            }).ToDictionaryAsync(calls => calls.Endpoint, StringComparer.Ordinal, cancellationToken);
+            // Grouped by status too, which is the order of the index. Otherwise MySQL reads every row with its request.
+            var held = await Calls(db).Where(call => call.Status != PacedCallStatus.Done).GroupBy(call => new { call.Status, call.Endpoint })
+                .Select(calls => new { calls.Key.Status, calls.Key.Endpoint, Count = calls.Count(), OldestAt = calls.Min(call => call.CreatedAt) })
+                .ToListAsync(cancellationToken);
             return gates.OrderBy(gate => gate.Endpoint, StringComparer.Ordinal).Select(gate =>
             {
-                var calls = held.GetValueOrDefault(gate.Endpoint);
-                return new EndpointBacklog(gate.Endpoint, gate.ClosedAt, gate.PausedAt, calls?.Waiting ?? 0, calls?.UnderWay ?? 0, calls?.OldestAt);
+                var calls = held.Where(group => group.Endpoint == gate.Endpoint).ToList();
+                return new EndpointBacklog(gate.Endpoint, gate.ClosedAt, gate.PausedAt, Count(PacedCallStatus.Waiting), Count(PacedCallStatus.UnderWay),
+                    calls.Min(group => (DateTimeOffset?)group.OldestAt));
+
+                int Count(PacedCallStatus status) => calls.SingleOrDefault(group => group.Status == status)?.Count ?? 0;
             }).ToList();
         }, cancellationToken);
 

@@ -66,7 +66,8 @@ public abstract class PacedCallsDbContext(DbContextOptions options) : DbContext(
         call.Property(x => x.Outcome).HasConversion<string>().HasMaxLength(16);
         call.HasKey(TenantId, nameof(PacedCall.Id));
         // The first one finds the next call and the finished ones, the second one those that waited too long.
-        call.HasIndex(TenantId, nameof(PacedCall.Status), nameof(PacedCall.Endpoint), nameof(PacedCall.DueAt), nameof(PacedCall.Id));
+        // CreatedAt is there to measure the backlog from the first index alone, without reading the rows with their requests.
+        call.HasIndex(TenantId, nameof(PacedCall.Status), nameof(PacedCall.Endpoint), nameof(PacedCall.DueAt), nameof(PacedCall.Id), nameof(PacedCall.CreatedAt));
         call.HasIndex(TenantId, nameof(PacedCall.Status), nameof(PacedCall.ExpiresAt));
     }
 

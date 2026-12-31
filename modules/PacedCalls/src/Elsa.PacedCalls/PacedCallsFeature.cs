@@ -12,7 +12,7 @@ namespace Elsa.PacedCalls;
 [ManifestFeatureCategory("Paced calls")]
 [ShellFeature(name: "PacedCalls", DisplayName = "Paced Calls",
     Description = "Sends calls to external endpoints no faster than they can take, over all workflows and hosts together, and holds them during an outage.",
-    DependsOn = ["WorkflowsRuntimeHosting"])]
+    DependsOn = ["WorkflowsEngine"])]
 public sealed class PacedCallsFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)

@@ -145,7 +145,7 @@ namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.
 
                     b.HasIndex("TenantId", "Status", "ExpiresAt");
 
-                    b.HasIndex("TenantId", "Status", "Endpoint", "DueAt", "Id");
+                    b.HasIndex("TenantId", "Status", "Endpoint", "DueAt", "Id", "CreatedAt");
 
                     b.ToTable("elsa_paced_calls", (string)null);
                 });

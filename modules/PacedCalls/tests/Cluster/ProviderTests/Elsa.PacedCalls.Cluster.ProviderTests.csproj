@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Several hosts with the real engine, each in a process of its own, that share the limits of one external endpoint. -->
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+    <!-- HostProcess starts this assembly as a process per host. -->
+    <GenerateProgramFile>false</GenerateProgramFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <PackageReference Include="MySql.EntityFrameworkCore" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Testcontainers.MsSql" />
+    <PackageReference Include="Testcontainers.MySql" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Xunit.SkippableFact" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../../../../../foundation/Persistence/tests/EntityFrameworkCore/Migrations/ProviderTests/ProviderDatabase.cs" Link="ProviderDatabase.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../../../hosts/src/Hosting/Elsa.Hosting/Elsa.Hosting.csproj" />
+    <ProjectReference Include="../../../src/Elsa.PacedCalls/Elsa.PacedCalls.csproj" />
+    <ProjectReference Include="../../../src/Http/Elsa.PacedCalls.Http.csproj" />
+    <ProjectReference Include="../../../src/Persistence/EntityFrameworkCore/Elsa.PacedCalls.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../../Workflows/src/Design/CodeGeneration/Elsa.Workflows.Design.CodeGeneration.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>
