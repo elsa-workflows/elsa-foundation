@@ -97,7 +97,9 @@ internal sealed partial class EfStore
             {
                 // A start writes no retirement; whatever the writer reports stays with the step that led.
                 RetiredReplies = i == 0 ? staged.RetiredReplies : [],
-                InboxWrites = i == 0 ? staged.InboxWrites : []
+                InboxWrites = i == 0 ? staged.InboxWrites : [],
+                // Each owner finds its own among them.
+                StartedJobs = staged.StartedJobs
             };
             at += sent;
         }
