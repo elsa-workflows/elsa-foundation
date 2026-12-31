@@ -256,13 +256,51 @@ public sealed class DecisionLifecycleTests
     [InlineData("writer", false)]
     public async Task Design_startup_rechecks_late_conflicts_and_required_policy_removal(string contract, bool remove)
     {
-        var services = new ServiceCollection(); services.AddDecisionsDesign();
-        if (remove) services.RemoveAll<IDecisionAccessPolicy>();
-        else { AddReplacement(services, contract); if (contract != "policy") AddReplacement(services, contract); }
-        using var provider = services.BuildServiceProvider();
-        var guard = Assert.Single(provider.GetServices<IShellInitializer>(), task => task is DecisionDesignCompositionCheck);
+        var child = InheritDesignRegistrations();
+        child.AddDecisionsDesign();
+
+        if (remove)
+            child.RemoveAll<IDecisionAccessPolicy>();
+        else
+        {
+            AddReplacement(child, contract);
+            if (contract != "policy")
+                AddReplacement(child, contract);
+        }
+
+        using var provider = child.BuildServiceProvider();
+        var guard = Assert.Single(provider.GetServices<IShellInitializer>().OfType<DecisionDesignCompositionCheck>());
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => guard.InitializeAsync());
-        Assert.Contains(contract == "policy" ? nameof(IDecisionAccessPolicy) : contract == "reader" ? nameof(IDecisionReader) : nameof(IDecisionWriter), error.Message);
+        var expectedContract = contract switch
+        {
+            "policy" => nameof(IDecisionAccessPolicy),
+            "reader" => nameof(IDecisionReader),
+            "writer" => nameof(IDecisionWriter),
+            _ => throw new ArgumentOutOfRangeException(nameof(contract))
+        };
+        Assert.Contains(expectedContract, error.Message);
+    }
+
+    [Fact]
+    public async Task Selecting_a_policy_in_a_child_shell_validates_the_child_even_without_adding_Design_again()
+    {
+        var child = InheritDesignRegistrations();
+        child.UseDecisionsAccessPolicy<MutablePolicy>();
+        child.AddScoped<IDecisionAccessPolicy, MutablePolicy>();
+
+        using var provider = child.BuildServiceProvider();
+        var guard = Assert.Single(provider.GetServices<IShellInitializer>().OfType<DecisionDesignCompositionCheck>());
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => guard.InitializeAsync());
+        Assert.Contains(nameof(IDecisionAccessPolicy), error.Message);
+    }
+
+    private static IServiceCollection InheritDesignRegistrations()
+    {
+        var parent = new ServiceCollection().AddDecisionsDesign();
+        IServiceCollection child = new ServiceCollection();
+        foreach (var descriptor in parent)
+            child.Add(descriptor);
+        return child;
     }
 
     [Theory]
@@ -539,14 +577,6 @@ public sealed class DecisionLifecycleTests
         Assert.Equal("9007199254740993.0", stored!.ExpectedResult.GetProperty("value").GetString());
         var run = await service.TestAsync(caller, asset.Id, new("run", asset.SourceHash, [new(item.Id, item.Revision)], asset.Revision));
         Assert.True(run.Passed); Assert.Equal("9007199254740993", run.Comparisons[0].Actual!.Value.GetProperty("value").GetString());
-    }
-
-    [Fact]
-    public void Competing_authorization_replacements_are_diagnosed()
-    {
-        var services = new ServiceCollection();
-        services.AddScoped<IDecisionAccessPolicy, MutablePolicy>(); services.AddScoped<IDecisionAccessPolicy, MutablePolicy>();
-        Assert.Throws<InvalidOperationException>(() => services.AddDecisionsDesign());
     }
 
     [Fact]

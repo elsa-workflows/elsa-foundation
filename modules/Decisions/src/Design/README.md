@@ -2,7 +2,18 @@
 
 `DecisionDesignService` is the host-authorized entry point for reusable assets, immutable publication, cloning, saved expectations, exact evaluation and completed test receipts. `DecisionsDesignFeature` registers it and the options snapshot. The host installs a compiler/evaluator, persistence provider and access policy. Missing authorization or persistence fails explicitly as unavailable; no permissive authorization or synthetic empty store is supplied.
 
-`IDecisionAccessPolicy` receives the trusted tenant/persisted subject and the operation/resource. `UseDecisionsAccessPolicy<TPolicy>` installs a provider default while preserving an explicit host replacement; competing policies fail during registration. HTTP uses Foundation's normalized principal and canonical permission evaluator. Identity-free applications using supplied artifacts call Core/evaluator directly instead of this protected authoring entry point.
+## Selecting an access policy
+
+`IDecisionAccessPolicy` receives a trusted caller, the operation and its resource. The HTTP adapter supplies a default through `AddDecisionsDesign<HttpDecisionAccessPolicy>()`. It checks the normalized principal and the current permission. A host can select its own scoped policy before or after adding the adapter.
+
+```csharp
+services.AddDecisionsDesign();
+services.UseDecisionsAccessPolicy<HostDecisionPolicy>();
+```
+
+Use `UseDecisionsAccessPolicy<TPolicy>()` once. It accepts either order. If you register an unkeyed policy directly, do so before adding Design or replace its descriptor explicitly. Adding another policy leaves two registrations and fails validation. Keyed policies are independent. An application evaluating an artifact without protected asset access can call the Core evaluator directly.
+
+## Source and evaluation
 
 Source is authoritative XML retained verbatim. An update supplies a complete expected-revision source replacement; the normal table editor patches the retained document instead of rebuilding a reduced model. Well-formed unsupported XML can be retained and downloaded with source permission, while compiler eligibility remains separate and publication refuses unsupported semantics. Malformed XML, DTDs, excessive size/depth and invalid source revisions are refused. Metadata-only edits retain the supplied original source bytes.
 
