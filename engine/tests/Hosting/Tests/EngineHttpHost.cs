@@ -42,7 +42,7 @@ internal sealed class EngineHttpHost : IAsyncDisposable
     private readonly WebApplication _app;
     private readonly HttpClient _client = new();
 
-    private EngineHttpHost(EngineTestStores stores, string? policy, int startsPerSecond)
+    private EngineHttpHost(EngineTestStores stores, string? policy, int startsPerSecond, string? classOfRequests)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -59,18 +59,24 @@ internal sealed class EngineHttpHost : IAsyncDisposable
         new RuntimePreparedStandaloneEntityFrameworkCoreFeature().ConfigureServices(services);
         new StandaloneHttpTriggerAuthoringFeature().ConfigureServices(services);
         new WorkflowsRuntimeStandaloneHttpFeature().ConfigureServices(services);
-        new WorkflowsRuntimeHostingFeature
+        var hosting = new WorkflowsRuntimeHostingFeature
         {
             Provider = stores.Provider, SqlitePath = stores.FoundationPath, ConnectionString = stores.Foundation, PreparedStandaloneStarts = true,
             PreparedStandaloneRequestFanOut = true, PreparedStandaloneRequestResponses = true,
-            TenantRequestsPerSecond = startsPerSecond
-        }.ConfigureServices(services);
+            TenantRequestsPerSecond = startsPerSecond,
+            WorkloadClasses = classOfRequests is null ? null : new Dictionary<string, WorkloadClasses.WorkloadClassSettings>
+            {
+                [classOfRequests] = new() { Sources = [Types.HttpEndpoint] }
+            }
+        };
+        hosting.ConfigureServices(services);
         var engine = new WorkflowsEngineFeature();
         engine.ConfigureServices(services);
         new Elsa.Http.HttpFeature().ConfigureServices(services);
         var http = new ActivitiesHttpFeature();
         http.ConfigureServices(services);
         InstallActivities(services);
+        hosting.PostConfigureServices(services);
         services.AddSingleton<IWorkflowExecutableStartPolicy>(new AllowWorkflowExecutableStartPolicy());
         engine.PostConfigureServices(services);
         http.PostConfigureServices(services);
@@ -87,9 +93,11 @@ internal sealed class EngineHttpHost : IAsyncDisposable
 
     private EngineShellRuntime Shell => _app.Services.GetRequiredService<EngineShellRuntime>();
 
-    internal static async Task<EngineHttpHost> StartAsync(EngineTestStores stores, string? policy = null, int startsPerSecond = 1_000)
+    /// <param name="classOfRequests">The workload class of everything that a request starts, or null for ordinary work.</param>
+    internal static async Task<EngineHttpHost> StartAsync(EngineTestStores stores, string? policy = null, int startsPerSecond = 1_000,
+        string? classOfRequests = null)
     {
-        var host = new EngineHttpHost(stores, policy, startsPerSecond);
+        var host = new EngineHttpHost(stores, policy, startsPerSecond, classOfRequests);
         await using (var scope = await host.OpenScopeAsync())
             await scope.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(host._deadline.Token);
         await host.Shell.PreparePublicationsAsync(host._deadline.Token);

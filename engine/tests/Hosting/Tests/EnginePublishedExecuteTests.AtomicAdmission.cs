@@ -260,6 +260,7 @@ public sealed partial class EnginePublishedExecuteTests
         configureHosting?.Invoke(engineHosting);
         engineHosting.ConfigureServices(builder.Services);
         engine.PostConfigureServices(builder.Services);
+        engineHosting.PostConfigureServices(builder.Services);
         retainedApi.PostConfigureServices(builder.Services);
         if (inlineRoute is not null)
         {

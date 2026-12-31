@@ -3,7 +3,7 @@
 The per-project catalog of `Elsa.Workflows.Engine.Serving`, which serves a shell's publications on the clean-slate
 engine. The [README](README.md) describes the serving rules and limits; this catalog lists what the project implements,
 what it adds, and what it consumes. It also records what `Elsa.Workflows.Engine.Hosting` registers for
-the runner (the secret mask and the connection admission) and how it selects the engine store, since that project has no catalog of its own.
+the runner (the secret mask and the connection admission), who names the workload class of a start, and how it selects the engine store, since that project has no catalog of its own.
 
 ## Composition
 
@@ -115,6 +115,14 @@ module's availability reason for the pinned activity version.
   scratch: the owner that runs actors attaches to `InlineRootRequests` through the engine's internal store contract. Until
   [ADR 0102](../../../docs/adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md) is complete, a new
   kind of database needs changes in this repository too.
+
+### `IWorkloadClassifier` *(Contract: `Elsa.Workflows.Engine.Core`, namespace `Elsa.Workflows.Engine.Core.WorkloadClasses`; registered by `Elsa.Workflows.Engine.Hosting`)*
+- **Kind:** Replacement. A host has one, and asks it only when it has `WorkloadClasses`.
+- **Signature:** `Classify(WorkloadStart)`, which returns the name of a class, or null for ordinary work.
+- **Default:** `ConfiguredWorkloadClassifier`, internal, which follows the `Workflows` and `Sources` of the host's classes.
+- **Replace it:** register a singleton from your own shell feature. The hosting feature adds its default in `PostConfigureServices`, and only
+  when there is none. More than one registration fails composition, naming each.
+- **Guide:** [Workload classes](../../../docs/workload-classes.md#decide-in-code).
 
 ## Registered scoped state
 
