@@ -9,13 +9,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Connections.Persistence.EntityFrameworkCore.Stores;
 
-internal sealed class EfConnectionRepository(DbContext context) : IConnectionRepository
+internal sealed class EfConnectionStore(DbContext context) : IConnectionStore
 {
     private static readonly JsonSerializerOptions Json = new(Elsa.Serialization.Core.JsonBaseline.Options);
     private DbSet<ConnectionRecord> Connections => context.Set<ConnectionRecord>();
     private DbSet<ConnectionSecretReferenceRecord> SecretReferences => context.Set<ConnectionSecretReferenceRecord>();
 
-    public ValueTask<ConnectionRepositoryCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default)
+    public ValueTask<ConnectionStoreCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var provider = context.Database.ProviderName ?? "unconfigured";
@@ -24,7 +24,7 @@ internal sealed class EfConnectionRepository(DbContext context) : IConnectionRep
         {
             var connection = context.Database.GetDbConnection();
             var factory = DbProviderFactories.GetFactory(connection);
-            if (factory is null) return ValueTask.FromResult(new ConnectionRepositoryCapabilities(provider, false));
+            if (factory is null) return ValueTask.FromResult(new ConnectionStoreCapabilities(provider, false));
             var builder = factory.CreateConnectionStringBuilder() ?? new DbConnectionStringBuilder();
             builder.ConnectionString = connection.ConnectionString;
             var source = new[] { "Data Source", "DataSource", "Filename" }.Select(key => builder.TryGetValue(key, out var value) ? value?.ToString() : null)
@@ -58,7 +58,7 @@ internal sealed class EfConnectionRepository(DbContext context) : IConnectionRep
             memory |= path.Equals(":memory:", StringComparison.OrdinalIgnoreCase) || path.Contains('\0');
             durable = !string.IsNullOrWhiteSpace(path) && !memory;
         }
-        return ValueTask.FromResult(new ConnectionRepositoryCapabilities(provider, durable));
+        return ValueTask.FromResult(new ConnectionStoreCapabilities(provider, durable));
     }
 
     public async ValueTask<ConnectionDocument?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default)

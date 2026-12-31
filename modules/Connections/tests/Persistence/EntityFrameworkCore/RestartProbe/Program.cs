@@ -13,14 +13,14 @@ var connectionString = "Data Source=" + args[1] + ";Pooling=False";
 if (consumerContext)
 {
     services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(connectionString));
-    services.AddConnectionsRepository<ApplicationDbContext>();
+    services.AddConnectionsStore<ApplicationDbContext>();
 }
 else services.AddConnectionsEntityFrameworkCore(new() { ConnectionString = connectionString });
 await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
 await using var scope = provider.CreateAsyncScope();
-var repository = scope.ServiceProvider.GetRequiredService<IConnectionRepository>();
+var store = scope.ServiceProvider.GetRequiredService<IConnectionStore>();
 DbContext context = consumerContext ? scope.ServiceProvider.GetRequiredService<ApplicationDbContext>() : scope.ServiceProvider.GetRequiredService<ConnectionsDbContext>();
-if (!(await repository.GetCapabilitiesAsync()).IsDurable) return 3;
+if (!(await store.GetCapabilitiesAsync()).IsDurable) return 3;
 if (args[0] == "write")
 {
     if (consumerContext)
@@ -38,17 +38,17 @@ if (args[0] == "write")
         },
         State = new() { CreatedAt = DateTimeOffset.UnixEpoch }
     };
-    if (!await repository.TryAddAsync(document)) return 4;
+    if (!await store.TryAddAsync(document)) return 4;
     document.State.Status = ConnectionStatuses.Revoked;
-    await repository.SaveAsync(document);
+    await store.SaveAsync(document);
     if (consumerContext && !context.ChangeTracker.HasChanges()) return 8;
 }
 else
 {
-    var document = await repository.FindAsync("restart-tenant", "RESTART-MODEL");
+    var document = await store.FindAsync("restart-tenant", "RESTART-MODEL");
     if (document?.State.Version != 1 || document.State.Status != ConnectionStatuses.Revoked) return 5;
-    if (!await repository.IsSecretReferencedAsync("restart-tenant", "REFERENCE-ONLY")) return 6;
-    if (await repository.FindAsync("Restart-Tenant", "restart-model") is not null) return 7;
+    if (!await store.IsSecretReferencedAsync("restart-tenant", "REFERENCE-ONLY")) return 6;
+    if (await store.FindAsync("Restart-Tenant", "restart-model") is not null) return 7;
     if (consumerContext && await context.Set<ApplicationItem>().AnyAsync()) return 9;
 }
 Console.WriteLine(args[0] == "write" ? "metadata-committed" : "metadata-restored");

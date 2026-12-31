@@ -32,12 +32,12 @@ public sealed class ConnectionDraftValidatorTests
     public async Task MissingAndWrongType_Block_NeedsAuthorization_DoesNot()
     {
         var tenant = "t1";
-        var repository = new InMemoryConnectionRepository();
-        await repository.TryAddAsync(Document(tenant, "ready-http", ConnectionTypeNames.Http, ConnectionStatuses.Ready));
-        await repository.TryAddAsync(Document(tenant, "smtp-one", "smtp", ConnectionStatuses.Ready));
-        await repository.TryAddAsync(Document(tenant, "needs-auth", ConnectionTypeNames.Http, ConnectionStatuses.NeedsAuthorization));
+        var store = new InMemoryConnectionStore();
+        await store.TryAddAsync(Document(tenant, "ready-http", ConnectionTypeNames.Http, ConnectionStatuses.Ready));
+        await store.TryAddAsync(Document(tenant, "smtp-one", "smtp", ConnectionStatuses.Ready));
+        await store.TryAddAsync(Document(tenant, "needs-auth", ConnectionTypeNames.Http, ConnectionStatuses.NeedsAuthorization));
 
-        var manager = new RecordingManager(repository);
+        var manager = new RecordingManager(store);
         var validator = new ConnectionDraftValidator(
             new EmptyStructureService(),
             new Catalog(httpConnectionType: ConnectionTypeNames.Http),
@@ -59,8 +59,8 @@ public sealed class ConnectionDraftValidatorTests
     public async Task A_literal_on_a_connection_input_and_a_blank_tenant_both_block()
     {
         var tenant = "t1";
-        var repository = new InMemoryConnectionRepository();
-        var manager = new RecordingManager(repository);
+        var store = new InMemoryConnectionStore();
+        var manager = new RecordingManager(store);
         var catalog = new Catalog(httpConnectionType: ConnectionTypeNames.Http);
 
         var malformed = new ConnectionDraftValidator(
@@ -109,7 +109,7 @@ public sealed class ConnectionDraftValidatorTests
     public async Task Every_caller_sees_the_findings_an_operator_sees(string? grant)
     {
         await using var provider = CreateValidationProvider();
-        await provider.GetRequiredService<IConnectionRepository>()
+        await provider.GetRequiredService<IConnectionStore>()
             .TryAddAsync(Document(Tenant, "ready-http", ConnectionTypeNames.Http, ConnectionStatuses.Ready));
 
         foreach (var connectionName in new[] { "ready-http", "missing-one" })
@@ -265,11 +265,11 @@ public sealed class ConnectionDraftValidatorTests
         public DateTimeOffset LastModifiedAt => DateTimeOffset.UtcNow;
     }
 
-    private sealed class RecordingManager(IConnectionRepository repository) : IConnectionManager
+    private sealed class RecordingManager(IConnectionStore store) : IConnectionManager
     {
         public async ValueTask<ConnectionMetadata?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default)
         {
-            var document = await repository.FindAsync(tenantId, name, cancellationToken);
+            var document = await store.FindAsync(tenantId, name, cancellationToken);
             return document is null
                 ? null
                 : new ConnectionMetadata

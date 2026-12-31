@@ -3,11 +3,11 @@ using Elsa.Connections.Core.Persistence;
 
 namespace Elsa.Connections.Management.Get;
 
-internal sealed class GetConnection(IConnectionRepository repository)
+internal sealed class GetConnection(IConnectionStore store)
 {
     public async ValueTask<ConnectionMetadata?> HandleAsync(string tenantId, string name, CancellationToken cancellationToken)
     {
-        var document = await repository.FindAsync(tenantId, ConnectionName.Normalize(name), cancellationToken);
-        return document is null ? null : document.ToMetadata();
+        var document = await store.FindAsync(tenantId, ConnectionName.Normalize(name), cancellationToken);
+        return document?.ToMetadata();
     }
 }

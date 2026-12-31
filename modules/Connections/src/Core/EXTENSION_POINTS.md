@@ -12,10 +12,10 @@ database connection string, or `RuntimeConnectionToken`.
 
 ## Override
 
-- `IConnectionRepository`: persistence of connection definition and state. The default is in-memory;
+- `IConnectionStore`: persistence of connection definition and state. The default is in-memory;
   [EF persistence](../Persistence/EntityFrameworkCore/README.md) replaces it. `GetCapabilitiesAsync`
   returns the configured metadata provider and its durability; existing contributions default to
-  unspecified/non-durable until they explicitly supply `ConnectionRepositoryCapabilities`.
+  unspecified/non-durable until they explicitly supply `ConnectionStoreCapabilities`.
   Saves compare both revision and ordinal creation identity atomically. Known identities cannot change through save;
   legacy empty identities can update only equally empty legacy data and remain unknown for retained mapping guards.
 - `IConnectionManager`: what other modules may do with a connection (create, find, delete).

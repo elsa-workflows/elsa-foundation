@@ -5,7 +5,6 @@ using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Management;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Core.Types;
-using Elsa.Connections.Persistence;
 using Elsa.Secrets.Core.Management;
 using Microsoft.Extensions.Logging;
 
@@ -34,7 +33,7 @@ namespace Elsa.Connections.Management.Update;
 /// </list>
 /// </summary>
 internal sealed class UpdateConnection(
-    IConnectionRepository repository,
+    IConnectionStore store,
     IConnectionTypeRegistry types,
     IAuthenticationSchemeRegistry schemes,
     IConnectionPermissionGate permissionGate,
@@ -67,7 +66,7 @@ internal sealed class UpdateConnection(
 
     private async ValueTask<ConnectionMetadata?> UpdateCoreAsync(string tenantId, string name, UpdateConnectionRequest request, CancellationToken cancellationToken)
     {
-        var document = await repository.FindAsync(tenantId, ConnectionName.Normalize(name), cancellationToken);
+        var document = await store.FindAsync(tenantId, ConnectionName.Normalize(name), cancellationToken);
         if (document is null)
             return null;
 
@@ -115,7 +114,7 @@ internal sealed class UpdateConnection(
             }
 
             document.State.UpdatedAt = timeProvider.GetUtcNow();
-            await repository.SaveAndAdvanceAsync(document, cancellationToken);
+            await store.SaveAndAdvanceAsync(document, cancellationToken);
             foreach (var credential in createdOwnedSecrets)
                 credential.Creation.Commit();
         }

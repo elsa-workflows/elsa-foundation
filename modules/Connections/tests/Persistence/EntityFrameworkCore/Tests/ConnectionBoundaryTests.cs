@@ -35,7 +35,7 @@ public sealed class ConnectionBoundaryTests
             await using var context = new ConnectionsSqliteDbContext(new DbContextOptionsBuilder<ConnectionsSqliteDbContext>()
                 .UseSqlite("Data Source=" + path + ";Pooling=False").Options);
             await context.Database.EnsureCreatedAsync();
-            var repository = new EfConnectionRepository(context);
+            var store = new EfConnectionStore(context);
             var document = Document();
             var field = new ConnectionSecretField { SecretName = "unchanged-reference" };
             document.Definition.SecretFields["token"] = field;
@@ -53,8 +53,8 @@ public sealed class ConnectionBoundaryTests
                 case "display": document.Definition.DisplayName = malformed; break;
                 case "grant-name": document.State.GrantSecretName = malformed; break;
             }
-            await Assert.ThrowsAnyAsync<ArgumentException>(async () => await repository.TryAddAsync(document));
-            Assert.Null(await repository.FindAsync("tenant", "mail"));
+            await Assert.ThrowsAnyAsync<ArgumentException>(async () => await store.TryAddAsync(document));
+            Assert.Null(await store.FindAsync("tenant", "mail"));
             Assert.Empty(await context.SecretReferences.ToListAsync());
         }
         finally { File.Delete(path); }
@@ -69,15 +69,15 @@ public sealed class ConnectionBoundaryTests
             await using var context = new ConnectionsSqliteDbContext(new DbContextOptionsBuilder<ConnectionsSqliteDbContext>()
                 .UseSqlite("Data Source=" + path + ";Pooling=False").Options);
             await context.Database.EnsureCreatedAsync();
-            var repository = new EfConnectionRepository(context);
+            var store = new EfConnectionStore(context);
             var original = Document();
             original.Definition.TenantId = "tenant-\uFFFD";
-            Assert.True(await repository.TryAddAsync(original));
+            Assert.True(await store.TryAddAsync(original));
             var malformed = Document();
             malformed.Definition.TenantId = "tenant-\uD800";
             malformed.Definition.DisplayName = "must not cross the tenant boundary";
-            Assert.NotNull(await Record.ExceptionAsync(async () => await repository.SaveAsync(malformed)));
-            var restored = (await repository.FindAsync("tenant-\uFFFD", "mail"))!;
+            Assert.NotNull(await Record.ExceptionAsync(async () => await store.SaveAsync(malformed)));
+            var restored = (await store.FindAsync("tenant-\uFFFD", "mail"))!;
             Assert.Equal(0, restored.State.Version);
             Assert.Equal("mail", restored.Definition.DisplayName);
         }
@@ -93,16 +93,16 @@ public sealed class ConnectionBoundaryTests
             await using var context = new ConnectionsSqliteDbContext(new DbContextOptionsBuilder<ConnectionsSqliteDbContext>()
                 .UseSqlite("Data Source=" + path + ";Pooling=False").Options);
             await context.Database.EnsureCreatedAsync();
-            var repository = new EfConnectionRepository(context);
+            var store = new EfConnectionStore(context);
             var document = Document();
             document.Definition.SecretFields["token"] = new() { SecretName = "future-reference" };
-            Assert.True(await repository.TryAddAsync(document));
+            Assert.True(await store.TryAddAsync(document));
             await context.SecretReferences.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SchemaVersion, "99.0.0"));
-            await Assert.ThrowsAsync<ConnectionStoreException>(async () => await repository.IsSecretReferencedAsync("tenant", "future-reference"));
-            await Assert.ThrowsAsync<ConnectionConflictException>(async () => await repository.SaveAsync(document));
-            Assert.False(await repository.DeleteAsync("tenant", "mail", 0));
-            Assert.False(await repository.DeleteAsync("tenant", "mail"));
-            Assert.Equal(0, (await repository.FindAsync("tenant", "mail"))!.State.Version);
+            await Assert.ThrowsAsync<ConnectionStoreException>(async () => await store.IsSecretReferencedAsync("tenant", "future-reference"));
+            await Assert.ThrowsAsync<ConnectionConflictException>(async () => await store.SaveAsync(document));
+            Assert.False(await store.DeleteAsync("tenant", "mail", 0));
+            Assert.False(await store.DeleteAsync("tenant", "mail"));
+            Assert.Equal(0, (await store.FindAsync("tenant", "mail"))!.State.Version);
             Assert.Equal("99.0.0", (await context.SecretReferences.AsNoTracking().SingleAsync()).SchemaVersion);
         }
         finally { File.Delete(path); }
@@ -118,23 +118,23 @@ public sealed class ConnectionBoundaryTests
         {
             var services = new ServiceCollection();
             services.AddDbContext<CustomerContext>(options => options.UseSqlite("Data Source=" + path + ";Pooling=False"));
-            services.AddConnectionsRepository<CustomerContext>();
+            services.AddConnectionsStore<CustomerContext>();
             await using var provider = services.BuildServiceProvider();
             await using var scope = provider.CreateAsyncScope();
             var context = scope.ServiceProvider.GetRequiredService<CustomerContext>();
             await context.Database.EnsureCreatedAsync();
-            var repository = scope.ServiceProvider.GetRequiredService<IConnectionRepository>();
-            Assert.True(await repository.TryAddAsync(Document()));
+            var store = scope.ServiceProvider.GetRequiredService<IConnectionStore>();
+            Assert.True(await store.TryAddAsync(Document()));
             await context.Database.OpenConnectionAsync();
             // A deferred, otherwise idle caller transaction holds no SQLite write lock.
             // Both implementations can delete, so rollback exposes transaction ownership.
             await using var caller = ((SqliteConnection)context.Database.GetDbConnection()).BeginTransaction(deferred: true);
             await using (var enlisted = await context.Database.UseTransactionAsync(caller))
             {
-                Assert.True(conditional ? await repository.DeleteAsync("tenant", "mail", 0) : await repository.DeleteAsync("tenant", "mail"));
+                Assert.True(conditional ? await store.DeleteAsync("tenant", "mail", 0) : await store.DeleteAsync("tenant", "mail"));
                 await enlisted!.RollbackAsync();
             }
-            Assert.Null(await repository.FindAsync("tenant", "mail"));
+            Assert.Null(await store.FindAsync("tenant", "mail"));
         }
         finally { File.Delete(path); }
     }
@@ -148,15 +148,15 @@ public sealed class ConnectionBoundaryTests
             await using var context = new ConnectionsSqliteDbContext(new DbContextOptionsBuilder<ConnectionsSqliteDbContext>()
                 .UseSqlite("Data Source=" + path + ";Pooling=False;Foreign Keys=False").Options);
             await context.Database.EnsureCreatedAsync();
-            var repository = new EfConnectionRepository(context);
+            var store = new EfConnectionStore(context);
             var document = Document();
             document.Definition.SecretFields["token"] = new() { SecretName = "reuse-reference" };
-            Assert.True(await repository.TryAddAsync(document));
-            Assert.True(await repository.DeleteAsync("tenant", "mail", 0));
-            Assert.False(await repository.IsSecretReferencedAsync("tenant", "reuse-reference"));
+            Assert.True(await store.TryAddAsync(document));
+            Assert.True(await store.DeleteAsync("tenant", "mail", 0));
+            Assert.False(await store.IsSecretReferencedAsync("tenant", "reuse-reference"));
             Assert.Empty(await context.SecretReferences.ToListAsync());
-            Assert.True(await repository.TryAddAsync(document));
-            Assert.True(await repository.IsSecretReferencedAsync("tenant", "reuse-reference"));
+            Assert.True(await store.TryAddAsync(document));
+            Assert.True(await store.IsSecretReferencedAsync("tenant", "reuse-reference"));
         }
         finally { File.Delete(path); }
     }
@@ -169,7 +169,7 @@ public sealed class ConnectionBoundaryTests
         {
             var services = new ServiceCollection();
             services.AddDbContext<CustomerContext>(options => options.UseSqlite("Data Source=" + path + ";Pooling=False"));
-            services.AddConnectionsRepository<CustomerContext>();
+            services.AddConnectionsStore<CustomerContext>();
             await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             await using (var scope = provider.CreateAsyncScope())
             {
@@ -177,20 +177,20 @@ public sealed class ConnectionBoundaryTests
                 await context.Database.EnsureCreatedAsync();
                 Assert.Same(CustomerContext.CustomerComparer, context.Model.FindEntityType(typeof(CustomerRow))!.FindProperty(nameof(CustomerRow.Id))!.GetValueComparer());
                 context.Set<CustomerRow>().Add(new() { Id = "unsaved" });
-                var repository = scope.ServiceProvider.GetRequiredService<IConnectionRepository>();
-                Assert.True(await repository.TryAddAsync(Document()));
-                var document = (await repository.FindAsync("tenant", "mail"))!;
+                var store = scope.ServiceProvider.GetRequiredService<IConnectionStore>();
+                Assert.True(await store.TryAddAsync(Document()));
+                var document = (await store.FindAsync("tenant", "mail"))!;
                 document.Definition.DisplayName = "saved independently";
-                await repository.SaveAsync(document);
+                await store.SaveAsync(document);
                 Assert.True(context.ChangeTracker.HasChanges());
             }
             await using (var scope = provider.CreateAsyncScope())
             {
                 var context = scope.ServiceProvider.GetRequiredService<CustomerContext>();
                 Assert.Empty(await context.Set<CustomerRow>().ToListAsync());
-                var repository = scope.ServiceProvider.GetRequiredService<IConnectionRepository>();
-                Assert.Equal("saved independently", (await repository.FindAsync("tenant", "mail"))!.Definition.DisplayName);
-                Assert.True(await repository.DeleteAsync("tenant", "mail", 1));
+                var store = scope.ServiceProvider.GetRequiredService<IConnectionStore>();
+                Assert.Equal("saved independently", (await store.FindAsync("tenant", "mail"))!.Definition.DisplayName);
+                Assert.True(await store.DeleteAsync("tenant", "mail", 1));
             }
         }
         finally { File.Delete(path); }
@@ -205,15 +205,15 @@ public sealed class ConnectionBoundaryTests
             await using var context = new ConnectionsSqliteDbContext(new DbContextOptionsBuilder<ConnectionsSqliteDbContext>()
                 .UseSqlite("Data Source=" + path + ";Pooling=False").Options);
             await context.Database.EnsureCreatedAsync();
-            var repository = new EfConnectionRepository(context);
+            var store = new EfConnectionStore(context);
             var document = Document();
             document.Definition.SecretFields["token"] = new() { SecretName = "keep-reference" };
-            Assert.True(await repository.TryAddAsync(document));
+            Assert.True(await store.TryAddAsync(document));
             await context.Connections.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SchemaVersion, "99.0.0"));
-            await Assert.ThrowsAsync<ConnectionStoreException>(async () => await repository.FindAsync("tenant", "mail"));
-            await Assert.ThrowsAsync<ConnectionStoreException>(async () => await repository.IsSecretReferencedAsync("tenant", "keep-reference"));
-            Assert.False(await repository.DeleteAsync("tenant", "mail", 0));
-            Assert.False(await repository.DeleteAsync("tenant", "mail"));
+            await Assert.ThrowsAsync<ConnectionStoreException>(async () => await store.FindAsync("tenant", "mail"));
+            await Assert.ThrowsAsync<ConnectionStoreException>(async () => await store.IsSecretReferencedAsync("tenant", "keep-reference"));
+            Assert.False(await store.DeleteAsync("tenant", "mail", 0));
+            Assert.False(await store.DeleteAsync("tenant", "mail"));
             Assert.Equal("99.0.0", (await context.Connections.AsNoTracking().SingleAsync()).SchemaVersion);
             Assert.Single(await context.SecretReferences.AsNoTracking().ToListAsync());
         }
@@ -226,16 +226,16 @@ public sealed class ConnectionBoundaryTests
         var cause = new SqliteException("controlled reader failure", 1);
         await using var context = new ConnectionsSqliteDbContext(new DbContextOptionsBuilder<ConnectionsSqliteDbContext>()
             .UseSqlite("Data Source=:memory:").AddInterceptors(new FailedReader(cause)).Options);
-        var repository = new EfConnectionRepository(context);
-        var find = await Assert.ThrowsAsync<ConnectionStoreException>(async () => await repository.FindAsync("tenant", "mail"));
-        var list = await Assert.ThrowsAsync<ConnectionStoreException>(async () => await repository.ListAsync("tenant"));
-        var references = await Assert.ThrowsAsync<ConnectionStoreException>(async () => await repository.IsSecretReferencedAsync("tenant", "secret"));
+        var store = new EfConnectionStore(context);
+        var find = await Assert.ThrowsAsync<ConnectionStoreException>(async () => await store.FindAsync("tenant", "mail"));
+        var list = await Assert.ThrowsAsync<ConnectionStoreException>(async () => await store.ListAsync("tenant"));
+        var references = await Assert.ThrowsAsync<ConnectionStoreException>(async () => await store.IsSecretReferencedAsync("tenant", "secret"));
         Assert.All(new[] { find, list, references }, failure => Assert.Same(cause, failure.InnerException));
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await repository.FindAsync("tenant", "mail", cancellation.Token));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await repository.ListAsync("tenant", cancellationToken: cancellation.Token));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await repository.IsSecretReferencedAsync("tenant", "secret", cancellationToken: cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await store.FindAsync("tenant", "mail", cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await store.ListAsync("tenant", cancellationToken: cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await store.IsSecretReferencedAsync("tenant", "secret", cancellationToken: cancellation.Token));
     }
 
     private static ConnectionDocument Document() => new()

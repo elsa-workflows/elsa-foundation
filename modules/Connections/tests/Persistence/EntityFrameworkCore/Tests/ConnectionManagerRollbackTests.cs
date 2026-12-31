@@ -38,9 +38,9 @@ public sealed class ConnectionManagerRollbackTests
             services.AddSecrets(configuration);
             services.AddConnections(configuration);
             services.AddConnectionsEntityFrameworkCore(new() { ConnectionString = "Data Source=" + path + ";Pooling=False" });
-            services.RemoveAll<IConnectionRepository>();
-            services.AddScoped<IConnectionRepository>(provider => new FailedSave(
-                new EfConnectionRepository(provider.GetRequiredService<ConnectionsDbContext>()), commitBeforeFailure, cause));
+            services.RemoveAll<IConnectionStore>();
+            services.AddScoped<IConnectionStore>(provider => new FailedSave(
+                new EfConnectionStore(provider.GetRequiredService<ConnectionsDbContext>()), commitBeforeFailure, cause));
             await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             await using var scope = provider.CreateAsyncScope();
             var context = scope.ServiceProvider.GetRequiredService<ConnectionsDbContext>();
@@ -52,14 +52,14 @@ public sealed class ConnectionManagerRollbackTests
             // Read through a separate context, so tracked entities cannot hide what the rollback kept.
             await using var verification = new ConnectionsSqliteDbContext(new DbContextOptionsBuilder<ConnectionsSqliteDbContext>()
                 .UseSqlite("Data Source=" + path + ";Pooling=False").Options);
-            var repository = new EfConnectionRepository(verification);
-            var document = await repository.FindAsync("tenant", "mail");
+            var store = new EfConnectionStore(verification);
+            var document = await store.FindAsync("tenant", "mail");
             await using var inspection = provider.CreateAsyncScope();
             SecretTestIdentity.SignIn(inspection.ServiceProvider, "tenant", SecretAdministration.ReadPermission);
             var secret = await inspection.ServiceProvider.GetRequiredService<ISecretAdministration>().FindAsync("tenant", "connection:mail:token");
             Assert.Equal(commitBeforeFailure, document is not null);
             Assert.Equal(commitBeforeFailure, secret is not null);
-            Assert.Equal(commitBeforeFailure, await repository.IsSecretReferencedAsync("tenant", "connection:mail:token"));
+            Assert.Equal(commitBeforeFailure, await store.IsSecretReferencedAsync("tenant", "connection:mail:token"));
             if (commitBeforeFailure)
             {
                 Assert.Equal(1, document!.State.Version);
@@ -73,9 +73,9 @@ public sealed class ConnectionManagerRollbackTests
         finally { File.Delete(path); File.Delete(path + "-wal"); File.Delete(path + "-shm"); }
     }
 
-    private sealed class FailedSave(IConnectionRepository inner, bool commit, Exception cause) : IConnectionRepository
+    private sealed class FailedSave(IConnectionStore inner, bool commit, Exception cause) : IConnectionStore
     {
-        public ValueTask<ConnectionRepositoryCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default) => inner.GetCapabilitiesAsync(cancellationToken);
+        public ValueTask<ConnectionStoreCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default) => inner.GetCapabilitiesAsync(cancellationToken);
         public ValueTask<ConnectionDocument?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default) => inner.FindAsync(tenantId, name, cancellationToken);
         public ValueTask<IReadOnlyList<ConnectionDocument>> ListAsync(string tenantId, ConnectionQuery? query = null, CancellationToken cancellationToken = default) => inner.ListAsync(tenantId, query, cancellationToken);
         public ValueTask<bool> IsSecretReferencedAsync(string tenantId, string secretName, string? excludedConnectionName = null, CancellationToken cancellationToken = default) => inner.IsSecretReferencedAsync(tenantId, secretName, excludedConnectionName, cancellationToken);

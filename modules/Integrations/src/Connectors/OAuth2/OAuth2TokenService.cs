@@ -19,7 +19,7 @@ namespace Elsa.Integrations.Connectors.OAuth2;
 internal sealed class OAuth2TokenService(
     OAuth2Credentials credentials,
     ISecretStoreRegistry stores,
-    IConnectionRepository connections,
+    IConnectionStore connections,
     IHttpClientFactory httpClientFactory,
     IOptions<ConnectionsOptions> connectionsOptions,
     IOptions<WritableSecretStoreOptions> writableSecretStore,
