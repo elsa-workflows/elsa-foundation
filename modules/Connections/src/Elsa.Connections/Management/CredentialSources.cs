@@ -110,6 +110,9 @@ internal sealed class CredentialSources(
                 continue;
 
             var name = input.ExistingSecretName.Trim();
+            if (ConnectionSecrets.IsGrant(name))
+                throw new ArgumentException("The tokens of a connection cannot be used as a connection credential.", nameof(inputs));
+
             var ownerId = previous is not null && OwnedSecrets.IsOwned(previous.SecretFields, fieldName, name)
                 ? previous.IncarnationId
                 : null;

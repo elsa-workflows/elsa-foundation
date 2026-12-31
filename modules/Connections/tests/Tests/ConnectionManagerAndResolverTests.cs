@@ -318,6 +318,33 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         Assert.NotNull(await _secrets.FindAsync(Tenant, secretName));
     }
 
+    [Theory]
+    [InlineData("connection:another:oauth2-grant")]
+    [InlineData(" Connection:Another:OAuth2-Grant ")]
+    public async Task The_tokens_of_a_connection_cannot_be_bound_as_a_credential(string secretName)
+    {
+        await _secrets.CreateAsync(Tenant, new CreateSecretRequest { Name = "connection:another:oauth2-grant", Value = "granted-tokens" });
+
+        await Assert.ThrowsAsync<ArgumentException>(() => CreateConnectionAsync("borrower", new Dictionary<string, ConnectionSecretFieldInput>
+        {
+            [HttpConnectionSecretFields.Token] = new() { ExistingSecretName = secretName }
+        }).AsTask());
+
+        // A connection saved before this check existed.
+        await _secrets.CreateAsync(Tenant, new CreateSecretRequest { Name = "ordinary", Value = "ordinary-value" });
+        await CreateConnectionAsync("borrower", new Dictionary<string, ConnectionSecretFieldInput>
+        {
+            [HttpConnectionSecretFields.Token] = new() { ExistingSecretName = "ordinary" }
+        });
+        var repository = _scope.ServiceProvider.GetRequiredService<IConnectionRepository>();
+        var document = await repository.FindAsync(Tenant, "borrower");
+        document!.Definition.SecretFields[HttpConnectionSecretFields.Token].SecretName = secretName;
+        await repository.SaveAsync(document);
+
+        await using var resolved = await _resolver.ResolveAsync(new ConnectionResolveRequest { TenantId = Tenant, Name = "borrower" });
+        await Assert.ThrowsAsync<ConnectionUnavailableException>(() => resolved.GetSensitiveAsync(HttpConnectionSecretFields.Token).AsTask());
+    }
+
     [Fact]
     public async Task Rebind_DoesNotDeleteAnOwnedSecretRetainedByAnotherField()
     {

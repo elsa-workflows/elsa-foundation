@@ -1,3 +1,4 @@
+using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Types;
 
 namespace Elsa.Connections.Core.Resolution;
@@ -24,6 +25,13 @@ public interface IResolvedConnection : IAsyncDisposable
     string? IncarnationId => null;
     IReadOnlyDictionary<string, string> Settings { get; }
     AllowedHostsPolicy Hosts { get; }
+
+    /// <summary>
+    /// Describes the credential of a field without reading it. Refuses, with a <see cref="ConnectionUnavailableException"/>,
+    /// a credential that the settings of the host don't allow for this connection. A scheme that keeps a token it got
+    /// with the credential calls this before each use of that token.
+    /// </summary>
+    CredentialBinding DescribeCredential(string fieldName);
 
     ValueTask<SensitiveValue> GetSensitiveAsync(string fieldName, CancellationToken cancellationToken = default);
 }

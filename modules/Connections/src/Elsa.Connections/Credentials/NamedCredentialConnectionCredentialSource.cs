@@ -21,7 +21,7 @@ internal sealed class NamedCredentialConnectionCredentialSource(
 {
     public string Kind => ConnectionCredentialSourceKinds.NamedCredential;
 
-    public async ValueTask<SensitiveValue> ResolveAsync(ConnectionCredentialRequest request, CancellationToken cancellationToken = default)
+    public void EnsureAllowed(ConnectionCredentialRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(request.NamedCredentialName))
@@ -29,7 +29,11 @@ internal sealed class NamedCredentialConnectionCredentialSource(
 
         if (limits.Refusal(request.NamedCredentialName, request.TenantId, request.Destinations) is { } refusal)
             throw Refuse(request, refusal);
+    }
 
+    public async ValueTask<SensitiveValue> ResolveAsync(ConnectionCredentialRequest request, CancellationToken cancellationToken = default)
+    {
+        EnsureAllowed(request);
         var kind = configuration[$"{NamedCredentialOptionKeys.SectionName}:{request.NamedCredentialName}:{NamedCredentialOptionKeys.Kind}"];
         if (string.IsNullOrWhiteSpace(kind))
             kind = ConfigurationAccessTokenSource.KindName;
@@ -37,7 +41,7 @@ internal sealed class NamedCredentialConnectionCredentialSource(
         var source = registry.Find(kind) ?? throw Refuse(request, $"No named-credential source of kind '{kind}' is registered.");
 
         var token = await source.GetTokenAsync(
-            new AccessTokenRequest(request.NamedCredentialName, request.Audience),
+            new AccessTokenRequest(request.NamedCredentialName!, request.Audience),
             cancellationToken);
         return new SensitiveValue(token.Token);
     }

@@ -3,6 +3,7 @@ using Elsa.Activities.Http.Connections;
 using Elsa.Activities;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.AuthenticationSchemes;
+using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
@@ -161,6 +162,8 @@ internal sealed class BoundHttpConnection(
         public string? IncarnationId => inner.IncarnationId;
         public IReadOnlyDictionary<string, string> Settings => inner.Settings;
         public AllowedHostsPolicy Hosts => inner.Hosts;
+
+        public CredentialBinding DescribeCredential(string fieldName) => inner.DescribeCredential(fieldName);
 
         public async ValueTask<SensitiveValue> GetSensitiveAsync(string fieldName, CancellationToken cancellationToken = default)
         {

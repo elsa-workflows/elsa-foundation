@@ -17,8 +17,7 @@ registers as `IAuthenticationSchemeProvider` and `IHttpRequestAuthenticator`.
 - Configurable `authorizationUrl`, `tokenUrl`, `scopesUrl`, and `scopes`
 - BYO client id (setting) and client secret (connection secret field or named credential). The `AllowedHosts` of a
   named credential must list the host of `tokenUrl`, which gets the client secret, and the hosts of
-  the API, which get the access token. These limits don't cover an access token that is already stored: see
-  [named credentials](../../../../Connections/src/Core/EXTENSION_POINTS.md)
+  the API, which get the access token. The limits are checked again before a stored access token is used
 
 Grants and PKCE secrets are created in the store named by `Elsa:Secrets:DefaultWritableStoreName`
 (default `encrypted`). Select a registered, writable store with `ISecretStore.IsRecordBacked`.
@@ -32,6 +31,15 @@ This package claims that reserved route through `IOAuthCallbackHandler`.
 `IOAuthAuthorizeBeginHandler`. Starting the flow authorizes one destination and cleanup of its
 temporary verifier. The public return consumes the verifier before contacting the provider. The
 approval expires after ten minutes. Restart the flow after a failed or cancelled exchange.
+
+## What a stored grant is good for
+
+A grant records what it was issued for: the grant type, client id, `tokenUrl`, `scopes`, the secret or named credential
+that supplies the client secret, and everywhere the access token may go. When one of these changes, the grant
+is not used. Client-credentials connections get a new one, and authorization-code connections need authorization again.
+Rotating the client secret keeps the grant.
+
+Deleting the connection deletes its grant. No connection can use a grant as its own credential.
 
 ## Refresh (AC 5)
 

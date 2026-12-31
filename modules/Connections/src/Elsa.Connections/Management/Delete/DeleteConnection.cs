@@ -12,8 +12,20 @@ internal sealed class DeleteConnection(IConnectionRepository repository, OwnedSe
         if (document is null)
             return false;
 
-        foreach (var field in document.Definition.SecretFields.Values)
-            await ownedSecrets.DeleteAsync(document.Definition, field, retainedFields: null, excludedConnectionName: document.Definition.Name, cancellationToken);
-        return await repository.DeleteAsync(tenantId, document.Definition.Name, cancellationToken);
+        var incarnationId = document.Definition.IncarnationId;
+        do
+        {
+            foreach (var field in document.Definition.SecretFields.Values)
+                await ownedSecrets.DeleteAsync(document.Definition, field, retainedFields: null, excludedConnectionName: document.Definition.Name, cancellationToken);
+            await ownedSecrets.DeleteGrantAsync(document.Definition, cancellationToken);
+            if (await repository.DeleteAsync(tenantId, document.Definition.Name, document.State.Version, cancellationToken))
+                return true;
+
+            // Saved in the meantime, perhaps by a run that stored a new grant. Clean up again.
+            document = await repository.FindAsync(tenantId, document.Definition.Name, cancellationToken);
+        } while (document?.Definition.IncarnationId == incarnationId);
+
+        // Another request deleted the connection. One that took its name since stays.
+        return false;
     }
 }

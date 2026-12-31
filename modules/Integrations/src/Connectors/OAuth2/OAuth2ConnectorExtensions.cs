@@ -24,7 +24,7 @@ public static class OAuth2ConnectorExtensions
             .RemoveAllLoggers();
         if (!services.Any(descriptor => descriptor.ServiceType == typeof(OAuth2Credentials)))
             services.AddManagedSecrets("connection", ConnectionsPermissions.Manage, ConnectionsPermissions.BindSecret,
-                credentials => new OAuth2Credentials(credentials), runtimeField: OAuth2SecretKeys.GrantField);
+                credentials => new OAuth2Credentials(credentials), runtimeField: OAuthGrantFields.Grant);
         services.TryAddScoped<OAuth2TokenService>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAuthenticationSchemeProvider, OAuth2SchemeProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IHttpRequestAuthenticator, OAuth2HttpRequestAuthenticator>());

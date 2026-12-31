@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text;
 using Elsa.Activities.Http.Sending;
 using Elsa.Connections.Core;
+using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
@@ -577,6 +578,7 @@ public sealed class HttpConnectionRedirectHandlerTests
         public string Status => ConnectionStatuses.Ready;
         public IReadOnlyDictionary<string, string> Settings { get; }
         public AllowedHostsPolicy Hosts { get; }
+        public CredentialBinding DescribeCredential(string fieldName) => throw new NotSupportedException();
 
         public ValueTask<SensitiveValue> GetSensitiveAsync(string fieldName, CancellationToken cancellationToken = default) =>
             new(new SensitiveValue(_secrets[fieldName]));

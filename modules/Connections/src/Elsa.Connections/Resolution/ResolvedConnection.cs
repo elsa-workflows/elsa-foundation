@@ -24,6 +24,17 @@ internal sealed class ResolvedConnection(
     public IReadOnlyDictionary<string, string> Settings { get; } = new Dictionary<string, string>(document.Definition.Settings, StringComparer.OrdinalIgnoreCase);
     public AllowedHostsPolicy Hosts => type.ResolveHosts(Settings);
 
+    public CredentialBinding DescribeCredential(string fieldName)
+    {
+        if (!document.Definition.SecretFields.TryGetValue(fieldName, out var field))
+            return new CredentialBinding(Source: null, Destinations(fieldName));
+
+        var request = Request(fieldName, field);
+        credentials.Get(field.SourceKind).EnsureAllowed(request);
+        var name = field.NamedCredentialName ?? field.SecretName;
+        return new CredentialBinding($"{field.SourceKind}:{name?.Trim()}".ToLowerInvariant(), request.Destinations);
+    }
+
     public async ValueTask<SensitiveValue> GetSensitiveAsync(string fieldName, CancellationToken cancellationToken = default)
     {
         if (!document.Definition.SecretFields.TryGetValue(fieldName, out var field))
@@ -34,12 +45,16 @@ internal sealed class ResolvedConnection(
                 $"Connection '{Name}' has no secret field '{fieldName}'.");
         }
 
+        return await credentials.Get(field.SourceKind).ResolveAsync(Request(fieldName, field), cancellationToken);
+    }
+
+    private ConnectionCredentialRequest Request(string fieldName, ConnectionSecretField field)
+    {
         if (field.IsOwnedSecret && IncarnationId is null)
             throw new ConnectionUnavailableException(Name, ConnectionFaultCodes.Unavailable,
                 $"Connection '{Name}' requires the credential field '{fieldName}' to be linked again.");
 
-        var source = credentials.Get(field.SourceKind);
-        return await source.ResolveAsync(new ConnectionCredentialRequest
+        return new ConnectionCredentialRequest
         {
             TenantId = TenantId,
             ConnectionName = Name,
@@ -48,9 +63,11 @@ internal sealed class ResolvedConnection(
             SecretName = field.SecretName,
             ExpectedSecretOwnerId = field.IsOwnedSecret ? IncarnationId : null,
             NamedCredentialName = field.NamedCredentialName,
-            Destinations = ConnectionDestinations.Of(fieldName, type, scheme, Settings)
-        }, cancellationToken);
+            Destinations = Destinations(fieldName)
+        };
     }
+
+    private CredentialDestinations Destinations(string fieldName) => ConnectionDestinations.Of(fieldName, type, scheme, Settings);
 
     public override string ToString() => $"Connection({TenantId}/{Name})";
 

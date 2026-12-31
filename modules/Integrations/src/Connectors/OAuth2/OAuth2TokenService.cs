@@ -107,7 +107,7 @@ internal sealed class OAuth2TokenService(
                 $"Connection '{connection.Name}' needs authorization. Its grant is inactive.", cancellationToken);
         }
 
-        var current = ReadGrant(update);
+        var current = ReadGrant(connection, update);
         if (!forceRefresh && current is not null && IsUsable(current))
             return current;
 
@@ -117,7 +117,7 @@ internal sealed class OAuth2TokenService(
 
         if (IsInteractive(connection))
             throw await NeedsAuthorizationAsync(connection,
-                $"Connection '{connection.Name}' needs authorization. Its grant is missing or expired and has no refresh token.",
+                $"Connection '{connection.Name}' needs authorization. Its grant is missing, was issued for other settings, or expired without a refresh token.",
                 cancellationToken);
 
         var scope = connection.Settings.GetValueOrDefault(OAuth2SettingKeys.Scopes);
@@ -128,7 +128,8 @@ internal sealed class OAuth2TokenService(
     private bool IsUsable(OAuth2Grant grant) =>
         grant is { HasAccessToken: true } && (grant.ExpiresAt is null || grant.ExpiresAt.Value - ExpirySkew > timeProvider.GetUtcNow());
 
-    private static OAuth2Grant? ReadGrant(SecretExchange update)
+    /// <summary>The stored grant, or null when there is none or it was issued for something else than the connection now is.</summary>
+    private static OAuth2Grant? ReadGrant(IResolvedConnection connection, SecretExchange update)
     {
         if (update.Value is null)
             return null;
@@ -137,7 +138,7 @@ internal sealed class OAuth2TokenService(
         if (grant is null || update.Version is not { } version)
             throw new InvalidOperationException("The stored grant is invalid.");
 
-        return grant with { Version = version };
+        return grant.IssuedFor == OAuth2IssuedFor.Of(connection) ? grant with { Version = version } : null;
     }
 
     public static string EncodeState(string tenantId, string connectionName, string nonce)
@@ -181,15 +182,11 @@ internal sealed class OAuth2TokenService(
         CancellationToken cancellationToken)
     {
         var clientId = RequiredSetting(connection, OAuth2SettingKeys.ClientId);
-        try
-        {
-            var secret = await connection.GetSensitiveAsync(OAuth2SecretFields.ClientSecret, cancellationToken);
-            return new OAuth2ClientCredentials(clientId, secret.IsEmpty ? null : secret.Reveal());
-        }
-        catch (ConnectionUnavailableException)
-        {
+        if (connection.DescribeCredential(OAuth2SecretFields.ClientSecret).Source is null)
             return new OAuth2ClientCredentials(clientId, null);
-        }
+
+        var secret = await connection.GetSensitiveAsync(OAuth2SecretFields.ClientSecret, cancellationToken);
+        return new OAuth2ClientCredentials(clientId, secret.IsEmpty ? null : secret.Reveal());
     }
 
     private void EnsureGrantStoreWritable() =>
@@ -203,6 +200,7 @@ internal sealed class OAuth2TokenService(
         CancellationToken cancellationToken,
         bool browserReturn = false)
     {
+        var issuedFor = OAuth2IssuedFor.Of(connection);
         var clientCredentials = await ResolveClientAsync(connection, cancellationToken);
         using var http = httpClientFactory.CreateClient(OAuth2HttpClientNames.HttpClientName);
         var client = new TokenClient(http, new TokenClientOptions
@@ -249,13 +247,14 @@ internal sealed class OAuth2TokenService(
             RefreshToken = string.IsNullOrWhiteSpace(response.RefreshToken) ? previous?.RefreshToken : response.RefreshToken,
             ExpiresAt = expiresAt,
             TokenType = string.IsNullOrWhiteSpace(response.TokenType) ? previous?.TokenType ?? "Bearer" : response.TokenType,
-            Scope = string.IsNullOrWhiteSpace(response.Scope) ? previous?.Scope : response.Scope
+            Scope = string.IsNullOrWhiteSpace(response.Scope) ? previous?.Scope : response.Scope,
+            IssuedFor = issuedFor
         };
 
         OAuth2Grant written;
         try
         {
-            var version = await update.CompleteAsync(SerializeGrant(grant), cancellationToken);
+            var version = await update.CompleteAsync(JsonSerializer.Serialize(grant, JsonOptions), cancellationToken);
             written = grant with { Version = version };
         }
         catch (Exception exception) when (!browserReturn && exception is SecretNameInUseException or SecretVersionConflictException)
@@ -292,21 +291,12 @@ internal sealed class OAuth2TokenService(
         CancellationToken cancellationToken)
     {
         // A second worker may have committed the grant before publishing the new connection state.
-        var current = ReadGrant(await credentials.OpenGrantAsync(connection, cancellationToken));
+        var current = ReadGrant(connection, await credentials.OpenGrantAsync(connection, cancellationToken));
         return current is not null && current.Version > (previousVersion ?? 0) && IsUsable(current) ? current : null;
     }
 
     private static ConnectionConflictException Changed(IResolvedConnection connection) =>
         new(connection.Name, "The connection changed while resolving its grant.");
-
-    private static string SerializeGrant(OAuth2Grant grant) => JsonSerializer.Serialize(new Dictionary<string, string?>
-    {
-        ["access_token"] = grant.AccessToken,
-        ["refresh_token"] = grant.RefreshToken,
-        ["expires_at"] = grant.ExpiresAt?.ToString("O"),
-        ["token_type"] = grant.TokenType,
-        ["scope"] = grant.Scope
-    });
 
     private static bool TryReadExpiresIn(JsonElement expires, out int seconds)
     {
@@ -377,7 +367,7 @@ internal sealed class OAuth2TokenService(
                     throw Changed(connection);
 
                 // Recheck the stored grant before publishing over a concurrent status update.
-                var current = ReadGrant(await credentials.OpenGrantAsync(connection, cancellationToken));
+                var current = ReadGrant(connection, await credentials.OpenGrantAsync(connection, cancellationToken));
                 if (current != written)
                     return current is not null && current.Version > written.Version && IsUsable(current)
                         ? current

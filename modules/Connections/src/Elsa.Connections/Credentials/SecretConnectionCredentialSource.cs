@@ -20,6 +20,15 @@ internal sealed class SecretConnectionCredentialSource(ISecretValueResolver secr
                 $"Connection '{request.ConnectionName}' field '{request.FieldName}' has no secret reference.");
         }
 
+        // A save refuses this too, but the reference can be older than that check.
+        if (ConnectionSecrets.IsGrant(request.SecretName))
+        {
+            throw new ConnectionUnavailableException(
+                request.ConnectionName,
+                ConnectionFaultCodes.Unavailable,
+                $"Connection '{request.ConnectionName}' field '{request.FieldName}' refers to the tokens of a connection, which cannot be used as a credential.");
+        }
+
         var resolved = request.ExpectedSecretOwnerId is { } expectedOwnerId
             ? await secretValueResolver.ResolveOwnedAsync(request.TenantId, request.SecretName, expectedOwnerId, cancellationToken)
             : await secretValueResolver.ResolveAsync(request.TenantId, new SecretReference(request.SecretName), cancellationToken);

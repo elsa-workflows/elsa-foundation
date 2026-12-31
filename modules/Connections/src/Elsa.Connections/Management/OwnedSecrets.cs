@@ -1,6 +1,8 @@
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Credentials;
+using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Management;
+using Elsa.Connections.Core.OAuth;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Secrets.Core.Management;
 using Microsoft.Extensions.Logging;
@@ -119,6 +121,21 @@ internal sealed class OwnedSecrets(
         if (await repository.IsSecretReferencedAsync(definition.TenantId, field.SecretName, excludedConnectionName, cancellationToken))
             return;
 
+        await DeleteOwnedAsync(target, cancellationToken);
+    }
+
+    /// <summary>Deletes the tokens the connection was granted. No other connection can use them, so nothing refers to them.</summary>
+    public async ValueTask DeleteGrantAsync(ConnectionDefinition definition, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(definition.IncarnationId) ||
+            !string.Equals(definition.AuthScheme, HttpAuthSchemes.OAuth2, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        await DeleteOwnedAsync(ConnectionSecrets.Field(definition, OAuthGrantFields.Grant), cancellationToken);
+    }
+
+    private async ValueTask DeleteOwnedAsync(ManagedSecretField target, CancellationToken cancellationToken)
+    {
         // A successor with the same name belongs to someone else. Leave it untouched.
         try
         {
@@ -126,7 +143,6 @@ internal sealed class OwnedSecrets(
         }
         catch (SecretNameInUseException)
         {
-            return;
         }
     }
 
