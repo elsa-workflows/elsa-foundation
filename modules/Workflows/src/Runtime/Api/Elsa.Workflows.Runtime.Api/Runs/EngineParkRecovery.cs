@@ -159,13 +159,8 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
             ReadActivityRetries(actor, checkpoint.State).SingleOrDefault(item => item.Token == mark) is not { } selected)
             return Results.Conflict(new { status = "StaleActivityRetrySelection" });
 
-        var binding = foundation.Tenant;
-        var ingress = await operators.Open((scope, target, kind) =>
-            scope.Tenant == binding.Tenant && target == actor && kind == NativeRetry.Kind, token);
         var request = new NativeRetry(operation, selected.ActivityExecutionId, selected.IncidentId, reason);
-        // Every repeat of this retry has the same message id, so only the first is admitted.
-        var admission = await ingress.SendAsync(binding, new Target.Ref(actor), JsonHashInput.Hash(new[] { mark, operation }), NativeRetry.Kind,
-            JsonSerializer.Serialize(request), cancellationToken: token);
+        var admission = await SendRetryAsync(await OpenRetriesAsync(actor, token), run, request, token);
         if (admission.Reason is RefusalReason.RateLimited or RefusalReason.NodeBusy or RefusalReason.InboxFull)
         {
             if (admission.RetryAfter is { } retry)
@@ -176,9 +171,6 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
         }
         if (admission.Outcome == AdmissionOutcome.Refused)
             return Results.Conflict(new { status = "ActivityRetryAdmissionRefused" });
-        // The run may retry from here on, also when the caller doesn't wait for the answer.
-        if (admission.Outcome == AdmissionOutcome.Accepted)
-            await audit.ActivityRetryAcceptedAsync(run.State, request.Source, operation);
 
         // A delivery admission alone does not establish that the actor accepted the selected incident.
         while (true)
@@ -195,9 +187,25 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
         }
     }
 
-    private sealed record NativeCheckpoint(NativeState State, ActorStatus Status, bool Parked);
+    internal Task<IIngress> OpenRetriesAsync(ActorRef actor, CancellationToken token) =>
+        operators.Open((scope, target, kind) => scope.Tenant == foundation.Tenant.Tenant && target == actor && kind == NativeRetry.Kind, token);
 
-    private async Task<NativeCheckpoint?> ReadNativeCheckpointAsync(ActorHeader header, CancellationToken token) =>
+    /// <summary>Asks the run to retry one held activity. The run may do so from here on, also when the caller doesn't wait for it.</summary>
+    internal async Task<Admission> SendRetryAsync(IIngress ingress, EngineRunReader.Run run, NativeRetry request, CancellationToken token)
+    {
+        var actor = run.View.Header.Ref;
+        // Every repeat of this retry has the same message id, so only the first is admitted.
+        var id = JsonHashInput.Hash(new[] { ActivityRetryToken(actor, request.Source, request.Incident), request.Id });
+        var admission = await ingress.SendAsync(foundation.Tenant, new Target.Ref(actor), id, NativeRetry.Kind,
+            JsonSerializer.Serialize(request), cancellationToken: token);
+        if (admission.Outcome == AdmissionOutcome.Accepted)
+            await audit.ActivityRetryAcceptedAsync(run.State, request.Source, request.Id);
+        return admission;
+    }
+
+    internal sealed record NativeCheckpoint(NativeState State, ActorStatus Status, bool Parked);
+
+    internal async Task<NativeCheckpoint?> ReadNativeCheckpointAsync(ActorHeader header, CancellationToken token) =>
         Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.DescribeRun(header)?.Model == NativeExecutionModel.ModelKey &&
         await foundation.ReadCommittedStateAsync(header.Ref, token) is { State: { } state } checkpoint &&
         JsonSerializer.Deserialize<NativeState>(state) is { } native
@@ -233,15 +241,19 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
     }
 
     private static ActivityRetry[] ReadActivityRetries(ActorRef actor, NativeState state) =>
-        [.. state.Frames.Values.Where(frame => frame.SelectiveRetry && frame.Intervention is not null)
-            .OrderBy(frame => frame.Id.Length).ThenBy(frame => frame.Id, StringComparer.Ordinal)
-            .Select(frame => new ActivityRetry(frame.Node, frame.Id, frame.Intervention!.Id,
+        [.. HeldFrames(state).Select(frame => new ActivityRetry(frame.Node, frame.Id, frame.Intervention!.Id,
                 ActivityRetryToken(actor, frame.Id, frame.Intervention.Id)))];
+
+    /// <summary>The failed activities that wait for a retry, oldest first.</summary>
+    internal static IEnumerable<Frame> HeldFrames(NativeState state) =>
+        state.Frames.Values.Where(frame => frame.SelectiveRetry && frame.Intervention is not null)
+            .OrderBy(frame => frame.Id.Length).ThenBy(frame => frame.Id, StringComparer.Ordinal);
 
     private static string ActivityRetryToken(ActorRef actor, string frameId, string incidentId) =>
         JsonHashInput.Hash(new[] { actor.Id, frameId, incidentId });
 
-    private async Task<EngineRunReader.Run?> ReadAuthorizedAsync(string workflowExecutionId, HttpContext context, CancellationToken token)
+    /// <summary>The run, when the caller may manage it. A test run is never found here.</summary>
+    internal async Task<EngineRunReader.Run?> ReadAuthorizedAsync(string workflowExecutionId, HttpContext context, CancellationToken token)
     {
         if (EngineRunOperatorCaller.Read(context.User, principals) is not { } caller || !caller.Matches(foundation.Tenant) ||
             await runs.GetAsync(workflowExecutionId, token) is not { IsolatedReads: null } run) return null;
@@ -255,6 +267,6 @@ internal sealed class EngineParkRecoveryCapabilitySource : IApiCapabilitySource
     public ValueTask<IReadOnlyCollection<ApiCapabilityDeclaration>> GetCapabilitiesAsync(CancellationToken cancellationToken = default) =>
         ValueTask.FromResult<IReadOnlyCollection<ApiCapabilityDeclaration>>([
             new(WorkflowsRuntimeApiFeature.CapabilityId, 1,
-                [new("workflow-instance-recovery", EngineParkRecovery.Route, templated: true)],
+                [new("workflow-instance-recovery", EngineParkRecovery.Route, templated: true), new("workflow-instances-retry", EngineRunsRetry.Route)],
                 $"{WorkflowsRuntimeApiFeature.FeatureName}.Recovery")]);
 }

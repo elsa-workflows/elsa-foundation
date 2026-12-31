@@ -551,6 +551,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 var run = Assert.IsType<string>((await start.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token))?.WorkflowExecutionId);
                 while (!(await ListRunIdsAsync("Running", needsAttention: true)).Contains(run)) await Task.Delay(40, token);
                 await VerifyRetryAsync(run);
+                await VerifyRetryOfSeveralRunsAsync(run);
 
                 using var cancelled = await CancelAsync(run, manage: true);
                 Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
@@ -620,6 +621,46 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                     request.Headers.Add("X-Fixture-Tenant", Scope.Value);
                     foreach (var grant in new[] { "Manage", "Read", "Inspect" }) request.Headers.Add("X-Fixture-" + grant, "yes");
                     if (values) request.Headers.Add("X-Fixture-Inspect-Values", "yes");
+                    return await http.SendAsync(request, token);
+                }
+            }
+
+            async Task VerifyRetryOfSeveralRunsAsync(string run)
+            {
+                var before = await WaitingItemAsync();
+                Assert.Equal([new(run, "Requested", 1), new("missing-run", "NotFound", 0)], await RetryRunsAsync("all-1"));
+                string? after;
+                do after = await WaitingItemAsync();
+                while (after is null || after == before);
+
+                // The item failed again. Repeating the request doesn't retry it once more; a new request does.
+                Assert.Equal(new(run, "Requested", 1), (await RetryRunsAsync("all-1"))[0]);
+                Assert.Equal(2, audit.Items.Count(item => item.Target == run && item.Action == "workflow-run.retry-activity"));
+                Assert.Equal(after, await WaitingItemAsync());
+                using var tooMany = await SendAsync(HttpMethod.Post, "retry", new { workflowExecutionIds = Enumerable.Range(0, 101).Select(i => "run-" + i), operationId = "all-2", reason = "Repaired." });
+                Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
+
+                async Task<EngineRunsRetry.RunView[]> RetryRunsAsync(string operationId)
+                {
+                    using var response = await SendAsync(HttpMethod.Post, "retry", new { workflowExecutionIds = new[] { run, "missing-run" }, operationId, reason = "Repaired." });
+                    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                    return (await response.Content.ReadFromJsonAsync<EngineRunsRetry.RunView[]>(token))!;
+                }
+
+                async Task<string?> WaitingItemAsync()
+                {
+                    using var response = await SendAsync(HttpMethod.Get, run + "/recovery");
+                    var recovery = await response.Content.ReadFromJsonAsync<JsonElement>(token);
+                    return recovery.TryGetProperty("activityRetries", out var items) ? items[0].GetProperty("activityExecutionId").GetString() : null;
+                }
+
+                async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null)
+                {
+                    using var request = new HttpRequestMessage(method, "/runtime/workflows/instances/" + path);
+                    if (body is not null) request.Content = JsonContent.Create(body);
+                    request.Headers.Add("X-Fixture-Subject", "accepted");
+                    request.Headers.Add("X-Fixture-Tenant", Scope.Value);
+                    request.Headers.Add("X-Fixture-Manage", "yes");
                     return await http.SendAsync(request, token);
                 }
             }
