@@ -10,7 +10,6 @@ using Elsa.Foundation.Identity.Extensions;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Studio.Dashboard.Core.Query;
 using Elsa.Studio.Dashboard.Core.Resources;
-using Elsa.Studio.Dashboard.Management.Resources;
 using Elsa.Studio.Dashboard.Management;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,7 +38,6 @@ public class DashboardResourcesApiFeature : DashboardManagementFeature, IWebShel
         if (services.Count(descriptor => descriptor.ServiceType == typeof(IDashboardActorContext)) > 1)
             throw new InvalidOperationException("Exactly one Dashboard actor context must be registered.");
         services.TryAddScoped<IDashboardActorContext, HttpDashboardActorContext>();
-        services.AddDashboardResources();
         services.TryAddSingleton<DashboardAudienceCursors>();
         services.TryAddScoped<IDashboardAudienceDirectory, DashboardAudienceDirectory>();
         var composition = new DashboardResourceCompositionGuard(services);

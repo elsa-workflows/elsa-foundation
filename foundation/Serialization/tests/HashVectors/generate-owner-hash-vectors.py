@@ -18,7 +18,7 @@ def generate():
     owners=[
         ('delivery','Elsa.Workflows.Runtime.Core','Elsa.Workflows.Runtime.Core.Models.RuntimeDeliveryFingerprint','Compute','domain'),
         ('trigger','Elsa.Workflows.Runtime.Api.StandaloneTriggers','Elsa.Workflows.Runtime.Api.StandaloneTriggers.TriggerManagement','Fingerprint','json'),
-        ('dashboard-resource','Elsa.Studio.Dashboard.Management','Elsa.Studio.Dashboard.Management.Resources.DashboardResourceService','Fingerprint','json')]
+        ('dashboard-resource','Elsa.Studio.Dashboard.Core','Elsa.Studio.Dashboard.Core.Resources.DashboardResourceService','Fingerprint','json')]
     result=[]
     for owner,assembly,type_name,method,kind in owners:
         for name,raw in variants:

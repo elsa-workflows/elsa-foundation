@@ -127,6 +127,7 @@ Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget.Revision.init -> v
 Elsa.Studio.Dashboard.Core.Authoring.IDashboardAuthoringService
 Elsa.Studio.Dashboard.Core.Authoring.IDashboardAuthoringService.AuthorAsync(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringEvent!>!
 Elsa.Studio.Dashboard.Core.Authoring.IDashboardAuthoringService.PrepareAsync(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft! draft, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext!>
+Elsa.Studio.Dashboard.Core.DashboardRegistration
 Elsa.Studio.Dashboard.Core.Query.DashboardComparison
 Elsa.Studio.Dashboard.Core.Query.DashboardComparison.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardComparison!
 Elsa.Studio.Dashboard.Core.Query.DashboardComparison.DashboardComparison(string! Mode, System.DateTimeOffset? From = null, System.DateTimeOffset? To = null) -> void
@@ -451,6 +452,7 @@ Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.Message.get -> string!
 Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.Message.init -> void
 Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.Path.get -> string!
 Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.Path.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryRegistration
 Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest
 Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest!
 Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest.DashboardQueryRequest() -> void
@@ -1162,6 +1164,11 @@ static Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringRequest.operator !
 static Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringRequest.operator ==(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringRequest? left, Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringRequest? right) -> bool
 static Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget.operator !=(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget? left, Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget? right) -> bool
 static Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget.operator ==(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget? left, Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget? right) -> bool
+static Elsa.Studio.Dashboard.Core.DashboardRegistration.AddDashboardManagement(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Studio.Dashboard.Core.DashboardRegistration.AddDashboardResources(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Studio.Dashboard.Core.DashboardRegistration.UseDashboardDefinitionValidator<TValidator>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Studio.Dashboard.Core.DashboardRegistration.UseDashboardResourceService<TService>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Studio.Dashboard.Core.DashboardRegistration.ValidateDashboardManagement(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 static Elsa.Studio.Dashboard.Core.Query.DashboardComparison.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardComparison? left, Elsa.Studio.Dashboard.Core.Query.DashboardComparison? right) -> bool
 static Elsa.Studio.Dashboard.Core.Query.DashboardComparison.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardComparison? left, Elsa.Studio.Dashboard.Core.Query.DashboardComparison? right) -> bool
 static Elsa.Studio.Dashboard.Core.Query.DashboardCoverage.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardCoverage? left, Elsa.Studio.Dashboard.Core.Query.DashboardCoverage? right) -> bool
@@ -1196,6 +1203,8 @@ static Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.operator !=(Els
 static Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition? left, Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition? right) -> bool
 static Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem? left, Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem? right) -> bool
 static Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem? left, Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardQueryRegistration.AddDashboardQueries(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Studio.Dashboard.Core.Query.DashboardQueryRegistration.UseDashboardQueryService<TService>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest? left, Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest? right) -> bool
 static Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest? left, Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest? right) -> bool
 static Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult? left, Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult? right) -> bool

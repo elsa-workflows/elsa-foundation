@@ -1,6 +1,4 @@
-using Elsa.Studio.Dashboard.Core.Query;
-
-namespace Elsa.Studio.Dashboard.Management.Query;
+namespace Elsa.Studio.Dashboard.Core.Query;
 
 /// <summary>Shared bounded admission state; released scopes are removed rather than retained as a user catalog.</summary>
 internal sealed class DashboardReadGate

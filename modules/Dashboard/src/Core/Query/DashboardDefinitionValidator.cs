@@ -1,7 +1,6 @@
-using Elsa.Studio.Dashboard.Core.Query;
 using Elsa.Studio.Dashboard.Core.Resources;
 
-namespace Elsa.Studio.Dashboard.Management.Query;
+namespace Elsa.Studio.Dashboard.Core.Query;
 
 internal sealed class DashboardDefinitionValidator(IDashboardQueryService queries) : IDashboardDefinitionValidator
 {

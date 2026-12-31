@@ -2,9 +2,8 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Events.Core.Contracts;
-using Elsa.Studio.Dashboard.Core.Query;
 
-namespace Elsa.Studio.Dashboard.Management.Query;
+namespace Elsa.Studio.Dashboard.Core.Query;
 
 internal sealed class DashboardQueryService(
     IInlineEventPublisher events, DashboardReadGate gate, DashboardQueryLimits limits, TimeProvider clock) : IDashboardQueryService

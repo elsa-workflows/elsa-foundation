@@ -3,9 +3,8 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
 using Elsa.Studio.Dashboard.Core.Query;
-using Elsa.Studio.Dashboard.Core.Resources;
 
-namespace Elsa.Studio.Dashboard.Management.Resources;
+namespace Elsa.Studio.Dashboard.Core.Resources;
 
 internal sealed class DashboardResourceService(IDashboardResourceStore store, IDashboardDefinitionValidator definitions,
     TimeProvider clock, IDashboardAudienceDirectory? directory = null) : IDashboardResourceService
