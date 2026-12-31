@@ -458,6 +458,54 @@ Elsa.AI.Core.Policy.IAssistantPolicyEvaluator.EvaluateContextAsync(Elsa.AI.Core.
 Elsa.AI.Core.Policy.IAssistantSessionPolicyService
 Elsa.AI.Core.Policy.IAssistantSessionPolicyService.ChangeAutonomyAsync(Elsa.AI.Core.Policy.AssistantSessionAutonomyChangeRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.AI.Core.Policy.AssistantSessionPolicyResult!>!
 Elsa.AI.Core.Policy.IAssistantSessionPolicyService.GetAsync(string! sessionId, string! actorId, string! tenantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.AI.Core.Policy.AssistantSessionPolicyResult!>!
+Elsa.AI.Core.Prompts.AssistantAcceptedPrompt
+Elsa.AI.Core.Prompts.AssistantAcceptedPrompt.<Clone>$() -> Elsa.AI.Core.Prompts.AssistantAcceptedPrompt!
+Elsa.AI.Core.Prompts.AssistantAcceptedPrompt.AssistantAcceptedPrompt(Elsa.AI.Core.Sessions.AssistantMessage! Message, System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Policy.AssistantViolation!>! Warnings) -> void
+Elsa.AI.Core.Prompts.AssistantAcceptedPrompt.Deconstruct(out Elsa.AI.Core.Sessions.AssistantMessage! Message, out System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Policy.AssistantViolation!>! Warnings) -> void
+Elsa.AI.Core.Prompts.AssistantAcceptedPrompt.Equals(Elsa.AI.Core.Prompts.AssistantAcceptedPrompt? other) -> bool
+Elsa.AI.Core.Prompts.AssistantAcceptedPrompt.Message.get -> Elsa.AI.Core.Sessions.AssistantMessage!
+Elsa.AI.Core.Prompts.AssistantAcceptedPrompt.Message.init -> void
+Elsa.AI.Core.Prompts.AssistantAcceptedPrompt.Warnings.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Policy.AssistantViolation!>!
+Elsa.AI.Core.Prompts.AssistantAcceptedPrompt.Warnings.init -> void
+Elsa.AI.Core.Prompts.AssistantPrompt
+Elsa.AI.Core.Prompts.AssistantPrompt.<Clone>$() -> Elsa.AI.Core.Prompts.AssistantPrompt!
+Elsa.AI.Core.Prompts.AssistantPrompt.AssistantPrompt(string! Content) -> void
+Elsa.AI.Core.Prompts.AssistantPrompt.CapabilityIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.AI.Core.Prompts.AssistantPrompt.CapabilityIds.init -> void
+Elsa.AI.Core.Prompts.AssistantPrompt.Content.get -> string!
+Elsa.AI.Core.Prompts.AssistantPrompt.Content.init -> void
+Elsa.AI.Core.Prompts.AssistantPrompt.Context.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Context.AssistantContextAttachment!>!
+Elsa.AI.Core.Prompts.AssistantPrompt.Context.init -> void
+Elsa.AI.Core.Prompts.AssistantPrompt.Deconstruct(out string! Content) -> void
+Elsa.AI.Core.Prompts.AssistantPrompt.Equals(Elsa.AI.Core.Prompts.AssistantPrompt? other) -> bool
+Elsa.AI.Core.Prompts.AssistantPrompt.Fingerprint.get -> string?
+Elsa.AI.Core.Prompts.AssistantPrompt.Fingerprint.init -> void
+Elsa.AI.Core.Prompts.AssistantPrompt.PromptMode.get -> string?
+Elsa.AI.Core.Prompts.AssistantPrompt.PromptMode.init -> void
+Elsa.AI.Core.Prompts.AssistantPrompt.RequestId.get -> string?
+Elsa.AI.Core.Prompts.AssistantPrompt.RequestId.init -> void
+Elsa.AI.Core.Prompts.AssistantPrompt.RetainedContextIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.AI.Core.Prompts.AssistantPrompt.RetainedContextIds.init -> void
+Elsa.AI.Core.Prompts.AssistantPrompt.Source.get -> Elsa.AI.Core.Context.AssistantPromptSource?
+Elsa.AI.Core.Prompts.AssistantPrompt.Source.init -> void
+Elsa.AI.Core.Prompts.AssistantPrompt.Surface.get -> Elsa.AI.Core.Prompts.AssistantPromptSurface?
+Elsa.AI.Core.Prompts.AssistantPrompt.Surface.init -> void
+Elsa.AI.Core.Prompts.AssistantPromptDelivery
+Elsa.AI.Core.Prompts.AssistantPromptDelivery.AssistantPromptDelivery(Elsa.AI.Core.Sessions.IAssistantSessionService! sessions, Elsa.AI.Core.Policy.IAssistantPolicyEvaluator! policies, Elsa.AI.Core.Capabilities.IAssistantCapabilityCatalog! capabilities, Elsa.AI.Core.Context.IAssistantContextCollector! contexts, Elsa.AI.Core.Turns.IAssistantTurnRegistry! turns, Elsa.AI.Core.Turns.IAssistantTurnStateStore! turnStates, Elsa.AI.Core.Audit.IAssistantAuditSink! audit) -> void
+Elsa.AI.Core.Prompts.AssistantPromptDelivery.DeliverAsync(Elsa.AI.Core.Sessions.AssistantSession! session, Elsa.AI.Core.Prompts.AssistantPrompt! prompt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.AI.Core.AssistantResult<Elsa.AI.Core.Prompts.AssistantAcceptedPrompt!>!>!
+Elsa.AI.Core.Prompts.AssistantPromptSurface
+Elsa.AI.Core.Prompts.AssistantPromptSurface.<Clone>$() -> Elsa.AI.Core.Prompts.AssistantPromptSurface!
+Elsa.AI.Core.Prompts.AssistantPromptSurface.AssistantPromptSurface(string! Route, string? ResourceType = null, string? ResourceId = null, System.Text.Json.JsonElement? Selection = null) -> void
+Elsa.AI.Core.Prompts.AssistantPromptSurface.Deconstruct(out string! Route, out string? ResourceType, out string? ResourceId, out System.Text.Json.JsonElement? Selection) -> void
+Elsa.AI.Core.Prompts.AssistantPromptSurface.Equals(Elsa.AI.Core.Prompts.AssistantPromptSurface? other) -> bool
+Elsa.AI.Core.Prompts.AssistantPromptSurface.ResourceId.get -> string?
+Elsa.AI.Core.Prompts.AssistantPromptSurface.ResourceId.init -> void
+Elsa.AI.Core.Prompts.AssistantPromptSurface.ResourceType.get -> string?
+Elsa.AI.Core.Prompts.AssistantPromptSurface.ResourceType.init -> void
+Elsa.AI.Core.Prompts.AssistantPromptSurface.Route.get -> string!
+Elsa.AI.Core.Prompts.AssistantPromptSurface.Route.init -> void
+Elsa.AI.Core.Prompts.AssistantPromptSurface.Selection.get -> System.Text.Json.JsonElement?
+Elsa.AI.Core.Prompts.AssistantPromptSurface.Selection.init -> void
 Elsa.AI.Core.Proposals.AssistantActionChange
 Elsa.AI.Core.Proposals.AssistantActionChange.<Clone>$() -> Elsa.AI.Core.Proposals.AssistantActionChange!
 Elsa.AI.Core.Proposals.AssistantActionChange.AssistantActionChange(string! Path, string! ChangeType, string! Summary) -> void
@@ -1688,6 +1736,15 @@ override Elsa.AI.Core.Policy.AssistantSessionPolicyState.ToString() -> string!
 override Elsa.AI.Core.Policy.AssistantViolation.Equals(object? obj) -> bool
 override Elsa.AI.Core.Policy.AssistantViolation.GetHashCode() -> int
 override Elsa.AI.Core.Policy.AssistantViolation.ToString() -> string!
+override Elsa.AI.Core.Prompts.AssistantAcceptedPrompt.Equals(object? obj) -> bool
+override Elsa.AI.Core.Prompts.AssistantAcceptedPrompt.GetHashCode() -> int
+override Elsa.AI.Core.Prompts.AssistantAcceptedPrompt.ToString() -> string!
+override Elsa.AI.Core.Prompts.AssistantPrompt.Equals(object? obj) -> bool
+override Elsa.AI.Core.Prompts.AssistantPrompt.GetHashCode() -> int
+override Elsa.AI.Core.Prompts.AssistantPrompt.ToString() -> string!
+override Elsa.AI.Core.Prompts.AssistantPromptSurface.Equals(object? obj) -> bool
+override Elsa.AI.Core.Prompts.AssistantPromptSurface.GetHashCode() -> int
+override Elsa.AI.Core.Prompts.AssistantPromptSurface.ToString() -> string!
 override Elsa.AI.Core.Proposals.AssistantActionChange.Equals(object? obj) -> bool
 override Elsa.AI.Core.Proposals.AssistantActionChange.GetHashCode() -> int
 override Elsa.AI.Core.Proposals.AssistantActionChange.ToString() -> string!
@@ -1886,6 +1943,12 @@ static Elsa.AI.Core.Policy.AssistantSessionPolicyState.operator !=(Elsa.AI.Core.
 static Elsa.AI.Core.Policy.AssistantSessionPolicyState.operator ==(Elsa.AI.Core.Policy.AssistantSessionPolicyState? left, Elsa.AI.Core.Policy.AssistantSessionPolicyState? right) -> bool
 static Elsa.AI.Core.Policy.AssistantViolation.operator !=(Elsa.AI.Core.Policy.AssistantViolation? left, Elsa.AI.Core.Policy.AssistantViolation? right) -> bool
 static Elsa.AI.Core.Policy.AssistantViolation.operator ==(Elsa.AI.Core.Policy.AssistantViolation? left, Elsa.AI.Core.Policy.AssistantViolation? right) -> bool
+static Elsa.AI.Core.Prompts.AssistantAcceptedPrompt.operator !=(Elsa.AI.Core.Prompts.AssistantAcceptedPrompt? left, Elsa.AI.Core.Prompts.AssistantAcceptedPrompt? right) -> bool
+static Elsa.AI.Core.Prompts.AssistantAcceptedPrompt.operator ==(Elsa.AI.Core.Prompts.AssistantAcceptedPrompt? left, Elsa.AI.Core.Prompts.AssistantAcceptedPrompt? right) -> bool
+static Elsa.AI.Core.Prompts.AssistantPrompt.operator !=(Elsa.AI.Core.Prompts.AssistantPrompt? left, Elsa.AI.Core.Prompts.AssistantPrompt? right) -> bool
+static Elsa.AI.Core.Prompts.AssistantPrompt.operator ==(Elsa.AI.Core.Prompts.AssistantPrompt? left, Elsa.AI.Core.Prompts.AssistantPrompt? right) -> bool
+static Elsa.AI.Core.Prompts.AssistantPromptSurface.operator !=(Elsa.AI.Core.Prompts.AssistantPromptSurface? left, Elsa.AI.Core.Prompts.AssistantPromptSurface? right) -> bool
+static Elsa.AI.Core.Prompts.AssistantPromptSurface.operator ==(Elsa.AI.Core.Prompts.AssistantPromptSurface? left, Elsa.AI.Core.Prompts.AssistantPromptSurface? right) -> bool
 static Elsa.AI.Core.Proposals.AssistantActionChange.operator !=(Elsa.AI.Core.Proposals.AssistantActionChange? left, Elsa.AI.Core.Proposals.AssistantActionChange? right) -> bool
 static Elsa.AI.Core.Proposals.AssistantActionChange.operator ==(Elsa.AI.Core.Proposals.AssistantActionChange? left, Elsa.AI.Core.Proposals.AssistantActionChange? right) -> bool
 static Elsa.AI.Core.Proposals.AssistantActionProposal.operator !=(Elsa.AI.Core.Proposals.AssistantActionProposal? left, Elsa.AI.Core.Proposals.AssistantActionProposal? right) -> bool

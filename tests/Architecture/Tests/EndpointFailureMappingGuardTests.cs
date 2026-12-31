@@ -53,6 +53,7 @@ public sealed class EndpointFailureMappingGuardTests
         typeof(ActivitiesBpmnInterchangeFeature),
         typeof(ActivitiesDesignApiFeature),
         typeof(Elsa.Agent.Api.AgentApiFeature),
+        typeof(Elsa.AI.Api.AssistantApiFeature),
         typeof(Elsa.Attention.Api.AttentionApiFeature),
         typeof(Elsa.Connections.ConnectionsApiFeature),
         typeof(ModularityApiFeature),

@@ -1,3 +1,4 @@
+using Elsa.AI.Api;
 using Elsa.AI.Core;
 using System.Text.Json;
 using Elsa.Api.AspNetCore;
@@ -37,7 +38,7 @@ public sealed class AssistantRecoverySupportTests
     {
         using var harness = new AssistantRestartHarness(configure: services =>
         {
-            services.AddRouting().AddElsaEndpoints();
+            services.AddRouting().AddAssistantEndpoints();
             services.Replace(ServiceDescriptor.Singleton<IAssistantTurnStateStore>(_ => throw new InvalidOperationException("The paused-turn store is misconfigured.")));
         });
 
@@ -89,7 +90,7 @@ public sealed class AssistantRecoverySupportTests
             : null;
         return new AssistantRestartHarness(store, services =>
         {
-            services.AddRouting().AddElsaEndpoints();
+            services.AddRouting().AddAssistantEndpoints();
             if (composition.EndsWith("replaced-pauses", StringComparison.Ordinal))
                 services.Replace(ServiceDescriptor.Singleton<IAssistantTurnStateStore>(_ => new InMemoryAssistantTurnStateStore()));
         });

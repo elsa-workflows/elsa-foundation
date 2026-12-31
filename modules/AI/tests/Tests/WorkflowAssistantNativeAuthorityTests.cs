@@ -399,7 +399,7 @@ public sealed class WorkflowAssistantNativeAuthorityTests
                 ..permissions.Select(permission => new Claim(IdentityClaimTypes.Permission, permission))], "WorkflowNativeAuthority"));
             var services = new ServiceCollection();
             services.AddLogging();
-            services.AddRouting().AddElsaEndpoints();
+            services.AddRouting().AddAssistantEndpoints();
             new EventsFeature().ConfigureServices(services);
             services.AddAssistant();
             services.AddFoundationIdentityAbstractions(options => options.NormalizedAuthenticationTypes = new HashSet<string>(["WorkflowNativeAuthority"], StringComparer.Ordinal));

@@ -93,7 +93,7 @@ public sealed class AssistantRecoveryExecutionTests
     [Fact]
     public async Task The_execute_route_maps_a_stale_policy_basis_to_409_with_the_recorded_refusal()
     {
-        using var fixture = await ProposalFixture.CreateAsync(new ProposalMutationTool(), configure: services => services.AddRouting().AddElsaEndpoints());
+        using var fixture = await ProposalFixture.CreateAsync(new ProposalMutationTool(), configure: services => services.AddRouting().AddAssistantEndpoints());
         var proposal = await fixture.ProposeAsync();
         await fixture.ApproveAsync(proposal);
         var owner = (InMemoryAssistantSessionService)fixture.Services.GetRequiredService<IAssistantSessionService>();

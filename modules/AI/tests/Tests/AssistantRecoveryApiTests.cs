@@ -1,3 +1,4 @@
+using Elsa.AI.Api;
 using System.Text.Json;
 using Elsa.Api.AspNetCore;
 using Elsa.AI.Core.Audit;
@@ -69,12 +70,11 @@ public sealed class AssistantRecoveryApiTests
         AssistantRecoveryApi.AssertFailure(unresolved, unresolvedBody, 403, "assistant.actor.unresolved");
 
         var (cursor, cursorBody) = await AssistantRecoveryApi.SendAsync(harness.Host, "ListSessions", AssistantRecoveryApi.Principal("actor-1", "tenant-1"), query: "?before=not-a-cursor");
-        Assert.Equal(400, cursor);
-        Assert.Contains("before", cursorBody, StringComparison.Ordinal);
+        AssistantRecoveryApi.AssertFailure(cursor, cursorBody, 400, "assistant.session.cursor_invalid");
 
         using var unsupported = new AssistantRestartHarness(configure: services =>
         {
-            services.AddRouting().AddElsaEndpoints();
+            services.AddRouting().AddAssistantEndpoints();
             services.Replace(ServiceDescriptor.Singleton<IAssistantSessionService>(sp =>
                 new AssistantSessionPolicyTests.ForwardingSessions(ActivatorUtilities.CreateInstance<InMemoryAssistantSessionService>(sp))));
         });
@@ -198,7 +198,7 @@ public sealed class AssistantRecoveryApiTests
     public async Task A_withdraw_that_wins_the_race_with_a_start_leaves_the_provider_uncalled()
     {
         using var harness = new AssistantRestartHarness(clock => new HoldingRecordStore(new InMemoryAssistantSessionRecordStore(clock)),
-            services => services.AddRouting().AddElsaEndpoints());
+            services => services.AddRouting().AddAssistantEndpoints());
         var store = (HoldingRecordStore)harness.Store;
         var host = harness.Host;
         var session = await host.CreateAsync();
@@ -222,7 +222,7 @@ public sealed class AssistantRecoveryApiTests
     public async Task A_start_that_wins_the_race_with_a_withdraw_runs_once_and_the_withdraw_is_refused()
     {
         using var harness = new AssistantRestartHarness(clock => new HoldingRecordStore(new InMemoryAssistantSessionRecordStore(clock)),
-            services => services.AddRouting().AddElsaEndpoints());
+            services => services.AddRouting().AddAssistantEndpoints());
         var store = (HoldingRecordStore)harness.Store;
         var host = harness.Host;
         var session = await host.CreateAsync();
@@ -349,7 +349,7 @@ public sealed class AssistantRecoveryApiTests
 
     private static AssistantRestartHarness Harness(Action<IServiceCollection>? configure = null) => new(configure: services =>
     {
-        services.AddRouting().AddElsaEndpoints();
+        services.AddRouting().AddAssistantEndpoints();
         configure?.Invoke(services);
     });
 

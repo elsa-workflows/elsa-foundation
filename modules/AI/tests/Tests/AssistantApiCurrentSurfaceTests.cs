@@ -20,7 +20,7 @@ public sealed class AssistantApiCurrentSurfaceTests
         var source = new SurfaceSource();
         using var root = AssistantTestServices.Create(services =>
         {
-            services.AddRouting().AddElsaEndpoints();
+            services.AddRouting().AddAssistantEndpoints();
             services.AddScoped<IAssistantContextProvider>(_ => source);
         });
         using var scope = root.CreateScope();
@@ -75,7 +75,7 @@ public sealed class AssistantApiCurrentSurfaceTests
         var source = new SurfaceSource();
         using var root = AssistantTestServices.Create(services =>
         {
-            services.AddRouting().AddElsaEndpoints();
+            services.AddRouting().AddAssistantEndpoints();
             services.AddScoped<IAssistantContextProvider>(_ => source);
         });
         using var scope = root.CreateScope();

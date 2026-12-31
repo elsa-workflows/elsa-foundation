@@ -255,7 +255,7 @@ public sealed partial class AssistantCumulativeDisclosureTests
     [Fact]
     public async Task A_textless_disclosure_journal_is_retained_without_creating_an_empty_chat_message()
     {
-        using var fixture = new Fixture(true, Script.Answer, services => services.AddRouting().AddElsaEndpoints());
+        using var fixture = new Fixture(true, Script.Answer, services => services.AddRouting().AddAssistantEndpoints());
         fixture.Probe.TextlessTerminal = "completed";
         await fixture.Post("Read the authorized detail without answering");
         Assert.DoesNotContain(await fixture.Stream(), item => item.Kind == AssistantStreamEventKind.Error);
@@ -443,7 +443,7 @@ public sealed partial class AssistantCumulativeDisclosureTests
         var logger = new RecordingLogger();
         using var fixture = new Fixture(true, boundary == "pause" ? Script.PauseThenAnswer : Script.Answer, services =>
         {
-            services.AddRouting().AddElsaEndpoints();
+            services.AddRouting().AddAssistantEndpoints();
             services.AddLogging(builder => builder.AddProvider(new CaptureLoggerProvider(logger)));
             services.AddSingleton<SessionBoundary>(sp => new(new InMemoryAssistantSessionService(sp.GetRequiredService<IAssistantAuditSink>())));
             services.Replace(ServiceDescriptor.Singleton<IAssistantSessionService>(sp => sp.GetRequiredService<SessionBoundary>()));
@@ -627,7 +627,7 @@ public sealed partial class AssistantCumulativeDisclosureTests
         var logger = new RecordingLogger();
         using var fixture = new Fixture(true, Script.Answer, services =>
         {
-            services.AddRouting().AddElsaEndpoints();
+            services.AddRouting().AddAssistantEndpoints();
             services.AddLogging(builder => builder.AddProvider(new CaptureLoggerProvider(logger)));
             services.AddSingleton<SessionBoundary>(sp => new(new InMemoryAssistantSessionService(sp.GetRequiredService<IAssistantAuditSink>())));
             services.Replace(ServiceDescriptor.Singleton<IAssistantSessionService>(sp => sp.GetRequiredService<SessionBoundary>()));
