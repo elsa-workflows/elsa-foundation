@@ -5,7 +5,7 @@ using MinimalEndpoints;
 
 namespace Elsa.Connections.OAuth;
 
-[Get(ConnectionsApi.OAuthCallbackPath)]
+[Get(ConnectionsOptions.OAuthCallbackPath)]
 [AllowPublic("oauth-callback", "The authorization server redirects a browser here; the handler that claims the callback checks its state.")]
 internal sealed class OAuthCallbackEndpoint(IEnumerable<IOAuthCallbackHandler> handlers) : ApiEndpointWithResult<OAuthCallbackQuery, OAuthCallbackBody>
 {
