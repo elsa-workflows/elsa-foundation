@@ -195,7 +195,7 @@ public sealed class AssistantAuditApiTests
         {
             Root = AssistantTestServices.Create(services =>
             {
-                services.AddRouting().AddElsaEndpoints();
+                services.AddRouting().AddAssistantEndpoints();
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));
                 configure?.Invoke(services);
             });

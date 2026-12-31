@@ -22,7 +22,7 @@ public sealed class AssistantSseContextTests
         var streamEvent = new AssistantStreamEvent("context-event", AssistantStreamEventKind.ContextAdmitted,
             null, null, null, DateTimeOffset.UtcNow) { Payload = payload };
 
-        var context = (AssistantSseJsonContext)typeof(AssistantSseJsonContext).GetProperty("WireContext", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+        var context = AssistantSseJsonContext.WireContext;
         var json = JsonSerializer.Serialize(streamEvent, context.AssistantStreamEvent);
 
         using var document = JsonDocument.Parse(json);

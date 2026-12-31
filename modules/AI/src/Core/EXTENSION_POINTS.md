@@ -15,6 +15,8 @@ services.AddScoped<IAssistantProvider, MyModelProvider>();
 services.Replace(ServiceDescriptor.Scoped<IAssistantToolAuthorizer, MyToolAuthorizer>());
 ```
 
+To run a prompt, create a session with `IAssistantSessionService`, hand the prompt to [`AssistantPromptDelivery`](Prompts/AssistantPromptDelivery.cs) and read the turn from `IAssistantStreamingService`. The HTTP endpoints do the same after they have checked that the caller owns the session.
+
 Without the last line every tool call is denied. `Elsa.Events` is the only shipped `IInlineEventPublisher`, and it still references the shell abstractions; an application that avoids them supplies its own publisher. The generic host checks the composition at startup and releases session leases when it stops (`AssistantLifecycle`).
 
 `AssistantFeature` in `Elsa.AI` adds this to a shell. It retains the configured feature name `Assistant`. Its virtual registration calls `services.AddAssistant()` idempotently, which ties the same checks and release to each shell generation. API, workflow and provider features inherit this feature and declare Type dependencies. The base declares the string dependency `Events`; consumers must explicitly discover ordinary Events infrastructure. Missing Events fails composition.

@@ -28,7 +28,7 @@ public sealed class AssistantApiMappingTests
     {
         using var root = AssistantTestServices.Create(services =>
         {
-            services.AddRouting().AddElsaEndpoints();
+            services.AddRouting().AddAssistantEndpoints();
             new AssistantWorkflowsFeature().ConfigureServices(services);
         });
         using var scope = root.CreateScope();
@@ -66,7 +66,7 @@ public sealed class AssistantApiMappingTests
     {
         using var root = AssistantTestServices.Create(services =>
         {
-            services.AddRouting().AddElsaEndpoints();
+            services.AddRouting().AddAssistantEndpoints();
             new AssistantWorkflowsFeature().ConfigureServices(services);
         });
         using var scope = root.CreateScope();
@@ -103,7 +103,7 @@ public sealed class AssistantApiMappingTests
     [Fact]
     public void Maps_exactly_seventeen_named_operations()
     {
-        using var services = new ServiceCollection().AddRouting().AddElsaEndpoints().BuildServiceProvider();
+        using var services = new ServiceCollection().AddRouting().AddAssistantEndpoints().BuildServiceProvider();
         var app = new TestEndpointRouteBuilder(services);
 
         AssistantApi.MapAssistantApi(app);
@@ -122,7 +122,7 @@ public sealed class AssistantApiMappingTests
     [Fact]
     public void Every_route_declares_owner_minimal_authoring_and_exactly_one_permission_disposition()
     {
-        using var services = new ServiceCollection().AddRouting().AddElsaEndpoints().BuildServiceProvider();
+        using var services = new ServiceCollection().AddRouting().AddAssistantEndpoints().BuildServiceProvider();
         var app = new TestEndpointRouteBuilder(services);
         AssistantApi.MapAssistantApi(app);
 
@@ -167,5 +167,46 @@ public sealed class AssistantApiMappingTests
             Assert.Equal(dispositions[0].Value, authorization[0].Policy);
             Assert.DoesNotContain(endpoint.Metadata, item => item is IAllowAnonymous);
         }
+    }
+
+    [Fact]
+    public void The_stream_is_documented_as_an_event_stream()
+    {
+        using var services = new ServiceCollection().AddRouting().AddAssistantEndpoints().BuildServiceProvider();
+        var app = new TestEndpointRouteBuilder(services);
+        AssistantApi.MapAssistantApi(app);
+        var endpoint = Assert.Single(app.DataSources.SelectMany(x => x.Endpoints), x => x.Metadata.GetMetadata<EndpointNameMetadata>()?.EndpointName == "ElsaAIApiEndpointsStreamSession");
+
+        var success = Assert.Single(endpoint.Metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>(), x => x.StatusCode == StatusCodes.Status200OK);
+
+        Assert.Equal(["text/event-stream"], success.ContentTypes);
+    }
+
+    [Theory]
+    [InlineData("content")]
+    [InlineData("message")]
+    public async Task A_prompt_in_the_url_is_refused(string member)
+    {
+        using var root = AssistantTestServices.Create(services => services.AddRouting().AddAssistantEndpoints());
+        using var scope = root.CreateScope();
+        var sessions = scope.ServiceProvider.GetRequiredService<IAssistantSessionService>();
+        var session = await sessions.CreateAsync(new("tenant-1", "actor-1", "conversation-1", "test", "explain", null, AssistantPolicy.Default, new Dictionary<string, string>()));
+        var app = new TestEndpointRouteBuilder(scope.ServiceProvider);
+        AssistantApi.MapAssistantApi(app);
+        var endpoint = Assert.Single(app.DataSources.SelectMany(x => x.Endpoints), x => x.Metadata.GetMetadata<EndpointNameMetadata>()?.EndpointName == "ElsaAIApiEndpointsPostMessage");
+        var body = "{}"u8.ToArray();
+        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider, User = new ClaimsPrincipal(new ClaimsIdentity([
+            new Claim(ClaimTypes.NameIdentifier, "actor-1"), new Claim("elsa.identity.tenant_id", "tenant-1")], "test")) };
+        context.Request.RouteValues["sessionId"] = session.Id;
+        context.Request.QueryString = new($"?{member}=hello");
+        context.Request.ContentType = "application/json";
+        context.Request.Body = new MemoryStream(body);
+        context.Request.ContentLength = body.Length;
+        context.Response.Body = new MemoryStream();
+
+        await endpoint.RequestDelegate!(context);
+
+        Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
+        Assert.Empty(await sessions.ListMessagesAsync(session.Id));
     }
 }

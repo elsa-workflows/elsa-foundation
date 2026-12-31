@@ -21,7 +21,7 @@ public sealed class AssistantApiExecutionOutcomeTests
     public async Task Terminal_execute_failure_preserves_error_and_exposes_authoritative_non_success_outcome(
         string scenario, string errorCode, string status, int httpStatus, bool retainedToolResult)
     {
-        using var fixture = await ProposalFixture.CreateAsync(new ProposalMutationTool(), configure: services => services.AddRouting().AddElsaEndpoints());
+        using var fixture = await ProposalFixture.CreateAsync(new ProposalMutationTool(), configure: services => services.AddRouting().AddAssistantEndpoints());
         var proposal = await fixture.ProposeAsync();
         await fixture.ApproveAsync(proposal);
         switch (scenario)
@@ -65,7 +65,7 @@ public sealed class AssistantApiExecutionOutcomeTests
     [InlineData(true)]
     public async Task Retryable_review_or_revision_conflict_has_no_terminal_outcome(bool wrongRevision)
     {
-        using var fixture = await ProposalFixture.CreateAsync(new ProposalMutationTool(), configure: services => services.AddRouting().AddElsaEndpoints());
+        using var fixture = await ProposalFixture.CreateAsync(new ProposalMutationTool(), configure: services => services.AddRouting().AddAssistantEndpoints());
         var proposal = await fixture.ProposeAsync();
         if (wrongRevision) await fixture.ApproveAsync(proposal);
 
@@ -91,7 +91,7 @@ public sealed class AssistantApiExecutionOutcomeTests
     public async Task Terminal_review_decision_failure_exposes_current_outcome_without_execution(
         string decision, string status, string errorCode, bool retainedToolResult)
     {
-        using var fixture = await ProposalFixture.CreateAsync(new ProposalMutationTool(), configure: services => services.AddRouting().AddElsaEndpoints());
+        using var fixture = await ProposalFixture.CreateAsync(new ProposalMutationTool(), configure: services => services.AddRouting().AddAssistantEndpoints());
         var proposal = await fixture.ProposeAsync();
         switch (status)
         {
@@ -141,7 +141,7 @@ public sealed class AssistantApiExecutionOutcomeTests
     [Fact]
     public async Task Approval_revision_conflict_has_no_terminal_outcome_or_effect()
     {
-        using var fixture = await ProposalFixture.CreateAsync(new ProposalMutationTool(), configure: services => services.AddRouting().AddElsaEndpoints());
+        using var fixture = await ProposalFixture.CreateAsync(new ProposalMutationTool(), configure: services => services.AddRouting().AddAssistantEndpoints());
         var proposal = await fixture.ProposeAsync();
 
         var response = await DecisionAsync(fixture, proposal, "Approve", "wrong-revision");
@@ -161,7 +161,7 @@ public sealed class AssistantApiExecutionOutcomeTests
     [InlineData("Deny", false)]
     public async Task Unauthorized_review_decision_does_not_expose_terminal_outcome(string decision, bool differentActor)
     {
-        using var fixture = await ProposalFixture.CreateAsync(new ProposalMutationTool(), configure: services => services.AddRouting().AddElsaEndpoints());
+        using var fixture = await ProposalFixture.CreateAsync(new ProposalMutationTool(), configure: services => services.AddRouting().AddAssistantEndpoints());
         var proposal = await fixture.ProposeAsync();
         fixture.Clock.Advance(TimeSpan.FromMinutes(6));
         Assert.Equal("assistant.proposal.expired", (await fixture.ApproveAsync(proposal)).Error!.Code);

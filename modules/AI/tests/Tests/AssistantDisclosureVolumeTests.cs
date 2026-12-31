@@ -1,3 +1,4 @@
+using Elsa.AI.Api;
 using System.Text.Json;
 using Elsa.Api.AspNetCore;
 using Elsa.AI.Core.Context;
@@ -145,7 +146,7 @@ public sealed class AssistantDisclosureVolumeTests(ITestOutputHelper output)
         var source = new LedgerSource(() => 0);
         using var harness = new AssistantRestartHarness(clock => store = new(new InMemoryAssistantSessionRecordStore(clock)), services =>
         {
-            services.AddRouting().AddElsaEndpoints();
+            services.AddRouting().AddAssistantEndpoints();
             services.AddSingleton<IAssistantContextProvider>(source);
         });
         var session = await harness.Host.CreateAsync();

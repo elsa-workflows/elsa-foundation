@@ -1,3 +1,4 @@
+using Elsa.AI.Api;
 using Elsa.Api.AspNetCore;
 using Elsa.Testing;
 using Elsa.AI.Core.Audit;
@@ -392,7 +393,7 @@ public sealed partial class AssistantCumulativeDisclosureTests
 
     private static void AddBoundaryStores(IServiceCollection services, RecordingLogger logger)
     {
-        services.AddRouting().AddElsaEndpoints();
+        services.AddRouting().AddAssistantEndpoints();
         services.AddLogging(builder => builder.AddProvider(new CaptureLoggerProvider(logger)));
         services.AddSingleton<SessionBoundary>(sp => new(new InMemoryAssistantSessionService(sp.GetRequiredService<IAssistantAuditSink>())));
         services.Replace(ServiceDescriptor.Singleton<IAssistantSessionService>(sp => sp.GetRequiredService<SessionBoundary>()));

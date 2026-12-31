@@ -1,3 +1,4 @@
+using Elsa.AI.Api;
 using Elsa.Api.AspNetCore;
 using Elsa.AI.Core.Context;
 using Elsa.AI.Core.Sessions;
@@ -152,7 +153,7 @@ public sealed partial class AssistantCumulativeDisclosureTests
     [Fact]
     public async Task A_limit_reached_before_the_provider_names_its_limit_on_the_stream_and_the_wire()
     {
-        using var fixture = new Fixture(true, Script.Answer, services => services.AddRouting().AddLogging().AddElsaEndpoints());
+        using var fixture = new Fixture(true, Script.Answer, services => services.AddRouting().AddLogging().AddAssistantEndpoints());
         await SeedRetainedHistory(fixture, AssistantDisclosureHistory.MaximumSnapshots);
         await fixture.Post("Request the current expanded projection");
 

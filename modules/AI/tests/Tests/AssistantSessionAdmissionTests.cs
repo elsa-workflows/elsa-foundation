@@ -468,7 +468,7 @@ public sealed class AssistantSessionAdmissionTests
         {
             Root = AssistantTestServices.Create(services =>
             {
-                services.AddRouting().AddElsaEndpoints();
+                services.AddRouting().AddAssistantEndpoints();
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));
                 services.AddSingleton<IAssistantProvider>(Provider);
                 services.AddScoped<IAssistantContextProvider>(_ => Source);
