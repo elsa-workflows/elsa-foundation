@@ -14,12 +14,8 @@ Elsa.PacedCalls.Core.Backoff.Maximum.init -> void
 Elsa.PacedCalls.Core.CallChange
 Elsa.PacedCalls.Core.CallChange.<Clone>$() -> Elsa.PacedCalls.Core.CallChange!
 Elsa.PacedCalls.Core.CallChange.Call.get -> Elsa.PacedCalls.Core.WaitingCall?
-Elsa.PacedCalls.Core.CallChange.Call.init -> void
-Elsa.PacedCalls.Core.CallChange.CallChange(Elsa.PacedCalls.Core.CallChangeStatus Status, Elsa.PacedCalls.Core.WaitingCall? Call = null) -> void
-Elsa.PacedCalls.Core.CallChange.Deconstruct(out Elsa.PacedCalls.Core.CallChangeStatus Status, out Elsa.PacedCalls.Core.WaitingCall? Call) -> void
 Elsa.PacedCalls.Core.CallChange.Equals(Elsa.PacedCalls.Core.CallChange? other) -> bool
 Elsa.PacedCalls.Core.CallChange.Status.get -> Elsa.PacedCalls.Core.CallChangeStatus
-Elsa.PacedCalls.Core.CallChange.Status.init -> void
 Elsa.PacedCalls.Core.CallChangeStatus
 Elsa.PacedCalls.Core.CallChangeStatus.Changed = 2 -> Elsa.PacedCalls.Core.CallChangeStatus
 Elsa.PacedCalls.Core.CallChangeStatus.NotFound = 0 -> Elsa.PacedCalls.Core.CallChangeStatus
@@ -283,6 +279,9 @@ override Elsa.PacedCalls.Core.WaitingCallPosition.GetHashCode() -> int
 override Elsa.PacedCalls.Core.WaitingCallPosition.ToString() -> string!
 static Elsa.PacedCalls.Core.Backoff.operator !=(Elsa.PacedCalls.Core.Backoff? left, Elsa.PacedCalls.Core.Backoff? right) -> bool
 static Elsa.PacedCalls.Core.Backoff.operator ==(Elsa.PacedCalls.Core.Backoff? left, Elsa.PacedCalls.Core.Backoff? right) -> bool
+static Elsa.PacedCalls.Core.CallChange.Changed(Elsa.PacedCalls.Core.WaitingCall! before) -> Elsa.PacedCalls.Core.CallChange!
+static Elsa.PacedCalls.Core.CallChange.NotFound.get -> Elsa.PacedCalls.Core.CallChange!
+static Elsa.PacedCalls.Core.CallChange.NotWaiting.get -> Elsa.PacedCalls.Core.CallChange!
 static Elsa.PacedCalls.Core.CallChange.operator !=(Elsa.PacedCalls.Core.CallChange? left, Elsa.PacedCalls.Core.CallChange? right) -> bool
 static Elsa.PacedCalls.Core.CallChange.operator ==(Elsa.PacedCalls.Core.CallChange? left, Elsa.PacedCalls.Core.CallChange? right) -> bool
 static Elsa.PacedCalls.Core.CallResult.Accepted(string? response) -> Elsa.PacedCalls.Core.CallResult!

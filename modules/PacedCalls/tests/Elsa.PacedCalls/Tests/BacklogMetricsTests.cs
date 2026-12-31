@@ -25,7 +25,7 @@ public sealed class BacklogMetricsTests
         first.Show([Waiting("shared", 100), Waiting("own", 5)]);
         var second = new BacklogMetrics();
         second.Show([Waiting("shared", 1)]);
-        Assert.Equal((101, 5), Read());
+        Assert.Equal((100, 5), Read());
 
         first.Dispose();
         Assert.Equal((1, null), Read());

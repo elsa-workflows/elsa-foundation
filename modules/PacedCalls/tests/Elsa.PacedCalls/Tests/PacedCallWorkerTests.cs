@@ -113,6 +113,11 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
         Assert.Equal((2, 0, 0, 1), (values[("elsa.paced_calls.waiting", "able")], values[("elsa.paced_calls.under_way", "able")],
             values[("elsa.paced_calls.closed", "able")], values[("elsa.paced_calls.paused", "able")]));
         Assert.InRange(values[("elsa.paced_calls.oldest_age", "able")], 0.001, 60);
+
+        await Worker.StopAsync(CancellationToken.None);
+        values.Clear();
+        listener.RecordObservableInstruments();
+        Assert.Empty(values);
     }
 
     [Theory]

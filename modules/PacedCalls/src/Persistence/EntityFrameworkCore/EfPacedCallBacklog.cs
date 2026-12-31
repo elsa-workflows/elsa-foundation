@@ -63,14 +63,14 @@ internal sealed class EfPacedCallBacklog<TContext>(IDbContextFactory<TContext> c
         RunAsync(async db =>
         {
             if (await Calls(db).Where(call => call.Id == callId).Select(call => call.Endpoint).FirstOrDefaultAsync(cancellationToken) is not { } endpoint)
-                return new CallChange(CallChangeStatus.NotFound);
+                return CallChange.NotFound;
             return await WithGateAsync(db, endpoint, async (_, now) =>
             {
-                if (await FindCallAsync(db, callId, cancellationToken) is not { } call) return new CallChange(CallChangeStatus.NotFound);
-                if (call.Status != PacedCallStatus.Waiting) return new CallChange(CallChangeStatus.NotWaiting);
+                if (await FindCallAsync(db, callId, cancellationToken) is not { } call) return CallChange.NotFound;
+                if (call.Status != PacedCallStatus.Waiting) return CallChange.NotWaiting;
                 var before = View(call);
                 Update(db, call, change(call, now));
-                return new CallChange(CallChangeStatus.Changed, before);
-            }, cancellationToken) ?? new CallChange(CallChangeStatus.NotFound);
+                return CallChange.Changed(before);
+            }, cancellationToken) ?? CallChange.NotFound;
         }, cancellationToken);
 }

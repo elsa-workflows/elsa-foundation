@@ -27,16 +27,28 @@ public interface IPacedCallBacklog
 }
 
 /// <summary>What became of a change to a call.</summary>
-/// <param name="Call">The changed call, as it was before the change.</param>
-public sealed record CallChange(CallChangeStatus Status, WaitingCall? Call = null);
+public sealed record CallChange
+{
+    /// <summary>There is no such call, or its workflow has its result already.</summary>
+    public static CallChange NotFound { get; } = new(CallChangeStatus.NotFound, null);
+
+    /// <summary>The call is under way or has a result.</summary>
+    public static CallChange NotWaiting { get; } = new(CallChangeStatus.NotWaiting, null);
+
+    private CallChange(CallChangeStatus status, WaitingCall? call) => (Status, Call) = (status, call);
+
+    public CallChangeStatus Status { get; }
+
+    /// <summary>The call as it was before the change, or <c>null</c> when it didn't change.</summary>
+    public WaitingCall? Call { get; }
+
+    /// <param name="before">The call as it was before the change.</param>
+    public static CallChange Changed(WaitingCall before) => new(CallChangeStatus.Changed, before);
+}
 
 public enum CallChangeStatus
 {
-    /// <summary>There is no such call, or its workflow has its result already.</summary>
     NotFound,
-
-    /// <summary>The call is under way or has a result.</summary>
     NotWaiting,
-
     Changed
 }

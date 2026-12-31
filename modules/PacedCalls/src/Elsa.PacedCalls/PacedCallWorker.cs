@@ -35,6 +35,7 @@ internal sealed class PacedCallWorker(IServiceScopeFactory scopes, PersistenceSc
     {
         await _stop.CancelAsync();
         await _loops.WaitAsync(cancellationToken);
+        metrics.Show([]);
         await Task.WhenAll(_underWay.Keys).WaitAsync(cancellationToken);
     }
 
