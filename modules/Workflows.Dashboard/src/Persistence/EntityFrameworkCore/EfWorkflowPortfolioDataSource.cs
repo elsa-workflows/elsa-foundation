@@ -1,6 +1,6 @@
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Serialization.Core;
-using Elsa.Workflows.Dashboard;
+using Elsa.Workflows.Dashboard.Core.Portfolio;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Constants;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
@@ -42,7 +42,7 @@ internal sealed class EfWorkflowPortfolioDataSource(
 
     public bool IsAvailable => true;
 
-    public async ValueTask<WorkflowPortfolioBaseCounts> QueryBaseCountsAsync(
+    public async Task<WorkflowPortfolioBaseCounts> QueryBaseCountsAsync(
         string tenantId,
         DateTimeOffset asOf,
         CancellationToken cancellationToken = default)

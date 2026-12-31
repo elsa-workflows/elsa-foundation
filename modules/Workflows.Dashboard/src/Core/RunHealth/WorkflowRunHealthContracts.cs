@@ -1,12 +1,11 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Elsa.Workflows.Dashboard;
+namespace Elsa.Workflows.Dashboard.Core.RunHealth;
 
 public interface IWorkflowRunHealthDataSource
 {
     /// <summary>Counts the runs of one query, or returns null when there are such runs and the caller may inspect none of them.</summary>
-    ValueTask<WorkflowRunHealthAggregate?> QueryAsync(
+    Task<WorkflowRunHealthAggregate?> QueryAsync(
         WorkflowRunHealthDataQuery query,
         CancellationToken cancellationToken = default);
 
@@ -34,7 +33,7 @@ public sealed record WorkflowRunHealthAggregate(
 
 public interface IWorkflowRunHealthService
 {
-    ValueTask<WorkflowRunHealthSnapshot> QueryAsync(
+    Task<WorkflowRunHealthSnapshot> QueryAsync(
         WorkflowRunHealthQuery query,
         CancellationToken cancellationToken = default);
 }
@@ -47,14 +46,14 @@ public sealed record WorkflowRunHealthQuery(
     string TenantId,
     bool IncludeTestRuns = false);
 
-[JsonConverter(typeof(WorkflowDashboardCamelCaseEnumConverter))]
+[JsonConverter(typeof(WorkflowDashboardEnumConverter<WorkflowRunHealthBucketSize>))]
 public enum WorkflowRunHealthBucketSize
 {
     Hour,
     Day
 }
 
-[JsonConverter(typeof(WorkflowDashboardCamelCaseEnumConverter))]
+[JsonConverter(typeof(WorkflowDashboardEnumConverter<WorkflowRunHealthStatus>))]
 public enum WorkflowRunHealthStatus
 {
     Ready,
@@ -116,8 +115,3 @@ public sealed record WorkflowRunHealthSnapshot(
             [],
             errorCode);
 }
-
-public sealed class WorkflowRunHealthQueryException(string message) : Exception(message);
-
-internal sealed class WorkflowDashboardCamelCaseEnumConverter()
-    : JsonStringEnumConverter(JsonNamingPolicy.CamelCase);

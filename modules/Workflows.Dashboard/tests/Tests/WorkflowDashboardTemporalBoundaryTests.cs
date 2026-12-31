@@ -1,9 +1,10 @@
 using System.Security.Claims;
-using System.Text;
 using System.Text.Json;
+using System.Text;
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Testing;
+using Elsa.Workflows.Dashboard.Core.RunHealth;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -63,6 +64,8 @@ public sealed class WorkflowDashboardTemporalBoundaryTests
         Assert.Equal("tenant-a", dispatched.TenantId);
         Assert.True(dispatched.IncludeTestRuns);
         using var document = JsonDocument.Parse(response.Body);
+        Assert.Equal("unavailable", document.RootElement.GetProperty("status").GetString());
+        Assert.Equal("hour", document.RootElement.GetProperty("bucket").GetString());
         var returnedFrom = document.RootElement.GetProperty("from").GetDateTimeOffset();
         var returnedTo = document.RootElement.GetProperty("to").GetDateTimeOffset();
         Assert.Equal(expectedFrom, returnedFrom);
@@ -114,10 +117,10 @@ public sealed class WorkflowDashboardTemporalBoundaryTests
     {
         internal List<WorkflowRunHealthQuery> Queries { get; } = [];
 
-        public ValueTask<WorkflowRunHealthSnapshot> QueryAsync(WorkflowRunHealthQuery query, CancellationToken cancellationToken = default)
+        public Task<WorkflowRunHealthSnapshot> QueryAsync(WorkflowRunHealthQuery query, CancellationToken cancellationToken = default)
         {
             Queries.Add(query);
-            return ValueTask.FromResult(WorkflowRunHealthSnapshot.Unavailable(query,
+            return Task.FromResult(WorkflowRunHealthSnapshot.Unavailable(query,
                 new DateTimeOffset(2026, 10, 28, 6, 0, 0, TimeSpan.Zero)));
         }
     }

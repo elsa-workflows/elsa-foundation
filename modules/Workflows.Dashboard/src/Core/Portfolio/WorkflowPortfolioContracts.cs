@@ -1,12 +1,13 @@
+using System.Text.Json.Serialization;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 
-namespace Elsa.Workflows.Dashboard;
+namespace Elsa.Workflows.Dashboard.Core.Portfolio;
 
 public interface IWorkflowPortfolioDataSource
 {
     bool IsAvailable { get; }
 
-    ValueTask<WorkflowPortfolioBaseCounts> QueryBaseCountsAsync(
+    Task<WorkflowPortfolioBaseCounts> QueryBaseCountsAsync(
         string tenantId,
         DateTimeOffset asOf,
         CancellationToken cancellationToken = default);
@@ -18,7 +19,7 @@ public interface IWorkflowPortfolioDataSource
 
 public interface IWorkflowPortfolioService
 {
-    ValueTask<WorkflowPortfolioSnapshot> QueryAsync(string tenantId, CancellationToken cancellationToken = default);
+    Task<WorkflowPortfolioSnapshot> QueryAsync(string tenantId, CancellationToken cancellationToken = default);
 }
 
 public sealed record WorkflowPortfolioBaseCounts(
@@ -35,7 +36,7 @@ public sealed record WorkflowPortfolioSnapshot(
     int InvalidDraftCount,
     string? ErrorCode = null);
 
-[System.Text.Json.Serialization.JsonConverter(typeof(WorkflowDashboardCamelCaseEnumConverter))]
+[JsonConverter(typeof(WorkflowDashboardEnumConverter<WorkflowPortfolioStatus>))]
 public enum WorkflowPortfolioStatus
 {
     Ready,

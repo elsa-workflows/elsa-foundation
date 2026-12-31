@@ -1,5 +1,7 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json;
+using Elsa.Workflows.Dashboard.Core.Portfolio;
+using Elsa.Workflows.Dashboard.Core.RunHealth;
 
 namespace Elsa.Workflows.Dashboard;
 
@@ -10,11 +12,10 @@ internal partial class WorkflowsDashboardJsonContext : JsonSerializerContext
 {
     internal static WorkflowsDashboardJsonContext WireContext { get; } = new(CreateWireOptions());
 
-    private static System.Text.Json.JsonSerializerOptions CreateWireOptions()
+    private static JsonSerializerOptions CreateWireOptions()
     {
         var options = Elsa.Serialization.Core.JsonBaseline.CreateCopy();
         Elsa.Serialization.Core.StrictDateTimeConverters.Configure(options, apiMode: true);
         return options;
     }
-
 }

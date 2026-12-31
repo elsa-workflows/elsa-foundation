@@ -1,7 +1,7 @@
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Inspection.Core;
 
-namespace Elsa.Workflows.Dashboard;
+namespace Elsa.Workflows.Dashboard.Core.RunHealth;
 
 /// <summary>
 /// Counts the runs the selected runtime retains and the caller may inspect. Statistics are unavailable when the shell
@@ -20,7 +20,7 @@ internal sealed class RetainedWorkflowRunHealthDataSource(
 
     public bool IsAvailable => runs is not null && inspection is not null;
 
-    public async ValueTask<WorkflowRunHealthAggregate?> QueryAsync(
+    public async Task<WorkflowRunHealthAggregate?> QueryAsync(
         WorkflowRunHealthDataQuery request,
         CancellationToken cancellationToken = default)
     {
@@ -34,10 +34,10 @@ internal sealed class RetainedWorkflowRunHealthDataSource(
         var running = 0;
         var examined = 0;
         var (counted, refused) = (false, false);
-        await foreach (var run in runs.ReadAsync(query.TenantId, cancellationToken))
+        await foreach (var run in runs.ReadAsync(query.TenantId, cancellationToken).ConfigureAwait(false))
         {
             if (++examined > MaximumSourceRows)
-                throw new WorkflowRunHealthQueryException("The workflow run-health query exceeds its bounded source-row limit.");
+                throw new WorkflowDashboardQueryException("The workflow run-health query exceeds its bounded source-row limit.");
             if (run is null || !query.IncludeTestRuns && run.RunKind == WorkflowRunKind.TestRun)
                 continue;
             var bucket = run.StartedAt is { } startedAt
@@ -47,7 +47,7 @@ internal sealed class RetainedWorkflowRunHealthDataSource(
                 continue;
             if (run.TenantId != query.TenantId)
                 continue;
-            if (!await inspection.CanInspectStructureAsync(run, cancellationToken))
+            if (!await inspection.CanInspectStructureAsync(run, cancellationToken).ConfigureAwait(false))
             {
                 refused = true;
                 continue;

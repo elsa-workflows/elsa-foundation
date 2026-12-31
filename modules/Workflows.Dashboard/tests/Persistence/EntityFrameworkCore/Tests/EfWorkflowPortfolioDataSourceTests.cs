@@ -111,7 +111,7 @@ public sealed class EfWorkflowPortfolioDataSourceTests : IAsyncLifetime
         row.DefinitionIdHash = EfRelationalIdentity.Hash("different-definition");
         await runtime.SaveChangesAsync();
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => Source().QueryBaseCountsAsync(Tenant, AsOf).AsTask());
+        await Assert.ThrowsAsync<InvalidDataException>(() => Source().QueryBaseCountsAsync(Tenant, AsOf));
     }
 
     [Fact]
@@ -121,7 +121,7 @@ public sealed class EfWorkflowPortfolioDataSourceTests : IAsyncLifetime
         await design.Database.ExecuteSqlRawAsync(
             "UPDATE elsa_workflow_definitions_v2 SET IdSearchKey = '|000041'");
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => Source().QueryBaseCountsAsync(Tenant, AsOf).AsTask());
+        await Assert.ThrowsAsync<InvalidDataException>(() => Source().QueryBaseCountsAsync(Tenant, AsOf));
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public sealed class EfWorkflowPortfolioDataSourceTests : IAsyncLifetime
             new FixedAccessor(PersistenceAccessContext.Global),
             PayloadSerializer);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => source.QueryBaseCountsAsync(Tenant, AsOf).AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => source.QueryBaseCountsAsync(Tenant, AsOf));
     }
 
     private EfWorkflowPortfolioDataSource Source() => new(

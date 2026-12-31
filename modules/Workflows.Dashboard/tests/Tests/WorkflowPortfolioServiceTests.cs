@@ -1,7 +1,8 @@
 using Elsa.Events.Core.Contracts;
-using Elsa.Workflows.Dashboard.Retained;
-using Elsa.Workflows.Design.Persistence.Core.Entities;
+using Elsa.Workflows.Dashboard.Core.Portfolio;
+using Elsa.Workflows.Dashboard.Core;
 using Elsa.Workflows.Design.Core.Models;
+using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Validations.Core.Events;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -15,8 +16,10 @@ public sealed class WorkflowPortfolioServiceTests
 {
     private static readonly DateTimeOffset Now = new(2026, 7, 13, 12, 0, 0, TimeSpan.Zero);
 
-    [Fact]
-    public async Task The_selected_reader_counts_publications_until_they_expire_on_the_host_clock()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_selected_reader_counts_publications_until_they_expire_on_the_host_clock(bool useShell)
     {
         var clock = new FakeTimeProvider(Now);
         var expiresAt = Now.AddMinutes(1);
@@ -27,7 +30,10 @@ public sealed class WorkflowPortfolioServiceTests
         services.AddSingleton<IReadOnlyCollection<WorkflowDefinitionDraft>>([]);
         services.AddSingleton<IReadOnlyCollection<WorkflowExecutableSourceReference>>([Reference(0) with { ExpiresAt = expiresAt }]);
         services.UseWorkflowPortfolioDataSource<InMemoryWorkflowPortfolioDataSource>();
-        new WorkflowsDashboardRetainedFeature().ConfigureServices(services);
+        if (useShell)
+            new WorkflowsDashboardRetainedFeature().ConfigureServices(services);
+        else
+            services.AddWorkflowDashboard();
 
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
@@ -46,7 +52,7 @@ public sealed class WorkflowPortfolioServiceTests
     }
 
     [Fact]
-    public async Task CountsCompleteOverlappingPortfolioBeyondNormalPageAndExcludesDeletedAndOtherTenants()
+    public async Task The_portfolio_counts_all_pages_and_excludes_deleted_definitions_and_other_tenants()
     {
         var definitions = Enumerable.Range(0, 125).Select(index => Definition(index)).Concat([
             Definition(125, deleted: true),
@@ -77,7 +83,7 @@ public sealed class WorkflowPortfolioServiceTests
     }
 
     [Fact]
-    public async Task TenantIsRequiredBeforeProviderReads()
+    public async Task A_tenant_is_required_before_reading_the_portfolio()
     {
         var service = new WorkflowPortfolioService(
             new InMemoryWorkflowPortfolioDataSource([], [], []),
@@ -85,7 +91,7 @@ public sealed class WorkflowPortfolioServiceTests
             new WorkflowPortfolioOptions(),
             new FakeTimeProvider(Now));
 
-        await Assert.ThrowsAsync<WorkflowRunHealthQueryException>(async () => await service.QueryAsync(""));
+        await Assert.ThrowsAsync<WorkflowDashboardQueryException>(async () => await service.QueryAsync(""));
     }
 
     private static WorkflowDefinition Definition(int index, string tenant = "tenant-a", bool deleted = false) => new()

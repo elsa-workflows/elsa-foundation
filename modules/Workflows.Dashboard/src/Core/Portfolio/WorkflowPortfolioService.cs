@@ -2,7 +2,7 @@ using Elsa.Events.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core;
 using Elsa.Workflows.Design.Validations.Core.Models;
 
-namespace Elsa.Workflows.Dashboard;
+namespace Elsa.Workflows.Dashboard.Core.Portfolio;
 
 internal sealed class WorkflowPortfolioService(
     IWorkflowPortfolioDataSource dataSource,
@@ -12,12 +12,12 @@ internal sealed class WorkflowPortfolioService(
 {
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
-    public async ValueTask<WorkflowPortfolioSnapshot> QueryAsync(
+    public async Task<WorkflowPortfolioSnapshot> QueryAsync(
         string tenantId,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(tenantId))
-            throw new WorkflowRunHealthQueryException("An authenticated tenant scope is required.");
+            throw new WorkflowDashboardQueryException("An authenticated tenant scope is required.");
         if (options.MaximumConcurrentValidations <= 0)
             throw new InvalidOperationException("Portfolio validation concurrency must be positive.");
 
@@ -25,7 +25,7 @@ internal sealed class WorkflowPortfolioService(
         if (!dataSource.IsAvailable)
             return new(WorkflowPortfolioStatus.Unavailable, generatedAt, 0, 0, 0, 0, "WORKFLOW_PORTFOLIO_PROVIDER_UNAVAILABLE");
 
-        var counts = await dataSource.QueryBaseCountsAsync(tenantId, generatedAt, cancellationToken);
+        var counts = await dataSource.QueryBaseCountsAsync(tenantId, generatedAt, cancellationToken).ConfigureAwait(false);
         var invalid = 0;
         await Parallel.ForEachAsync(
             dataSource.StreamCurrentDraftsAsync(tenantId, cancellationToken),
@@ -34,12 +34,13 @@ internal sealed class WorkflowPortfolioService(
                 MaxDegreeOfParallelism = options.MaximumConcurrentValidations,
                 CancellationToken = cancellationToken
             },
-            async (draft, token) =>
+            async (draft, validationCancellationToken) =>
             {
-                if ((await eventPublisher.TryDeriveValidationErrorsAsync(draft, token))
-                    .Any(error => !string.Equals(error.Severity, ValidationSeverities.Warning, StringComparison.Ordinal)))
+                var errors = await eventPublisher.TryDeriveValidationErrorsAsync(draft, validationCancellationToken)
+                    .ConfigureAwait(false);
+                if (errors.Any(error => !string.Equals(error.Severity, ValidationSeverities.Warning, StringComparison.Ordinal)))
                     Interlocked.Increment(ref invalid);
-            });
+            }).ConfigureAwait(false);
 
         return new(
             WorkflowPortfolioStatus.Ready,
