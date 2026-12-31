@@ -7938,11 +7938,6 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Secrets",
-          "path": "modules/Secrets/src/Elsa.Secrets/Elsa.Secrets.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Secrets.Persistence.EntityFrameworkCore",
           "path": "modules/Secrets/src/Persistence/EntityFrameworkCore/Elsa.Secrets.Persistence.EntityFrameworkCore.csproj"
         },
@@ -12923,8 +12918,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Secrets",
-          "path": "modules/Secrets/src/Elsa.Secrets/Elsa.Secrets.csproj"
+          "id": "Elsa.Secrets.Core",
+          "path": "modules/Secrets/src/Core/Elsa.Secrets.Core.csproj"
         },
         {
           "type": "external",
@@ -22633,6 +22628,31 @@
           "type": "internal",
           "id": "Elsa.Secrets.Core",
           "path": "modules/Secrets/src/Core/Elsa.Secrets.Core.csproj"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Options",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Primitives",
+          "version": "10.0.12"
         }
       ]
     },
@@ -25102,8 +25122,38 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Foundation.Identity.Core",
+          "path": "foundation/Identity/src/Core/Elsa.Foundation.Identity.Core.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Primitives",
           "path": "foundation/Primitives/src/Primitives/Elsa.Primitives.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.Configuration.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.Options",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Primitives",
+          "version": "10.0.12"
         }
       ]
     },
@@ -25561,8 +25611,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Secrets",
-          "path": "modules/Secrets/src/Elsa.Secrets/Elsa.Secrets.csproj"
+          "id": "Elsa.Secrets.Core",
+          "path": "modules/Secrets/src/Core/Elsa.Secrets.Core.csproj"
         },
         {
           "type": "internal",
