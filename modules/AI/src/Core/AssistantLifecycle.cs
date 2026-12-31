@@ -24,7 +24,7 @@ internal sealed class AssistantLifecycle(
         return Task.CompletedTask;
     }
 
-    // Resolved here because a session service that cannot be constructed is reported by the operation that needs it.
+    // Not a constructor dependency: a session service that cannot be constructed must not stop the startup checks from reporting.
     public Task StopAsync(CancellationToken cancellationToken) =>
         services.GetService(typeof(IAssistantSessionService)) is InMemoryAssistantSessionService owner ? owner.ShutDownAsync() : Task.CompletedTask;
 }
