@@ -1,26 +1,9 @@
-using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Actors.Core;
-
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 internal sealed partial class EfStore
 {
     private OwnerBinding? _owner;
     private readonly object _workerBinding = new();
-
-    /// <summary>A workflow that an owner serves: its tenant, its public reference and the row and partition of its actor.</summary>
-    internal sealed record WorkerRoot(string Tenant, string Reference, string Actor, int Partition, string Fingerprint)
-    {
-        internal bool Owns(InboxKey key) => key.Match is null && key.Scope switch
-        {
-            0 => key.Id == "root:" + Actor,
-            -1 => SelfRows.Actor(key) == Actor || JobRows.DeadlineActor(key) == Actor,
-            InboxKey.OccurrenceScope => key.Id.StartsWith(Reference + "/", StringComparison.Ordinal) ||
-                key.Id.StartsWith(OperatorEnvelope.OccurrencePrefix + Reference + "/", StringComparison.Ordinal),
-            > 0 => JobRows.Actor(key) == Actor,
-            _ => false
-        };
-    }
 
     /// <summary>What the node that this store is bound to decides about its workflows.</summary>
     internal sealed class OwnerBinding
@@ -123,57 +106,11 @@ internal sealed partial class EfStore
         await using var db = create();
         await using var engine = EngineDialect.For(db).Open(db);
         var found = await OwnedWorkflows.FindAsync(engine, ids, refs, token);
-        foreach (var root in found) RequireHome(root);
+        foreach (var root in found) root.RequireHome();
         return new(found);
     }
 
-    private static void RequireHome(WorkerRoot root)
-    {
-        if (new InstanceRef(root.Actor).Partition != root.Partition) throw new RootShapeRefusal();
-    }
-
     public bool CreationIdentityAvailable => _owner is not null;
-
-    private async Task<IReadOnlyList<InstanceRow>> LoadWorkerRootsAsync(DbContext engine, IReadOnlyCollection<string> ids,
-        CancellationToken token)
-    {
-        var loaded = await OwnedWorkflows.LoadAsync(engine, [.. ids.Distinct(StringComparer.Ordinal)], token);
-        return [.. loaded.Select(row =>
-        {
-            RequireHome(row.Root);
-            return WorkerRow(row.Root, row.Image);
-        })];
-    }
-
-    private InstanceRow WorkerRow(WorkerRoot root, RootImage image)
-    {
-        var jobs = JobRegistry.Read(image.Jobs);
-        var parked = image is { Status: InstanceStatus.Faulted, ParkAt: > 0, TerminalAt: null, TerminalRevision: null };
-        if (image.NextJobGeneration is not { } generation || generation < 0 || jobs.Count != 0 && image.Status != InstanceStatus.Running && !parked)
-            throw new RootShapeRefusal();
-        {
-            var lastGeneration = -1L;
-            var keys = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var job in jobs)
-            {
-                if (job.Generation <= lastGeneration || job.Generation >= generation || !keys.Add(job.Key))
-                    throw new RootShapeRefusal();
-                lastGeneration = job.Generation;
-            }
-        }
-        return new InstanceRow(image.Actor.Id, image.Model, image.Definition, image.Status, "null", image.Revision, image.Parent,
-            Fault: image.Fault, History: image.History, Suspended: image.Suspended, StateVersion: image.StateVersion, Creation: image.Actor.Creation,
-            StartIntent: root.Fingerprint, Jobs: image.Jobs, Children: image.Children,
-            ParentCreation: image.Parent is not null ? 1 : 0).WithFoundationState(image.State)
-            with
-            {
-                NextJobGeneration = generation,
-                FoundationDispatchHeader = new(root.Tenant, root.Reference, new(image.TypeData, image.Labels))
-                {
-                    Terminal = image.TerminalRevision is { } revision && image.TerminalAt is { } at ? new(revision, at) : null
-                }
-            };
-    }
 
     private sealed record ScopedMarks(WorkerRoot Root, long Epoch, IReadOnlyList<InboxKey> Seen, IReadOnlyList<InboxKey> Trial) : QualifiedRootCheckpoint(0)
     {
@@ -236,7 +173,7 @@ internal sealed partial class EfStore
             var inputs = Batch.Seen.Concat(Batch.Trial).Select(InputBinding).ToLookup(input => input.Creator, input => input.Name);
             var (creators, references) = (inputs[true].Distinct(StringComparer.Ordinal).ToArray(), inputs[false].Distinct(StringComparer.Ordinal).ToArray());
             var matches = await EngineDialect.For(db).HoldFormatAndFindAsync(db, creators, references, token);
-            foreach (var root in matches) RequireHome(root);
+            foreach (var root in matches) root.RequireHome();
             var roots = new WorkerRoots(matches);
             return new RootCheckpoints(PrepareWorkerMarks(roots, Batch, Batch.Fenced.ToDictionary(fence => fence.Partition)));
         }
