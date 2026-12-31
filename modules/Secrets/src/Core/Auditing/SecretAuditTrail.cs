@@ -1,7 +1,6 @@
-using Elsa.Secrets.Core.Auditing;
 using Elsa.Secrets.Core.Management;
 
-namespace Elsa.Secrets.Core;
+namespace Elsa.Secrets.Core.Auditing;
 
 /// <summary>Records metadata for default and host-provided secret operations using the current scope's actor and clock.</summary>
 public sealed class SecretAuditTrail(ISecretAuditSink sink, TimeProvider timeProvider, IEnumerable<ISecretCaller> callers)

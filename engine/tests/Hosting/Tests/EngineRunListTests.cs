@@ -36,6 +36,7 @@ using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Runtime.Api;
+using Elsa.Workflows.Runtime.Api.Runs;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Values;
 using Elsa.Workflows.Runtime.Services.Recovery;
@@ -1425,6 +1426,41 @@ public sealed class EngineRunListTests
             Assert.Equal(("Open", false), (incident.Status, incident.IsBlocking));
             Assert.Empty(incident.Metadata);
         });
+    }
+
+    [Fact]
+    public async Task Each_retry_resolves_the_incident_it_was_for_and_numbers_its_attempt()
+    {
+        static string Row(int kind, int at, string rest) => $$"""{"NativeStructure":1,"Kind":{{kind}},"At":{{at}},"Node":"greet",{{rest}}}""";
+        static JournalEntry[] Fail(int revision, string frame) =>
+        [
+            new(revision, Row(2, revision * 100, $"\"Frame\":\"{frame}\"")),
+            new(revision, Row(4, revision * 100 + 1, $"\"Frame\":\"{frame}\"")),
+            new(revision, Row(6, revision * 100 + 1, $"\"Frame\":\"{frame}\",\"Code\":\"order.refused\",\"Message\":\"No stock.\",\"Open\":true")),
+            new(revision, $"\"intervention:{frame}:i{revision}\"")
+        ];
+        static JournalEntry Retry(int revision, string frame, string successor) =>
+            new(revision, Row(8, revision * 100, $"\"Frame\":\"{frame}\",\"Successor\":\"{successor}\",\"Reason\":\"Stock came in.\""));
+        var reads = new Reads(Run("run-1", ActorStatus.Running, "orders@1", "orders", 1_000))
+        {
+            Journal = new Dictionary<string, JournalEntry[]>
+                { ["run-1"] = [.. Fail(1, "f1"), Retry(2, "f1", "f2"), .. Fail(3, "f2"), Retry(4, "f2", "f3"), .. Fail(5, "f3")] }
+        };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+
+        var details = (await scope.ServiceProvider.GetRequiredService<IWorkflowInstanceDetailsService>().GetAsync(new("run-1"), CancellationToken.None))!;
+
+        Assert.Equal([("f1", "Resolved", 200L), ("f2", "Resolved", 400L), ("f3", "Open", null)], details.Incidents.Select(incident =>
+            (incident.ActivityExecutionId!, incident.Status, incident.ResolvedAt?.ToUnixTimeMilliseconds())));
+        var point = scope.ServiceProvider.GetRequiredService<IActivityExecutionInspectionService>();
+        ActivityExecutionRetryView?[] retries = [null, new(2, "f1", "Stock came in."), new(3, "f2", "Stock came in.")];
+        for (var attempt = 0; attempt < retries.Length; attempt++)
+        {
+            var step = (await point.GetAsync(new("run-1", "f" + (attempt + 1)), CancellationToken.None))!;
+            Assert.Equal(retries[attempt], step.Retry);
+            Assert.Equal(details.Incidents.ElementAt(attempt).Status, Assert.Single(step.Incidents).Status);
+        }
     }
 
     [Theory]

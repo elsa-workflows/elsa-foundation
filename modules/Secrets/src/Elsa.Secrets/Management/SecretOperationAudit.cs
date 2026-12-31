@@ -1,4 +1,4 @@
-using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Auditing;
 
 namespace Elsa.Secrets.Management;
 

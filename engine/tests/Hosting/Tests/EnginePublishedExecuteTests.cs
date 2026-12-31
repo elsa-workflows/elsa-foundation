@@ -27,6 +27,7 @@ using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Services;
+using Elsa.Workflows.Runtime.Api.Runs;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
@@ -550,10 +551,120 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 using var start = await ExecuteAsync(retryable.Identity.ArtifactId, new { });
                 var run = Assert.IsType<string>((await start.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token))?.WorkflowExecutionId);
                 while (!(await ListRunIdsAsync("Running", needsAttention: true)).Contains(run)) await Task.Delay(40, token);
+                await VerifyRetryAsync(run);
+                await VerifyRetryOfSeveralRunsAsync(run);
 
                 using var cancelled = await CancelAsync(run, manage: true);
                 Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
                 Assert.DoesNotContain(run, await ListRunIdsAsync(null, needsAttention: true));
+            }
+
+            // The item fails again, so the run has a second attempt with an incident of its own.
+            async Task VerifyRetryAsync(string run)
+            {
+                const string reason = "Repaired the item.";
+                var failed = Assert.Single(await WaitingItemsAsync());
+                var source = failed.GetProperty("activityExecutionId").GetString()!;
+                var retry = new { token = failed.GetProperty("token").GetString(), operationId = "retry-1", reason };
+                foreach (var _ in new[] { "retry", "the same retry sent twice" })
+                {
+                    using var retried = await SendAsync(HttpMethod.Post, "/recovery", retry);
+                    Assert.Equal(HttpStatusCode.Accepted, retried.StatusCode);
+                }
+                JsonElement[] waiting;
+                do waiting = await WaitingItemsAsync();
+                while (waiting.Length == 0 || waiting[0].GetProperty("activityExecutionId").GetString() == source);
+                var successor = waiting[0].GetProperty("activityExecutionId").GetString()!;
+
+                var first = await ReadStepAsync(source, values: true);
+                var resolved = Assert.Single(first.GetProperty("incidents").EnumerateArray());
+                Assert.Equal(("Resolved", "OperatorRetry"), (resolved.GetProperty("status").GetString(),
+                    resolved.GetProperty("resolutionOutcome").GetProperty("actionKind").GetString()));
+                Assert.False(first.TryGetProperty("retry", out _));
+                var second = await ReadStepAsync(successor, values: true);
+                Assert.Equal("Open", Assert.Single(second.GetProperty("incidents").EnumerateArray()).GetProperty("status").GetString());
+                Assert.Equal((2, source, reason), (second.GetProperty("retry").GetProperty("attempt").GetInt32(),
+                    second.GetProperty("retry").GetProperty("activityExecutionId").GetString(), second.GetProperty("retry").GetProperty("reason").GetString()));
+                Assert.DoesNotContain(reason, (await ReadStepAsync(successor, values: false)).GetRawText(), StringComparison.Ordinal);
+
+                using var list = await SendAsync(HttpMethod.Get, "/activity-executions", values: true);
+                var listed = await list.Content.ReadAsStringAsync(token);
+                Assert.Contains("\"attempt\":2", listed, StringComparison.Ordinal);
+                Assert.DoesNotContain(reason, listed, StringComparison.Ordinal);
+                using var playback = await SendAsync(HttpMethod.Get, "/history/occurrences", subject: FixtureReadAuthorizer.Subject);
+                Assert.Equal("complete", (await playback.Content.ReadFromJsonAsync<RuntimeHistoryOccurrencePageView>(token))?.State);
+
+                var recorded = Assert.Single(audit.Items, item => item.Target == run && item.Category == AuditEventCategory.WorkflowOperation);
+                Assert.Equal(("workflow-run.retry-activity", AuditEventOutcome.Success, "accepted"), (recorded.Action, recorded.Outcome, recorded.Actor));
+                Assert.Equal((source, "retry-1"), (recorded.Detail["ActivityExecutionId"], recorded.Detail["OperationId"]));
+                Assert.DoesNotContain(reason, recorded.Detail.Values);
+
+                async Task<JsonElement[]> WaitingItemsAsync()
+                {
+                    using var response = await SendAsync(HttpMethod.Get, "/recovery");
+                    var recovery = await response.Content.ReadFromJsonAsync<JsonElement>(token);
+                    return recovery.TryGetProperty("activityRetries", out var items) ? [.. items.EnumerateArray()] : [];
+                }
+
+                async Task<JsonElement> ReadStepAsync(string step, bool values)
+                {
+                    using var response = await SendAsync(HttpMethod.Get, "/activity-executions/" + step, values: values);
+                    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                    return await response.Content.ReadFromJsonAsync<JsonElement>(token);
+                }
+
+                async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null, bool values = false,
+                    string subject = "accepted")
+                {
+                    using var request = new HttpRequestMessage(method, $"/runtime/workflows/instances/{run}{path}");
+                    if (body is not null) request.Content = JsonContent.Create(body);
+                    request.Headers.Add("X-Fixture-Subject", subject);
+                    request.Headers.Add("X-Fixture-Tenant", Scope.Value);
+                    foreach (var grant in new[] { "Manage", "Read", "Inspect" }) request.Headers.Add("X-Fixture-" + grant, "yes");
+                    if (values) request.Headers.Add("X-Fixture-Inspect-Values", "yes");
+                    return await http.SendAsync(request, token);
+                }
+            }
+
+            async Task VerifyRetryOfSeveralRunsAsync(string run)
+            {
+                var before = await WaitingItemAsync();
+                Assert.Equal([new(run, "Requested"), new("missing-run", "NotFound")], await RetryRunsAsync("all-1"));
+                string? after;
+                do after = await WaitingItemAsync();
+                while (after is null || after == before);
+
+                // The item failed again. Repeating the request doesn't retry it once more; a new request does.
+                Assert.Equal(new(run, "Requested"), (await RetryRunsAsync("all-1"))[0]);
+                var recorded = Assert.Single(audit.Items, item => item.Target == run && item.Detail.GetValueOrDefault("OperationId") == "all-1");
+                Assert.Equal(before, recorded.Detail["ActivityExecutionId"]);
+                Assert.Equal(after, await WaitingItemAsync());
+                using var tooMany = await SendAsync(HttpMethod.Post, "retry", new { workflowExecutionIds = Enumerable.Range(0, 101).Select(i => "run-" + i), operationId = "all-2", reason = "Repaired." });
+                Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
+
+                async Task<EngineRunsRetry.RunView[]> RetryRunsAsync(string operationId)
+                {
+                    using var response = await SendAsync(HttpMethod.Post, "retry", new { workflowExecutionIds = new[] { run, "missing-run" }, operationId, reason = "Repaired." });
+                    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                    return (await response.Content.ReadFromJsonAsync<EngineRunsRetry.RunView[]>(token))!;
+                }
+
+                async Task<string?> WaitingItemAsync()
+                {
+                    using var response = await SendAsync(HttpMethod.Get, run + "/recovery");
+                    var recovery = await response.Content.ReadFromJsonAsync<JsonElement>(token);
+                    return recovery.TryGetProperty("activityRetries", out var items) ? items[0].GetProperty("activityExecutionId").GetString() : null;
+                }
+
+                async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null)
+                {
+                    using var request = new HttpRequestMessage(method, "/runtime/workflows/instances/" + path);
+                    if (body is not null) request.Content = JsonContent.Create(body);
+                    request.Headers.Add("X-Fixture-Subject", "accepted");
+                    request.Headers.Add("X-Fixture-Tenant", Scope.Value);
+                    request.Headers.Add("X-Fixture-Manage", "yes");
+                    return await http.SendAsync(request, token);
+                }
             }
 
             async Task VerifyReducedHistoryProjectionsAsync()

@@ -143,9 +143,10 @@ internal static partial class PlaybackChecks
                 [{"NativeStructure":1,"Kind":6,"At":1000,"Frame":"incident","Node":"n","Parent":"f1","Code":"test\u0000incident","Open":true},
                  {"NativeStructure":1,"Kind":7,"At":1001,"Frame":"warning","Node":"n","Parent":"f1","Code":"test.warning","Message":"not a playback value","Severity":"Information","Details":{"fixture":"not a playback value"}},
                  {"NativeStructure":1,"Kind":7,"At":1002,"Frame":"f1","Node":"n","Code":"test.warning","Message":"","Severity":"Warning"},
+                 {"NativeStructure":1,"Kind":8,"At":1002,"Frame":"incident","Node":"n","Parent":"f1","Successor":"retried","Reason":"not a playback value"},
                  {"NativeStructure":1,"Kind":3,"At":1003,"Frame":"f1","Node":"n"},
                  {"NativeStructure":1,"Kind":2,"At":1003,"Frame":"after-diagnostic","Node":"after","Parent":"f1"}]
-                """, 5);
+                """, 6);
             var diagnosticUpper = expected;
             await VerifyDiagnosticPlaybackAsync();
             var rowStarts = new long[ParityCorpus.Length];
@@ -163,7 +164,8 @@ internal static partial class PlaybackChecks
                 """[{"NativeStructure":1,"Kind":7,"At":1003,"Frame":"f1","Node":"n","Code":"test.warning","Message":"m","Severity":"Error"}]""",
                 """[{"NativeStructure":1,"Kind":7,"At":1003,"Frame":"f1","Node":"n","Code":"test.warning","Message":"m","Severity":"Warning","Details":{"bad":42}}]""",
                 """[{"NativeStructure":1,"Kind":7,"At":1003,"Frame":"f1","Node":"n","Code":"test.warning","Code":"other","Message":"m","Severity":"Warning"}]""",
-                """[{"NativeStructure":1,"Kind":8,"At":1003,"Frame":"f1","Node":"n","Code":"test.future"}]""",
+                """[{"NativeStructure":1,"Kind":9,"At":1003,"Frame":"f1","Node":"n","Code":"test.future"}]""",
+                """[{"NativeStructure":1,"Kind":8,"At":1003,"Frame":"f1","Node":"n","Successor":"f2"}]""",
                 // An activity id is a key of at most 64 characters. A longer one must not fail the commit.
                 $$"""[{"NativeStructure":1,"Kind":2,"At":1003,"Frame":"{{new string('f', 65)}}","Node":"n"}]""",
                 $$"""[{"NativeStructure":1,"Kind":2,"At":1003,"Frame":"long-parent","Node":"n","Parent":"{{new string('p', 65)}}"}]"""
@@ -185,7 +187,7 @@ internal static partial class PlaybackChecks
                 var page = await ReadPlaybackAsync(diagnosticUpper);
                 Require(page is { Availability: ActorPlaybackAvailability.Available, Count: 2, Items.Count: 2 } &&
                     page.Items[0].Observation == healthy.Items[0].Observation && page.Items[0].NextActivity == "after-diagnostic",
-                    "valid incidents and warnings leave the original and subsequent steps playable without diagnostic content");
+                    "valid incidents, warnings and retries leave the original and subsequent steps playable without diagnostic content");
             }
 
             async Task RecordDiagnosticRowAsync(string id, string payload, int count)

@@ -3,6 +3,7 @@ using System.Collections.Frozen;
 using System.Globalization;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Constants;
+using Elsa.Workflows.Runtime.Core.Incidents;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Actors.Core;
@@ -44,6 +45,8 @@ internal sealed class EngineActivityTimeline(EngineRuns runs)
         // Of every frame, whichever activity the read is for: how many incidents it raised, and the last blocking one a child of it raised.
         var raisedBy = new Dictionary<string, int>(StringComparer.Ordinal);
         var raisedUnder = new Dictionary<string, (string Frame, string Node, string Incident)>(StringComparer.Ordinal);
+        // The retry that made a frame, whichever activity the read is for, because attempts are counted along the chain.
+        var retries = new Dictionary<string, ActivityExecutionRetry>(StringComparer.Ordinal);
         long sequence = 0;
         long? revision = null;
         DateTimeOffset? turnTime = null;
@@ -52,6 +55,7 @@ internal sealed class EngineActivityTimeline(EngineRuns runs)
         PageToken? from = null;
         var finished = false;
         var ended = false;
+        var held = false;
         while (!finished)
         {
             var page = await source.TailAsync(actor, from, cancellationToken);
@@ -79,8 +83,8 @@ internal sealed class EngineActivityTimeline(EngineRuns runs)
                 if (entry.Revision != revision)
                 {
                     // A faulted activity read alone is read to the end of the turn that faulted it: its incident follows
-                    // its end (#6727).
-                    if (ended)
+                    // its end (#6727). One that waits for a retry is read on until the retry that resolves its incident.
+                    if (ended && !(held && HasOpenIncident(activity)))
                     {
                         finished = true;
                         break;
@@ -112,6 +116,9 @@ internal sealed class EngineActivityTimeline(EngineRuns runs)
         return new Snapshot(new(frames.Values.Select(Execution)), upperRevision, incidents,
             frames.Values.Where(IsStopped).Select(frame => frame.Id).ToHashSet(StringComparer.Ordinal));
 
+        bool HasOpenIncident(string? id) => id is not null &&
+            frames.GetValueOrDefault(id)?.Incidents is { Count: > 0 } raised && raised[^1].Status == IncidentStatus.Open;
+
         bool IsStopped(JournalFrame frame) => frame.CompletedAt is null && cancelledAt is not null;
 
         ActivityExecutionInspectionProjection Execution(JournalFrame recorded)
@@ -125,7 +132,8 @@ internal sealed class EngineActivityTimeline(EngineRuns runs)
                 frame.Status, frame.Sequence, frame.ScheduledAt, frame.StartedAt, frame.CompletedAt,
                 frame.CompletedAt ?? frame.StartedAt ?? frame.ScheduledAt, frame.Parent, frame.OutcomeNames ?? [], frame.Incidents ?? [], [], WorkflowStateMetadata(frame.WorkflowStateReceipt))
             {
-                Warnings = frame.Warnings is { Count: > 0 } warnings ? warnings : null
+                Warnings = frame.Warnings is { Count: > 0 } warnings ? warnings : null,
+                Retry = retries.GetValueOrDefault(frame.Id)
             };
         }
 
@@ -146,10 +154,18 @@ internal sealed class EngineActivityTimeline(EngineRuns runs)
                     AddIncident(faulted, record.Node, record.Parent, record.Code, record.Message, record.Open, DateTimeOffset.FromUnixTimeMilliseconds(record.At));
                     return false;
                 }
+                if (record is { Kind: NativeJournalKind.Retried, Frame: { } source })
+                {
+                    AddRetry(source, record.Successor!, record.Reason!, DateTimeOffset.FromUnixTimeMilliseconds(record.At));
+                    return false;
+                }
                 return record is { Frame: { } frame } &&
                     ApplyFrame(record.Kind, frame, record.Node, record.Parent, DateTimeOffset.FromUnixTimeMilliseconds(record.At),
                         NativeWorkflowStateReceipt.Read(record.WorkflowStateReceipt), ReadTime(record.StartedAt), record.OutcomeNames);
             }
+            if (activity is not null && json.RootElement.ValueKind == JsonValueKind.String &&
+                json.RootElement.GetString()!.StartsWith($"intervention:{activity}:", StringComparison.Ordinal))
+                held = true;
             if (typedRevision || json.RootElement.ValueKind != JsonValueKind.String ||
                 json.RootElement.GetString() is not { Length: > 2 } text || text[1] != ':')
                 return false;
@@ -187,7 +203,7 @@ internal sealed class EngineActivityTimeline(EngineRuns runs)
         }
 
         // An incident the frame's fault raised under the workflow's incident strategy (#6727), as spec 140 FR-010/FR-011 leave
-        // it: blocking under Fault, open under ContinueWithIncidents. This host resolves none.
+        // it: blocking under Fault, open under ContinueWithIncidents and while the activity waits for a retry.
         void AddIncident(string id, string? node, string? parent, string? code, string? message, bool open, DateTimeOffset time)
         {
             var incidentId = NativeStructuralJournal.IncidentId(id, raisedBy[id] = raisedBy.GetValueOrDefault(id) + 1);
@@ -202,6 +218,22 @@ internal sealed class EngineActivityTimeline(EngineRuns runs)
                 ActivityExecutionIncidentCausation.From(metadata));
             frames[id] = frame with { Incidents = [.. frame.Incidents ?? [], incident] };
             incidents.Add(new(id, frame.Node, incident));
+        }
+
+        // A retry resolves the incident it was for. An attempt that fails again raises its own.
+        void AddRetry(string id, string successor, string reason, DateTimeOffset time)
+        {
+            retries[successor] = new((retries.GetValueOrDefault(id)?.Attempt ?? 1) + 1, id, reason);
+            if (!HasOpenIncident(id)) return;
+            var frame = frames[id];
+            var resolved = frame.Incidents![^1] with
+            {
+                Status = IncidentStatus.Resolved,
+                ResolvedAt = time,
+                ResolutionOutcome = new(IncidentResolutionActionKinds.OperatorRetry, time, strategy: null, systemSource: "operator")
+            };
+            frames[id] = frame with { Incidents = [.. frame.Incidents.SkipLast(1), resolved] };
+            incidents[incidents.FindLastIndex(item => item.Incident.IncidentId == resolved.IncidentId)] = new(id, frame.Node, resolved);
         }
 
         // Under Fault a container is told of its child's fault and may fault with it, then or in a later turn: its message can

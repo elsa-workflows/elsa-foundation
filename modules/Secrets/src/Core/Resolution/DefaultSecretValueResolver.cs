@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Data.Common;
 using System.Net.Sockets;
+using Elsa.Secrets.Core.Auditing;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Stores;
 

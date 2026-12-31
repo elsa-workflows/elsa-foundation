@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Elsa.Workflows.Runtime.Api.Runs;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Values;
@@ -224,7 +225,8 @@ internal sealed record ActivityExecutionInspectionView(
             ActivityExecutionInspectionDisclosure.Metadata(projection.Metadata, canInspectSensitiveValues))
         {
             WorkflowStateEffects = StepWorkflowStateEffects.Read(projection.Metadata), WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(projection.Metadata),
-            Warnings = ExecutionWarningView.From(projection)
+            Warnings = ExecutionWarningView.From(projection),
+            Retry = ActivityExecutionRetryView.From(projection.Retry, canInspectSensitiveValues)
         };
 
     /// <summary>
@@ -232,6 +234,10 @@ internal sealed record ActivityExecutionInspectionView(
     /// expressions, then those of its steps. None carries a value (spec 1229 FR-006). Absent when there were none.
     /// </summary>
     public IReadOnlyCollection<ExecutionWarningView>? Warnings { get; init; }
+
+    /// <summary>The retry that made this execution. Absent for a first attempt.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ActivityExecutionRetryView? Retry { get; init; }
 
     /// <summary>Accepted workflow-state effects, with no attempted values or output names.</summary>
     public IReadOnlyCollection<string> WorkflowStateEffects { get; init; } = [];
@@ -372,6 +378,10 @@ internal sealed record ActivityExecutionInspectionSummaryView(
     /// <summary>Value-free accepted evaluation attribution, preserved across later failures.</summary>
     public IReadOnlyCollection<StepWorkflowStateEffectReceipt> WorkflowStateEffectReceipts { get; init; } = [];
 
+    /// <summary>The retry that made this execution, without its reason. Absent for a first attempt.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ActivityExecutionRetryView? Retry { get; init; }
+
     public static ActivityExecutionInspectionSummaryView From(ActivityExecutionInspectionSummaryProjection projection) =>
         new(
             projection.ActivityExecutionId,
@@ -390,7 +400,11 @@ internal sealed record ActivityExecutionInspectionSummaryView(
             projection.OutcomeNames,
             projection.IncidentCount,
             ActivityExecutionInspectionDisclosure.EmptyMetadata)
-        { WorkflowStateEffects = StepWorkflowStateEffects.Read(projection.Metadata), WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(projection.Metadata) };
+        {
+            WorkflowStateEffects = StepWorkflowStateEffects.Read(projection.Metadata),
+            WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(projection.Metadata),
+            Retry = ActivityExecutionRetryView.From(projection.Retry, canInspectSensitiveValues: false)
+        };
 }
 
 internal sealed record IncidentStateView(

@@ -5,12 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { localDateTimeToIso } from "@elsa-workflows/studio-sdk";
 import { CreateSecretDialog, RotateSecretDialog } from "../SecretDialogs";
 import type { CreateSecretRequest, RotateSecretRequest, SecretDescriptorsResponse, SecretMetadata } from "../secretTypes";
+import { configurationStore, encryptedStore } from "./storeDescriptors.json";
 
 type SecretSaveRequest = CreateSecretRequest | RotateSecretRequest;
 
 const descriptors: SecretDescriptorsResponse = {
   types: ["text", "json"].map(name => ({ name, displayName: name, supportedStoreNames: ["encrypted"] })),
-  stores: [{ name: "encrypted", displayName: "Encrypted", isReadOnly: false }]
+  stores: [encryptedStore]
 };
 const scopeDescriptors: SecretDescriptorsResponse = {
   ...descriptors,
@@ -20,17 +21,11 @@ const scopeDescriptors: SecretDescriptorsResponse = {
 };
 const configurableDescriptors: SecretDescriptorsResponse = {
   types: [{ name: "text", displayName: "Text", supportedStoreNames: ["configuration", "encrypted"] }],
-  stores: [
-    { name: "configuration", displayName: "Configuration", isReadOnly: true },
-    { name: "encrypted", displayName: "Encrypted", isReadOnly: false }
-  ]
+  stores: [configurationStore, encryptedStore]
 };
 const switchableDescriptors: SecretDescriptorsResponse = {
   types: [{ name: "text", displayName: "Text", supportedStoreNames: ["encrypted", "configuration"] }, { name: "json", displayName: "JSON", supportedStoreNames: ["encrypted", "configuration"] }],
-  stores: [
-    { name: "encrypted", displayName: "Encrypted", isReadOnly: false },
-    { name: "configuration", displayName: "Configuration", isReadOnly: true }
-  ],
+  stores: [encryptedStore, configurationStore],
   scopes: scopeDescriptors.scopes
 };
 const unavailableStoreDescriptors: SecretDescriptorsResponse = {
@@ -38,7 +33,7 @@ const unavailableStoreDescriptors: SecretDescriptorsResponse = {
     { name: "text", displayName: "Text", supportedStoreNames: ["encrypted"] },
     { name: "json", displayName: "JSON", supportedStoreNames: ["unavailable"] }
   ],
-  stores: [{ name: "encrypted", displayName: "Encrypted", isReadOnly: false }]
+  stores: [encryptedStore]
 };
 const secret: SecretMetadata = {
   id: "test", name: "test-key", displayName: "Test key", typeName: "text", storeName: "encrypted",
@@ -226,7 +221,10 @@ describe("Create dialog regression contract", () => {
   it("recovers a retained store replaced by a sole compatible descriptor without losing entered material", () => {
     const { container, render, onSave } = renderDialog("create");
     change(fieldControl(container, "Value"), "retained-material");
-    const replacement: SecretDescriptorsResponse = { types: [{ name: "text", displayName: "Text", supportedStoreNames: ["configuration"] }], stores: [{ name: "configuration", displayName: "Configuration", isReadOnly: true }] };
+    const replacement: SecretDescriptorsResponse = {
+      types: [{ name: "text", displayName: "Text", supportedStoreNames: ["configuration"] }],
+      stores: [configurationStore]
+    };
     render("create", { descriptors: replacement });
     flushSync(() => editorTab(container, "Storage & lifetime").click());
     const store = fieldControl<HTMLSelectElement>(container, "Store");
