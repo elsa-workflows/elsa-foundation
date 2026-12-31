@@ -152,7 +152,7 @@ internal sealed partial class Burst
         _s.Frames.Remove(source.Id); parent.State = prepared; _s.Next++; _s.Agenda.Add(work); _retryAccepted = true;
         // The successor carries the source's scope under its own id, and its variables' versions with it (spec 1221 FR-014, #6796).
         MoveVersions(source.Id, successor);
-        turn.Record($"retry:{request.Id}:{source.Id}:{successor}");
+        turn.RecordRetry(source, successor, request.Reason);
         return Result("Accepted", successor);
     }
 }

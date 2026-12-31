@@ -1,8 +1,8 @@
 # Audit events
 
 Elsa writes an audit event for each sign-in, each change to an identity, sign-in connection or session, and each time
-someone is shown workflow values. An event says who did what, to which target, when and with which outcome. It never holds
-the value, a password, a token or another credential.
+someone is shown workflow values or retries a failed activity. An event says who did what, to which target, when and with
+which outcome. It never holds the value, a password, a token or another credential.
 
 ## Where they go
 
@@ -28,7 +28,7 @@ writes an audit record in the engine's database, and that read is refused when t
 |---|---|
 | `AuditEventId` | Unique id of the event. |
 | `Timestamp` | When it happened, in UTC. |
-| `AuditCategory` | `Authentication`, `IdentityChange`, `CredentialLifecycle` or `DataAccess`. |
+| `AuditCategory` | `Authentication`, `IdentityChange`, `CredentialLifecycle`, `DataAccess` or `WorkflowOperation`. |
 | `Action` | What was done, see below. |
 | `Outcome` | `Success`, `Denied` or `Failure`. |
 | `Actor` | Id of the user who did it. `anonymous` before a sign-in succeeds, `unidentified` when a request for values has no subject. For a caller with a token of another identity provider, data access events hold the subject of that token and identity events hold `external`. |
@@ -36,7 +36,8 @@ writes an audit record in the engine's database, and that read is refused when t
 | `TenantId` | The tenant. |
 | `Result`, `Provider`, `SessionId` | On identity events, where they apply: the reason, the sign-in provider and the session. |
 | `SessionRoles` | On `signin.complete`: ids of the roles that the identity provider brought for this session. |
-| `ActivityExecutionId`, `EvidenceId`, `WorkflowExecutionIds`, `RequestId` | On data access events, where they apply. |
+| `ActivityExecutionId`, `EvidenceId`, `WorkflowExecutionIds`, `RequestId` | On data access and workflow operation events, where they apply. |
+| `OperationId` | On `workflow-run.retry-activity`: the id that the caller gave the retry. |
 
 Users appear by id, because a name can change and people type passwords in the name field. Look the id up in the identity
 store. A name that no user has is left out for the same reason.
@@ -51,6 +52,7 @@ store. A name that no user has is left out for the same reason.
 | `workflow-values.step` | The details of a step were shown to someone who may see values. |
 | `workflow-values.payload` | A recorded value was read (`Success`) or refused (`Denied`). |
 | `workflow-values.list` | A page of runs showed correlation ids or instance names. One event names all those runs in `WorkflowExecutionIds`. |
+| `workflow-run.retry-activity` | The host took someone's request to retry a failed activity. A request that is sent again writes no second event. The run can still turn it down, for example when somebody else retried the activity first; its details show the retry that ran. The reason they gave is free text, so the event leaves it out. The details of the new attempt show the reason to someone who may see values. |
 
 `preview.*`, `connection.*`, `link.*` and `session.*` cover the administration of external sign-in. A reader who gets only
 the structure of a run, with every value redacted, causes no data access event.
@@ -67,7 +69,7 @@ Put them in the [settings of the host](identity-configuration.md#roles-in-the-se
 
 - An investigator sees structure, status, incidents and history. Values, correlation ids, instance names and failure
   messages are redacted. An operator sees the same and can also cancel, recover and delete runs, and erase
-  recorded values without seeing them. Those actions write no audit event.
+  recorded values without seeing them. Of those actions, only the retry of a failed activity writes an audit event.
 - Studio needs `api-capabilities:read` to find out what the server offers. Without it, Studio shows no screens.
 - None of these roles can author or publish workflows.
 - Without `workflows/design:read`, Studio shows a workflow's id instead of its name. That permission shows the names, and

@@ -9,6 +9,7 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Primitives.Exceptions;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Api.Authorization;
+using Elsa.Workflows.Runtime.Api.Runs;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Actors.Core;
@@ -22,7 +23,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Workflows.Runtime.Api;
 
 internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns foundation, EngineOperatorIngress operators,
-    NormalizedPrincipalValidator principals, IPermissionAuthorizationService authorization, TimeProvider clock,
+    NormalizedPrincipalValidator principals, IPermissionAuthorizationService authorization, WorkflowRunOperationAudit audit, TimeProvider clock,
     EngineRecoveryIterationPaths? iterationPaths = null)
 {
     internal const string Route = "runtime/workflows/instances/{workflowExecutionId}/recovery";
@@ -112,12 +113,12 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
 
     private async Task<IResult> RecoverAsync(string workflowExecutionId, Selection selection, HttpContext context, CancellationToken token)
     {
-        var view = (await ReadAuthorizedAsync(workflowExecutionId, context, token))?.View;
-        if (view is null) return Results.NotFound();
+        if (await ReadAuthorizedAsync(workflowExecutionId, context, token) is not { } run) return Results.NotFound();
+        var view = run.View;
         if (selection.Mode is null && selection.RetryToken is null &&
             (selection.OperationId is not null || selection.Reason is not null ||
              view.Header.Status == ActorStatus.Running && view.Park is null))
-            return await RetryActivityAsync(view.Header, selection, context, token);
+            return await RetryActivityAsync(run, selection, context, token);
         if (view is not { Header.Status: ActorStatus.Faulted, Park: { OpenResolution: null }, Selection: not null } ||
             selection.ParkCommand(view.Header.Ref) is not { } command) return Results.Conflict();
         if (!await CanRecoverAsync(operators, foundation.Tenant, view.Header.Ref, command.Selection!, command.Mode, token)) return Results.Conflict();
@@ -141,11 +142,12 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
         return Results.Conflict();
     }
 
-    private async Task<IResult> RetryActivityAsync(ActorHeader header, Selection selection, HttpContext context, CancellationToken token)
+    private async Task<IResult> RetryActivityAsync(EngineRunReader.Run run, Selection selection, HttpContext context, CancellationToken token)
     {
         if (selection.Token is not { Length: 64 } mark || selection.OperationId is not { Length: > 0 and <= 128 } operation ||
             selection.Reason is not { Length: > 0 and <= 1024 } reason)
             return Results.Conflict(new { status = "InvalidActivityRetrySelection" });
+        var header = run.View.Header;
         var actor = header.Ref;
         var checkpoint = await ReadNativeCheckpointAsync(header, token);
         if (checkpoint?.State.Retries?.GetValueOrDefault(operation) is { } prior)
@@ -161,7 +163,8 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
         var ingress = await operators.Open((scope, target, kind) =>
             scope.Tenant == binding.Tenant && target == actor && kind == NativeRetry.Kind, token);
         var request = new NativeRetry(operation, selected.ActivityExecutionId, selected.IncidentId, reason);
-        var admission = await ingress.SendAsync(binding, new Target.Ref(actor), Guid.NewGuid().ToString("N"), NativeRetry.Kind,
+        // Every repeat of this retry has the same message id, so only the first is admitted.
+        var admission = await ingress.SendAsync(binding, new Target.Ref(actor), JsonHashInput.Hash(new[] { mark, operation }), NativeRetry.Kind,
             JsonSerializer.Serialize(request), cancellationToken: token);
         if (admission.Reason is RefusalReason.RateLimited or RefusalReason.NodeBusy or RefusalReason.InboxFull)
         {
@@ -173,6 +176,9 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
         }
         if (admission.Outcome == AdmissionOutcome.Refused)
             return Results.Conflict(new { status = "ActivityRetryAdmissionRefused" });
+        // The run may retry from here on, also when the caller doesn't wait for the answer.
+        if (admission.Outcome == AdmissionOutcome.Accepted)
+            await audit.ActivityRetryAcceptedAsync(run.State, request.Source, operation);
 
         // A delivery admission alone does not establish that the actor accepted the selected incident.
         while (true)

@@ -35,7 +35,8 @@ public enum AuditEventCategory
     Authentication,
     IdentityChange,
     CredentialLifecycle,
-    DataAccess
+    DataAccess,
+    WorkflowOperation
 }
 
 public enum AuditEventOutcome

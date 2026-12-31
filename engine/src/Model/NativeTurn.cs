@@ -70,6 +70,8 @@ internal interface INativeTurn
     void RecordIncident(Frame frame, ActivityFault fault, bool open) => RecordFrameOutcome(NativeJournalKind.Incident, frame);
     /// <summary>A warning the frame's step raised (#6795). A turn without the structural journal keeps none.</summary>
     void RecordWarning(Frame frame, NativeWarning warning) { }
+    /// <summary>An operator's retry of a held frame.</summary>
+    void RecordRetry(Frame source, string successor, string reason) => Record($"retry:{source.Id}:{successor}");
     internal static char OutcomeCode(NativeJournalKind kind) => kind switch
     {
         NativeJournalKind.Completed => 'c',
