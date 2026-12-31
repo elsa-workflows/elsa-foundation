@@ -26,6 +26,7 @@ Add `WorkloadClasses` to the settings of the feature `WorkflowsRuntimeHosting` o
 | `Workers` | How many engine workers of this host only serve this class, beside the ones for other work. 0 to 4, 1 by default. Each has database connections of its own. |
 | `Workflows` | The ids of the workflow definitions in the class, whatever starts them. |
 | `Sources` | The activity types of triggers in workflows. Every workflow that such a trigger starts is in the class, unless `Workflows` gives it another one. A [standalone trigger](standalone-triggers.md) isn't in a workflow, so name the workflows that it starts under `Workflows`. |
+| `JobPool` | The [worker pool](architecture/job-workers.md#worker-pools) for the background jobs of the class. Unset is the pool `default`. A job that has a `Pool` of its own under `Jobs` keeps it. [Give a host that pool first](#give-the-jobs-of-a-class-a-pool). |
 
 A start that matches nothing is ordinary work. The name of a class has 1 to 64 letters, digits, dashes and underscores.
 
@@ -36,13 +37,26 @@ A start that matches nothing is ordinary work. The name of a class has 1 to 64 l
 - **A class is only as fast as its workers.** They don't help other classes, and idle workers of other work don't help this class.
   Several batches at once can take longer than without a class. Raise `Workers` when a batch must finish sooner.
 - **A class shares the host's processor and database.** It takes away the queue, not the load.
-- **Background jobs aren't separated.** Steps that run as [background jobs](architecture/job-workers.md#worker-pools) share the job slots
-  of the host, unless you give those jobs a worker pool.
+- **Background jobs need a pool to be separate.** Steps such as an HTTP call run as background jobs, and those of all classes wait in
+  one queue. With a `JobPool` the class has a [queue of its own](#give-the-jobs-of-a-class-a-pool).
 - **A full class refuses its own starts only.** When new work of a class would wait too long, the host refuses more of it with
   `NodeBusy`, and still takes other work. Timers, schedules and events are never refused.
 - **A tenant's request rate counts all classes together** (`TenantRequestsPerSecond`).
 - **A class doesn't move work that has started.** A new setting applies to new starts.
 - **Runs in memory and test runs are ordinary work.** That covers workflows with the persistence mode Ephemeral.
+
+## Give the jobs of a class a pool
+
+1. Put at least one host in the pool, for example with `"JobPools": [ "default", "batch" ]`. A host that has `JobPools` is only in the
+   pools that it lists, so leave `default` in the list unless another host has it.
+2. Then set `"JobPool": "batch"` on the class, with the same value on every host. The jobs of the class don't run while no host is in
+   their pool. The metric `elsa.engine.jobs.stranded` counts them.
+
+A host in both pools starts jobs from each in turn, and its `JobsPerHost` counts both. That is about starting: long batch jobs can still
+hold most of the slots for as long as they run. A host that is only in the pool `batch`, with other hosts only in `default`, prevents that.
+
+A job keeps the pool that it got. So when you change or remove the `JobPool` or the class, do that on every host first, and leave a host
+in the old pool until no job waits or runs there.
 
 ## Roll it out
 
@@ -52,7 +66,8 @@ A start that matches nothing is ordinary work. The name of a class has 1 to 64 l
    run batches. Until every host has the setting, some starts still run as ordinary work. Nothing stops.
 
 When no host has workers for a class, the other workers take its waiting work over after about ten seconds. That is also what happens when you
-remove a class from the settings, so no work is left behind. Until it is done, it competes with other work again.
+remove a class from the settings. Until that work is done, it competes with other work again. Only background jobs that wait in the
+`JobPool` of the class still [need a host in that pool](#give-the-jobs-of-a-class-a-pool).
 
 The database keeps the partitions of a class that you removed. That costs nothing, but it means that you can't go back to a release
 without workload classes: its hosts refuse to start.

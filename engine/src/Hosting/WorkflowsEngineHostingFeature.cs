@@ -106,9 +106,9 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         Category = "Performance", DefaultValue = "1000")]
     public int TenantRequestsPerSecond { get; set; } = 1000;
 
-    /// <summary>Unset: the default pool alone, which every job without a pool under <see cref="Jobs"/> is in.</summary>
+    /// <summary>Unset: the default pool alone, which every job is in that gets no pool from <see cref="Jobs"/> or <see cref="WorkloadClasses"/>.</summary>
     [ManifestSetting(DisplayName = "Job pools",
-        Description = "The worker pools that this host is in. It runs the background jobs of these pools and no others. Unset puts it in the pool 'default', where every job goes that has no Pool under Jobs.",
+        Description = "The worker pools that this host is in. It runs the background jobs of these pools and no others. Unset puts it in the pool 'default', where every job goes that has no Pool under Jobs and no JobPool from its workload class.",
         Category = "Runtime")]
     public string[]? JobPools { get; set; }
 
@@ -132,7 +132,7 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
 
     /// <summary>Unset: all work is ordinary work.</summary>
     [ManifestSetting(DisplayName = "Workload classes",
-        Description = "Kinds of work, by name, that get their own part of the engine so that other workflows don't wait behind them: Number, Workers, Workflows and Sources. Every host needs the same classes. Needs a database server.",
+        Description = "Kinds of work, by name, that get their own part of the engine so that other workflows don't wait behind them: Number, Workers, Workflows, Sources and JobPool. Every host needs the same classes. Needs a database server.",
         Category = "Performance")]
     public IDictionary<string, WorkloadClassSettings>? WorkloadClasses { get; set; }
 
@@ -283,11 +283,13 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         if (JobAttempts < 1 || Jobs?.Values.Any(job => job.MaxAttempts < 1 || job.FirstDelay < TimeSpan.Zero) == true)
             throw new InvalidOperationException("Set JobAttempts, and MaxAttempts under Jobs, to 1 or more, and FirstDelay to zero or longer.");
         var pools = JobPools ?? [JobPool.Default];
-        if (pools.Length == 0 || !pools.Concat(Jobs?.Values.Select(job => job.Pool).OfType<string>() ?? []).All(JobPool.IsName))
-            throw new InvalidOperationException("Name at least one pool in JobPools, or leave it out. A pool name there, and in Pool under Jobs, " +
-                "has 1 to 64 letters, digits, dashes and underscores.");
+        var classPools = (WorkloadClasses?.Values ?? []).Where(settings => settings.JobPool is not null)
+            .ToDictionary(settings => settings.Number, settings => settings.JobPool!.ToLowerInvariant());
+        if (pools.Length == 0 || !pools.Concat(Jobs?.Values.Select(job => job.Pool).OfType<string>() ?? []).Concat(classPools.Values).All(JobPool.IsName))
+            throw new InvalidOperationException("Name at least one pool in JobPools, or leave it out. A pool name there, in Pool under Jobs, and in " +
+                "JobPool under WorkloadClasses has 1 to 64 letters, digits, dashes and underscores.");
         var jobs = new EngineJobSettings(JobsPerHost, JobsPerWorkflow, JobAttempts, LostJobAttempts, new Dictionary<string, JobSettings>(Jobs ?? new Dictionary<string, JobSettings>(), StringComparer.OrdinalIgnoreCase),
-            [.. pools.Select(pool => pool.ToLowerInvariant()).Distinct()]);
+            [.. pools.Select(pool => pool.ToLowerInvariant()).Distinct()], classPools);
         services.AddSingleton(jobs);
         services.AddSingleton<EngineJobs>();
         services.AddSingleton(storage);

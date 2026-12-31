@@ -95,6 +95,14 @@ public sealed class EngineShellStoreConfigurationTests
     }
 
     [Fact]
+    public void A_job_pool_of_a_workload_class_with_a_wrong_name_is_refused()
+    {
+        var refused = Assert.Throws<InvalidOperationException>(() => ComposeWithClasses(new() { ["batch"] = new() { JobPool = "e mail" } }));
+
+        Assert.Contains("JobPool under WorkloadClasses", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_second_workload_classifier_is_refused()
     {
         var refused = Assert.Throws<InvalidOperationException>(() => ComposeWithClasses(new() { ["batch"] = new() },

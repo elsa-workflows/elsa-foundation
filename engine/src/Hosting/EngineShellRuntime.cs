@@ -173,7 +173,7 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
         _owner = storage.CreateOwner(new(actor, auxiliary, protection.ProtectAsync, inline, endProcess, logs,
             new(handlers, [tenant, testTenant], jobs.Settings.Pools, jobs.Settings.OtherPools, jobs.Settings.PerHost, jobs.Settings.PerWorkflow, queue.Changed, jobStopGrace,
                 jobDispatcher is null ? null : (offer, stopping) => jobDispatcher.DispatchAsync(new(offer.Reference, offer.Name, offer.Pool), stopping),
-                hostStopping)));
+                hostStopping, jobs.Settings.ByWorkloadClass)));
         await _owner.StartAsync(token);
         Volatile.Write(ref _publishedStarts, storage.AtomicAdmission
             ? storage.BindAtomicPublishedStarts(tenant, protection) : storage.BindPublishedStarts(tenant));

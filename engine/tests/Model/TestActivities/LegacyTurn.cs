@@ -36,6 +36,7 @@ internal sealed class LegacyTurn : INativeTurn
     public long StepTime => Now;
     public NativeState State { get => (NativeState)_turn.State; set => _turn.State = value; }
     public object? Memory { get; set; }
+    public string? JobPool => null;
     public object? Ambient => _turn.Ambient;
     public IReadOnlyList<ActorCore.Message> Items { get; }
     public bool MayHaveRun() => _turn.Inbox.Any(_turn.Redelivered);

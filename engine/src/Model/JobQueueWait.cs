@@ -26,7 +26,9 @@ internal sealed partial class Burst
         !_wf.Storages.Contains(NativeValueStorage.Memory) &&
         QueueIsFull(JobPool(_wf.Nodes[work.Node!]));
 
-    private string? JobPool(Node node) => node.Hosted is { } hosted ? options.JobPool?.Invoke(hosted.Activity) : null;
+    private string? JobPool(Node node) => JobPool(node.Hosted?.Activity);
+
+    private string? JobPool(string? job) => (job is null ? null : options.JobPool?.Invoke(job)) ?? turn.JobPool;
 
     private bool QueueIsFull(string? pool)
     {

@@ -69,6 +69,27 @@ public sealed class JobQueueWaitTests : IDisposable
         Assert.Equal("mail", Assert.Single(model.RestoreWaits(started.Instance, started.State).Jobs).Pool);
     }
 
+    [Theory]
+    [InlineData(null, "batch")]
+    [InlineData("mail", "mail")]
+    public async Task A_job_without_a_pool_goes_to_the_pool_of_its_workload_class(string? own, string expected)
+    {
+        var model = Open(own);
+
+        var started = await NativeTurn.StartAsync(model, _workflow, jobPool: "batch");
+
+        Assert.Equal(expected, started.JobPools[Assert.Single(started.Jobs).Key]);
+        Assert.Equal(expected, Assert.Single(model.RestoreWaits(started.Instance, started.State).Jobs).Pool);
+    }
+
+    [Fact]
+    public async Task A_job_waits_for_room_in_the_pool_of_its_workload_class()
+    {
+        AssertWaits(await NativeTurn.StartAsync(Open(fullPool: "batch"), _workflow, jobPool: "batch"), seconds: 1, tries: 1);
+
+        Assert.Single((await NativeTurn.StartAsync(Open(fullPool: "batch"), _workflow)).Jobs);
+    }
+
     [Fact]
     public async Task Any_turn_starts_the_job_once_the_queue_has_room()
     {
@@ -127,12 +148,13 @@ public sealed class JobQueueWaitTests : IDisposable
         return look;
     }
 
-    /// <param name="pool">The pool of the job. The default pool is the one that can be full.</param>
-    private Native.NativeExecutionModel Open(string? pool = null) => new(new Native.WorkflowRegistry().Add(_workflow), new FixtureNativeOptions
+    /// <param name="pool">The pool of the job.</param>
+    /// <param name="fullPool">The pool that can be full. Null is the default pool.</param>
+    private Native.NativeExecutionModel Open(string? pool = null, string? fullPool = null) => new(new Native.WorkflowRegistry().Add(_workflow), new FixtureNativeOptions
     {
         HostedComposites = new InstalledComposites(_services.GetRequiredService<IServiceScopeFactory>()),
         JobPool = _ => pool,
-        JobQueueIsFull = asked => asked is null && _full,
+        JobQueueIsFull = asked => asked == fullPool && _full,
         RunRegisteredLeaf = (call, _) =>
         {
             _calls.Add(call.Node);

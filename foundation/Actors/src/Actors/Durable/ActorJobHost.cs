@@ -20,13 +20,13 @@ public sealed class ActorJobHost
         Func<JobCandidate, CancellationToken, ValueTask<JobRoute?>> find, int jobsPerHost, int jobsPerWorkflow,
         Func<string, string, bool> carriesWorkForItsStarter, Action<JobQueueState>? queueChanged = null,
         Func<JobOffer, CancellationToken, ValueTask>? offer = null, IReadOnlyList<string>? pools = null, IReadOnlyList<string>? otherPools = null,
-        CancellationToken hostStopping = default)
+        CancellationToken hostStopping = default, IReadOnlyDictionary<int, string>? poolsByGroup = null)
     {
         ArgumentNullException.ThrowIfNull(find);
         ArgumentNullException.ThrowIfNull(carriesWorkForItsStarter);
         Workers = new(tenants, stateForActorType, (dispatch, token) => find(JobCandidate.From(dispatch), token),
             jobsPerHost, jobsPerWorkflow, queueChanged: queueChanged, offer: offer, pools: pools, otherPools: otherPools, hostStopping: hostStopping)
-            { CarriesWorkForItsStarter = carriesWorkForItsStarter };
+            { CarriesWorkForItsStarter = carriesWorkForItsStarter, PoolsByGroup = poolsByGroup };
     }
 
     /// <summary>Runs a job previously offered to another scheduler, after checking eligibility again.</summary>

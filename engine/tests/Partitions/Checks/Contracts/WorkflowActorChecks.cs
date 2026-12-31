@@ -168,6 +168,7 @@ internal static class WorkflowActorChecks
         public IReadOnlyList<Message> Inbox { get; } = inbox;
         public string? State { get; set; } = state;
         public object? Memory { get; set; }
+        public string? JobPool => null;
         public object? Ambient => null;
         public int ReplyCount { get; private set; }
         public object? LastRecord { get; private set; }

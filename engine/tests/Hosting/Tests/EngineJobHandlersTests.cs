@@ -32,7 +32,7 @@ public sealed class EngineJobHandlersTests
         {
             ResolveWorkflow = (_, _) => new(NativeExecutableMapper.Map(workflow, EngineHostCapabilities.All, null))
         });
-        var handlers = new EngineJobHandlers(new(new(1, 1, null, 10, new Dictionary<string, JobSettings>(), ["default"]), [Registered], logger),
+        var handlers = new EngineJobHandlers(new(new(1, 1, null, 10, new Dictionary<string, JobSettings>(), ["default"], new Dictionary<int, string>()), [Registered], logger),
             new PersistenceScope(PersistenceScope.DefaultValue), EmbeddedActorTenant.Bind("default"), model, new WorkflowActor([model]), schedules: null);
         var arguments = registered
             ? JsonSerializer.Serialize(new RegisteredWorkRequest(Registered.Name, null, "a", "w", "effect", TimeSpan.FromMinutes(5)))
@@ -52,7 +52,7 @@ public sealed class EngineJobHandlersTests
     public void A_job_that_loses_too_many_attempts_is_logged()
     {
         var logger = new Messages();
-        var jobs = new EngineJobs(new(1, 1, null, 10, new Dictionary<string, JobSettings>(), ["default"]), [], logger);
+        var jobs = new EngineJobs(new(1, 1, null, 10, new Dictionary<string, JobSettings>(), ["default"], new Dictionary<int, string>()), [], logger);
 
         jobs.RefuseLostJob("acme.send-invoice", "run-1", lostAttempts: 9);
         Assert.Empty(logger);

@@ -26,9 +26,11 @@ public interface IJobHandlers
 /// <param name="Offer">Passes a job on to another scheduler, or null when this host runs the jobs that it takes.</param>
 /// <param name="StopGrace">How long a running job gets to finish once the engine stops. After that it is cancelled and another host runs it again.</param>
 /// <param name="HostStopping">Cancels when the host begins to stop. From then on it takes no more jobs, also while the engine still runs.</param>
+/// <param name="PoolsByGroup">The pools for the jobs that name none, by the number of the partition group that their workflow is in.</param>
 public sealed record JobWorkerSettings(IJobHandlers Handlers, IReadOnlyList<BoundScope> Tenants, IReadOnlyList<string> Pools,
     IReadOnlyList<string> OtherPools, int JobsPerHost, int JobsPerWorkflow, Action<JobQueueState> QueueChanged,
-    TimeSpan StopGrace, Func<JobOffer, CancellationToken, ValueTask>? Offer = null, CancellationToken HostStopping = default);
+    TimeSpan StopGrace, Func<JobOffer, CancellationToken, ValueTask>? Offer = null, CancellationToken HostStopping = default,
+    IReadOnlyDictionary<int, string>? PoolsByGroup = null);
 
 /// <summary>A job that no host runs yet.</summary>
 /// <param name="ActorType">The type of the actor that waits for the job.</param>

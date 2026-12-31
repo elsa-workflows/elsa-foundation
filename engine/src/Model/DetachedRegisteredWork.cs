@@ -42,7 +42,7 @@ internal sealed class DetachedRegisteredWork(
         if (state.Request is null) return ValueTask.CompletedTask;
         if (state.DueAt is null && turn.Inbox.Any(message => message.Kind == Contract.Kinds.Start))
         {
-            var pool = jobPool(state.Request.Work.Name);
+            var pool = jobPool(state.Request.Work.Name) ?? turn.JobPool;
             turn.StartJob(JobKey, state.Request, Burst.NoDeadline, pool);
             turn.State = state with { DueAt = checked(turn.Now + (long)Burst.NoDeadline.TotalMilliseconds), Pool = pool };
         }
