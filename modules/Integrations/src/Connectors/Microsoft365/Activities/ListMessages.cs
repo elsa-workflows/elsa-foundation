@@ -4,7 +4,7 @@ using Elsa.Activities.Http.Connections;
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
 [Activity("Microsoft365.ListMessages", Icon = "inbox")]
-[Version("1.0.0")]
+[Version("1.0.1")]
 public sealed class ListMessages(
     IHttpClientFactory httpClientFactory,
     IHttpConnectionApplicator connectionApplicator)

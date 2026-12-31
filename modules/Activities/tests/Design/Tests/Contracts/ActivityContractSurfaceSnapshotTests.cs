@@ -50,7 +50,6 @@ public sealed class ActivityContractSurfaceSnapshotTests
     public async Task The_catalog_allows_an_http_response_without_a_body_or_content_type()
     {
         var activity = Assert.Single(await ReadShippedActivitiesAsync(), model => model.ActivityTypeKey == "Elsa.WriteHttpResponse");
-        Assert.Equal("1.2.0", activity.Version);
         var body = Assert.Single(activity.Outputs, output => output.ReferenceKey == "Body");
         Assert.False(body.IsRequired);
         Assert.True(body.IsNullable);

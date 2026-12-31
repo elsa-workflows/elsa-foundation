@@ -134,7 +134,7 @@ public sealed class RegistrationBindingParityTests
     }
 
     private static Activities.ActivityDescriptor Descriptor(string version) => new(ActivityKey, version, Activities.ActivityKind.Leaf,
-        [new(Key, "Object", false)], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Binding parity"));
+        [new(Key, "Object", false)], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, null, new("Binding parity"));
 
     private static IServiceProvider Empty { get; } = new ServiceCollection().BuildServiceProvider();
     private static void RejectCallback() => throw new InvalidOperationException("The refused activity entered.");

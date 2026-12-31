@@ -95,7 +95,7 @@ public sealed class ClrReconciliationTests
     {
         var descriptor = new ActivityDescriptor("Acme.Invoice", "1.2.0", ActivityKind.Leaf,
             [new("amount", "Decimal", Required: true)], [new("invoiceId", "String", "invoiceId")],
-            ["Done"], [], null, false, SideEffectProfile.ReplaySafe, false, false, null,
+            ["Done"], [], null, false, SideEffectProfile.ReplaySafe, null,
             new("Invoice", "Billing", Icon: "Receipt"));
         var options = Options.Create(new ClrReconciliationOptions { SourceId = "test-registry" });
         var registry = new ActivityRegistry([], [new TestActivitySource(descriptor)]);

@@ -4,7 +4,7 @@ using Elsa.Activities.Http.Connections;
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
 [Activity("Microsoft365.UploadFile", Icon = "upload")]
-[Version("1.0.0")]
+[Version("1.0.1")]
 [RefusesSecretBinding(nameof(Content), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class UploadFile(
     IHttpClientFactory httpClientFactory,

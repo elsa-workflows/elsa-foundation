@@ -13,7 +13,7 @@ namespace Elsa.Activities.Http.Responding;
 [RefusesSecretBinding(nameof(ContentType), SecretBindingRefusalReason.EchoedToOutput)]
 [Activity("Elsa.WriteHttpResponse", Icon = "Reply")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-[Version("1.2.0")]
+[Version("1.2.1")]
 public sealed class WriteHttpResponse : Activity<HttpResponseInstruction>
 {
     /// <summary>The HTTP status code to return. Values less than one default to 200.</summary>

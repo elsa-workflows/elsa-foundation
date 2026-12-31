@@ -45,7 +45,6 @@ internal static class ActivityClassDescriptor
             structure is null ? null : new(structure.Kind, structure.SchemaVersion, structure.Mode, structure.SupportsScopedVariables),
             type.IsDefined(typeof(TriggerActivityAttribute)),
             type.GetCustomAttribute<ActivitySideEffectProfileAttribute>()?.Profile ?? SideEffectProfile.External,
-            type.IsDefined(typeof(EffectFreeAttribute)), type.IsDefined(typeof(WaitsOnTimerOnlyAttribute)),
             background is null ? null : new(TimeoutInputKey(type, background.TimeoutInput), background.DefaultTimeoutMilliseconds, background.TimeoutOutcome)
             {
                 MaxAttempts = background.MaxAttempts, FirstRetryDelayMilliseconds = background.FirstRetryDelayMilliseconds

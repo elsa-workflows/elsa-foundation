@@ -3,8 +3,8 @@
   "createdAt": "2026-06-24T12:00:00\u002B00:00",
   "dependencies": [],
   "identity": {
-    "artifactHash": "sha256:ea490b4a93fb627bf287fb77b3c36fa301dbb94a6a422f8630d7cfb1cfbb3354",
-    "artifactId": "artifact-ea490b4a93fb",
+    "artifactHash": "sha256:999fe6373a6433b77a35d3745a353d848de359487fc6287c37eea9ae04a71839",
+    "artifactId": "artifact-999fe6373a64",
     "artifactVersion": "1.0.0",
     "definitionId": "definition-1",
     "definitionVersionId": "version-1"
@@ -44,7 +44,6 @@
       "consumerKey": "elsa.activity-registry",
       "payload": {
         "background": null,
-        "effectFree": false,
         "inputs": [
           {
             "category": null,
@@ -91,8 +90,7 @@
         "structure": null,
         "type": "Test.WriteLine",
         "valueOutcomes": null,
-        "version": "1.0.0",
-        "waitsOnTimerOnly": false
+        "version": "1.0.0"
       },
       "schemaVersion": "1"
     },
