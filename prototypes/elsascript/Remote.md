@@ -1,4 +1,4 @@
-# Connected execution · ElsaScript 0.14
+# Connected execution · ElsaScript 0.15
 
 Run a published workflow from a terminal, close the client and return later from another machine. The application owns the runtime, credentials for its integrations, packages, feature settings and publications. Clients need the CLI, a target URL and an access token.
 
@@ -21,7 +21,7 @@ The test uses disposable server and client directories, a local forwarding proxy
 The following example uses a POSIX shell and a local development server. Run from the extracted kit root. For a deployed application use its HTTPS URL and your own credential provider.
 
 ```sh
-dotnet tool install ElsaScript.Cli --version 0.14.0-innovation \
+dotnet tool install ElsaScript.Cli --version 0.15.0-innovation \
   --tool-path "$PWD/bin" --configfile "$PWD/offline.config" --add-source "$PWD/packages"
 export PATH="$PWD/bin:$PATH"
 

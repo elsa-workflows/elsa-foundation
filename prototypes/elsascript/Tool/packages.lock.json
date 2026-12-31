@@ -33,6 +33,15 @@
           "ValenceWorks.MinimalEndpoints": "1.0.0"
         }
       },
+      "ElsaScript.Testing": {
+        "type": "Direct",
+        "requested": "[0.15.0-innovation, )",
+        "resolved": "0.15.0-innovation",
+        "contentHash": "EzFgogWWhEt2f3mYqwhwvHXSy35dMUfLO9k7nCUStGejQy2gx+HTK0+C+YLt7MYwUpp1iiM+gD6InP9d3xRzvg==",
+        "dependencies": {
+          "ElsaScript.Native": "0.12.0-innovation"
+        }
+      },
       "Acornima": {
         "type": "Transitive",
         "resolved": "1.6.1",

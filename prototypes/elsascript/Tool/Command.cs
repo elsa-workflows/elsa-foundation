@@ -6,7 +6,7 @@ namespace ElsaScript.Cli;
 internal sealed record Command(string Name, string? Target, Dictionary<string,string> Options)
 {
     internal const string Usage = """
-        ElsaScript 0.14 · innovation tool
+        ElsaScript 0.15 · innovation tool
         Connected commands
           elsascript connect URL --name NAME [--token-env VARIABLE] [--replace]
           elsascript catalog --target NAME
@@ -26,6 +26,7 @@ internal sealed record Command(string Name, string? Target, Dictionary<string,st
           elsascript FILE.elsa [--entry NAME] [--input JSON|@FILE] [--detach | --interactive]
           elsascript run FILE.elsa             Same as direct execution
           elsascript check FILE.elsa [--entry NAME]
+          elsascript test FILE.elsa [--entry NAME] [--cases FILE] [--case NAME] [--trace] [--break CALL]
           elsascript requirements FILE.elsa     Inspect declarations without loading packages
           elsascript restore [FILE.elsa] --source DIR_OR_HTTPS --trust [--remember] [--lock]
           elsascript forget [FILE.elsa]         Revoke automatic installation for these requirements
@@ -57,7 +58,7 @@ internal sealed record Command(string Name, string? Target, Dictionary<string,st
             if (!word.StartsWith('-')) { words.Add(word); continue; }
             var value = "";
             if (word is "--project" or "--entry" or "--input" or "--task" or "--source" or "--file" or "--output"
-                or "--target" or "--name" or "--token-env" or "--key" or "--proposal" or "--preview")
+                or "--target" or "--name" or "--token-env" or "--key" or "--proposal" or "--preview" or "--cases" or "--case" or "--break")
             {
                 if (++i == args.Length || args[i].StartsWith("--", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(args[i]))
                     throw new ArgumentException($"Missing value for {word}.");
@@ -69,7 +70,7 @@ internal sealed record Command(string Name, string? Target, Dictionary<string,st
         if (words[0].EndsWith(".elsa", StringComparison.Ordinal)) words.Insert(0, "run");
         var name = words[0];
         var selection = options.ContainsKey("--proposal");
-        var target = name is "pull" or "preview" or "proposal" or "publish" or "connect" or "init" or "requirements" or "run" or "check" or "approve" or "reject" or "cancel" or "status" or "logs" or "wait" or "inspect";
+        var target = name is "test" or "pull" or "preview" or "proposal" or "publish" or "connect" or "init" or "requirements" or "run" or "check" or "approve" or "reject" or "cancel" or "status" or "logs" or "wait" or "inspect";
         if (selection && name is "publish" or "run") target = false;
         var optionalFile = name is "restore" or "forget" or "studio";
         if (words.Count != (target ? 2 : 1) && !(optionalFile && words.Count == 2)) throw new ArgumentException("Expected a single command and its required argument. See --help.");
@@ -100,6 +101,7 @@ internal sealed record Command(string Name, string? Target, Dictionary<string,st
         string[] allowed = name switch
         {
             "run" => ["--source", "--entry", "--input", "--interactive", "--detach"],
+            "test" => ["--entry", "--cases", "--case", "--trace", "--break"],
             "check" => ["--entry", "--source"],
             "init" => ["--output"],
             "requirements" or "forget" => [],
@@ -114,6 +116,8 @@ internal sealed record Command(string Name, string? Target, Dictionary<string,st
             if (key is not ("--project" or "--json") && !allowed.Contains(key) &&
                 !(key == "--file" && name is "list" or "catalog" or "status" or "inspect" or "logs" or "wait" or "cancel" or "approve" or "reject" or "worker"))
                 throw new ArgumentException($"Unexpected option for {name}: {key}.");
+        if (options.ContainsKey("--break") && options.ContainsKey("--json"))
+            throw new ArgumentException("Breakpoints require text output.");
         if (options.ContainsKey("--interactive") && (options.ContainsKey("--json") || options.ContainsKey("--detach")))
             throw new ArgumentException("Use --interactive without --json or --detach.");
         if (name == "restore" && !options.ContainsKey("--trust"))

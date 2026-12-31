@@ -4,12 +4,13 @@
     <ToolCommandName>elsascript</ToolCommandName>
     <PackAsTool>true</PackAsTool>
     <IsPackable>true</IsPackable>
-    <Version>0.14.0-innovation</Version>
-    <Description>Run local ElsaScript files and operate published workflows on a connected host.</Description>
+    <Version>0.15.0-innovation</Version>
+    <Description>Test and run local ElsaScript files and operate published workflows on a connected host.</Description>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <ServerGarbageCollection>false</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="ElsaScript.Testing" Version="0.15.0-innovation" />
     <PackageReference Include="ElsaScript.Studio.Local" Version="0.14.0-innovation" />
   </ItemGroup>
 </Project>

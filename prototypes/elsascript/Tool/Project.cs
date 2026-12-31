@@ -56,7 +56,7 @@ internal sealed partial class Project
         Settings = JsonSerializer.Deserialize<Manifest>(manifest, Json) ?? throw new InvalidDataException("Expected a project object.");
         Folder = Resolve(Settings.Workflows);
         State = Resolve(Settings.Storage);
-        var target = command.Name is "run" or "check" or "studio" or "restore" or "requirements" or "init" or "forget"
+        var target = command.Name is "test" or "run" or "check" or "studio" or "restore" or "requirements" or "init" or "forget"
             ? command.Target : null;
         if (target != null)
         {

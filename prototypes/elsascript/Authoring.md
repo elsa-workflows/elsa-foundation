@@ -1,4 +1,4 @@
-# Remote authoring · ElsaScript 0.14
+# Remote authoring · ElsaScript 0.15
 
 A proposal captures one compiled workflow and the exact workflow dependencies it calls. Review it, execute it in a separate draft environment, then authorize the same artifact for future runs. The application still owns its packages, activity registrations and external connections.
 

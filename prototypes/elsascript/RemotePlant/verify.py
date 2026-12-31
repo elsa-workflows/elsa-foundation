@@ -1,4 +1,4 @@
-"""Exercise 0.14 over a real HTTP connection. Requires the kit, Python 3.9+ and the .NET 10 SDK."""
+"""Exercise 0.15 over a real HTTP connection. Requires the kit, Python 3.9+ and the .NET 10 SDK."""
 import argparse
 import concurrent.futures
 import contextlib
@@ -95,7 +95,7 @@ def proof(binary, feed, out, work):
     source = (ROOT / "Standalone/FulfilOrder.elsa").read_text()
     tool_feed = work / "tool-feed"
     tool_feed.mkdir()
-    shutil.copy(feed / "ElsaScript.Cli.0.14.0-innovation.nupkg", tool_feed)
+    shutil.copy(feed / "ElsaScript.Cli.0.15.0-innovation.nupkg", tool_feed)
     config = work / "offline.config"
     config.write_text("<configuration><packageSources><clear /></packageSources></configuration>")
 
@@ -108,7 +108,7 @@ def proof(binary, feed, out, work):
         folder = home / "work"
         folder.mkdir(parents=True)
         env = dict(clean, DOTNET_CLI_HOME=str(home), HOME=str(home), NUGET_PACKAGES=str(home / "cache"))
-        subprocess.run(["dotnet", "tool", "install", "ElsaScript.Cli", "--version", "0.14.0-innovation",
+        subprocess.run(["dotnet", "tool", "install", "ElsaScript.Cli", "--version", "0.15.0-innovation",
                         "--tool-path", home / "bin", "--configfile", config, "--add-source", tool_feed],
                        cwd=home, env=env, check=True, timeout=150)
         executable = home / "bin" / ("elsascript.exe" if os.name == "nt" else "elsascript")

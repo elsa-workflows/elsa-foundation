@@ -4,20 +4,20 @@ umask 077
 root="$(cd "$(dirname "$0")" && pwd)"
 export PATH="/usr/local/share/dotnet:/opt/homebrew/bin:/usr/local/bin:$PATH"
 if ! command -v dotnet >/dev/null || [[ ! -f "$root/server/RemotePlant.dll" ]]; then
-  echo "Install the .NET 10 SDK and launch this from the extracted ElsaScript 0.14 kit." >&2
+  echo "Install the .NET 10 SDK and launch this from the extracted ElsaScript 0.15 kit." >&2
   exit 1
 fi
 
-demo="$HOME/Library/Application Support/ElsaScript Innovation/0.14/Connected"
+demo="$HOME/Library/Application Support/ElsaScript Innovation/0.15/Connected"
 mkdir -p "$demo"
 work="$(mktemp -d "$demo/Order.XXXXXXXX")"
-echo "ElsaScript 0.14 · connected manufacturer"
+echo "ElsaScript 0.15 · connected manufacturer"
 echo "This example runs the bundled .NET application on loopback with temporary identities."
 echo "It simulates a supplier. State and logs stay in $work"
 export HOME="$demo" DOTNET_CLI_HOME="$demo" DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
 export DOTNET_USE_POLLING_FILE_WATCHER=1 NO_PROXY=127.0.0.1 no_proxy=127.0.0.1
 if [[ ! -x "$demo/bin/elsascript" ]]; then
-  NUGET_PACKAGES="$demo/cache" dotnet tool install ElsaScript.Cli --version 0.14.0-innovation \
+  NUGET_PACKAGES="$demo/cache" dotnet tool install ElsaScript.Cli --version 0.15.0-innovation \
     --tool-path "$demo/bin" --configfile "$root/offline.config" --add-source "$root/packages"
 fi
 export PATH="$demo/bin:$PATH"

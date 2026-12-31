@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "ElsaScript.Native": {
+        "type": "Direct",
+        "requested": "[0.12.0-innovation, )",
+        "resolved": "0.12.0-innovation",
+        "contentHash": "h49+DJdjHVxxS8MJSe6y67keuMONxG9d1iIcqCqftlWCAMUJiSWb37hSDQBhVWX8Ea1xd2yY91xeZu+bQNU7qQ==",
+        "dependencies": {
+          "Elsa.Workflows.Runtime.Native.Model": "4.0.0-dev",
+          "ElsaScript": "0.12.0-innovation"
+        }
+      },
+      "Elsa.ActorFoundation.Contracts": {
+        "type": "Transitive",
+        "resolved": "4.0.0-dev",
+        "contentHash": "lllWCPpjBO9IJx/lKuSpsZwwn9BmNfFMhBJLtPW1WItCS54BGaQve/viil7IqEqR1HPMVvn/kX7oQvJJPFbCLw=="
+      },
+      "Elsa.ActorFoundation.Model.Contracts": {
+        "type": "Transitive",
+        "resolved": "4.0.0-dev",
+        "contentHash": "MDb9FnKgCskw3U3OHXsqZ/69cqzEa18G5BemMEygHZMDt8LC3G88ujs4CiaA+ONgs/2eZzwa1eO5WinX/HY5cw==",
+        "dependencies": {
+          "Elsa.ActorFoundation.Contracts": "4.0.0-dev"
+        }
+      },
+      "Elsa.Primitives": {
+        "type": "Transitive",
+        "resolved": "4.0.0-dev",
+        "contentHash": "B69gDkjh+m7uJRWFcMPJnXuvK1cU9g+edr6/cjal81L4zBaIRJHDfai4rCcko/9cH5mdprknnEI8WxpRv7Z5LA=="
+      },
+      "Elsa.Workflows.Runtime.Graph": {
+        "type": "Transitive",
+        "resolved": "4.0.0-dev",
+        "contentHash": "SMOfjKRl0t0YUaFjUEmpRfvbKXmS/ntChrzEXdCBRG9tnRvZcLcBff0djUKgr+YgA6Y4gZbH7n8k7s6s9z+nmg=="
+      },
+      "Elsa.Workflows.Runtime.Native.Activities": {
+        "type": "Transitive",
+        "resolved": "4.0.0-dev",
+        "contentHash": "QcbV1fG5KOocCUcSOn5YVAV9km7EQMskDF6mp4gjiV42y6Na66S3O0ZdBXszHXf71vvrxTKYfp2CtZ6L9eWzig==",
+        "dependencies": {
+          "Elsa.ActorFoundation.Contracts": "4.0.0-dev"
+        }
+      },
+      "Elsa.Workflows.Runtime.Native.Model": {
+        "type": "Transitive",
+        "resolved": "4.0.0-dev",
+        "contentHash": "5FKmO+6NFpWZIMrYY6rG5O65F9J5jLzD+GFNbJOw+YLSujYIfdIY2eHVwzwvcEP7E6BpZFnFr00evESztO9Afg==",
+        "dependencies": {
+          "Elsa.ActorFoundation.Contracts": "4.0.0-dev",
+          "Elsa.ActorFoundation.Model.Contracts": "4.0.0-dev",
+          "Elsa.Workflows.Runtime.Graph": "4.0.0-dev",
+          "Elsa.Workflows.Runtime.Native.Activities": "4.0.0-dev"
+        }
+      },
+      "ElsaScript": {
+        "type": "Transitive",
+        "resolved": "0.12.0-innovation",
+        "contentHash": "elmhspA6NTDtfIrjGasi8TiMKPlklC0GK5QMxlS0RPrJJfW55v4BAkxcs+2kakC/SlJEeTl9eSuokQCwH8Q9yg==",
+        "dependencies": {
+          "Elsa.Primitives": "4.0.0-dev"
+        }
+      }
+    }
+  }
+}

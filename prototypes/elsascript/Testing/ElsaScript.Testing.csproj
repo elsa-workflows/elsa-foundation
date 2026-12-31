@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Version>0.15.0-innovation</Version>
+    <Description>Run ElsaScript scenarios against the Native model with simulated effects and virtual time.</Description>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ElsaScript.Native" Version="0.12.0-innovation" />
+  </ItemGroup>
+</Project>

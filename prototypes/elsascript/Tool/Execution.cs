@@ -22,7 +22,7 @@ internal sealed class TextLibrary : IScriptExtension
     }
 }
 
-internal sealed class Execution(Project project, Plugins plugins, Command command, Output output)
+internal sealed partial class Execution(Project project, Plugins plugins, Command command, Output output)
 {
     private readonly string runtime = Path.Join(project.State, "live");
     public int ExitCode { get; private set; }
@@ -79,6 +79,15 @@ internal sealed class Execution(Project project, Plugins plugins, Command comman
         ExitCode = await LocalElsa.InScope(factory, services => RunAsync(services, token));
     }
 
+    private string Entry(string source)
+    {
+        var entries = Script.Declarations(source).Values.ToArray();
+        var publicEntries = entries.Where(d => d.Id != null).ToArray();
+        var candidates = publicEntries.Length > 0 ? publicEntries : entries;
+        return command.Get("--entry") ?? (candidates.Length == 1 ? candidates[0].Name :
+            throw new ArgumentException("Choose an entry with --entry NAME: " + string.Join(", ", entries.Select(d => d.Name))));
+    }
+
     private async Task<int> RunAsync(IServiceProvider services, CancellationToken token)
     {
         var scripts = services.GetRequiredService<ScriptDirectory>();
@@ -112,11 +121,7 @@ internal sealed class Execution(Project project, Plugins plugins, Command comman
             var path = project.Source(command.Target!);
             var source = await File.ReadAllTextAsync(path, token);
             project.ValidateSource(source);
-            var entries = Script.Declarations(source).Values.ToArray();
-            var publicEntries = entries.Where(d => d.Id != null).ToArray();
-            var candidates = publicEntries.Length > 0 ? publicEntries : entries;
-            var entry = command.Get("--entry") ?? (candidates.Length == 1 ? candidates[0].Name :
-                throw new ArgumentException("Choose an entry with --entry NAME: " + string.Join(", ", entries.Select(d => d.Name))));
+            var entry = Entry(source);
             var workflow = scripts.CompileLocal(source, entry, project.LocalId(path, entry));
             if (command.Name == "check")
             {

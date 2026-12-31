@@ -1,16 +1,18 @@
-# ElsaScript 0.14 · Innovation
+# ElsaScript 0.15 · Innovation
 
 This is a local compiler, Studio and execution experiment for Elsa 4. The prototype is separate from the GA solutions, hosts, CI and public packages. The CLI uses Elsa's Native execution model and semantic version parser. The optional app composes the standard Studio shell with one opt-in feature, a local fixture host and independently packaged extensions.
+
+## Test and debug a workflow
+
+Use [scenario tests](Testing.md) or **Try Tests.command** in the extracted kit. The [testing package](Testing/WorkflowTests.cs) runs the [finance cases](RemotePlant/Finance.tests.json) using virtual time, simulated calls, result assertions and source-level traces. The CLI supports interactive call breakpoints.
 
 ## Review and publish a proposal
 
 Start with [remote authoring](Authoring.md) or **Try Authoring.command** in the extracted kit. The same [preview checks and draft service](Remote/ReviewedScript.cs) support the connected adapter and Studio. The [manufacturer proof](RemotePlant/authoring.py) follows an order across two publications.
 
-The next milestone is workflow testing and debugging with assertions, simulated activities and deterministic time.
-
 ## Operate a connected application
 
-Use [connected execution](Remote.md) to discover an authenticated application, validate a source file and operate a published workflow with the CLI. The [optional adapter](Remote/ConnectedEndpoints.cs) uses a dedicated SQLite shell. The [manufacturer](RemotePlant/Program.cs) owns the features, application deployment and authorization. The 0.14 client and adapter reuse the 0.12 language and core hosting packages with an updated SQLite adapter.
+Use [connected execution](Remote.md) to discover an authenticated application, validate a source file and operate a published workflow with the CLI. The [optional adapter](Remote/ConnectedEndpoints.cs) uses a dedicated SQLite shell. The [manufacturer](RemotePlant/Program.cs) owns the features, application deployment and authorization. The 0.15 client uses the 0.14 remote and SQLite adapters and the 0.12 language and core hosting packages.
 
 ## Run a file from a terminal
 
@@ -24,17 +26,18 @@ dotnet build LocalStudio -c Release
 work=$(mktemp -d)
 feed="$work/packages"
 python3 -B local_feed.py "$feed"
-for p in CliFeatures CliShipping CliPlant Remote Tool; do
+for p in CliFeatures CliShipping CliPlant Remote Testing Tool; do
   dotnet restore "$p" --packages "$work/cache" --force-evaluate --configfile Tool/offline.config --source "$feed" -p:NuGetAudit=false
   dotnet pack "$p" --no-restore -c Release -o "$feed"
 done
 dotnet restore RemotePlant --packages "$work/cache" --force-evaluate --configfile Tool/offline.config --source "$feed" -p:NuGetAudit=false
 dotnet publish RemotePlant -c Release --no-restore -o "$work/server"
+python3 -B Testing/verify.py --feed "$feed" --output "$work/scenarios"
 python3 -B RemotePlant/authoring.py --feed "$feed" --server "$work/server/RemotePlant.dll" --output "$work/authoring"
 python3 -B RemotePlant/verify.py --feed "$feed" --server "$work/server/RemotePlant.dll" --output "$work/remote"
 python3 -B Standalone/verify.py --feed "$feed" --output "$work/single"
 python3 -B CliSamples/verify.py --feed "$feed" --output "$work/proof"
-dotnet tool install ElsaScript.Cli --tool-path "$work/bin" --version 0.14.0-innovation --configfile Tool/offline.config --add-source "$feed"
+dotnet tool install ElsaScript.Cli --tool-path "$work/bin" --version 0.15.0-innovation --configfile Tool/offline.config --add-source "$feed"
 PW_CHANNEL=chrome node Studio/verify-standalone.cjs "$work/standalone" "$work/bin/elsascript" "$feed"
 PW_CHANNEL=chrome node Studio/verify-cli.cjs "$work/screens" "$work/bin/elsascript" "$feed"
 ```

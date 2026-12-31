@@ -19,10 +19,11 @@ try
     var command = Command.Parse(args);
     var output = new Output(json, writer);
     if (command.Name is "help" or "--help" or "-h") { output.Print(new { usage = Command.Usage }, Command.Usage); return 0; }
-    if (command.Name == "--version") { output.Print(new { version = "0.14.0-innovation" }, "0.14.0-innovation"); return 0; }
+    if (command.Name == "--version") { output.Print(new { version = "0.15.0-innovation" }, "0.15.0-innovation"); return 0; }
     if (command.Name == "connect" || command.Has("--target"))
         return await ConnectedClient.ExecuteAsync(command, output, token);
     var project = new Project(command);
+    if (command.Name == "test") return await new Execution(project, project.Load(), command, output).TestAsync(token);
     if (project.DescribeOrExtract(command, output)) return 0;
     if (!Directory.Exists(project.State))
     {

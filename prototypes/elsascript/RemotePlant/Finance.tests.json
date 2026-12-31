@@ -1,0 +1,73 @@
+[
+  {
+    "name": "invalid",
+    "inputs": {"order":"po-15","units":0},
+    "calls": [],
+    "result": "Invalid quantity",
+    "elapsedMs": 0
+  },
+  {
+    "name": "backorder",
+    "inputs": {"order":"po-15","units":9},
+    "calls": [
+      {"call":"stockOnHand","args":["frame"],"returns":8,"afterMs":20},
+      {"call":"stockOnHand","args":["motor"],"returns":8,"afterMs":5}
+    ],
+    "result": "Backordered",
+    "elapsedMs": 20
+  },
+  {
+    "name": "threshold",
+    "inputs": {"order":"po-15","units":5},
+    "calls": [
+      {"call":"stockOnHand","args":["frame"],"returns":8,"afterMs":20},
+      {"call":"stockOnHand","args":["motor"],"returns":8,"afterMs":5},
+      {"call":"requestApproval","args":[{"title":"Approve production order","assignee":"manager"}],"returns":{"action":"Approve"},"atMs":20},
+      {"call":"SourcingPolicy","args":[],"returns":{"supplier":"Foundry West"}},
+      {"call":"placeOrder","args":[{"order":"po-15","units":5,"supplier":"Foundry West"}],"returns":true}
+    ],
+    "result": "PO-15 confirmed by Foundry West",
+    "elapsedMs": 20
+  },
+  {
+    "name": "declined",
+    "inputs": {"order":"po-15","units":6},
+    "calls": [
+      {"call":"stockOnHand","args":["frame"],"returns":8,"afterMs":20},
+      {"call":"stockOnHand","args":["motor"],"returns":8,"afterMs":5},
+      {"call":"requestApproval","args":[{"title":"Approve production order","assignee":"manager"}],"returns":{"action":"Approve"},"atMs":20},
+      {"call":"requestApproval","args":[{"title":"Approve order over EUR 10,000","assignee":"finance"}],"returns":{"action":"Reject"},"afterMs":86400000}
+    ],
+    "result": "Finance declined",
+    "elapsedMs": 86400020
+  },
+  {
+    "name": "retry",
+    "inputs": {"order":"po-15","units":6},
+    "calls": [
+      {"call":"stockOnHand","args":["frame"],"returns":8,"afterMs":20},
+      {"call":"stockOnHand","args":["motor"],"returns":8,"afterMs":5},
+      {"call":"requestApproval","args":[{"title":"Approve production order","assignee":"manager"}],"returns":{"action":"Approve"},"atMs":20},
+      {"call":"requestApproval","args":[{"title":"Approve order over EUR 10,000","assignee":"finance"}],"returns":{"action":"Approve"},"afterMs":86400000},
+      {"call":"SourcingPolicy","args":[],"returns":{"supplier":"Foundry West"}},
+      {"call":"placeOrder","args":[{"order":"po-15","units":6,"supplier":"Foundry West"}],"returns":false},
+      {"call":"placeOrder","args":[{"order":"po-15","units":6,"supplier":"Foundry West"}],"returns":true,"atMs":86403020}
+    ],
+    "result": "PO-15 confirmed by Foundry West",
+    "elapsedMs": 86403020
+  },
+  {
+    "name": "unavailable",
+    "inputs": {"order":"po-15","units":5},
+    "calls": [
+      {"call":"stockOnHand","args":["frame"],"returns":8,"afterMs":20},
+      {"call":"stockOnHand","args":["motor"],"returns":8,"afterMs":5},
+      {"call":"requestApproval","args":[{"title":"Approve production order","assignee":"manager"}],"returns":{"action":"Approve"},"atMs":20},
+      {"call":"SourcingPolicy","args":[],"returns":{"supplier":"Foundry West"}},
+      {"call":"placeOrder","args":[{"order":"po-15","units":5,"supplier":"Foundry West"}],"fault":"Offline"},
+      {"call":"placeOrder","args":[{"order":"po-15","units":5,"supplier":"Foundry West"}],"fault":"Offline"}
+    ],
+    "result": "Purchasing review",
+    "elapsedMs": 3020
+  }
+]
