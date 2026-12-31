@@ -9,14 +9,13 @@ namespace Elsa.Connections.NamedCredentials;
 /// Limits, in the host's settings, where a named credential may be sent and which tenants may use it. The credential
 /// belongs to the host, while a tenant's user chooses the destination, so one without a list of hosts is refused.
 /// </summary>
-internal sealed class NamedCredentialLimits(IConfiguration configuration)
+internal sealed class NamedCredentialLimits(IConfiguration? configuration = null)
 {
     /// <summary>Why this tenant may not send the credential to these destinations, or null when it may.</summary>
     public string? Refusal(string credentialName, string tenantId, CredentialDestinations destinations)
     {
-        var section = configuration.GetSection($"{NamedCredentialOptionKeys.SectionName}:{credentialName}");
-        var allowedHosts = Values(section.GetSection(NamedCredentialOptionKeys.AllowedHosts));
-        if (allowedHosts.Length == 0)
+        var section = configuration?.GetSection($"{NamedCredentialOptionKeys.SectionName}:{credentialName}");
+        if (section is null || Values(section.GetSection(NamedCredentialOptionKeys.AllowedHosts)) is not { Length: > 0 } allowedHosts)
             return $"Named credential '{credentialName}' lists no {NamedCredentialOptionKeys.AllowedHosts} in the settings of the host, so it cannot be used.";
 
         // An empty list exists too: it allows no tenant.
