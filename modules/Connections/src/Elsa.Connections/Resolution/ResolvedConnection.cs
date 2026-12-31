@@ -26,13 +26,13 @@ internal sealed class ResolvedConnection(
 
     public CredentialBinding DescribeCredential(string fieldName)
     {
+        var requests = ConnectionDestinations.OfRequests(type, Settings);
         if (!document.Definition.SecretFields.TryGetValue(fieldName, out var field))
-            return new CredentialBinding(Source: null, Destinations(fieldName));
+            return new CredentialBinding(Source: null, requests);
 
-        var request = Request(fieldName, field);
-        credentials.Get(field.SourceKind).EnsureAllowed(request);
+        credentials.Get(field.SourceKind).EnsureAllowed(Request(fieldName, field));
         var name = field.NamedCredentialName ?? field.SecretName;
-        return new CredentialBinding($"{field.SourceKind}:{name?.Trim()}".ToLowerInvariant(), request.Destinations);
+        return new CredentialBinding($"{field.SourceKind}:{name?.Trim()}".ToLowerInvariant(), requests);
     }
 
     public async ValueTask<SensitiveValue> GetSensitiveAsync(string fieldName, CancellationToken cancellationToken = default)
@@ -63,11 +63,9 @@ internal sealed class ResolvedConnection(
             SecretName = field.SecretName,
             ExpectedSecretOwnerId = field.IsOwnedSecret ? IncarnationId : null,
             NamedCredentialName = field.NamedCredentialName,
-            Destinations = Destinations(fieldName)
+            Destinations = ConnectionDestinations.Of(fieldName, type, scheme, Settings)
         };
     }
-
-    private CredentialDestinations Destinations(string fieldName) => ConnectionDestinations.Of(fieldName, type, scheme, Settings);
 
     public override string ToString() => $"Connection({TenantId}/{Name})";
 

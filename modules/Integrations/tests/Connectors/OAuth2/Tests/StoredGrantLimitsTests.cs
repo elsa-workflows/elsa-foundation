@@ -32,6 +32,23 @@ public sealed class StoredGrantLimitsTests
         await AssertNeedsAuthorizationAsync(harness);
     }
 
+    [Theory]
+    [InlineData("https://idp.test/token", HttpConnectionSettingKeys.AllowedHosts, "oauth.test, idp.test")]
+    [InlineData("http://oauth.test/token", HttpConnectionSettingKeys.AllowInsecureHttp, "true")]
+    public async Task A_grant_is_not_used_after_its_requests_may_go_where_only_the_client_secret_went(string tokenUrl, string setting, string value)
+    {
+        using var preview = new MockOAuthServer();
+        await using var harness = await OAuth2TestSupport.StartAsync(new Dictionary<string, string>(OAuth2TestSupport.AuthorizationCodeScheme(preview))
+        {
+            [OAuth2SettingKeys.TokenUrl] = tokenUrl
+        });
+        await OAuth2TestSupport.AuthorizeAsync(harness, harness.Server);
+        await SendOkAsync(harness);
+        await EditAsync(harness, document => document.Definition.Settings[setting] = value);
+
+        await AssertNeedsAuthorizationAsync(harness);
+    }
+
     [Fact]
     public async Task A_grant_is_not_used_after_the_client_secret_comes_from_elsewhere()
     {
@@ -100,19 +117,24 @@ public sealed class StoredGrantLimitsTests
     }
 
     [Theory]
-    [InlineData(NamedCredentialOptionKeys.AllowedHosts)]
-    [InlineData(NamedCredentialOptionKeys.Tenants)]
-    public async Task A_stored_grant_is_refused_once_the_host_withdraws_the_named_credential(string limit)
+    [InlineData(NamedCredentialOptionKeys.AllowedHosts, false, false)]
+    [InlineData(NamedCredentialOptionKeys.Tenants, false, false)]
+    [InlineData(NamedCredentialOptionKeys.AllowedHosts, true, false)]
+    [InlineData(NamedCredentialOptionKeys.AllowedHosts, true, true)]
+    public async Task A_stored_grant_is_refused_once_the_host_withdraws_the_named_credential(string limit, bool interactive, bool refresh)
     {
         using var preview = new MockOAuthServer();
         await using var harness = await OAuth2TestSupport.StartAsync(
-            OAuth2TestSupport.ClientCredentialsScheme(preview), OAuth2ClientCredentialBinding.NamedCredential);
+            interactive ? OAuth2TestSupport.AuthorizationCodeScheme(preview) : OAuth2TestSupport.ClientCredentialsScheme(preview),
+            OAuth2ClientCredentialBinding.NamedCredential);
+        if (interactive)
+            await OAuth2TestSupport.AuthorizeAsync(harness, harness.Server);
         await SendOkAsync(harness);
         var requests = harness.Server.RequestCount;
         harness.Services.GetRequiredService<IConfiguration>()[
             $"{NamedCredentialOptionKeys.SectionName}:{OAuth2TestSupport.NamedCredentialName}:{limit}:0"] = "elsewhere";
 
-        await Assert.ThrowsAsync<ConnectionUnavailableException>(() => OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint));
+        await Assert.ThrowsAsync<ConnectionUnavailableException>(() => OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint, refresh));
 
         Assert.Equal(requests, harness.Server.RequestCount);
     }
@@ -146,16 +168,9 @@ public sealed class StoredGrantLimitsTests
     [Fact]
     public async Task Deleting_a_connection_also_deletes_a_grant_that_a_run_stores_meanwhile()
     {
-        using var preview = new MockOAuthServer();
-        RunBeforeDelete repository = null!;
-        await using var harness = await OAuth2TestSupport.StartAsync(OAuth2TestSupport.ClientCredentialsScheme(preview),
-            configureServices: services =>
-            {
-                var inner = services.Last(service => service.ServiceType == typeof(IConnectionRepository));
-                services.AddSingleton<IConnectionRepository>(provider =>
-                    repository = new RunBeforeDelete((IConnectionRepository)ActivatorUtilities.CreateInstance(provider, inner.ImplementationType!)));
-            });
-        repository.Run = () => SendOkAsync(harness);
+        await using var harness = await StartWithHooksAsync();
+        var repository = Hooks(harness);
+        repository.BeforeDelete = () => SendOkAsync(harness);
 
         Assert.True(await harness.Services.GetRequiredService<IConnectionManager>().DeleteAsync(Tenant, Name));
 
@@ -163,6 +178,69 @@ public sealed class StoredGrantLimitsTests
         Assert.Null(await FindGrantAsync(harness));
         Assert.Null(await repository.FindAsync(Tenant, Name));
     }
+
+    [Fact]
+    public async Task A_run_that_stores_its_grant_after_the_connection_is_deleted_removes_it_again()
+    {
+        await using var harness = await StartWithHooksAsync();
+        var repository = Hooks(harness);
+        // The check before the store still finds the connection, and the one after it no longer does.
+        harness.Server.BeforeNextTokenReply = () =>
+        {
+            repository.AfterFind = async () =>
+                Assert.True(await harness.Services.GetRequiredService<IConnectionManager>().DeleteAsync(Tenant, Name));
+            return Task.CompletedTask;
+        };
+
+        await Assert.ThrowsAsync<ConnectionConflictException>(() => OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint));
+
+        Assert.Equal(1, harness.Server.TokenRequestCount);
+        Assert.Null(await FindGrantAsync(harness));
+    }
+
+    [Fact]
+    public async Task Deleting_a_connection_leaves_one_that_took_its_name_meanwhile()
+    {
+        await using var harness = await StartWithHooksAsync();
+        var repository = Hooks(harness);
+        repository.BeforeDelete = async () =>
+        {
+            var document = await repository.FindAsync(Tenant, Name);
+            Assert.True(await repository.DeleteAsync(Tenant, Name));
+            document!.Definition.IncarnationId = "successor";
+            document.State.Version++;
+            Assert.True(await repository.TryAddAsync(document));
+            await SendOkAsync(harness);
+        };
+
+        Assert.False(await harness.Services.GetRequiredService<IConnectionManager>().DeleteAsync(Tenant, Name));
+
+        Assert.Equal("successor", (await repository.FindAsync(Tenant, Name))!.Definition.IncarnationId);
+        await SendOkAsync(harness);
+        Assert.Equal(1, harness.Server.TokenRequestCount);
+    }
+
+    [Fact]
+    public async Task Deleting_stops_when_the_repository_refuses_an_unchanged_connection()
+    {
+        await using var harness = await StartWithHooksAsync();
+        Hooks(harness).RefuseDelete = true;
+
+        Assert.False(await harness.Services.GetRequiredService<IConnectionManager>().DeleteAsync(Tenant, Name));
+    }
+
+    private static Task<OAuth2Harness> StartWithHooksAsync()
+    {
+        using var preview = new MockOAuthServer();
+        return OAuth2TestSupport.StartAsync(OAuth2TestSupport.ClientCredentialsScheme(preview), configureServices: services =>
+        {
+            var inner = services.Last(service => service.ServiceType == typeof(IConnectionRepository));
+            services.AddSingleton<IConnectionRepository>(provider =>
+                new HookedRepository((IConnectionRepository)ActivatorUtilities.CreateInstance(provider, inner.ImplementationType!)));
+        });
+    }
+
+    private static HookedRepository Hooks(OAuth2Harness harness) => (HookedRepository)harness.Services.GetRequiredService<IConnectionRepository>();
 
     private static async Task<OAuth2Harness> StartInteractiveAsync()
     {
@@ -198,24 +276,34 @@ public sealed class StoredGrantLimitsTests
     private static async Task<object?> FindGrantAsync(OAuth2Harness harness) =>
         await harness.Secrets.FindAsync(Tenant, OAuth2SecretKeys.Grant(Name));
 
-    private sealed class RunBeforeDelete(IConnectionRepository inner) : IConnectionRepository
+    /// <summary>Runs each hook once.</summary>
+    private sealed class HookedRepository(IConnectionRepository inner) : IConnectionRepository
     {
-        public Func<Task>? Run { get; set; }
+        public Func<Task>? BeforeDelete { get; set; }
+        public Func<Task>? AfterFind { get; set; }
+        public bool RefuseDelete { get; set; }
 
         public async ValueTask<bool> DeleteAsync(string tenantId, string name, int expectedVersion, CancellationToken cancellationToken = default)
         {
-            var run = Run;
-            Run = null;
-            if (run is not null)
-                await run();
-            return await inner.DeleteAsync(tenantId, name, expectedVersion, cancellationToken);
+            var hook = BeforeDelete;
+            BeforeDelete = null;
+            if (hook is not null)
+                await hook();
+            return !RefuseDelete && await inner.DeleteAsync(tenantId, name, expectedVersion, cancellationToken);
         }
 
         public ValueTask<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default) =>
             inner.DeleteAsync(tenantId, name, cancellationToken);
 
-        public ValueTask<ConnectionDocument?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default) =>
-            inner.FindAsync(tenantId, name, cancellationToken);
+        public async ValueTask<ConnectionDocument?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default)
+        {
+            var document = await inner.FindAsync(tenantId, name, cancellationToken);
+            var hook = AfterFind;
+            AfterFind = null;
+            if (hook is not null)
+                await hook();
+            return document;
+        }
 
         public ValueTask<bool> IsSecretReferencedAsync(string tenantId, string secretName, string? excludedConnectionName = null, CancellationToken cancellationToken = default) =>
             inner.IsSecretReferencedAsync(tenantId, secretName, excludedConnectionName, cancellationToken);

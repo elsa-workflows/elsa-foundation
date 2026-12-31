@@ -263,7 +263,19 @@ internal sealed class OAuth2TokenService(
             return await ReadNewerGrantAsync(connection, update.Version, cancellationToken) ?? throw Changed(connection);
         }
 
-        return await PublishGrantAsync(connection, written, browserReturn, cancellationToken);
+        try
+        {
+            return await PublishGrantAsync(connection, written, browserReturn, cancellationToken);
+        }
+        catch (ConnectionConflictException)
+        {
+            // Deleting the connection may have missed a grant that was stored only now. Left behind, it would keep a new
+            // connection with this name from storing its own.
+            var latest = await connections.FindAsync(connection.TenantId, connection.Name, CancellationToken.None);
+            if (latest?.Definition.IncarnationId != connection.IncarnationId)
+                await update.DiscardAsync();
+            throw;
+        }
     }
 
     private async Task EnsureCurrentAsync(IResolvedConnection connection, CancellationToken cancellationToken)

@@ -7,13 +7,15 @@ namespace Elsa.Secrets.Core.Management;
 /// <summary>A single conditional write to a fixed destination. An absent value means create only.</summary>
 public sealed class SecretExchange
 {
+    private readonly Func<Task> _discard;
     private Func<string, CancellationToken, Task<int>>? _complete;
 
-    internal SecretExchange(string? value, int? version, Func<string, CancellationToken, Task<int>> complete)
+    internal SecretExchange(string? value, int? version, Func<string, CancellationToken, Task<int>> complete, Func<Task> discard)
     {
         Value = value;
         Version = version;
         _complete = complete;
+        _discard = discard;
     }
 
     [System.Text.Json.Serialization.JsonIgnore]
@@ -25,6 +27,11 @@ public sealed class SecretExchange
         var complete = Interlocked.Exchange(ref _complete, null) ?? throw new InvalidOperationException("The exchange has already completed.");
         return complete(value, cancellationToken);
     }
+
+    /// <summary>
+    /// Deletes the destination because its owner no longer exists. A secret that another owner has stored under the name stays.
+    /// </summary>
+    public Task DiscardAsync() => _discard();
 
     public override string ToString() => "[redacted secret exchange]";
 }
@@ -126,6 +133,15 @@ internal sealed class ManagedSecretExchanges(SecretEditor editor, ISecretValueRe
                     Value = result
                 }, cancellationToken);
             return written.CurrentVersion ?? throw new InvalidOperationException("The exchange did not produce an active value.");
+        }, async () =>
+        {
+            try
+            {
+                await selected.Implementation.DeleteAsync(field.TenantId, name, field.OwnerId, CancellationToken.None);
+            }
+            catch (SecretNameInUseException)
+            {
+            }
         });
     }
 }

@@ -169,11 +169,11 @@ Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.TenantId.init -> v
 Elsa.Connections.Core.Credentials.ConnectionCredentialSourceKinds
 Elsa.Connections.Core.Credentials.CredentialBinding
 Elsa.Connections.Core.Credentials.CredentialBinding.<Clone>$() -> Elsa.Connections.Core.Credentials.CredentialBinding!
-Elsa.Connections.Core.Credentials.CredentialBinding.CredentialBinding(string? Source, Elsa.Connections.Core.Credentials.CredentialDestinations! Destinations) -> void
-Elsa.Connections.Core.Credentials.CredentialBinding.Deconstruct(out string? Source, out Elsa.Connections.Core.Credentials.CredentialDestinations! Destinations) -> void
-Elsa.Connections.Core.Credentials.CredentialBinding.Destinations.get -> Elsa.Connections.Core.Credentials.CredentialDestinations!
-Elsa.Connections.Core.Credentials.CredentialBinding.Destinations.init -> void
+Elsa.Connections.Core.Credentials.CredentialBinding.CredentialBinding(string? Source, Elsa.Connections.Core.Credentials.CredentialDestinations! Requests) -> void
+Elsa.Connections.Core.Credentials.CredentialBinding.Deconstruct(out string? Source, out Elsa.Connections.Core.Credentials.CredentialDestinations! Requests) -> void
 Elsa.Connections.Core.Credentials.CredentialBinding.Equals(Elsa.Connections.Core.Credentials.CredentialBinding? other) -> bool
+Elsa.Connections.Core.Credentials.CredentialBinding.Requests.get -> Elsa.Connections.Core.Credentials.CredentialDestinations!
+Elsa.Connections.Core.Credentials.CredentialBinding.Requests.init -> void
 Elsa.Connections.Core.Credentials.CredentialBinding.Source.get -> string?
 Elsa.Connections.Core.Credentials.CredentialBinding.Source.init -> void
 Elsa.Connections.Core.Credentials.CredentialDestinations

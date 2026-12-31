@@ -258,6 +258,23 @@ public sealed class AuthorizeBeginApiTests
         Assert.Equal("http-oauth", connectionName);
     }
 
+    [Fact]
+    public async Task Sign_in_does_not_start_without_the_client_secret()
+    {
+        await using var host = await StartHostAsync();
+        using var client = host.GetTestClient();
+        await CreateAuthorizationCodeConnectionAsync(client);
+        await using var scope = host.Services.CreateAsyncScope();
+        var secrets = scope.ServiceProvider.GetRequiredService<ISecretRecordStore>();
+        var secret = await secrets.FindWithRevisionAsync("tenant-a", "connection:http-oauth:clientsecret");
+        secret!.Secret.Status = SecretStatus.Revoked;
+        await secrets.SaveAsync(secret.Secret, secret.Revision);
+
+        using var response = await client.SendAsync(Authed(HttpMethod.Post, "/connections/http-oauth/oauth/authorize"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     private static async Task<Uri> BeginAsync(HttpClient client)
     {
         using var request = Authed(HttpMethod.Post, "/connections/http-oauth/oauth/authorize");

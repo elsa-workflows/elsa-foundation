@@ -136,13 +136,23 @@ internal sealed class OwnedSecrets(
 
     private async ValueTask DeleteOwnedAsync(ManagedSecretField target, CancellationToken cancellationToken)
     {
-        // A successor with the same name belongs to someone else. Leave it untouched.
-        try
+        const int maxAttempts = 8;
+        for (var attempt = 1; ; attempt++)
         {
-            await secrets.Credentials.DeleteAsync(target, cancellationToken);
-        }
-        catch (SecretNameInUseException)
-        {
+            try
+            {
+                await secrets.Credentials.DeleteAsync(target, cancellationToken);
+                return;
+            }
+            catch (SecretNameInUseException)
+            {
+                // A successor with the same name belongs to someone else. Leave it untouched.
+                return;
+            }
+            catch (SecretChangedException) when (attempt < maxAttempts)
+            {
+                // A rotation, or a run that refreshed the tokens, came in between. The new value has to go too.
+            }
         }
     }
 

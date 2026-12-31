@@ -56,7 +56,7 @@ database connection string, or `RuntimeConnectionToken`.
   `oauth2`, …). Core never hard-codes a scheme list. A scheme that sends a credential, or a token it buys, to other hosts
   than those of the connection must report them in `DestinationsOf`, or the limits of named credentials miss them. A scheme
   that stores such a token calls `IResolvedConnection.DescribeCredential` before each use, and drops the token when the
-  source or the destinations have changed.
+  source or the request destinations have changed.
 - `IHttpRequestAuthenticator`: applies a scheme to an outbound `HttpRequestMessage`. Refuses to
   attach material when the request host is not allowed.
 - `IOAuthCallbackHandler`: claims the reserved `/_elsa/connections/oauth/callback` route.
