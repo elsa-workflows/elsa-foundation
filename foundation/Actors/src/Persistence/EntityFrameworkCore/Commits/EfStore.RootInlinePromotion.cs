@@ -87,7 +87,7 @@ internal sealed partial class EfStore : IInlineRootStore
     private async Task<PreparedRoot?> PrepareInMemoryActorAsync(WorkerRoot root, TurnCommit turn, StoreInMemoryActor command, PartitionFence fence,
         bool shared, Func<TimeSpan> leaseRemaining, CancellationToken token)
     {
-        if (_inlineStarts is not { } installed || installed.ScopeFor(root.Tenant) is not { } scope || !command.Covers(turn)) throw RootShape();
+        if (_inlineStarts is not { } installed || installed.ScopeFor(root.Tenant) is not { } scope || !command.Covers(turn)) throw new RootShapeRefusal();
         if (command.MustShareCommit && !shared) return null;
         var creator = command.Origin.Creator;
         var spec = creator.Start!;
@@ -194,7 +194,7 @@ internal sealed partial class EfStore : IInlineRootStore
 
     private KeptMessages KeptInMemory(WorkerRoot root, Message creator, InMemoryPark park) => park.Before is null
         ? new([(EncodeFailedStart(root, creator), true)], ParkKeepReason.Consumed)
-        : new([.. park.Inputs.Select(input => (EncodeRootSelf(root.Actor, input.Envelope), input.Failed))], ParkKeepReason.Arrived);
+        : new([.. park.Inputs.Select(input => (SelfRows.Encode(RootSelfIssuer, root.Actor, input.Envelope), input.Failed))], ParkKeepReason.Arrived);
 
     internal sealed record InlineRootCheckpoint(FirstRootCheckpoint First, ActorCore.BoundScope Scope, PreparedRootStart Stage, string Issuance,
         long ReceiptWindow, long Epoch, Func<TimeSpan> LeaseRemaining) : QualifiedRootCheckpoint(First.JournalRevision)
@@ -237,7 +237,7 @@ internal sealed partial class EfStore : IInlineRootStore
             {
                 var message = new StoredMessage
                 {
-                    Id = input.Message.InboxKey.Id, InboxScope = RootSelfScope, Target = Stage.Actor, Partition = Stage.Partition, Kind = input.Message.Kind,
+                    Id = input.Message.InboxKey.Id, InboxScope = SelfRows.Scope, Target = Stage.Actor, Partition = Stage.Partition, Kind = input.Message.Kind,
                     Payload = input.Message.Payload, Sender = Stage.Actor, Due = input.Message.Due ?? 0
                 };
                 if (message.Due <= db.FencedAt) WorkflowInbox.Keep(message, kept.Reason);

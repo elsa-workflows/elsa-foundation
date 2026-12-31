@@ -25,7 +25,7 @@ internal sealed class ParkEndWriter(ActorDb db, DbContext engine, RootParkEnd en
         if (await HeldWorkflow.HoldAsync(db, engine, end.Root, token) is not { } workflow || workflow.Row.Revision != _decision.Revision) return false;
         var inbox = new WorkflowInbox(db, engine, workflow.Row);
         // The parent's request to end was given the park only after it was read.
-        var command = IsRootChildTerminate(_command) ? _command with { Operator = null } : _command;
+        var command = ChildRows.IsTerminate(_command) ? _command with { Operator = null } : _command;
         if (await inbox.SettleDueAsync(end.Root.Reference, [command.InboxKey], [command], end.SelfIssuer, commandsOnly: false, token) is null) return false;
         (workflow.Row.Revision, workflow.Row.WriteRevision) = (end.JournalRevision, end.JournalRevision);
         return _decision.Page is { } page ? await ClearPageAsync(workflow, inbox, page, token) : await EndAsync(workflow, inbox, token);

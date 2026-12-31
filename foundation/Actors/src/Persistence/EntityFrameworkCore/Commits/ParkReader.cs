@@ -2,7 +2,6 @@ using System.Linq.Expressions;
 using System.Text.Json;
 using Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.EfStore;
 using RecoverMode = Elsa.Actors.Core.RecoverMode;
 using StoredActor = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.InstanceEntity;
 using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.MessageEntity;
@@ -61,7 +60,7 @@ internal sealed class ParkReader(ActorDb db, DbContext engine, StoredActor workf
         return await FindAsync(db, engine, tenant, reference, mark, token) is { } park ? await park.ReadFailedDeliveryAsync(token) : null;
     }
 
-    private static bool NeedsFacts(Message message) => message.Operator?.RootParkMark is not null || IsRootChildTerminate(message);
+    private static bool NeedsFacts(Message message) => message.Operator?.RootParkMark is not null || ChildRows.IsTerminate(message);
 
     private static async Task<Message> WithParkFactsAsync(ActorDb db, DbContext engine, Message message, FoundationSelfIssuer? issuer,
         CancellationToken token)
@@ -166,13 +165,13 @@ internal sealed class ParkReader(ActorDb db, DbContext engine, StoredActor workf
     /// <summary>The timers that a recovery keeps: the pending ones, and those that went off while the workflow was parked. Null when they are too many.</summary>
     private async Task<IReadOnlyList<Message>?> ReadTimersAsync(FoundationSelfIssuer issuer, CancellationToken token)
     {
-        var timers = _inbox.Messages.Where(row => row.InboxScope == RootSelfScope && row.Kind == RootSelfTimerWire && (!row.Done || row.KeptBy != null));
+        var timers = _inbox.Messages.Where(row => row.InboxScope == SelfRows.Scope && row.Kind == SelfRows.TimerWire && (!row.Done || row.KeptBy != null));
         var sizes = await timers.Take(ParkLimits.MaxRestoreWaits + 1).Select(StoredSize).ToListAsync(token);
         if (sizes.Count == 0) return [];
         if (sizes.Count > ParkLimits.MaxRestoreWaits || sizes.Sum(size => size + ParkLimits.RestoreWaitAllowance) > ParkLimits.MaxRestoreBytes)
             return null;
         var rows = await timers.AsNoTracking().ToListAsync(token);
-        return rows.ConvertAll(row => DecodeRootSelf(WorkflowInbox.ToEngine(row), issuer));
+        return rows.ConvertAll(row => SelfRows.Decode(WorkflowInbox.ToEngine(row), issuer));
     }
 
     private async Task<bool> CanGoOnAsync(CancellationToken token) =>
@@ -182,7 +181,7 @@ internal sealed class ParkReader(ActorDb db, DbContext engine, StoredActor workf
     private Task<bool> KeepsStartAsync(FoundationSelfIssuer issuer, CancellationToken token)
     {
         var start = FailedStart.Key(issuer, workflow.Id).Id;
-        return _inbox.Kept.AnyAsync(row => row.Id == start && row.InboxScope == RootSelfScope, token);
+        return _inbox.Kept.AnyAsync(row => row.Id == start && row.InboxScope == SelfRows.Scope, token);
     }
 
     private async Task<FoundationFailedParkDelivery?> ReadFailedDeliveryAsync(CancellationToken token)

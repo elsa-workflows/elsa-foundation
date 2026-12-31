@@ -14,10 +14,10 @@ internal sealed partial class EfStore
         internal bool Owns(InboxKey key) => key.Match is null && key.Scope switch
         {
             0 => key.Id == "root:" + Actor,
-            -1 => SelfActor(key) == Actor || DeadlineActor(key) == Actor,
+            -1 => SelfRows.Actor(key) == Actor || JobRows.DeadlineActor(key) == Actor,
             InboxKey.OccurrenceScope => key.Id.StartsWith(Reference + "/", StringComparison.Ordinal) ||
                 key.Id.StartsWith(OperatorEnvelope.OccurrencePrefix + Reference + "/", StringComparison.Ordinal),
-            > 0 => JobActor(key) == Actor,
+            > 0 => JobRows.Actor(key) == Actor,
             _ => false
         };
     }
@@ -36,12 +36,12 @@ internal sealed partial class EfStore
     {
         private readonly Dictionary<string, WorkerRoot> _actors = roots.ToDictionary(r => r.Actor, StringComparer.Ordinal);
         private readonly Dictionary<string, WorkerRoot> _references = roots.ToDictionary(r => r.Reference, StringComparer.Ordinal);
-        internal WorkerRoot ForActor(string actor) => _actors.TryGetValue(actor, out var root) ? root : throw RootShape();
+        internal WorkerRoot ForActor(string actor) => _actors.TryGetValue(actor, out var root) ? root : throw new RootShapeRefusal();
         internal WorkerRoot ForInput(InboxKey key)
         {
             var (name, creator) = InputBinding(key);
             var index = creator ? _actors : _references;
-            return index.TryGetValue(name, out var root) && root.Owns(key) ? root : throw RootShape();
+            return index.TryGetValue(name, out var root) && root.Owns(key) ? root : throw new RootShapeRefusal();
         }
     }
 
@@ -72,16 +72,16 @@ internal sealed partial class EfStore
     private static (string Name, bool Creator) InputBinding(InboxKey key)
     {
         if (key.Match is null && key.Scope == 0 && key.Id.StartsWith("root:", StringComparison.Ordinal)) return (key.Id[5..], true);
-        if (SelfActor(key) is { } self) return (self, true);
-        if (DeadlineActor(key) is { } deadline) return (deadline, true);
-        if (JobActor(key) is { } job) return (job, true);
+        if (SelfRows.Actor(key) is { } self) return (self, true);
+        if (JobRows.DeadlineActor(key) is { } deadline) return (deadline, true);
+        if (JobRows.Actor(key) is { } job) return (job, true);
         if (key.Match is null && key.Scope == InboxKey.OccurrenceScope)
         {
             var start = OperatorEnvelope.IsOccurrence(key) ? OperatorEnvelope.OccurrencePrefix.Length : 0;
             var split = key.Id.IndexOf('/', start);
             if (split > start) return (key.Id[start..split], false);
         }
-        throw RootShape();
+        throw new RootShapeRefusal();
     }
 
     internal OwnerBinding BindOwner(ContributionBindings? bindings = null)
@@ -129,7 +129,7 @@ internal sealed partial class EfStore
 
     private static void RequireHome(WorkerRoot root)
     {
-        if (new InstanceRef(root.Actor).Partition != root.Partition) throw RootShape();
+        if (new InstanceRef(root.Actor).Partition != root.Partition) throw new RootShapeRefusal();
     }
 
     public bool CreationIdentityAvailable => _owner is not null;
@@ -150,14 +150,14 @@ internal sealed partial class EfStore
         var jobs = JobRegistry.Read(image.Jobs);
         var parked = image is { Status: InstanceStatus.Faulted, ParkAt: > 0, TerminalAt: null, TerminalRevision: null };
         if (image.NextJobGeneration is not { } generation || generation < 0 || jobs.Count != 0 && image.Status != InstanceStatus.Running && !parked)
-            throw RootShape();
+            throw new RootShapeRefusal();
         {
             var lastGeneration = -1L;
             var keys = new HashSet<string>(StringComparer.Ordinal);
             foreach (var job in jobs)
             {
                 if (job.Generation <= lastGeneration || job.Generation >= generation || !keys.Add(job.Key))
-                    throw RootShape();
+                    throw new RootShapeRefusal();
                 lastGeneration = job.Generation;
             }
         }
@@ -186,14 +186,14 @@ internal sealed partial class EfStore
             {
                 foreach (var group in keys.GroupBy(key => key.Scope switch
                          {
-                             -1 when DeadlineActor(key) is not null => RootTimedJobScope,
-                             -1 => RootSelfScope,
-                             > 0 => RootTimedJobScope,
+                             -1 when JobRows.DeadlineActor(key) is not null => JobRows.Scope,
+                             -1 => SelfRows.Scope,
+                             > 0 => JobRows.Scope,
                              _ => key.Scope
                          }))
                 {
                     var scope = group.Key;
-                    var ids = group.Select(key => scope == RootTimedJobScope ? StoredJobId(key) : key.Id).ToArray();
+                    var ids = group.Select(key => scope == JobRows.Scope ? JobRows.RowId(key) : key.Id).ToArray();
                     var count = await OwnedWorkflows.MarkAsync(engine, Root, Epoch, trial, scope, ids, cancellationToken);
                     if (count != ids.Length) return false;
                 }
@@ -227,11 +227,6 @@ internal sealed partial class EfStore
         }
     }
 
-    private static NotSupportedException RootShape() => new RootShapeRefusal();
-
-    /// <summary>The writer's refusal of a turn it cannot persist without dropping effects.</summary>
-    private sealed class RootShapeRefusal() : NotSupportedException("The root owner cannot persist this batch without dropping effects.");
-
     private sealed record MarkPreparation(CommitBatch Batch) : QualifiedRootCheckpoint(0)
     {
         internal async Task<RootCheckpoints> PrepareAsync(ActorDb db, CancellationToken token)
@@ -256,7 +251,7 @@ internal sealed partial class EfStore
         if (fences.Count == 0 ||
             fences[0] != new PartitionFence(batch.Partition, batch.Epoch, batch.Position) || batch.ClearJobTrials.Count != 0 ||
             batch.PublicationReservation is not null ||
-            batch.Turns.Select(t => t.Instance).Distinct().Count() != batch.Turns.Count) throw RootShape();
+            batch.Turns.Select(t => t.Instance).Distinct().Count() != batch.Turns.Count) throw new RootShapeRefusal();
         StoreBatchRules.RequireDistinct(fences);
         if (batch.Turns.Count == 0 &&
             batch.Seen.Count + batch.Trial.Count > 0)
@@ -307,7 +302,7 @@ internal sealed partial class EfStore
     {
         var byPartition = batch.Fenced.ToDictionary(f => f.Partition);
         PartitionFence FenceFor(WorkerRoot root) =>
-            byPartition.TryGetValue(root.Partition, out var fence) ? fence : throw RootShape();
+            byPartition.TryGetValue(root.Partition, out var fence) ? fence : throw new RootShapeRefusal();
         // A turn that writes its actor knows whose it is. Marks and settlements name only the actor or its messages.
         var roots = await ResolveWorkerRootsAsync(batch.Turns.Where(turn => RootOf(turn) is null).Select(turn => turn.Instance),
             batch.Seen.Concat(batch.Trial), cancellationToken);
@@ -331,7 +326,7 @@ internal sealed partial class EfStore
             List<AuthoredRootPublication> authored = [];
             if (turn.FoundationRootPublications is { } tickets)
             {
-                RootEventWaits.CollectPublications(root, turn, tickets, RootSelfIssuer ?? throw RootShape(), authored);
+                RootEventWaits.CollectPublications(root, turn, tickets, RootSelfIssuer ?? throw new RootShapeRefusal(), authored);
                 turn = turn with { FoundationRootPublications = null };
             }
             PreparedRoot prepared;
@@ -399,13 +394,13 @@ internal sealed partial class EfStore
         var commands = new List<QualifiedRootCheckpoint>();
         foreach (var root in seen.Select(g => g.Key).Union(trials.Select(g => g.Key)))
         {
-            if (!byPartition.TryGetValue(root.Partition, out var fence)) throw RootShape();
+            if (!byPartition.TryGetValue(root.Partition, out var fence)) throw new RootShapeRefusal();
             commands.Add(new ScopedMarks(root, fence.Epoch, seen[root].ToArray(), trials[root].ToArray()));
         }
         return commands;
     }
 
-    private static bool IsRootJobInput(InboxKey key) => key.Scope > 0 || DeadlineActor(key) is not null;
+    private static bool IsRootJobInput(InboxKey key) => key.Scope > 0 || JobRows.DeadlineActor(key) is not null;
 
     internal static bool SameInputs(IEnumerable<Message> inputs, IEnumerable<InboxKey> expected)
     {
@@ -418,7 +413,7 @@ internal sealed partial class EfStore
     {
         // An operator's outcome entry without its command would wedge the root.
         if (turn.Command?.Operator is null && turn.Journal?.StartsWith("""{"Outcome":""", StringComparison.Ordinal) == true)
-            throw RootShape();
+            throw new RootShapeRefusal();
         switch (turn.Command)
         {
             case TimeOutJob timeout: return PrepareJobTimeout(root, turn, timeout);
@@ -428,7 +423,7 @@ internal sealed partial class EfStore
             case ApplyOperatorCommand apply when apply.Covers(turn): return PrepareLaterTurn(root, turn, [apply.Operator], apply.CommandsOnly, fence);
             case OperatorDecision decision: return PrepareOperatorDecision(root, turn, decision);
             case StartActor first when first.Covers(turn): return PrepareStart(root, turn, first.Start, fence);
-            default: throw RootShape(); // Also a commit without a command, and one that does more than its command covers.
+            default: throw new RootShapeRefusal(); // Also a commit without a command, and one that does more than its command covers.
         }
     }
 
@@ -437,7 +432,7 @@ internal sealed partial class EfStore
         WorkerJobGrant? endsJob = null)
     {
         if (turn.Row is not { FoundationDispatchHeader: { } header } row ||
-            turn.Contributions is { } contributions && !SupportsContributions(turn, contributions)) throw RootShape();
+            turn.Contributions is { } contributions && !SupportsContributions(turn, contributions)) throw new RootShapeRefusal();
         var state = row.FoundationNullState ? null : row.State;
         var (stored, content) = EncodeRootContent(row.Model, row.Definition, state is null ? null : StableBodyMarker, row.StateVersion,
             header.Header.TypeData, header.Header.Labels, turn.Journal);
@@ -456,9 +451,16 @@ internal sealed partial class EfStore
     private PreparedRoot PrepareStart(WorkerRoot root, TurnCommit turn, Message start, PartitionFence fence)
     {
         var row = turn.Row!;
-        if (turn.Contributions is { } contributions && !SupportsContributions(turn, contributions)) throw RootShape();
+        if (turn.Contributions is { } contributions && !SupportsContributions(turn, contributions)) throw new RootShapeRefusal();
         var relatives = PrepareRootChildEffects(root, row, turn.FoundationRootChildSends ?? [], fence);
         var prepared = PrepareFirstRoot(root, start, fence, row, turn.Journal!);
         return WithRootChildEffects(prepared with { JournalTurn = prepared.JournalTurn! with { Sent = EncodeRootSends(root, turn.Sent), JobStarts = turn.JobStarts } }, relatives, row.Parent);
+    }
+
+    private Message[] EncodeRootSends(WorkerRoot root, IReadOnlyList<Message> sends)
+    {
+        var timed = JobRows.Encode(sends.Where(RootJobTicket.IsTimedSend).ToArray());
+        var nextTimed = 0;
+        return sends.Select(message => RootJobTicket.IsTimedSend(message) ? timed[nextTimed++] : SelfRows.Encode(RootSelfIssuer, root.Actor, message)).ToArray();
     }
 }

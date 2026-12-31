@@ -276,7 +276,7 @@ public static class ParkedJobChecks
             var rows = await db.Database.SqlQuery<Timed>($"""
                 SELECT "Id", "Kind", "Seq", "JobGeneration" AS "Generation", "Due", "Payload"
                 FROM "elsa_engine_message"
-                WHERE "Target" = {a.Job.Actor} AND "Partition" = {a.Job.Partition} AND "InboxScope" = {EfStore.RootTimedJobScope} AND NOT "Done"
+                WHERE "Target" = {a.Job.Actor} AND "Partition" = {a.Job.Partition} AND "InboxScope" = {JobRows.Scope} AND NOT "Done"
                 ORDER BY "Seq"
                 """).ToArrayAsync(token);
             var assignments = await db.Database.SqlQuery<AssignmentRead>($"""

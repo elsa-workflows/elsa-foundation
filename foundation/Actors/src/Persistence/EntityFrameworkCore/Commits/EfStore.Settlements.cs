@@ -4,12 +4,12 @@ internal sealed partial class EfStore
 {
     private PreparedRoot PrepareSettlement(WorkerRoot root, TurnCommit turn, SettlementCommand command)
     {
-        if (!command.Covers(turn) || !turn.Done.Concat(turn.Consumed).All(root.Owns)) throw RootShape();
+        if (!command.Covers(turn) || !turn.Done.Concat(turn.Consumed).All(root.Owns)) throw new RootShapeRefusal();
         return new(null, command switch
         {
             SettleWithoutTurn settle => PrepareLateMessages(root, turn, settle),
             RefuseInput refuse => new RefusedRootInput(root, refuse.Refused),
-            _ => throw RootShape()
+            _ => throw new RootShapeRefusal()
         });
     }
 
@@ -17,7 +17,7 @@ internal sealed partial class EfStore
     {
         // A job that was running when its workflow ended finishes where nothing waits for it: its ticket and deadline left with
         // the end, so there is no message of it to settle.
-        var jobs = turn.Consumed.Where(IsRootJobInput).Select(StoredJobId).ToArray();
+        var jobs = turn.Consumed.Where(IsRootJobInput).Select(JobRows.RowId).ToArray();
         return new(root, [.. turn.Done, .. turn.Consumed.Where(key => !IsRootJobInput(key))], RootSelfIssuer, WithoutParkFacts(settle.Operator), jobs,
             _rootChildReference, _rootChildMessageHandle);
     }

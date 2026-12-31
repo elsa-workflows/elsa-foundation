@@ -909,7 +909,7 @@ public sealed class AssignmentChecks
                 await using var db = Open();
                 return await db.Database.SqlQuery<string>($"""
                     SELECT "Kind" AS "Value" FROM "elsa_engine_message" WHERE "Target" = {cutoffJob.Actor}
-                        AND "Partition" = {cutoffJob.Partition} AND "InboxScope" = {EfStore.RootTimedJobScope}
+                        AND "Partition" = {cutoffJob.Partition} AND "InboxScope" = {JobRows.Scope}
                         AND "JobGeneration" = {cutoffJob.Generation} AND NOT "Done"
                     ORDER BY "Seq"
                     """).ToArrayAsync(token);
@@ -1201,7 +1201,7 @@ public sealed class AssignmentChecks
                 resumeControl.Write = async (batch, ct) =>
                 {
                     var continuation = batch.Turns.SelectMany(turn => turn.Consumed.Concat(turn.Done))
-                        .SingleOrDefault(key => key.Id.StartsWith(EfStore.ChildCascadePrefix(target.Id), StringComparison.Ordinal));
+                        .SingleOrDefault(key => key.Id.StartsWith(ChildRows.CascadeIdPrefix(target.Id), StringComparison.Ordinal));
                     if (continuation == default) return await resumeStore.CommitAsync(batch, ct);
                     controls.Add(continuation);
                     if (corrupt)
@@ -1278,7 +1278,7 @@ public sealed class AssignmentChecks
                 replayControl.Write = async (batch, ct) =>
                 {
                     controls.AddRange(batch.Turns.SelectMany(turn => turn.Consumed.Concat(turn.Done))
-                        .Where(key => key.Id.StartsWith(EfStore.ChildCascadePrefix(target.Id), StringComparison.Ordinal)));
+                        .Where(key => key.Id.StartsWith(ChildRows.CascadeIdPrefix(target.Id), StringComparison.Ordinal)));
                     return await replayStore.CommitAsync(batch, ct);
                 };
                 await using var reopened = await TakeAsync(replayStore, replayProxy, "cascade-reopened");
@@ -1452,7 +1452,7 @@ public sealed class AssignmentChecks
                 {
                     var landed = await successor.CommitAsync(batch, ct);
                     if (landed.Landed && batch.Turns.SelectMany(turn => turn.Consumed.Concat(turn.Done))
-                        .Any(key => key.Id.StartsWith(EfStore.ChildCascadePrefix(target.Id), StringComparison.Ordinal)))
+                        .Any(key => key.Id.StartsWith(ChildRows.CascadeIdPrefix(target.Id), StringComparison.Ordinal)))
                     {
                         Check(++finalPageCount == 1, "the one pending continuation commits once");
                         await CheckParkedPageAsync(count, cascadeChildren, pending: false);
@@ -1542,7 +1542,7 @@ public sealed class AssignmentChecks
 
             Task<TimedRow[]> TimedAsync(ActorDb db) => db.Database.SqlQuery<TimedRow>($"""
                 SELECT "Id", "Kind", "Seq", "Due", "JobGeneration", "Payload" FROM "elsa_engine_message"
-                WHERE "Target" = {parent.Actor.Id} AND "InboxScope" = {EfStore.RootTimedJobScope} AND NOT "Done" ORDER BY "Seq"
+                WHERE "Target" = {parent.Actor.Id} AND "InboxScope" = {JobRows.Scope} AND NOT "Done" ORDER BY "Seq"
                 """).ToArrayAsync(token);
             Task<CascadeLedger[]> LedgerAsync() => read.Database.SqlQuery<CascadeLedger>($"""
                 SELECT "Revision", "Cursor" FROM "elsa_engine_child_cascade" WHERE "Reference" = {target.Id}
@@ -2310,7 +2310,7 @@ public sealed class AssignmentChecks
             await using var db = Open();
             return await db.Database.SqlQuery<TimedObservation>($"""
                 SELECT "Kind", "Payload" FROM "elsa_engine_message" WHERE "Target" = {job.Actor} AND "Partition" = {job.Partition}
-                    AND "InboxScope" = {EfStore.RootTimedJobScope} AND "JobGeneration" = {job.Generation} AND NOT "Done"
+                    AND "InboxScope" = {JobRows.Scope} AND "JobGeneration" = {job.Generation} AND NOT "Done"
                 ORDER BY "Seq"
                 """).ToArrayAsync(token);
         }
@@ -2409,7 +2409,7 @@ public sealed class AssignmentChecks
             await using var db = Open();
             return await db.Database.SqlQuery<string>($"""
                 SELECT "Kind" AS "Value" FROM "elsa_engine_message" WHERE "Target" = {grant.Job.Actor}
-                    AND "Partition" = {grant.Job.Partition} AND "InboxScope" = {EfStore.RootTimedJobScope} AND NOT "Done"
+                    AND "Partition" = {grant.Job.Partition} AND "InboxScope" = {JobRows.Scope} AND NOT "Done"
                 ORDER BY "Seq"
                 """).ToArrayAsync(token);
         }

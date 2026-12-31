@@ -13,7 +13,7 @@ internal sealed partial class EfStore
                 wait.Creation != 1 || wait.Instance != root.Actor || wait.Tenant != root.Tenant ||
                 wait.Start is not null || !wait.Key.StartsWith(prefix, StringComparison.Ordinal) ||
                 !FoundationMetadataLimits.FitsLiveWaitName(wait.Key[prefix.Length..]) || !FoundationMetadataLimits.FitsLiveWaitName(wait.Wait)))
-                throw RootShape();
+                throw new RootShapeRefusal();
 
             // The bound generated-root address embeds its partition and cannot be reused. The owned writer commits
             // each physical wait and its optional retention coverage under the checkpoint's fence.
@@ -30,7 +30,7 @@ internal sealed partial class EfStore
             FoundationSelfIssuer issuer, List<AuthoredRootPublication> publications)
         {
             if (turn.Row is not { Retired: false, Creation: 1 } row || turn.Command?.Operator is not null ||
-                turn.OpensPark || tickets.Count is 0 or > FoundationMetadataLimits.MaxTurnSends) throw RootShape();
+                turn.OpensPark || tickets.Count is 0 or > FoundationMetadataLimits.MaxTurnSends) throw new RootShapeRefusal();
             var origin = CreationAddress.Origin(root.Actor, row.Creation);
             var previousOrdinal = -1;
             foreach (var ticket in tickets)
@@ -44,12 +44,12 @@ internal sealed partial class EfStore
                     ordinal <= previousOrdinal || work.Id != FoundationEventTicket.Issue(issuer.Handle, origin, row.Revision, ordinal) ||
                     work.Id != "~" + ticket.Id ||
                     !FoundationMetadataLimits.FitsLiveWaitName(work.Key[(root.Tenant.Length + 1)..]))
-                    throw RootShape();
+                    throw new RootShapeRefusal();
                 var publication = FoundationEventTicket.Decode(ticket);
                 if (publication.Key != work.Key || publication.Id != work.Id || publication.KeepUntil != authored.KeepFor ||
                     publication.Tenant != root.Tenant ||
                     !FoundationMetadataLimits.FitsContent(publication.Payload, FoundationMetadataLimits.EventContentBytes))
-                    throw RootShape();
+                    throw new RootShapeRefusal();
                 publications.Add(new(root, publication, ticket));
                 previousOrdinal = ordinal;
             }

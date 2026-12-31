@@ -32,7 +32,7 @@ internal sealed partial class EfStore
     // when the group did not land.
     private async ValueTask<IReadOnlyList<Committed>?> CommitMergedSharedInlineAsync(List<SharedStep> group)
     {
-        if (_inlineStarts?.AtomicPrimary is not { } protect) throw RootShape();
+        if (_inlineStarts?.AtomicPrimary is not { } protect) throw new RootShapeRefusal();
         if (!Mergeable(group)) return null;
         var first = group[0].Batch;
         var backlog = group.Any(step => step.Batch.DueBacklog is not null)

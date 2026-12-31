@@ -4,11 +4,11 @@ internal sealed partial class EfStore
 {
     private PreparedRoot PreparePark(WorkerRoot root, TurnCommit turn, ParkActor park, PartitionFence fence)
     {
-        if (turn.Row is not { Fault: { } fault } row) throw RootShape();
-        var parent = turn.FoundationRootChildSends is { } sends ? PrepareRootChildEffects(root, row, sends) ?? throw RootShape() : null;
-        if (parent is not (null or { Starts.Length: 0, Inputs.Length: 0, Notice: not null })) throw RootShape();
+        if (turn.Row is not { Fault: { } fault } row) throw new RootShapeRefusal();
+        var parent = turn.FoundationRootChildSends is { } sends ? PrepareRootChildEffects(root, row, sends) ?? throw new RootShapeRefusal() : null;
+        if (parent is not (null or { Starts.Length: 0, Inputs.Length: 0, Notice: not null })) throw new RootShapeRefusal();
         if (turn.Expected is not { } expected) return PrepareParkedStart(root, turn, park, fence, parent);
-        if (!park.Inputs.All(input => CanKeep(root, row, input))) throw RootShape();
+        if (!park.Inputs.All(input => CanKeep(root, row, input))) throw new RootShapeRefusal();
         return new(turn.Journal is null ? null : new(root.Actor, null, null, [], [], [], [], [], turn.Journal),
             new RootPark(root, expected, park, DurableKeyJson.Write(fault), parent, RootSelfIssuer));
     }
@@ -22,8 +22,11 @@ internal sealed partial class EfStore
             parent, turn.Row!.Parent);
     }
 
-    private Message EncodeFailedStart(WorkerRoot root, Message start) =>
-        EncodeRootSelf(root.Actor, 1, FailedStart.Ordinal, FailedStart.Create(RootSelfIssuer ?? throw RootShape(), start));
+    private Message EncodeFailedStart(WorkerRoot root, Message start)
+    {
+        var issuer = RootSelfIssuer ?? throw new RootShapeRefusal();
+        return SelfRows.Encode(issuer, root.Actor, 1, FailedStart.Ordinal, FailedStart.Create(issuer, start));
+    }
 
     // The inbox looks for any other message among those that the workflow sent to itself, and would report a lost commit when it is not there.
     private bool CanKeep(WorkerRoot root, InstanceRow row, Message input) => root.Owns(input.InboxKey) &&

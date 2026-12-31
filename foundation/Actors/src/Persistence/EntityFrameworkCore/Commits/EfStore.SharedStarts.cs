@@ -146,7 +146,7 @@ internal sealed partial class EfStore
             batch.Seen.Count != 0 || batch.Trial.Count != 0 || batch.Turns.Count != checkpoints.Commands.Count ||
             checkpoints.Commands.Any(command => command is not InlineRootCheckpoint { SharedStart: not null }) ||
             checkpoints.Publications.Count != 0)
-            throw RootShape();
+            throw new RootShapeRefusal();
         StoreBatchRules.Validate(batch, ownedSets: OwnedSetsAvailable, supportsDueBacklog: SupportsDueBacklog);
         CreationProtocol.RejectUnsupported(batch, physicalRetirement: true);
         CommitClockFacts.RejectUnsupported(batch);
@@ -159,7 +159,7 @@ internal sealed partial class EfStore
     private async ValueTask<Committed?> CommitSharedInlineAloneAsync(CommitBatch batch, RootCheckpoints checkpoints,
         long sentAt, CancellationToken token)
     {
-        if (_inlineStarts?.AtomicPrimary is not { } protect) throw RootShape();
+        if (_inlineStarts?.AtomicPrimary is not { } protect) throw new RootShapeRefusal();
         var waits = Waits(batch);
         var starts = checkpoints.Commands.Cast<InlineRootCheckpoint>().ToArray();
         var offers = starts.Select(command => command.SharedStart!).ToArray();

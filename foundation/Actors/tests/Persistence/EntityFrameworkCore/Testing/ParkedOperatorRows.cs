@@ -19,7 +19,7 @@ public static class ParkedOperatorRows
         [.. JobRegistry.Read(jobs).Select(job => (job.Key, job.Generation))];
 
     public static Message EncodeSelf(StoreProbe store, string actor, long revision, int ordinal, string kind, long? due) =>
-        store.Physical.EncodeRootSelf(actor, revision, ordinal, store.SelfSend(actor, revision, ordinal, kind, null, due));
+        SelfRows.Encode(store.Physical.RootSelfIssuer, actor, revision, ordinal, store.SelfSend(actor, revision, ordinal, kind, null, due));
 
     public static Message Decode(MessageEntity row, string reference) => OperatorRows.Decode(row, reference);
 

@@ -49,12 +49,12 @@ internal sealed partial class EfStore
     {
         var row = WorkflowInbox.ToEngine(read.Message);
         if (RootPublicEventTicket.IsStored(row.InboxScope, row.Kind)) return Read(RootPublicEventTicket.Decode(row).ToMessage());
-        if (read.Birth is not { } birth || new InstanceRef(row.Target).Partition != birth.Partition) throw RootShape();
+        if (read.Birth is not { } birth || new InstanceRef(row.Target).Partition != birth.Partition) throw new RootShapeRefusal();
         var root = new WorkerRoot(birth.Tenant, birth.Reference, birth.Actor, birth.Partition, birth.Fingerprint);
-        var message = row.InboxScope != 0 ? DecodeRootInput(db, row, root.Reference, RootSelfIssuer, timed: true)
+        var message = row.InboxScope != 0 ? InboxRows.Decode(db, row, root.Reference, RootSelfIssuer, timed: true)
             : CreatorRows.Decode(row)
                 with { FoundationRootBinding = (root.Actor, root.Tenant, root.Reference) };
-        if (!root.Owns(message.InboxKey)) throw RootShape();
+        if (!root.Owns(message.InboxKey)) throw new RootShapeRefusal();
         return Read(message) with
         {
             ReplyTenant = message.ReplyTo is null ? null : root.Tenant

@@ -45,8 +45,8 @@ internal static class EngineDocuments
             ("operator command", "OperatorCommand"), ("schedule stop", "ScheduleStop"), ("migration request", "MigrationRequest"),
             ("migration plan control", "MigrationPlanAuthority+SignedControl"), ("event match", "EventMatch"), ("park drain", "ParkDrainEnvelope")),
         ["message envelope"] = Keyed(
-            ("direct", "RootAdmissionWire+StoredDirect"), ("operator", "OperatorEnvelope+Stored"), ("child notice", "EfStore+StoredChildNotice"),
-            ("child finished", "FoundationChildNotice"), ("child input", "EfStore+StoredChildInput"), ("self", "EfStore+RootSelfHeader"),
+            ("direct", "RootAdmissionWire+StoredDirect"), ("operator", "OperatorEnvelope+Stored"), ("child notice", "ChildRows+StoredNotice"),
+            ("child finished", "FoundationChildNotice"), ("child input", "ChildRows+StoredInput"), ("self", "SelfRows+Header"),
             ("public event", "RootPublicEventTicket+Wire"))
     };
 
@@ -82,8 +82,8 @@ internal static class EngineDocuments
             "RootAdmissionWire.CreatorPrefix", "RootAdmissionWire.DirectPrefix", "RootAdmissionWire.HeldDirectPrefix", "RootAdmissionWire.AuthoredEventDirectPrefix",
             "RootAdmissionWire.PublicEventDirectPrefix", "RootAdmissionWire.HeldPublicEventDirectPrefix",
             "OperatorEnvelope.Prefix", "OperatorEnvelope.HeldPrefix", "OperatorEnvelope.TerminateThenDeletePrefix",
-            "EfStore.RootChildNoticePrefix", "EfStore.RootChildInputPrefix", "EfStore.RootChildCascadeWire",
-            "EfStore.RootSelfWire", "EfStore.RootSelfTimerWire",
+            "ChildRows.NoticePrefix", "ChildRows.InputPrefix", "ChildRows.CascadeWire",
+            "SelfRows.Wire", "SelfRows.TimerWire",
             "FailedStart.KindPrefix", "FoundationEventTicket.Version", "FoundationEventDelivery.Version"),
         ["operations"] = Values(
             "PendingRootStart.IssuancePrefix", "PreparedStartRules.InlineOperationPrefix", "EventStartRules.OutsidePrefix", "OperatorEnvelope.OccurrencePrefix",

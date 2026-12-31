@@ -12,6 +12,6 @@ internal sealed partial class EfStore
         Kinds.Terminate => ParkTerminating,
         Kinds.Delete => ParkDeleting,
         null => null,
-        _ => throw RootShape()
+        _ => throw new RootShapeRefusal()
     };
 }

@@ -53,7 +53,7 @@ internal sealed class RootTurnWriter(ActorDb db, DbContext engine, RootTurnCheck
     {
         string[] settled = [.. turn.Inputs.Select(input => input.InboxKey.Id), .. turn.Recalls];
         var timers = engine.Set<StoredMessage>().Where(row => row.Partition == _root.Partition && row.Target == _root.Actor && row.EventMatch == null &&
-            row.InboxScope == RootSelfScope && row.Kind == RootSelfTimerWire && row.KeptBy == null && !settled.Contains(row.Id));
+            row.InboxScope == SelfRows.Scope && row.Kind == SelfRows.TimerWire && row.KeptBy == null && !settled.Contains(row.Id));
         return EngineDialect.For(db).Hold<StoredActor>(engine, "\"Id\" = {0}", _root.Actor)
             .Where(row => row.Partition == _root.Partition && row.Tenant == _root.Tenant && row.Reference == _root.Reference && !row.Retired &&
                 row.ParkAt == null && row.Status == (int)InstanceStatus.Running && row.Revision == _after.Revision - 1)
@@ -100,7 +100,7 @@ internal sealed class RootTurnWriter(ActorDb db, DbContext engine, RootTurnCheck
 
     /// <summary>A recalled message can be gone already.</summary>
     private static Task RecallAsync(WorkflowInbox inbox, string[] ids, CancellationToken token) =>
-        inbox.Messages.Where(row => row.InboxScope == RootSelfScope && ids.Contains(row.Id) && !row.Done).ExecuteDeleteAsync(token);
+        inbox.Messages.Where(row => row.InboxScope == SelfRows.Scope && ids.Contains(row.Id) && !row.Done).ExecuteDeleteAsync(token);
 
     private void Update(StoredActor row)
     {

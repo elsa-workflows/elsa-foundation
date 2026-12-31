@@ -14,14 +14,14 @@ internal sealed class WorkflowInbox(ActorDb db, DbContext engine, StoredActor wo
 
     /// <summary>The messages from outside and from the workflow itself that nobody has settled. The results of its jobs are not among them.</summary>
     private IQueryable<StoredMessage> Pending =>
-        Messages.Where(row => (row.InboxScope == InboxKey.OccurrenceScope || row.InboxScope == RootSelfScope) && !row.Done);
+        Messages.Where(row => (row.InboxScope == InboxKey.OccurrenceScope || row.InboxScope == SelfRows.Scope) && !row.Done);
 
     /// <summary>
     /// What a parked workflow keeps for a recovery: the messages on which it failed, and the ones that arrived later. The park remembers a job result
     /// and an event that it could not publish in other ways.
     /// </summary>
     internal IQueryable<StoredMessage> Kept => Messages.Where(row => row.Done && row.KeptBy != null &&
-        (row.InboxScope == InboxKey.OccurrenceScope || row.InboxScope == RootSelfScope));
+        (row.InboxScope == InboxKey.OccurrenceScope || row.InboxScope == SelfRows.Scope));
 
     /// <summary>
     /// Settles the first messages that are due, in the order in which they arrived, and returns them. They must be exactly
@@ -33,12 +33,12 @@ internal sealed class WorkflowInbox(ActorDb db, DbContext engine, StoredActor wo
     {
         if (expected.Count == 0) return [];
         var due = (workflow.ParkAt is null ? TakenByRunning(commandsOnly) : TakenByParked()).Where(row => row.Due <= db.FencedAt);
-        if (expected.Any(key => key.Id.StartsWith(ChildCascadePrefix(reference), StringComparison.Ordinal)))
-            due = due.Where(row => row.Start == RootChildCascadeWire);
+        if (expected.Any(key => key.Id.StartsWith(ChildRows.CascadeIdPrefix(reference), StringComparison.Ordinal)))
+            due = due.Where(row => row.Start == ChildRows.CascadeWire);
 
         var rows = await due.OrderBy(row => row.Seq).Take(expected.Count).ToListAsync(token);
-        if (issuer is null && rows.Any(row => row.InboxScope == RootSelfScope)) return null;
-        var messages = rows.Select(row => DecodeRootInput(db, ToEngine(row), reference, issuer)).ToArray();
+        if (issuer is null && rows.Any(row => row.InboxScope == SelfRows.Scope)) return null;
+        var messages = rows.Select(row => InboxRows.Decode(db, ToEngine(row), reference, issuer)).ToArray();
         if (!SameInputs(messages, expected) || messages.Any(message => message.TargetCreation != 1) ||
             envelopes is not null && !messages.SequenceEqual(envelopes)) return null;
         rows.ForEach(row => Settle(engine, row));
@@ -63,10 +63,10 @@ internal sealed class WorkflowInbox(ActorDb db, DbContext engine, StoredActor wo
     /// <summary>Sets a timer again that went off already, behind all other messages.</summary>
     internal Task AddTimerAgainAsync(ParkTimerRecipe timer, long revision, CancellationToken token)
     {
-        var message = EncodeTimerAgain(workflow.Id, revision, timer);
+        var message = SelfRows.EncodeTimerAgain(workflow.Id, revision, timer);
         return AddAsync(new()
         {
-            Id = message.Id, InboxScope = RootSelfScope, Kind = message.Kind, Payload = message.Payload, Sender = message.Sender, Due = timer.Due
+            Id = message.Id, InboxScope = SelfRows.Scope, Kind = message.Kind, Payload = message.Payload, Sender = message.Sender, Due = timer.Due
         }, token);
     }
 
@@ -81,18 +81,18 @@ internal sealed class WorkflowInbox(ActorDb db, DbContext engine, StoredActor wo
         {
             var ids = group.Select(StorageId).ToArray();
             var rows = await Messages.Where(row => row.InboxScope == group.Key && !row.Done && row.Due <= db.FencedAt && ids.Contains(row.Id)).ToListAsync(token);
-            var stored = rows.Select(row => DecodeRootInput(db, ToEngine(row), reference, issuer, timed: true));
+            var stored = rows.Select(row => InboxRows.Decode(db, ToEngine(row), reference, issuer, timed: true));
             if (!InOrder(stored).SequenceEqual(InOrder(group))) return false;
             rows.ForEach(row => Keep(row, reason));
         }
         return true;
     }
 
-    private static long StorageScope(Message message) => message.FoundationJobResult ? RootTimedJobScope :
-        message.InboxKey.Scope == InboxKey.OccurrenceScope ? InboxKey.OccurrenceScope : RootSelfScope;
+    private static long StorageScope(Message message) => message.FoundationJobResult ? JobRows.Scope :
+        message.InboxKey.Scope == InboxKey.OccurrenceScope ? InboxKey.OccurrenceScope : SelfRows.Scope;
 
     /// <summary>The id of the row that holds a message which a park can keep.</summary>
-    internal static string StorageId(Message message) => message.FoundationJobResult ? StoredJobId(message.InboxKey) : message.InboxKey.Id;
+    internal static string StorageId(Message message) => message.FoundationJobResult ? JobRows.RowId(message.InboxKey) : message.InboxKey.Id;
 
     private static IEnumerable<Message> InOrder(IEnumerable<Message> messages) => messages.OrderBy(message => message.InboxKey.Id, StringComparer.Ordinal);
 
@@ -110,10 +110,10 @@ internal sealed class WorkflowInbox(ActorDb db, DbContext engine, StoredActor wo
     }
 
     /// <summary>The messages that the workflow sent to itself, except those that its park keeps.</summary>
-    private IQueryable<StoredMessage> Own => Messages.Where(row => row.InboxScope == RootSelfScope && row.KeptBy == null);
+    private IQueryable<StoredMessage> Own => Messages.Where(row => row.InboxScope == SelfRows.Scope && row.KeptBy == null);
 
     /// <summary>Deletes the timers of a workflow that ended.</summary>
-    internal Task DeleteTimersAsync(CancellationToken token) => Own.Where(row => row.Kind == RootSelfTimerWire).ExecuteDeleteAsync(token);
+    internal Task DeleteTimersAsync(CancellationToken token) => Own.Where(row => row.Kind == SelfRows.TimerWire).ExecuteDeleteAsync(token);
 
     /// <summary>Deletes everything that a deleted workflow sent to itself.</summary>
     internal Task DeleteOwnAsync(CancellationToken token) => Own.ExecuteDeleteAsync(token);
@@ -132,8 +132,8 @@ internal sealed class WorkflowInbox(ActorDb db, DbContext engine, StoredActor wo
 
     /// <summary>Lets the owner read every pending message again, in the order that the workflow now takes them.</summary>
     internal Task ReadAllAgainAsync(CancellationToken token) =>
-        Messages.Where(row => !row.Done && (row.InboxScope == InboxKey.OccurrenceScope || row.InboxScope == RootSelfScope ||
-                row.InboxScope == RootTimedJobScope))
+        Messages.Where(row => !row.Done && (row.InboxScope == InboxKey.OccurrenceScope || row.InboxScope == SelfRows.Scope ||
+                row.InboxScope == JobRows.Scope))
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Seen, 0).SetProperty(row => row.Trial, 0), token);
 
     /// <summary>
@@ -142,7 +142,7 @@ internal sealed class WorkflowInbox(ActorDb db, DbContext engine, StoredActor wo
     /// </summary>
     internal Task ReadAgainAfterParkAsync(CancellationToken token) =>
         Pending.Where(row => row.InboxScope == InboxKey.OccurrenceScope &&
-                (row.Id.StartsWith(OperatorEnvelope.OccurrencePrefix) && row.Start!.Contains("\"Park\":{") || row.Start!.StartsWith(ChildWirePrefix)))
+                (row.Id.StartsWith(OperatorEnvelope.OccurrencePrefix) && row.Start!.Contains("\"Park\":{") || row.Start!.StartsWith(ChildRows.WirePrefix)))
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Seen, 0).SetProperty(row => row.Trial, 0), token);
 
     /// <summary>Lets the owner read these commands again. False when one of them is not pending any more.</summary>
@@ -153,7 +153,7 @@ internal sealed class WorkflowInbox(ActorDb db, DbContext engine, StoredActor wo
     // A workflow that takes no messages still takes an operator's command, and its parent's request to end.
     private IQueryable<StoredMessage> TakenByRunning(bool commandsOnly) => !commandsOnly ? Pending :
         Pending.Where(row => row.Id.StartsWith(OperatorEnvelope.OccurrencePrefix) ||
-            row.Kind == Kinds.Terminate && row.Start!.StartsWith(RootChildInputPrefix) && row.Sender == workflow.Parent);
+            row.Kind == Kinds.Terminate && row.Start!.StartsWith(ChildRows.InputPrefix) && row.Sender == workflow.Parent);
 
     /// <summary>
     /// A parked workflow takes commands, and keeps what arrives without a caller that waits for an answer. What its parent and children send stays
@@ -164,8 +164,8 @@ internal sealed class WorkflowInbox(ActorDb db, DbContext engine, StoredActor wo
         if (workflow.ParkClearing is not null) return Pending.Where(row => row.Id.StartsWith(OperatorEnvelope.OccurrencePrefix));
         var waits = engine.Set<StoredWait>().Where(wait => wait.Actor == workflow.Id);
         return Pending.Where(row => row.Id.StartsWith(OperatorEnvelope.OccurrencePrefix) ||
-            row.ReplyTo == null && (row.Start == null || !row.Start.StartsWith(ChildWirePrefix) ||
-                row.Kind == Kinds.Terminate && row.Start.StartsWith(RootChildInputPrefix) && row.Sender == workflow.Parent && !waits.Any()));
+            row.ReplyTo == null && (row.Start == null || !row.Start.StartsWith(ChildRows.WirePrefix) ||
+                row.Kind == Kinds.Terminate && row.Start.StartsWith(ChildRows.InputPrefix) && row.Sender == workflow.Parent && !waits.Any()));
     }
 
     // The decoders still read the rows of ActorDb.

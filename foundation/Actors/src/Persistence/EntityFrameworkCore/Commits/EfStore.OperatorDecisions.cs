@@ -6,7 +6,7 @@ internal sealed partial class EfStore
 {
     private PreparedRoot? PrepareOperatorDecision(WorkerRoot root, TurnCommit turn, OperatorDecision decision)
     {
-        if (!decision.Covers(turn)) throw RootShape();
+        if (!decision.Covers(turn)) throw new RootShapeRefusal();
         // The owner read the actor and what it keeps at different moments. The decision only holds when both had the same revision.
         if (turn.Expected != decision.Revision) return null;
         return new(new TurnCommit(root.Actor, null, null, [], [], [], [], [], turn.Journal), decision switch
@@ -15,7 +15,7 @@ internal sealed partial class EfStore
             RefuseOperatorCommand refuse => new OperatorCommandRefusal(root, refuse, RootSelfIssuer),
             EndParkedActor end => new RootParkEnd(root, end, PrepareEndedRelatives(root, turn), RootSelfIssuer),
             DeleteActor delete => new RootRetirement(root, delete),
-            _ => throw RootShape()
+            _ => throw new RootShapeRefusal()
         });
     }
 
@@ -28,7 +28,7 @@ internal sealed partial class EfStore
     private RootChildEffects? PrepareEndedRelatives(WorkerRoot root, TurnCommit turn)
     {
         if (turn is not { Row: { } row, FoundationRootChildSends: { } sends }) return null;
-        var effects = PrepareRootChildEffects(root, row, sends) ?? throw RootShape();
+        var effects = PrepareRootChildEffects(root, row, sends) ?? throw new RootShapeRefusal();
         if (turn.FoundationCascade?.Entries is not { } entries) return effects;
         return WithCascade(root, row, entries, effects);
     }

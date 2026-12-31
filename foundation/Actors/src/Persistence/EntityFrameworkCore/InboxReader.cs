@@ -22,7 +22,7 @@ internal sealed class InboxReader(StoreSnapshot snapshot, SnapshotActor workflow
     internal async Task<RootInboxEntry[]> ReadPageAsync(long after, int limit, CancellationToken token)
     {
         var received = Messages.Where(row => row.InboxScope == InboxKey.OccurrenceScope &&
-            (row.Start == null || !row.Start.StartsWith(EfStore.ChildWirePrefix)));
+            (row.Start == null || !row.Start.StartsWith(ChildRows.WirePrefix)));
         var rows = await ReadAsync(received.Where(row => !row.Done), after, limit, token);
         if (workflow.ParkAt is not null) rows = [.. rows, .. await ReadKeptAsync(received, after, limit, token)];
         return [.. First(rows, limit).Select(row =>
@@ -39,8 +39,8 @@ internal sealed class InboxReader(StoreSnapshot snapshot, SnapshotActor workflow
             var (_, kind, due) = Describe(row) ?? (row.Id, row.Kind, row.Due == 0 ? null : row.Due);
             var shown = (row.InboxScope, kind) switch
             {
-                (EfStore.RootSelfScope, EfStore.RootSelfTimerWire) => "Timer",
-                (EfStore.RootSelfScope, EfStore.RootSelfWire) => "Self message",
+                (SelfRows.Scope, SelfRows.TimerWire) => "Timer",
+                (SelfRows.Scope, SelfRows.Wire) => "Self message",
                 (RootPublicEventTicket.Scope, Kinds.Publish) => "Event publication",
                 _ => kind
             };

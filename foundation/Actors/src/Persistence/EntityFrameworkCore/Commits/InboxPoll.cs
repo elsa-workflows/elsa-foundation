@@ -1,6 +1,5 @@
 using Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.EfStore;
 using StoredActor = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.InstanceEntity;
 using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.MessageEntity;
 using StoredPartition = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.PartitionEntity;
@@ -78,7 +77,7 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
         var waits = snapshot.Engine.Set<StoredWait>();
         // What a workflow takes in order of arrival once it is due. The results of its jobs have no place in this order.
         var due = Pending(snapshot.Dialect.MessagesByTarget(snapshot.Engine)).Where(other => other.Row.Due <= snapshot.Now &&
-            (other.Row.InboxScope == InboxKey.OccurrenceScope || other.Row.InboxScope == RootSelfScope));
+            (other.Row.InboxScope == InboxKey.OccurrenceScope || other.Row.InboxScope == SelfRows.Scope));
         var commands = Pending(snapshot.Dialect.CommandsByTarget(snapshot.Engine)).Where(other => other.IsCommand && other.Row.Due <= snapshot.Now);
         return (
             from message in Pending(messages)
@@ -92,15 +91,15 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
                 // An event to publish, and the message that starts a workflow.
                 row.InboxScope == RootPublicEventTicket.Scope && row.Kind == Kinds.Publish ||
                 row.InboxScope == 0 && births.Any(birth => birth.Actor == row.Target && birth.Partition == row.Partition && birth.Creator == row.Id) ||
-                workflow != null && (row.InboxScope == InboxKey.OccurrenceScope || row.InboxScope == RootSelfScope || row.InboxScope == RootTimedJobScope) &&
+                workflow != null && (row.InboxScope == InboxKey.OccurrenceScope || row.InboxScope == SelfRows.Scope || row.InboxScope == JobRows.Scope) &&
                 // A workflow that ended tells its children first.
-                (row.Start == RootChildCascadeWire || !cascades.Any(cascade => cascade.Reference == workflow.Reference)) &&
+                (row.Start == ChildRows.CascadeWire || !cascades.Any(cascade => cascade.Reference == workflow.Reference)) &&
                 // A parked workflow takes commands, and keeps what arrives without a caller that waits for an answer. Its family has to wait,
                 // but its parent can end it unless it still waits for something.
                 (workflow.ParkAt == null || message.IsCommand ||
-                    row.InboxScope != RootTimedJobScope && workflow.ParkClearing == null && row.ReplyTo == null &&
+                    row.InboxScope != JobRows.Scope && workflow.ParkClearing == null && row.ReplyTo == null &&
                     (!message.IsFromFamily || endsChild && waitsForNothing)) &&
-                (row.Start == RootChildCascadeWire || workflow.Suspended && endsChild ||
+                (row.Start == ChildRows.CascadeWire || workflow.Suspended && endsChild ||
                     (message.IsCommand
                         // On a parked workflow, a command also follows what the workflow still has to keep.
                         ? row.Due <= snapshot.Now && (workflow.ParkAt == null || workflow.ParkClearing != null || !due.Any(earlier =>
@@ -121,9 +120,9 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
             Row = row,
             IsCommand = row.InboxScope == InboxKey.OccurrenceScope && string.Compare(row.Id, OperatorEnvelope.OccurrencePrefix) >= 0 &&
                 string.Compare(row.Id, "operator0") < 0,
-            IsFromFamily = row.InboxScope == InboxKey.OccurrenceScope && row.Start != null && row.Start.StartsWith(ChildWirePrefix),
+            IsFromFamily = row.InboxScope == InboxKey.OccurrenceScope && row.Start != null && row.Start.StartsWith(ChildRows.WirePrefix),
             IsEnd = row.InboxScope == InboxKey.OccurrenceScope && row.Kind == Kinds.Terminate && row.Start != null &&
-                row.Start.StartsWith(RootChildInputPrefix)
+                row.Start.StartsWith(ChildRows.InputPrefix)
         });
 
     private sealed class PendingMessage

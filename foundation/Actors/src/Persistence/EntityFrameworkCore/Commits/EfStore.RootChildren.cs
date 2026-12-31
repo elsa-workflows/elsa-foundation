@@ -10,12 +10,6 @@ internal sealed partial class EfStore
     private bool _takesAttachedTestRuns;
     private Func<string, CreationAddress, string>? _rootChildReference;
     private Func<string, string>? _rootChildMessageHandle;
-    /// <summary>What every message between a workflow and its parent or children starts with, and the workflow's own reminder to end its children.</summary>
-    internal const string ChildWirePrefix = "!engine-child-";
-    private const string RootChildNoticePrefix = ChildWirePrefix + "notice/1:";
-    internal const string RootChildInputPrefix = ChildWirePrefix + "input/1:";
-    private sealed record StoredChildNotice(string Id, string Payload, bool Final);
-    private sealed record StoredChildInput(string Id, string Kind, string? Payload);
 
     internal sealed record RootChildStart(string Reference, Message Creator);
 
@@ -45,7 +39,7 @@ internal sealed partial class EfStore
                     start.Parent is not null && (start.Parent != root.Actor || start.ParentCreation != 1) ||
                     start.Parent is null && start.ParentCreation != 0 || message.Target.Partition != root.Partition ||
                     !message.Target.ChildAddress || !CreationProtocol.IsPhysicalAddress(message.Target.Id))
-                    throw RootShape();
+                    throw new RootShapeRefusal();
                 var child = new CreationAddress(message.Target.Id, 1);
                 starts.Add(new(reference(root.Tenant, child), (message with { StorageId = "root:" + child.Id, Payload = start.Input })
                     .WithInboxScope(0)));
@@ -54,10 +48,10 @@ internal sealed partial class EfStore
             {
                 if (message is not { Kind: Kinds.Terminate, HasIssuedTicket: true, TargetCreation: 1, SenderCreation: 1,
                         Start: null, Payload: null, Due: null, KeepUntil: null, ReplyTo: null } || message.Sender != root.Actor ||
-                    _rootChildMessageHandle is not { } issue) throw RootShape();
+                    _rootChildMessageHandle is not { } issue) throw new RootShapeRefusal();
                 var receiver = reference(root.Tenant, new(message.Target.Id, 1));
                 var id = issue("cascade:" + message.Id);
-                inputs.Add(message with { Id = id, StorageId = ChildOccurrence(receiver, id) });
+                inputs.Add(message with { Id = id, StorageId = ChildRows.Occurrence(receiver, id) });
             }
             else if (message.FoundationRootChildInput)
             {
@@ -65,34 +59,34 @@ internal sealed partial class EfStore
                     !(FoundationMetadataLimits.IsOrdinaryKind(message.Kind) || message.Kind == Kinds.Terminate && message.Payload is null) ||
                     message.Due is not null || message.TargetCreation != 1 || message.Sender != root.Actor || message.SenderCreation != 1 ||
                     message.InboxKey != InboxKey.Issued(CreationAddress.Origin(root.Actor, 1) + "#" + message.Id))
-                    throw RootShape();
+                    throw new RootShapeRefusal();
                 var child = new CreationAddress(message.Target.Id, 1);
-                inputs.Add(message with { StorageId = ChildOccurrence(reference(root.Tenant, child), message.Id) });
+                inputs.Add(message with { StorageId = ChildRows.Occurrence(reference(root.Tenant, child), message.Id) });
             }
             else if (message.Kind == Kinds.ChildFinished)
             {
                 if (notice is not null || row.Parent is null || row.Parent != message.Target.Id ||
                     message.TargetCreation != row.ParentCreation || message.Sender != row.Id || message.SenderCreation != row.Creation ||
                     message.Id != CreationProtocol.TerminalNoticeId(row.Id, row.Creation, row.Revision) || message.Payload is null)
-                    throw RootShape();
-                notice = message with { StorageId = ChildOccurrence(reference(root.Tenant, new(row.Parent, row.ParentCreation)), message.Id) };
+                    throw new RootShapeRefusal();
+                notice = message with { StorageId = ChildRows.Occurrence(reference(root.Tenant, new(row.Parent, row.ParentCreation)), message.Id) };
             }
-            else throw RootShape();
+            else throw new RootShapeRefusal();
         }
         var pending = ProtectChildBirths is not null && starts.Count > 0
-            ? PrepareChildBirthProtection(root, row, fence ?? throw RootShape(), starts)
+            ? PrepareChildBirthProtection(root, row, fence ?? throw new RootShapeRefusal(), starts)
             : null;
         return new(root.Reference, row.Children, starts.ToArray(), inputs.ToArray(), notice, pending);
     }
 
     private PendingChildBirth[] PrepareChildBirthProtection(WorkerRoot parent, InstanceRow row, PartitionFence fence, List<RootChildStart> starts)
     {
-        var key = _rootChildIssuanceKey ?? throw RootShape();
+        var key = _rootChildIssuanceKey ?? throw new RootShapeRefusal();
         return starts.Select(child =>
         {
             var creator = child.Creator;
             var spec = creator.Start!;
-            var fingerprint = CreationProtocol.Fingerprint(spec, creator.Kind, creator.Payload) ?? throw RootShape();
+            var fingerprint = CreationProtocol.Fingerprint(spec, creator.Kind, creator.Payload) ?? throw new RootShapeRefusal();
             var birth = new FoundationChildIssuance(parent.Tenant, parent.Actor, parent.Fingerprint, row.Revision, creator.Target.Id, fingerprint);
             return new PendingChildBirth(parent.Tenant, new Contract.ActorRef(child.Reference), spec.Model, spec.Definition,
                 FoundationChildIssuance.Issue(key, birth, fence))
@@ -149,62 +143,5 @@ internal sealed partial class EfStore
         {
             Checkpoint = first with { Row = first.Row with { Parent = parent, Children = children.Children }, ChildEffects = children }
         };
-    }
-
-    internal static string ChildOccurrence(string reference, string id) =>
-        reference + "/child/" + FoundationRootCreator.OperationDigest(id);
-
-    internal static bool IsRootChildTerminate(Message message) => message.FoundationRootChildInput && message.Kind == Kinds.Terminate;
-
-    private static bool IsStoredRootChildInput(string? header) =>
-        header?.StartsWith(RootChildInputPrefix, StringComparison.Ordinal) == true;
-
-    internal static string EncodeChildInput(Message input)
-    {
-        var storedInput = RootChildInputPrefix + DurableKeyJson.Write(new StoredChildInput(input.Id, input.Kind, input.Payload));
-        if (!RootAdmissionWire.FitsEnvelope(storedInput, null))
-            throw new StoreException(Failure.Definite, "The child input exceeds its storage budget.");
-        return storedInput;
-    }
-
-    internal static string EncodeChildNotice(Message notice, bool final)
-    {
-        var stored = RootChildNoticePrefix + DurableKeyJson.Write(new StoredChildNotice(notice.Id, notice.Payload!, final));
-        if (!RootAdmissionWire.FitsEnvelope(stored, null))
-            throw new StoreException(Failure.Definite, "The child result exceeds its storage budget.");
-        return stored;
-    }
-
-    private static Message DecodeRootChildInput(MessageEntity row, string reference)
-    {
-        var stored = DurableKeyJson.Read<StoredChildInput>(row.Start![RootChildInputPrefix.Length..]);
-        if (row.InboxScope != InboxKey.OccurrenceScope || row.Kind != stored.Kind ||
-            !(FoundationMetadataLimits.IsOrdinaryKind(stored.Kind) || stored.Kind == Kinds.Terminate && stored.Payload is null) ||
-            !FoundationSelfSend.IsHandle(stored.Id) ||
-            row.Sender is null || row.JobGeneration != 0 || row.Due != 0 || row.KeepUntil is not null ||
-            row.ReplyTo is not null || row.Payload is not null || row.Id != ChildOccurrence(reference, stored.Id))
-            throw new StoreException(Failure.Definite, "Invalid child input.");
-        return (new Message(stored.Id, new(row.Target), stored.Kind, stored.Payload, row.Sender, TargetCreation: 1, SenderCreation: 1)
-            { ActorAuthored = stored.Kind != Kinds.Terminate, FoundationRootChildInput = true, StorageId = row.Id })
-            .WithInboxScope(InboxKey.OccurrenceScope);
-    }
-
-    private static bool IsStoredRootChildNotice(string? header) =>
-        header?.StartsWith(RootChildNoticePrefix, StringComparison.Ordinal) == true;
-
-    private static Message DecodeRootChildNotice(MessageEntity row, string reference)
-    {
-        var stored = DurableKeyJson.Read<StoredChildNotice>(row.Start![RootChildNoticePrefix.Length..]);
-        var notice = DurableKeyJson.Read<FoundationChildNotice>(stored.Payload);
-        if (row.InboxScope != InboxKey.OccurrenceScope || row.Kind != Kinds.ChildFinished || row.Sender != notice.Child ||
-            row.JobGeneration != 0 || row.Due != 0 || row.KeepUntil is not null || row.ReplyTo is not null || row.Payload is not null ||
-            notice.Creation != 1 || notice.Status is not (InstanceStatus.Finished or InstanceStatus.Faulted or InstanceStatus.Cancelled) ||
-            stored.Final != notice.Final || !notice.Final && notice.Status != InstanceStatus.Faulted ||
-            !CreationProtocol.IsTerminalHandle(stored.Id, CreationAddress.Origin(notice.Child, 1)) ||
-            row.Id != ChildOccurrence(reference, stored.Id))
-            throw new StoreException(Failure.Definite, "Invalid child notice.");
-        return (new Message(stored.Id, new(row.Target), Kinds.ChildFinished, stored.Payload,
-            row.Sender, TargetCreation: 1, SenderCreation: 1) { FoundationRootChildNotice = true, StorageId = row.Id })
-            .WithInboxScope(InboxKey.OccurrenceScope);
     }
 }

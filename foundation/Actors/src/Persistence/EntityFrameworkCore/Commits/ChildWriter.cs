@@ -39,11 +39,11 @@ internal sealed class ChildWriter(ActorDb db, DbContext engine, string tenant)
     {
         var parent = received.Root;
         var reminders = received.Keys.Where(key => key.Scope == InboxKey.OccurrenceScope &&
-            key.Id.StartsWith(ChildCascadePrefix(parent.Reference), StringComparison.Ordinal)).ToArray();
+            key.Id.StartsWith(ChildRows.CascadeIdPrefix(parent.Reference), StringComparison.Ordinal)).ToArray();
         if (reminders.Length == 0) return true;
         if (reminders is not [var reminder] || received is not { ChildReference: { } reference, ChildHandle: { } handle }) return false;
         var cascade = await engine.Set<ChildCascadeEntity>().FindAsync([parent.Reference], token);
-        if (cascade is null || reminder.Id != ChildCascadeKey(parent.Reference, cascade.Revision, cascade.Cursor)) return false;
+        if (cascade is null || reminder.Id != ChildRows.CascadeId(parent.Reference, cascade.Revision, cascade.Cursor)) return false;
         var writer = new ChildWriter(db, engine, parent.Tenant);
         await writer.EndNextPageAsync(parent, cascade, reference, handle, token);
         await EngineDialect.For(db).SaveMessagesAsync(engine, writer._messages, token);
@@ -89,7 +89,7 @@ internal sealed class ChildWriter(ActorDb db, DbContext engine, string tenant)
         reachable.UnionWith(_messages.Select(start => start.Target));
         foreach (var input in inputs)
         {
-            var header = EncodeChildInput(input);
+            var header = ChildRows.EncodeInput(input);
             if (reachable.Contains(input.Target.Id)) Send(input, header);
         }
     }
@@ -98,7 +98,7 @@ internal sealed class ChildWriter(ActorDb db, DbContext engine, string tenant)
     private async Task NotifyParentAsync(Message notice, CancellationToken token)
     {
         var final = DurableKeyJson.Read<FoundationChildNotice>(notice.Payload!).Final;
-        var header = EncodeChildNotice(notice, final);
+        var header = ChildRows.EncodeNotice(notice, final);
         if (await engine.Set<StoredActor>().AnyAsync(parent => parent.Id == notice.Target.Id && parent.Partition == notice.Target.Partition &&
                 parent.Tenant == tenant && !parent.Retired && (parent.TerminalRevision == null || final && parent.Children != null), token))
             Send(notice, header);
@@ -123,8 +123,8 @@ internal sealed class ChildWriter(ActorDb db, DbContext engine, string tenant)
     /// <summary>Lets the workflow continue at <paramref name="cursor"/> in its next transaction.</summary>
     private void Remind(WorkerRoot parent, long revision, int cursor) => _messages.Add(new()
     {
-        Id = ChildCascadeKey(parent.Reference, revision, cursor), InboxScope = InboxKey.OccurrenceScope, Target = parent.Actor,
-        Partition = parent.Partition, Kind = Kinds.Cascade, Start = RootChildCascadeWire, Sender = parent.Actor
+        Id = ChildRows.CascadeId(parent.Reference, revision, cursor), InboxScope = InboxKey.OccurrenceScope, Target = parent.Actor,
+        Partition = parent.Partition, Kind = Kinds.Cascade, Start = ChildRows.CascadeWire, Sender = parent.Actor
     });
 
     private async Task EndNextPageAsync(WorkerRoot parent, ChildCascadeEntity cascade, Func<string, CreationAddress, string> reference,
@@ -142,7 +142,7 @@ internal sealed class ChildWriter(ActorDb db, DbContext engine, string tenant)
             var id = handle(FormattableString.Invariant(
                 $"cascade:{CreationAddress.Origin(parent.Actor, 1)}#cascade-child:{cascade.Revision}:{ordinal}"));
             ends.Add(new(id, new(child.Id), Kinds.Terminate, Sender: parent.Actor, TargetCreation: 1, SenderCreation: 1)
-                { StorageId = ChildOccurrence(reference(parent.Tenant, child), id) });
+                { StorageId = ChildRows.Occurrence(reference(parent.Tenant, child), id) });
         }
         await SendAsync([.. ends], token);
 
