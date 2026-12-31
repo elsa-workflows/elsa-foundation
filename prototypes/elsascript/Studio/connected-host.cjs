@@ -66,7 +66,7 @@ module.exports = async function verify(suite, { fixtures = true } = {}) {
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(140);
     await page.screenshot({path: path.join(evidence, name + ".png")});
-    const overflow = await page.locator(".es-workspace:visible").evaluate(el => el.scrollWidth - el.clientWidth);
+    const overflow = await page.locator(".es-workspace:visible, .es-run-list:visible").evaluate(el => el.scrollWidth - el.clientWidth);
     assert.ok(overflow <= 1, name + " overflows by " + overflow);
     console.log("Captured", name);
   }

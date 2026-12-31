@@ -46,6 +46,7 @@ verify(async ({ serve, visit, capture, temp }) => {
     await capture(p,"narrow");
     await p.setViewportSize({width:1440,height:940});
     await button(p,"Runs").click();
+    await p.locator(".es-open-run").first().click();
     await expect(p.getByLabel("Workflow run",{exact:true})).toHaveValue(held.run);
     await expect(p.locator(".es-history")).toContainText("po-1041");
     await capture(p,"held");

@@ -26,6 +26,12 @@ Keep that process running. In another terminal, set `work` to the printed direct
 
 Open the **second** URL to use the current Studio shell. An optional second argument sets the Studio port. By default both hosts let the OS choose free loopback ports. Stop Studio and then the backend with Ctrl+C. Keep the project directory for future runs. These unauthenticated development hosts are for local use only.
 
+## Inspect a run
+
+**Runs** and **Draft runs** open separate Studio collections. Search by workflow, run ID or order reference. Open a row to inspect the timeline, recorded activity cards and the exact source used by the run. Select a step or card to highlight the matching source location. The lines show nesting. Each retry has its own occurrence. Opening a new execution goes straight to its details.
+
+The shell reuses the Studio collection, activity renderer, canvas controls, status badges, timestamps and copyable IDs. The 0.15 CLI owns the run store and available actions. The script canvas stays read-only. Source edits, including four-space Tab indentation and Shift+Tab outdent, belong in the editor. Esc then Tab moves keyboard focus out of the editor.
+
 ## Check the integration
 
 With both builds available, run this from `prototypes/elsascript`. It starts independent test processes with disposable data and checks the browser origin, editor, draft, publication, approval, JSON diagram and C# child.

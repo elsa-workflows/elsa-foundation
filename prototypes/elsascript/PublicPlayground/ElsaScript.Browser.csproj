@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <!-- Keep the app and its DTOs intact for reflection-based JSON. Only trim the BCL. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2026;IL2104</WarningsNotAsErrors>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <WasmEnableWebcil>true</WasmEnableWebcil>
+    <DebugType>none</DebugType>
+    <WasmFingerprintAssets>false</WasmFingerprintAssets>
+    <CompressionEnabled>false</CompressionEnabled>
+    <WasmEnableCompression>false</WasmEnableCompression>
+  </PropertyGroup>
+  <ItemGroup>
+    <TrimmerRootAssembly Include="ElsaScript.Browser" />
+    <PackageReference Include="ElsaScript.Native" Version="0.12.0-innovation" />
+    <Compile Include="../Testing/VirtualTurn.cs;../Testing/WorkflowTests.cs;../Tool/TextLibrary.cs;../Studio/WorkflowTree.cs;../Extensions/Resilience/Resilience.cs" />
+  </ItemGroup>
+</Project>

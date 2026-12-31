@@ -87,6 +87,7 @@ verify(async ({serve, visit, capture, folder, options}) => {
   await serve(options, async url => {
     const p = await visit(url,1360,"dark");
     await button(p,"Runs").click();
+    await p.locator(".es-open-run").first().click();
     await expect(selected(p)).toHaveValue(first);
     await button(p,"Approve").click();
     await expect(link(p)).toContainText("1.2.0",{timeout:35000});

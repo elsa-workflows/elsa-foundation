@@ -49,8 +49,16 @@ public sealed class WorkflowTests(Script script, string entry)
         name == "delay" ? Wf.Node<Delay>(id, (nameof(Delay.Milliseconds), args[0])) : Operation.Bind(id, name, args))
         .Build(entry, "scenario");
 
-    public async Task<TestResult> RunAsync(Scenario test, Func<Invocation, CancellationToken, Task>? beforeCall = null,
-        CancellationToken token = default)
+    public Task<TestResult> RunAsync(Scenario test, Func<Invocation, CancellationToken, Task>? beforeCall = null,
+        CancellationToken token = default) => ExecuteAsync(test, beforeCall, null, null, token);
+
+    /// <summary>Simulate arbitrary inputs with a host-supplied response for every external call.</summary>
+    public Task<TestResult> SimulateAsync(JsonObject inputs, Func<Invocation, Task<Response>> respond,
+        Func<long, long, Task>? advance = null, CancellationToken token = default) =>
+        ExecuteAsync(new Scenario(entry, inputs, [], default), null, respond, advance, token);
+
+    private async Task<TestResult> ExecuteAsync(Scenario test, Func<Invocation, CancellationToken, Task>? beforeCall,
+        Func<Invocation, Task<Response>>? respond, Func<long, long, Task>? advance, CancellationToken token)
     {
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow));
         var start = NativeExecutionModel.Start(workflow, Modes.Durable, test.Inputs);
@@ -70,7 +78,9 @@ public sealed class WorkflowTests(Script script, string entry)
         {
             token.ThrowIfCancellationRequested();
             if (n >= 4096) return Finish("Exceeded 4096 Native turns.");
+            var previous = turn.Now;
             turn.Advance();
+            if (advance != null && previous < turn.Now) await advance(previous, turn.Now);
             await model.TurnAsync(turn, token);
             while (turn.Calls.TryDequeue(out var request))
             {
@@ -88,13 +98,13 @@ public sealed class WorkflowTests(Script script, string entry)
                     value = export.Function(args.Select(a => a?.DeepClone()).ToArray());
                 else
                 {
-                    if (index >= test.Calls.Length) return Finish($"Unexpected call {name}{args.ToJsonString()}.");
-                    var expected = test.Calls[index++];
+                    if (respond == null && index >= test.Calls.Length) return Finish($"Unexpected call {name}{args.ToJsonString()}.");
+                    var expected = respond == null ? test.Calls[index++] : await respond(current);
                     if (expected.Call != name || !JsonNode.DeepEquals(expected.Args, args))
                         return Finish($"Expected {expected.Call}{expected.Args.ToJsonString()}, got {name}{args.ToJsonString()}.");
                     if (expected.AtMs is long at && at != turn.Now)
                         return Finish($"Expected {name} at {at} ms, got {turn.Now} ms.");
-                    if (expected.AfterMs > long.MaxValue - turn.Now) return Finish("Simulated response time overflow.");
+                    if (expected.AfterMs < 0 || expected.AfterMs > long.MaxValue - turn.Now) return Finish("Simulated response time overflow.");
                     due += expected.AfterMs;
                     fault = expected.Fault;
                     value = fault == null ? expected.Returns.Deserialize<JsonNode>() : null;
@@ -109,6 +119,7 @@ public sealed class WorkflowTests(Script script, string entry)
             }
         }
         if (turn.Status != ActorStatus.Finished) return Finish($"{turn.Status} {turn.Fault} {Show(turn.Output)}");
+        if (respond != null) return Finish(null);
         if (index < test.Calls.Length) return Finish($"Missing call {index + 1}, expected {test.Calls[index].Call}.");
         if (!JsonNode.DeepEquals(test.Result.Deserialize<JsonNode>(), turn.Output))
             return Finish($"Expected result {test.Result.GetRawText()}, got {Show(turn.Output)}.");

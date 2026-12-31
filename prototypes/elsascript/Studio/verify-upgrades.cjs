@@ -92,6 +92,7 @@ verify(async ({serve,visit,capture,folder,options})=>{
   await serve(options,async url=>{
     const p=await visit(url,1360,"dark");
     await button(p,"Runs").click();
+    await p.locator(".es-open-run").first().click();
     await button(p,"Approve").click();
     await expect(p.getByLabel("Workflow result")).toContainText('["Linux","Windows"]',{timeout:60000});
     await expect(p.getByRole("button",{name:/^Open child/})).toContainText("v1.2.0");
@@ -136,6 +137,7 @@ verify(async ({serve,visit,capture,folder,options})=>{
     await expect(p.locator(".es-history")).toContainText("Qualify Elsa Framework",{timeout:20000});
     await button(p,"Back to editor").click();
     await button(p,"Draft runs").click();
+    await p.locator(".es-open-run").first().click();
     await expect(p.getByLabel("Workflow run",{exact:true}).locator("option")).toHaveCount(2);
     await p.close();
   });

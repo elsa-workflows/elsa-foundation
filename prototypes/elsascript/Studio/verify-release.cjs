@@ -51,6 +51,7 @@ workflow Reviews() {
   await serve(options, async url => {
     const p = await visit(url, 1320, "dark");
     await button(p,"Runs").click();
+    await p.locator(".es-open-run").first().click();
     await expect(selected(p)).toHaveValue(run);
     await expect(p.locator(".es-pinned")).toContainText("Ready for release");
     await step(p,"review · requestApproval").click();

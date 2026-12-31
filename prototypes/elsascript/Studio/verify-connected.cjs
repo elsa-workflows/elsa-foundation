@@ -105,6 +105,7 @@ verify(async ({serve, visit, capture, folder, options, temp}) => {
       const p = await visit(url, 1280, "dark");
       const button = name => p.getByRole("button", {name, exact:true});
       await button("Runs").click();
+      await p.locator(".es-open-run").first().click();
       const select = p.getByLabel("Workflow run", {exact:true});
       await expect(select.locator("option")).toHaveCount(3);
       await select.selectOption(shippingRun);

@@ -1,0 +1,412 @@
+import React, { useEffect, useMemo, useRef, useState } from "react"
+import { createRoot } from "react-dom/client"
+import {
+  Share2,
+  Download,
+  Play,
+  RotateCcw,
+  Library,
+  Compass,
+  Braces,
+  Square,
+  ChevronDown,
+  BookOpen,
+  Check,
+  SlidersHorizontal,
+  WandSparkles,
+} from "lucide-react"
+import { ScriptLink, ScriptEditor } from "../../Studio/Client/src/scriptEditor"
+import { examples } from "./examples"
+import { runtime, sharedFile, linkFor } from "./runtime"
+import { Diagram } from "./diagram"
+import { Output } from "./log"
+import { Guide, progress } from "./guide"
+import { Modal, LibraryList } from "./dialogs"
+import "./style.css"
+
+const shared = sharedFile()
+const first = shared?.source != null ? shared : examples[0]
+const empty = []
+const initial = (inputs, name, type) =>
+  Object.hasOwn(inputs, name) ? inputs[name] : ({ Int: "0", Bool: "false", String: "" }[type] ?? "")
+
+function argumentsFor(fields, values) {
+  return Object.fromEntries(
+    Object.entries(fields).map(([name, type]) => {
+      const raw = initial(values, name, type)
+      if (type === "String") return [name, raw]
+      try {
+        const value = JSON.parse(raw)
+        if (type === "Int" && !Number.isSafeInteger(value)) throw Error()
+        return [name, value]
+      } catch {
+        throw Error("Enter a valid " + type + " for " + name + ".")
+      }
+    }),
+  )
+}
+
+function App() {
+  const [file, setFile] = useState(first),
+    [source, setSource] = useState(first.source),
+    [values, setValues] = useState(first.inputs)
+  const [status, setStatus] = useState("Loading"),
+    [check, setCheck] = useState(null),
+    [library, setLibrary] = useState([])
+  const [busy, setBusy] = useState(false),
+    [event, setEvent] = useState(),
+    [result, setResult] = useState()
+  const [dialog, setDialog] = useState(""),
+    [link, setLink] = useState(""),
+    [copied, setCopied] = useState(false)
+  const [guided, setGuided] = useState(true),
+    [stage, setStage] = useState(first === examples[0] ? 0 : null)
+  const [message, setMessage] = useState(shared?.error),
+    [version, setVersion] = useState(0)
+  const nav = useRef(null),
+    log = useRef(null)
+  const engine = useMemo(() => runtime(setStatus, setEvent), [])
+  const ready = status === "Ready",
+    current = check?.source === source && ready
+  const valid = current && !check.error
+  const fields = check?.inputs ?? {}
+  const active = useMemo(() => (event?.call ? [event.call] : empty), [event])
+  const issue = useMemo(
+    () => (current && check.error ? { message: check.error, range: check.range } : undefined),
+    [current, check],
+  )
+  const name = (check?.entry || "Workflow") + ".elsa"
+
+  useEffect(() => {
+    engine.start()
+    return engine.stop
+  }, [])
+  useEffect(() => {
+    if (ready)
+      engine.ask("library").then((x) => {
+        if (Array.isArray(x)) setLibrary(x)
+      })
+  }, [ready])
+  useEffect(() => {
+    if (!ready || busy || current) return
+    let cancelled = false
+    const handle = setTimeout(async () => {
+      const reply = await engine.ask("check", source)
+      if (!cancelled) setCheck({ ...reply, source })
+    }, 125)
+    return () => {
+      clearTimeout(handle)
+      cancelled = true
+    }
+  }, [source, ready, busy, current])
+  useEffect(() => {
+    function shortcut(e) {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !dialog) {
+        e.preventDefault()
+        if (!busy && valid) run()
+      }
+    }
+    window.addEventListener("keydown", shortcut)
+    return () => window.removeEventListener("keydown", shortcut)
+  })
+  useEffect(() => {
+    if (event?.kind === "approval" || result) {
+      log.current?.querySelector(".log")?.scrollTo(0, 0)
+      if (matchMedia("(max-width: 800px)").matches) log.current?.scrollIntoView({ block: "nearest" })
+    }
+  }, [event, result])
+
+  function clear() {
+    setMessage("")
+    setResult(undefined)
+    setEvent(undefined)
+  }
+  function open(example) {
+    if (source !== file.source && !confirm("Replace your edited script? Download it first to keep a copy."))
+      return
+    clear()
+    setFile(example)
+    setSource(example.source)
+    setValues(example.inputs)
+    setCheck(null)
+    setVersion((v) => v + 1)
+    setDialog("")
+    setGuided(true)
+    setStage(example === examples[0] ? 0 : null)
+    if (location.hash) history.replaceState(null, "", location.pathname)
+  }
+  function jump(item) {
+    const offset = source
+      .split("\n")
+      .slice(0, item.line - 1)
+      .reduce((sum, line) => sum + line.length + 1, 0)
+    nav.current?.jump(offset + (item.column || 1) - 1)
+  }
+  async function run() {
+    clear()
+    let inputs
+    try {
+      inputs = argumentsFor(fields, values)
+    } catch (e) {
+      setMessage(e.message)
+      return
+    }
+    setBusy(true)
+    const reply = await engine.ask("run", source, JSON.stringify(inputs))
+    setBusy(false)
+    setEvent(undefined)
+    if (reply.error === "Stopped") return
+    setResult(reply)
+    setStage(progress(stage, reply, inputs, source))
+  }
+  async function format() {
+    if (!valid || busy) return
+    const reply = await engine.ask("format", source)
+    if (reply.error) setMessage(reply.error)
+    else {
+      clear()
+      setSource((s) => (s === source ? reply.source : s))
+    }
+  }
+  function download() {
+    const a = document.createElement("a")
+    a.href = URL.createObjectURL(new Blob([source], { type: "text/plain;charset=utf-8" }))
+    a.download = name
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  }
+  function share() {
+    try {
+      const inputs = Object.fromEntries(
+        Object.entries(fields).map(([key, type]) => [key, initial(values, key, type)]),
+      )
+      setLink(linkFor(source, inputs))
+      setCopied(false)
+      setDialog("Share workflow")
+    } catch (e) {
+      setMessage(e.message)
+    }
+  }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link)
+      setCopied(true)
+    } catch {
+      document.querySelector("#share").select()
+    }
+  }
+  const lookup = async (doc, pos) => {
+    if (!ready || busy) return
+    const data = await engine.ask("query", doc, String(pos))
+    return data.items ? data : undefined
+  }
+  const error = message || issue?.message || result?.error
+  return (
+    <>
+      <header>
+        <img src="/icon.png" alt="" width="34" height="34" />
+        <h1>Elsa Playground</h1>
+        <span className="preview">Preview</span>
+        <div className="fill" />
+        <button disabled={busy} onClick={() => open(examples[0])} aria-label="Start tour">
+          <Compass />
+          <span>Guided tour</span>
+        </button>
+        <button onClick={() => setDialog("Activity library")} aria-label="Activity library">
+          <Library />
+          <span>Activity library</span>
+        </button>
+        <a href="https://v4.elsaworkflows.io/" rel="noreferrer" target="_blank" aria-label="Documentation">
+          <BookOpen />
+          <span>Docs</span>
+        </a>
+      </header>
+      <main>
+        <div className="tools">
+          <button
+            className="example outline"
+            disabled={busy}
+            onClick={() => setDialog("Examples")}
+            aria-label="Choose example"
+          >
+            {file.title}
+            <ChevronDown />
+          </button>
+          <div className="fill" />
+          <button onClick={download} title="Download .elsa" aria-label="Download .elsa">
+            <Download />
+            <span>Download</span>
+          </button>
+          <button onClick={share} disabled={!valid} aria-label="Share">
+            <Share2 />
+            <span>Share</span>
+          </button>
+          {busy ? (
+            <button
+              className="outline"
+              onClick={() => {
+                engine.stop()
+                engine.start()
+                clear()
+              }}
+            >
+              <Square /> Stop
+            </button>
+          ) : !ready && status !== "Loading" ? (
+            <button
+              className="outline"
+              onClick={() => {
+                clear()
+                setCheck(null)
+                engine.start()
+              }}
+            >
+              Restart engine
+            </button>
+          ) : (
+            <button className="primary" title="Ctrl or Cmd + Enter" disabled={!valid} onClick={run}>
+              <Play fill="currentColor" />
+              {ready ? "Run workflow" : "Loading engine…"}
+            </button>
+          )}
+        </div>
+        {guided && (
+          <Guide
+            stage={stage === 0 && event?.kind === "approval" ? 1 : stage}
+            tip={file.tip}
+            close={() => setGuided(false)}
+            next={() => open(examples[2])}
+            help={
+              stage === 3 && event?.kind === "approval"
+                ? "The lower threshold brought the manager back. Choose Approve or Reject below."
+                : null
+            }
+          />
+        )}
+        <div className="workspace">
+          <section className="panel editor">
+            <div className="bar">
+              <Braces size={18} />
+              {name}
+              <div className="fill" />
+              <button disabled={!ready || busy} onClick={() => nav.current.suggest()}>
+                Suggest
+              </button>
+              <button disabled={!valid || busy} onClick={format} title="Shift+Alt+F">
+                <WandSparkles />
+                Format
+              </button>
+              <button
+                disabled={busy}
+                onClick={() => open(file)}
+                aria-label="Reset example"
+                title="Reset example"
+              >
+                <RotateCcw />
+              </button>
+            </div>
+            <ScriptLink.Provider
+              value={{
+                colors: current ? check.colors : undefined,
+                issue,
+                running: active,
+                nav,
+                cursor: () => {},
+                format,
+                save: download,
+                lookup,
+              }}
+            >
+              <ScriptEditor
+                key={version}
+                document={{ value: source, uri: name, language: "elsascript" }}
+                ariaLabel="Workflow source"
+                readOnly={busy}
+                onChange={(doc) => {
+                  clear()
+                  setSource(doc.value)
+                }}
+              />
+            </ScriptLink.Provider>
+            <div className="inputs">
+              <div className="row">
+                <SlidersHorizontal size={16} /> Inputs
+              </div>
+              {Object.entries(fields).map(([key, type]) => (
+                <label key={key}>
+                  {key}
+                  <input
+                    aria-label={key}
+                    type={type === "Int" ? "number" : "text"}
+                    disabled={busy}
+                    value={initial(values, key, type)}
+                    onChange={(e) => {
+                      clear()
+                      setValues({ ...values, [key]: e.target.value })
+                    }}
+                  />
+                  <small>{type}</small>
+                </label>
+              ))}
+              {valid && !Object.keys(fields).length && <span>No inputs</span>}
+            </div>
+          </section>
+          <Diagram tree={valid ? check.tree : null} jump={jump} focus={event?.call} />
+        </div>
+        <div ref={log}>
+          <Output
+            event={event}
+            result={result}
+            busy={busy}
+            answer={(value) => {
+              setEvent(undefined)
+              engine.answer(value)
+            }}
+            error={!ready && status !== "Loading" ? status : error}
+            jump={jump}
+          />
+        </div>
+        <footer>
+          <span className={"dot " + (ready ? "ready" : "")} />
+          {ready ? "Runs in your browser" : status === "Loading" ? "Loading ElsaScript…" : "Engine offline"}
+          <span>·</span>External services are simulated.
+        </footer>
+      </main>
+      {dialog && (
+        <Modal title={dialog} close={() => setDialog("")}>
+          {dialog === "Examples" ? (
+            examples.map((x) => (
+              <button key={x.title} className="choice" onClick={() => open(x)}>
+                <div className="fill">
+                  <b>{x.title}</b>
+                  <div>{x.lesson}</div>
+                </div>
+                {x === file && <Check />}
+              </button>
+            ))
+          ) : dialog === "Activity library" ? (
+            <LibraryList items={library} />
+          ) : (
+            <>
+              <p>
+                Anyone with this link can read your script and its inputs. Remove confidential data first.
+                Opening a link never starts a run.
+              </p>
+              <input
+                id="share"
+                aria-label="Share link"
+                value={link}
+                readOnly
+                onFocus={(e) => e.target.select()}
+              />
+              <button className="primary" onClick={copy}>
+                {copied ? "Copied" : "Copy link"}
+              </button>
+            </>
+          )}
+        </Modal>
+      )}
+    </>
+  )
+}
+createRoot(document.getElementById("root")).render(<App />)

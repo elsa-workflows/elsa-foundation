@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Clock3, CircleStop, RefreshCw, History, Code2 } from "lucide-react";
-import { StudioButton as Button, StatusChip, StudioShellBreadcrumbs } from "@elsa-workflows/studio-ui";
+import { StudioButton as Button, CopyableIdentifier, StudioShellBreadcrumbs, StudioTimestamp } from "@elsa-workflows/studio-ui";
+import { WorkflowStatusBadge } from "../../../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/WorkflowStatusBadge";
+import { ScriptCanvas, type RunMark } from "./ScriptCanvas";
+import { RunList, runStatus } from "./RunList";
+import type { Step } from "./module";
 import type { Span } from "./scriptEditor";
 
 type Event = { revision: number; step: {
@@ -9,9 +13,9 @@ type Event = { revision: number; step: {
   phase: string; name: string; detail?: string; sequence: number; at: { line: number; column: number }
 }};
 type Review = { id: string; title: string; reference?: string; assigneeId: string };
-type Snapshot = { colors: Span[]; report: {
+export type Snapshot = { colors: Span[]; report: {
   parent?: string; origin?: string; definition: string; run: string; source: string; artifact: string; version: string; imports: string[];
-  status: string; history: Event[]; observedAt: string; output?: {result?: unknown}; waiting: boolean;
+  status: string; history: Event[]; startedAt?: string; observedAt: string; output?: {result?: unknown}; waiting: boolean;
   task?: Review; tasks?: Review[]
 }};
 
@@ -58,6 +62,38 @@ function timeline(events: Event[]) {
   return rows;
 }
 
+type Row = ReturnType<typeof timeline>[number];
+
+function describe(row: Row, terminal: boolean) {
+  const {step, composite} = row;
+  if (step.phase === "failed" || step.phase === "faulted") return "Faulted";
+  if (step.phase === "scheduled") return terminal ? "Stopped" : composite ? "Running" : "Waiting";
+  return "Completed";
+}
+
+// One node per recorded occurrence. Repeated attempts keep their own evidence.
+// Parent links describe containment, never an inferred order between parallel branches.
+function RunDiagram({rows, current, terminal, locate}: {
+  rows: Row[]; current?: Row; terminal: boolean; locate(key:string):void
+}) {
+  const marks = new Map<Step, RunMark>();
+  const nodes = new Map<string, Step>();
+  for (const row of rows) {
+    const node: Step = { label: row.label + (row.attempt > 1 ? " · Attempt " + row.attempt : ""),
+      kind: row.composite ? "group" : "call", children: [], ...row.step.at };
+    nodes.set(row.key, node);
+    marks.set(node, {status: describe(row, terminal), select: () => locate(row.key)});
+  }
+  const roots: Step[] = [];
+  for (const row of rows) {
+    const parent = row.step.parent && nodes.get(row.step.parent);
+    (parent ? parent.children : roots).push(nodes.get(row.key)!);
+  }
+  return <ScriptCanvas trees={roots} marks={marks} valid mapping={{
+    selected:current && nodes.get(current.key), starts:[], running:[]
+  }}/>;
+}
+
 function Source({ snapshot, line, column }: { snapshot: Snapshot; line?: number; column?: number }) {
   const { colors, report } = snapshot;
   let start = 0;
@@ -88,6 +124,8 @@ export function RunHistory({load, initialRun = "", back, decide, cancel, draft}:
   decide?: (run: string, task: string, approve: boolean) => Promise<void>;
 }) {
   const [items, setItems] = useState<Snapshot[]>([]);
+  const [listing, showList] = useState(!initialRun && !!back);
+  const [filter, changeFilter] = useState({query:"",status:""});
   const [run, select] = useState(initialRun);
   const [awaiting, waitForRun] = useState(!!initialRun);
   const [taskId, selectTask] = useState("");
@@ -102,6 +140,7 @@ export function RunHistory({load, initialRun = "", back, decide, cancel, draft}:
   const parent = items.find(s => s.report.run === report?.parent)?.report;
   const children = report ? items.filter(s => s.report.parent === report.run) : [];
   function navigate(id: string) {
+    showList(false);
     select(id);
     choose("");
     selectTask("");
@@ -112,10 +151,9 @@ export function RunHistory({load, initialRun = "", back, decide, cancel, draft}:
   const rows = timeline(report?.history ?? []);
   const current = rows.find(row => row.key === selection) ?? rows.at(-1);
   const result = report?.output?.result;
-  const terminal = report && ["Cancelled", "Faulted"].includes(report.status);
+  const terminal = !!report && ["Cancelled", "Faulted"].includes(report.status);
   const title = draft ? "Draft execution history" : "Execution history";
-  const status = terminal ? report.status : task ? "Awaiting approval" :
-    report?.waiting ? "Waiting for timer" : report?.status;
+  const status = report && runStatus(report);
   const requestId = useRef(0);
   async function refresh(background = false) {
     const id = ++requestId.current;
@@ -135,11 +173,11 @@ export function RunHistory({load, initialRun = "", back, decide, cancel, draft}:
   }
   useEffect(() => { void refresh(); }, []);
   useEffect(() => {
-    if (!back || busy || error || (!awaiting && (!report || ["Faulted", "Finished", "Cancelled"].includes(report.status)))) return;
+    if (listing || !back || busy || error || (!awaiting && (!report || ["Faulted", "Finished", "Cancelled"].includes(report.status)))) return;
     // A newly admitted run may still be missing from several snapshots. Re-arm on each response.
     const timer = setTimeout(() => void refresh(true), 1200);
     return () => clearTimeout(timer);
-  }, [back, busy, error, awaiting, report, items]);
+  }, [listing, back, busy, error, awaiting, report, items]);
   async function complete(approve: boolean) {
     if (!report || !task || !decide) return;
     requestId.current++;
@@ -163,8 +201,14 @@ export function RunHistory({load, initialRun = "", back, decide, cancel, draft}:
   }
   function locate(key: string) {
     choose(key);
-    requestAnimationFrame(() => target.current?.querySelector("[aria-current]")?.scrollIntoView({block: "center"}));
+    requestAnimationFrame(() => {
+      target.current?.querySelector("[aria-current]")?.scrollIntoView({block:"nearest"});
+      target.current?.closest(".es-history")?.querySelector(".es-history-step[aria-pressed=true]")?.scrollIntoView({block:"nearest"});
+    });
   }
+
+  if (back && listing) return <RunList items={items} draft={draft} busy={busy} error={error} filter={filter}
+    change={changeFilter} back={back} open={navigate} refresh={() => refresh()}/>;
 
   return <section className="es-workspace es-history" aria-label="ElsaScript execution history">
     <StudioShellBreadcrumbs items={[]} current={title}/>
@@ -179,6 +223,7 @@ export function RunHistory({load, initialRun = "", back, decide, cancel, draft}:
       </div>
       <div className="es-row">
         {cancel && report?.status === "Running" && <Button disabled={busy} onClick={() => confirm.current?.showModal()}>Cancel run</Button>}
+        {back && <Button onClick={()=>{ showList(true); void refresh(); }}>{draft ? "Draft runs" : "All runs"}</Button>}
         {back && <Button onClick={back}>Back to editor</Button>}
         <Button disabled={busy} onClick={() => void refresh()}><RefreshCw size={14}/>Refresh</Button>
       </div>
@@ -197,7 +242,7 @@ export function RunHistory({load, initialRun = "", back, decide, cancel, draft}:
       </dialog>}
       <div className="es-bar es-result">
         <div className="es-row">
-          <StatusChip tone={report.status === "Faulted" ? "danger" : report.status === "Finished" ? "neutral" : "warning"}>{status}</StatusChip>
+          <WorkflowStatusBadge status={status!}/>
           {tasks.length > 1 && <select aria-label="Review task" disabled={busy} value={task.id} onChange={event => selectTask(event.target.value)}>
             {tasks.map(t => <option key={t.id} value={t.id}>{t.title} · {t.id.slice(0,8)}</option>)}
           </select>}
@@ -211,7 +256,7 @@ export function RunHistory({load, initialRun = "", back, decide, cancel, draft}:
           {result !== undefined && <code aria-label="Workflow result">
             {JSON.stringify(result).split(/(?<=,)/).map((part, i) => <React.Fragment key={i}>{part}<wbr/></React.Fragment>)}
           </code>}
-          <small>{back ? "Updated" : "Snapshot"} · {new Date(report.observedAt).toLocaleString()}</small>
+          <small>{back ? "Updated" : "Snapshot"} · <StudioTimestamp value={report.observedAt}/></small>
         </div>
         {(parent || children.length > 0) && <nav aria-label="Related runs" className="es-row es-relations">
           {parent && <Button disabled={busy} onClick={() => navigate(parent.run)}>Back to parent · {parent.definition}</Button>}
@@ -220,13 +265,13 @@ export function RunHistory({load, initialRun = "", back, decide, cancel, draft}:
           </Button>)}
         </nav>}
         <details><summary>Run details</summary>
-          <div>Run · {report.run}</div><div>Artifact · {report.artifact}</div>
+          <div><CopyableIdentifier label="Run ID" value={report.run}/></div><div><CopyableIdentifier label="Artifact" value={report.artifact}/></div>
           {report.imports.map(item => <div key={item}>{item}</div>)}
         </details>
       </div>
-      <div className="es-panes">
+      <div className="es-panes es-run-workbench">
         <section className="es-pane">
-          <div className="es-bar"><h2><History size={16}/>Steps</h2><small>Select a step to locate its source</small></div>
+          <div className="es-bar"><h2><History size={16}/>Timeline</h2><small>{rows.length} steps</small></div>
           {rows.map(({step, key, revision, label, attempt, depth, composite}) => {
             const failed = step.phase === "failed" || step.phase === "faulted";
             const pending = step.phase === "scheduled";
@@ -247,9 +292,17 @@ export function RunHistory({load, initialRun = "", back, decide, cancel, draft}:
           })}
           {!rows.length && <small>{report.origin === "External workflow" ? "This child runs outside ElsaScript." : "No script steps were recorded."}</small>}
         </section>
+        {rows.length > 0 && <section className="es-pane es-run-diagram" aria-label="Workflow run canvas">
+          <div className="es-bar"><h2>Diagram</h2><small>Read-only</small></div>
+          <RunDiagram key={report.run} rows={rows} current={current} terminal={terminal} locate={locate}/>
+        </section>}
         <section className="es-pane" ref={target}>
           <div className="es-bar"><h2><Code2 size={16}/>Pinned source</h2>
             <small>v{report.version} · {report.artifact.slice(0,10)} · Read-only</small></div>
+          {current && <div className="es-row es-inspection">
+            <strong>{current.label}</strong><WorkflowStatusBadge status={describe(current, terminal)}/>
+            <small>Line {current.step.at.line} · Revision {current.revision}</small>
+          </div>}
           {report.source ? <Source snapshot={selected} line={current?.step.at.line} column={current?.step.at.column}/> :
             <small>This published workflow has no ElsaScript source. See Run details for the exact artifact.</small>}
         </section>

@@ -3,8 +3,8 @@ import type { StudioCodeLanguageAdapter } from "@elsa-workflows/studio-code-edit
 import { Compartment, EditorState, Prec, StateEffect, StateField, Transaction } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, hoverTooltip, keymap, lineNumbers, highlightActiveLine } from "@codemirror/view";
 import { type Completion, pickedCompletion, autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, startCompletion, acceptCompletion } from "@codemirror/autocomplete";
-import { isolateHistory, defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { bracketMatching } from "@codemirror/language";
+import { indentWithTab, isolateHistory, defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { bracketMatching, indentUnit } from "@codemirror/language";
 import { setDiagnostics } from "@codemirror/lint";
 
 export type Span = { from: number; to: number; kind: string };
@@ -16,6 +16,7 @@ type Info = {
 };
 export type Navigation = { jump(offset: number): void; define(): void; suggest(): void };
 type Link = {
+  lookup?: typeof query;
   colors?: Span[]; issue?: {message: string; range?: Span}; running: Active[];
   nav: React.MutableRefObject<Navigation | null>;
   cursor(position: number): void; format(): void; save(): void;
@@ -61,7 +62,7 @@ const colorField = StateField.define<DecorationSet>({
   provide: field => EditorView.decorations.from(field)
 });
 
-function ScriptEditor(props: React.ComponentProps<Engine>) {
+export function ScriptEditor(props: React.ComponentProps<Engine>) {
   const links = useContext(ScriptLink)!;
   const latest = useRef({props, links});
   latest.current = {props, links};
@@ -73,6 +74,7 @@ function ScriptEditor(props: React.ComponentProps<Engine>) {
   const [mode] = useState(() => new Compartment());
   const access = (locked: boolean) => [EditorState.readOnly.of(locked), EditorView.editable.of(!locked)];
   useLayoutEffect(() => {
+    const lookup = (source: string, pos: number, signal?: AbortSignal) => (latest.current.links.lookup ?? query)(source, pos, signal);
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     let hint: AbortController | undefined;
@@ -84,7 +86,7 @@ function ScriptEditor(props: React.ComponentProps<Engine>) {
     async function define() {
       const snapshot = view.state;
       const pos = snapshot.selection.main.head;
-      const info = await query(snapshot.doc.toString(), pos);
+      const info = await lookup(snapshot.doc.toString(), pos);
       if (stopped || view.state.doc !== snapshot.doc || view.state.selection.main.head !== pos) return;
       if (info?.definition != null) jump(info.definition);
       else setNotice(info?.hover ?? "Select a local variable or workflow call to find its definition.");
@@ -93,14 +95,17 @@ function ScriptEditor(props: React.ComponentProps<Engine>) {
       parent: host.current!,
       doc: normalize(props.document.value),
       extensions: [
-        lineNumbers(), history(), closeBrackets(), bracketMatching(), highlightActiveLine(), EditorView.lineWrapping,
+        indentUnit.of("    "), lineNumbers(), history(), closeBrackets(), bracketMatching(), highlightActiveLine(), EditorView.lineWrapping,
         EditorView.contentAttributes.of({"aria-label":props.ariaLabel, spellcheck:"false"}),
         mode.of(access(props.readOnly)), paint.of([]), colorField,
         Prec.highest(keymap.of([
           {key:"F12",run:() => {void define(); return true;}},
           {key:"Alt-Shift-f",run:() => { latest.current.links.format(); return true; }},
           {key:"Mod-s",run:() => { latest.current.links.save(); return true; }},
+          // Let Escape dismiss suggestions or a selection and still release the next Tab.
+          {key:"Escape",run:v => { v.setTabFocusMode(2000); return false; }},
           {key:"Tab",run:acceptCompletion},
+          indentWithTab,
           ...completionKeymap
         ])),
         keymap.of([...closeBracketsKeymap,...defaultKeymap,...historyKeymap]),
@@ -109,7 +114,7 @@ function ScriptEditor(props: React.ComponentProps<Engine>) {
             if (ctx.state.readOnly || (!ctx.explicit && !ctx.matchBefore(/(?:[a-zA-Z_]\w*|[.@])$/))) return null;
             const controller = new AbortController();
             ctx.addEventListener("abort", () => controller.abort(), {onDocChange:true});
-            const data = await query(ctx.state.doc.toString(), ctx.pos, controller.signal);
+            const data = await lookup(ctx.state.doc.toString(), ctx.pos, controller.signal);
             if (!data || ctx.aborted || !data.items.length) return null;
             return { from: data.from, to: data.to, options: data.items.map((item): Completion => ({
               apply: item.importText ? (editor, completion, from, to) => {
@@ -130,7 +135,7 @@ function ScriptEditor(props: React.ComponentProps<Engine>) {
         }),
         hoverTooltip(async (v, pos) => {
           const doc = v.state.doc;
-          const data = await query(doc.toString(), pos);
+          const data = await lookup(doc.toString(), pos);
           if (!data?.hover || stopped || doc !== view.state.doc) return null;
           return {pos:data.from, end:data.to, above:true, create:() => {
             const dom = document.createElement("div");
@@ -154,7 +159,7 @@ function ScriptEditor(props: React.ComponentProps<Engine>) {
           setNotice(""); setSignature(undefined);
           timer = setTimeout(async () => {
             hint = new AbortController();
-            const info = await query(doc.toString(), pos, hint.signal);
+            const info = await lookup(doc.toString(), pos, hint.signal);
             if (!stopped && doc === view.state.doc && pos === view.state.selection.main.head)
               setSignature(info?.signature);
           }, 120);
@@ -228,6 +233,6 @@ function ScriptEditor(props: React.ComponentProps<Engine>) {
     <div ref={host}/>
     <div className="es-hint" role="status">{notice || (signature ?
       <><code>{signature.label}</code>{signature.parameter && <strong>Parameter · {signature.parameter}</strong>}</> :
-      <span>{props.readOnly ? "F12 definition" : "Ctrl+Space suggestions · F12 definition · Shift+Alt+F format"}</span>)}</div>
+      <span>{props.readOnly ? "F12 definition" : "Ctrl+Space suggestions · F12 definition · Esc then Tab to leave"}</span>)}</div>
   </div>;
 }

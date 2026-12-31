@@ -52,6 +52,7 @@ verify(async ({ serve, visit, capture, temp }) => {
     await expect(button(p,"Save")).toBeDisabled();
     await expect(button(p,"Run draft")).toBeEnabled();
     await button(p,"Runs").click();
+    await p.locator(".es-open-run").first().click();
     await expect(p.getByLabel("Workflow run",{exact:true})).toHaveValue(order.run);
     await expect(p.locator(".es-history")).toContainText("po-1212");
     await capture(p,"approval");

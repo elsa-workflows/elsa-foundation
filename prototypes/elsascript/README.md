@@ -2,6 +2,10 @@
 
 This is a local compiler, Studio and execution experiment for Elsa 4. The prototype is separate from the GA solutions, hosts, CI and public packages. The CLI uses Elsa's Native execution model and semantic version parser. The optional app composes the standard Studio shell with one opt-in feature, a local fixture host and independently packaged extensions.
 
+## Try ElsaScript in the browser
+
+The [standalone playground](PublicPlayground/README.md) runs the compiler, the Native model and a guided tour with simulated activities. It needs no local Studio backend.
+
 ## Start current Studio
 
 Use [the playground build](Playground/README.md) to run this checkout’s Studio shell and ElsaScript editor with the 0.15 CLI backend. The two processes share one browser origin. The archived all-source build and older demos below refer to revision `a3ebd463ca`, before the engine and module reorganization.
