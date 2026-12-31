@@ -63,7 +63,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
             now,
             now.AddHours(8),
             request.Metadata)
-        { PolicyRevision = AssistantSessionRow.InitialPolicyRevision, Workspace = request.Workspace, ContinuedFrom = request.ContinuedFrom };
+        { PolicyRevision = LoadedAssistantSession.InitialPolicyRevision, Workspace = request.Workspace, ContinuedFrom = request.ContinuedFrom };
 
         // A blank owner cannot be associated; such a session stays ineligible for owner-scoped audit queries.
         if (auditOwnership is not null && !string.IsNullOrWhiteSpace(session.ActorId) && !string.IsNullOrWhiteSpace(session.TenantId)
@@ -173,7 +173,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
             return new((attributed, true), new AssistantSessionRecordWrite(sessionId, row.Fence) { Messages = [AssistantRecordedHistory.ToRecord(attributed)], Snapshots = added }, () =>
             {
                 if (request.Role == AssistantMessageRole.User && request.Status == AssistantMessageStatus.Pending)
-                    row.Bind(row.NewClaim(AssistantSessionClaimKind.Prompt, null), AssistantSessionRow.PromptKey(attributed.Id));
+                    row.Bind(row.NewClaim(AssistantSessionClaimKind.Prompt, null), LoadedAssistantSession.PromptKey(attributed.Id));
                 row.Recorded(attributed.DisclosureHistory);
                 messages.Add(attributed);
             });
@@ -318,8 +318,8 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
     internal Task EnsureProposalClaimAsync(string sessionId, string proposalId, DateTimeOffset? deadline, CancellationToken cancellationToken = default)
         => _sessions.CommitAsync<bool>(sessionId, () => false, row =>
         {
-            if (row.Find(AssistantSessionRow.ProposalKey(proposalId)) is null)
-                row.Bind(row.NewClaim(AssistantSessionClaimKind.Proposal, deadline), AssistantSessionRow.ProposalKey(proposalId));
+            if (row.Find(LoadedAssistantSession.ProposalKey(proposalId)) is null)
+                row.Bind(row.NewClaim(AssistantSessionClaimKind.Proposal, deadline), LoadedAssistantSession.ProposalKey(proposalId));
             return new(true);
         }, cancellationToken);
 
@@ -327,7 +327,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
     internal bool BindProposal(AssistantSessionClaim claim, string proposalId)
     {
         if (claim.Kind != AssistantSessionClaimKind.Proposal || !_sessions.TryGet(claim.SessionId, out var row)) return false;
-        lock (row) return row.Bind(claim, AssistantSessionRow.ProposalKey(proposalId));
+        lock (row) return row.Bind(claim, LoadedAssistantSession.ProposalKey(proposalId));
     }
 
     /// <summary>
@@ -355,7 +355,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
             {
                 // Every unsettled proposal of a loaded row holds a claim, so a missing one means this process does not hold the
                 // proposal's current state (for example, another process settled it); it can never authorize dispatch.
-                claim = row.Find(AssistantSessionRow.ProposalKey(proposalId));
+                claim = row.Find(LoadedAssistantSession.ProposalKey(proposalId));
                 // An expired pre-dispatch claim no longer counts as busy, so it cannot authorize dispatch.
                 if (claim is null || !claim.Dispatched && claim.Deadline is { } deadline && deadline <= _clock.GetUtcNow()) return false;
                 fence = row.Fence;
@@ -379,7 +379,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
     {
         if (!_sessions.TryGet(sessionId, out var row)) return;
         lock (row)
-            if (row.Find(AssistantSessionRow.ProposalKey(proposalId)) is { } claim)
+            if (row.Find(LoadedAssistantSession.ProposalKey(proposalId)) is { } claim)
                 claim.Executing = false;
     }
 
@@ -392,7 +392,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
     {
         if (!_sessions.TryGet(sessionId, out var row)) return;
         lock (row)
-            if (row.Find(AssistantSessionRow.ProposalKey(proposalId)) is { } claim)
+            if (row.Find(LoadedAssistantSession.ProposalKey(proposalId)) is { } claim)
                 row.Release(claim);
     }
 
@@ -505,7 +505,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
                 PolicyRevision = revision,
                 UpdatedAt = now
             };
-            return new(new(AssistantSessionPolicyOutcome.Succeeded, AssistantSessionRow.StateOf(changed.Policy, revision)),
+            return new(new(AssistantSessionPolicyOutcome.Succeeded, LoadedAssistantSession.StateOf(changed.Policy, revision)),
                 new AssistantSessionRecordWrite(session.Id, row.Fence) { Session = changed }, () =>
                 {
                     row.Revision = revision;
@@ -554,7 +554,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
     /// <inheritdoc cref="LoadedAssistantSessions.Dispose"/>
     public ValueTask DisposeAsync() => new(ShutDownAsync());
 
-    private static AssistantSessionTransition<bool> PlanMessageStatus(AssistantSessionRow row, string messageId, AssistantMessageStatus? expected,
+    private static AssistantSessionTransition<bool> PlanMessageStatus(LoadedAssistantSession row, string messageId, AssistantMessageStatus? expected,
         AssistantMessageStatus status, string? reason)
     {
         var messages = row.Messages;
@@ -571,7 +571,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
         {
             messages[index] = updated;
             // Releases only this exact prompt's claim, including a never-started Pending prompt.
-            if (terminal && row.Find(AssistantSessionRow.PromptKey(messageId)) is { } prompt)
+            if (terminal && row.Find(LoadedAssistantSession.PromptKey(messageId)) is { } prompt)
                 row.Release(prompt);
         });
     }

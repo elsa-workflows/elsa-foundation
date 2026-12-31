@@ -22,7 +22,7 @@ internal sealed class LoadedAssistantSessions(IAssistantSessionRecordStore store
     /// <summary>How long disposal waits for the record store to release this process's leases.</summary>
     private static readonly TimeSpan ReleaseTimeout = TimeSpan.FromSeconds(5);
     private readonly string _ownerToken = NewId();
-    private readonly ConcurrentDictionary<string, AssistantSessionRow> _rows = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, LoadedAssistantSession> _rows = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.Ordinal);
     private ITimer? _renewal;
     private int _disposed;
@@ -31,7 +31,7 @@ internal sealed class LoadedAssistantSessions(IAssistantSessionRecordStore store
     public IAssistantSessionRecordStore Store => store;
 
     /// <summary>The row of a session that is loaded already. Nothing is hydrated.</summary>
-    public bool TryGet(string sessionId, [NotNullWhen(true)] out AssistantSessionRow? row) => _rows.TryGetValue(sessionId, out row);
+    public bool TryGet(string sessionId, [NotNullWhen(true)] out LoadedAssistantSession? row) => _rows.TryGetValue(sessionId, out row);
 
     /// <summary>Records a new session and loads it; this process owns it from the start.</summary>
     public async Task CreateAsync(AssistantSession session, CancellationToken cancellationToken)
@@ -39,16 +39,16 @@ internal sealed class LoadedAssistantSessions(IAssistantSessionRecordStore store
         var created = await store.CreateAsync(new AssistantSessionRecord(session), _ownerToken, cancellationToken);
         if (!created.Succeeded || created.Fence is null)
             throw new AssistantContributionException("The new session identity is already recorded.");
-        _rows[session.Id] = new AssistantSessionRow(session, created.Fence);
+        _rows[session.Id] = new LoadedAssistantSession(session, created.Fence);
         await ReleaseIfShutDownAsync(session.Id, created.Fence);
     }
 
     /// <summary>The loaded row, hydrating it once under the session write gate; null when the session is not recorded.</summary>
-    public async ValueTask<AssistantSessionRow?> FindAsync(string sessionId, CancellationToken cancellationToken)
+    public async ValueTask<LoadedAssistantSession?> FindAsync(string sessionId, CancellationToken cancellationToken)
         => _rows.TryGetValue(sessionId, out var row) ? row : await RunAsync(sessionId, Task.FromResult, cancellationToken);
 
     /// <summary>Under the session write gate: hydrate, plan under the row monitor, await the write, apply under the monitor.</summary>
-    public Task<T> CommitAsync<T>(string sessionId, Func<T> missing, Func<AssistantSessionRow, AssistantSessionTransition<T>> plan, CancellationToken cancellationToken)
+    public Task<T> CommitAsync<T>(string sessionId, Func<T> missing, Func<LoadedAssistantSession, AssistantSessionTransition<T>> plan, CancellationToken cancellationToken)
         => RunAsync(sessionId, async row =>
         {
             if (row is null)
@@ -62,7 +62,7 @@ internal sealed class LoadedAssistantSessions(IAssistantSessionRecordStore store
         }, cancellationToken);
 
     /// <summary>Runs one operation under the session write gate, on the hydrated row or on null when the session is not recorded.</summary>
-    public async Task<T> RunAsync<T>(string sessionId, Func<AssistantSessionRow?, Task<T>> operation, CancellationToken cancellationToken)
+    public async Task<T> RunAsync<T>(string sessionId, Func<LoadedAssistantSession?, Task<T>> operation, CancellationToken cancellationToken)
     {
         var gate = Gate(sessionId);
         await gate.WaitAsync(cancellationToken);
@@ -81,7 +81,7 @@ internal sealed class LoadedAssistantSessions(IAssistantSessionRecordStore store
     }
 
     /// <summary>Awaits one record write; an owner or fence that is no longer current evicts the row and applies nothing.</summary>
-    public async Task WriteThroughAsync(string sessionId, AssistantSessionRow? row, AssistantSessionRecordWrite write)
+    public async Task WriteThroughAsync(string sessionId, LoadedAssistantSession? row, AssistantSessionRecordWrite write)
     {
         // A planned write always completes, so the store and the applied change never diverge on cancellation.
         var written = await store.WriteAsync(write, CancellationToken.None);
@@ -104,7 +104,7 @@ internal sealed class LoadedAssistantSessions(IAssistantSessionRecordStore store
     }
 
     /// <summary>Under the session write gate: single-flight hydration. It never takes a proposal gate.</summary>
-    private async Task<AssistantSessionRow?> HydrateAsync(string sessionId, CancellationToken cancellationToken)
+    private async Task<LoadedAssistantSession?> HydrateAsync(string sessionId, CancellationToken cancellationToken)
     {
         if (_rows.TryGetValue(sessionId, out var loaded))
             return loaded;
@@ -167,7 +167,7 @@ internal sealed class LoadedAssistantSessions(IAssistantSessionRecordStore store
             catch (Exception) { }
             throw;
         }
-        var row = new AssistantSessionRow(recovery.Record.Session, ownership.Fence, recovery.Messages, recovery.Record.Context, history.PausedTurn, history.Snapshots);
+        var row = new LoadedAssistantSession(recovery.Record.Session, ownership.Fence, recovery.Messages, recovery.Record.Context, history.PausedTurn, history.Snapshots);
         lock (row) AssistantSessionRecovery.RebuildClaims(row, recovery.Messages, history.PausedTurn, recovery.Record.Proposals);
         proposalStore?.Load(recovery.Record);
         row = _rows.GetOrAdd(sessionId, row);
@@ -292,9 +292,9 @@ internal sealed class LoadedAssistantSessions(IAssistantSessionRecordStore store
     /// and the session's running turn is cancelled. Only the current row is lost: a stale row read before an eviction and
     /// a newer hydration never ends the newer row's work.
     /// </summary>
-    private void LoseOwnership(string sessionId, AssistantSessionRow row)
+    private void LoseOwnership(string sessionId, LoadedAssistantSession row)
     {
-        if (!_rows.TryRemove(new KeyValuePair<string, AssistantSessionRow>(sessionId, row))) return;
+        if (!_rows.TryRemove(new KeyValuePair<string, LoadedAssistantSession>(sessionId, row))) return;
         if (proposalStore is not null)
             lock (proposalStore.Mutation) proposalStore.Forget(sessionId);
         // Only the default registry can cancel by session; a replaced registry's turn fails at its next guarded write.

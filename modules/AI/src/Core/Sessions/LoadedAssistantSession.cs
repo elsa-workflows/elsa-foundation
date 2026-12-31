@@ -6,7 +6,7 @@ using Elsa.AI.Core.Turns;
 namespace Elsa.AI.Core.Sessions;
 
 /// <summary>One loaded session's state. Every member is used only under <c>lock (row)</c>.</summary>
-internal sealed class AssistantSessionRow
+internal sealed class LoadedAssistantSession
 {
     /// <summary>The policy revision of a session whose policy never changed.</summary>
     public const long InitialPolicyRevision = 1;
@@ -14,7 +14,7 @@ internal sealed class AssistantSessionRow
     private readonly HashSet<AssistantSessionClaim> _claims = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, AssistantSessionClaim> _keyed = new(StringComparer.Ordinal);
 
-    public AssistantSessionRow(AssistantSession session, AssistantSessionFence fence)
+    public LoadedAssistantSession(AssistantSession session, AssistantSessionFence fence)
     {
         Session = session;
         Fence = fence;
@@ -22,7 +22,7 @@ internal sealed class AssistantSessionRow
     }
 
     /// <summary>Hydrates the recorded facts. Claims are never recorded; nothing is rebuilt from them here.</summary>
-    public AssistantSessionRow(AssistantSession session, AssistantSessionFence fence, IEnumerable<AssistantMessage> messages, IEnumerable<AssistantContextAttachment> context,
+    public LoadedAssistantSession(AssistantSession session, AssistantSessionFence fence, IEnumerable<AssistantMessage> messages, IEnumerable<AssistantContextAttachment> context,
         AssistantPausedTurn? pausedTurn, IReadOnlyDictionary<string, AssistantDisclosureSnapshot> snapshots) : this(session, fence)
     {
         Messages.AddRange(messages);

@@ -45,10 +45,10 @@ internal static class AssistantSessionRecovery
     /// a paused turn, and a Proposal claim per unsettled prepared proposal with its deadline, dispatched when its request
     /// already left. Foreground and Preparation claims never survive a process.
     /// </summary>
-    public static void RebuildClaims(AssistantSessionRow row, IReadOnlyList<AssistantMessage> messages, AssistantPausedTurn? paused, IReadOnlyList<AssistantProposalRecord> proposals)
+    public static void RebuildClaims(LoadedAssistantSession row, IReadOnlyList<AssistantMessage> messages, AssistantPausedTurn? paused, IReadOnlyList<AssistantProposalRecord> proposals)
     {
         foreach (var prompt in messages.Where(x => x.Role == AssistantMessageRole.User && x.Status == AssistantMessageStatus.Pending))
-            row.Bind(row.NewClaim(AssistantSessionClaimKind.Prompt, null), AssistantSessionRow.PromptKey(prompt.Id));
+            row.Bind(row.NewClaim(AssistantSessionClaimKind.Prompt, null), LoadedAssistantSession.PromptKey(prompt.Id));
         if (paused is not null)
             row.EnsurePause();
         foreach (var proposal in proposals.Select(x => x.Proposal))
@@ -57,7 +57,7 @@ internal static class AssistantSessionRecovery
             var claim = row.NewClaim(AssistantSessionClaimKind.Proposal, prepared.ExpiresAt);
             claim.Dispatched = proposal.Status is AssistantActionProposalStatus.Executing or AssistantActionProposalStatus.AwaitingClient
                 or AssistantActionProposalStatus.Uncertain;
-            row.Bind(claim, AssistantSessionRow.ProposalKey(proposal.Id));
+            row.Bind(claim, LoadedAssistantSession.ProposalKey(proposal.Id));
         }
     }
 }
