@@ -62,15 +62,21 @@ in the old pool until no job waits or runs there.
 
 1. Bring every host to a release with workload classes, before you add the first one. An older host refuses to start on a database that
    has a class. One that still runs could start a scheduled workflow a second time.
-2. Give every host the same classes, one host at a time if you like. Only `Workers` may differ, for example 0 on hosts that shouldn't
-   run batches. Until every host has the setting, some starts still run as ordinary work. Nothing stops.
+2. Give every host the same classes, one host at a time. Only `Workers` may differ, for example 0 on hosts that shouldn't
+   run batches. Until every host has the setting, some starts still run as ordinary work.
+   [Check ownership and workflow progress](monitoring.md#replace-a-host) before replacing the next host.
 
-When no host has workers for a class, the other workers take its waiting work over after about ten seconds. That is also what happens when you
-remove a class from the settings. Until that work is done, it competes with other work again. Only background jobs that wait in the
-`JobPool` of the class still [need a host in that pool](#give-the-jobs-of-a-class-a-pool).
+## Retire a class
 
-The database keeps the partitions of a class that you removed. That costs nothing, but it means that you can't go back to a release
-without workload classes: its hosts refuse to start.
+1. Pause new batches at their source.
+2. Keep a worker for the class until the accepted batches and their children finish. Even with an empty start queue,
+   runs can still be waiting for a timer or a background job.
+3. Remove the class from each host. If it had a `JobPool`, [keep a host in that pool](#give-the-jobs-of-a-class-a-pool)
+   until its jobs finish.
+
+If the last worker leaves early, ordinary workers take over the class partitions after a delay. A large backlog can then
+slow down ordinary starts or cause Elsa to refuse them with `NodeBusy`. The database keeps the extra partitions even after
+the class is gone. Hosts from releases without workload classes still refuse to start on that database.
 
 ## Watch it
 
