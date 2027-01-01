@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Linq.Expressions;
 using System.Net;
 using System.Net.Http.Json;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Elsa.Integrations.Sdk.Delivery;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
@@ -437,6 +438,9 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
 
     internal sealed class HostProcess(Process process, string name, ConcurrentQueue<string> log) : IDisposable
     {
+        private const int MacSigStop = 17;
+        private const int MacSigCont = 19;
+
         internal string Name => name;
         internal int ProcessId => process.Id;
         internal HttpClient Http { get; } = new();
@@ -475,8 +479,8 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
             process.WaitForExit();
         }
 
-        internal void Pause() => Signal("STOP");
-        internal void Resume() => Signal("CONT");
+        internal void Pause() => Signal("STOP", MacSigStop);
+        internal void Resume() => Signal("CONT", MacSigCont);
 
         internal async Task StopAsync(CancellationToken token)
         {
@@ -484,12 +488,23 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
             await process.WaitForExitAsync(token);
         }
 
-        private void Signal(string signal)
+        private void Signal(string signal, int macSignal)
         {
+            // On macOS, waiting for the kill command can block until the stopped host resumes.
+            if (OperatingSystem.IsMacOS())
+            {
+                if (SendMacSignal(process.Id, macSignal) != 0)
+                    Assert.Fail($"Could not send SIG{signal} to {name} (errno {Marshal.GetLastPInvokeError()}).");
+                return;
+            }
+
             using var kill = Process.Start("kill", [$"-{signal}", process.Id.ToString()]);
             kill.WaitForExit();
             Assert.Equal(0, kill.ExitCode);
         }
+
+        [DllImport("libc", EntryPoint = "kill", SetLastError = true)]
+        private static extern int SendMacSignal(int processId, int signal);
 
         public void Dispose()
         {
