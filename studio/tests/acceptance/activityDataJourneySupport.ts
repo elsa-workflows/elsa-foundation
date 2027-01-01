@@ -322,7 +322,6 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     const output = outputs.getByRole("listitem").filter({ has: page.getByText("Observed", { exact: true }) });
     await expect(output).toHaveCount(1);
     const value = output.locator("code");
-    await expect(value).toHaveText(result.consumerInput.preview);
     // The definition name and action load separately. Both can wrap and move the output on narrow screens.
     const details = page.getByRole("complementary", { name: "Run details panel", exact: true });
     await expect(details.getByText(created.definition.name, { exact: true })).toBeVisible();
@@ -333,6 +332,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     await output.scrollIntoViewIfNeeded();
     await expect(label).toBeInViewport();
     await expect(value).toBeInViewport({ ratio: 1 });
+    await expect(value).toHaveText(result.consumerInput.preview);
     await capture(page, info, name);
     observations.push(`${name}: exact run ${id} displayed Observed=${result.consumerInput.preview}`);
     // The panel preference survives navigation to the next run. Restore only the change this helper made.
