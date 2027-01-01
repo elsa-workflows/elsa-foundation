@@ -70,8 +70,28 @@ quietly() {
   rm -f "$log"
 }
 
-# Old migrations can prevent the tooling from building. Check all selected sets before
-# removing any files. Only a single Initial migration can be regenerated.
+select_initial() {
+  local snapshot="$1" context="$2" directory="${1%/*}"
+  local migrations=("$directory"/*_Initial.cs)
+  local initial="${migrations[0]}"
+  local designer="${initial%.cs}.Designer.cs"
+  local source_count other_designers
+  source_count="$(find "$directory" -name '*.cs' | wc -l)"
+
+  # EF can put a later migration in a different folder of the same project.
+  local owner="\[DbContext\(typeof\([[:space:]]*(global::)?([[:alnum:]_]+\.)*${context}[[:space:]]*\)\)\]"
+  other_designers="$(find "${directory%/Migrations/*}" -name '*.Designer.cs' \
+    -not -path "$designer" -not -path '*/obj/*' -not -path '*/bin/*' \
+    -exec sed -En "/$owner/p" {} +)"
+  if (( source_count != 3 )) || [[ -n "$other_designers" || ! ${initial##*/} =~ ^[0-9]{14}_Initial\.cs$ ||
+                                  ! -f "$initial" || ! -f "$designer" ]]; then
+    echo "Cannot regenerate $context. Expected one Initial migration, its designer and its snapshot in $directory." >&2
+    exit 1
+  fi
+  selected+=("$snapshot" "$initial" "$designer")
+}
+
+# Old migrations can prevent the tooling from building. Check all selected sets before removing any files.
 selected=()
 if [[ "$mode" == "regenerate" ]]; then
   snapshots="$(find "${module_roots[@]}" -type f -name '*ModelSnapshot.cs' \
@@ -81,17 +101,7 @@ if [[ "$mode" == "regenerate" ]]; then
     context="$(basename "$snapshot" ModelSnapshot.cs)"
     matches_context "$context" || continue
     grep -Fq ".$context>" "$factories" || continue
-    directory="${snapshot%/*}"
-    migrations=("$directory"/*_Initial.cs)
-    initial="${migrations[0]}"
-    designer="${initial%.cs}.Designer.cs"
-    source_count="$(find "$directory" -name '*.cs' | wc -l)"
-    if (( source_count != 3 )) || [[ ! ${initial##*/} =~ ^[0-9]{14}_Initial\.cs$ ||
-                                    ! -f "$initial" || ! -f "$designer" ]]; then
-      echo "Cannot regenerate $context. Expected one Initial migration, its designer and its snapshot in $directory." >&2
-      exit 1
-    fi
-    selected+=("$snapshot" "$initial" "$designer")
+    select_initial "$snapshot" "$context"
   done <<< "$snapshots"
 fi
 

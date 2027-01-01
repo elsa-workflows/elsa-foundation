@@ -139,18 +139,21 @@ exec "{shutil.which('find')}" "$@"
         self.assert_preserved()
 
     def test_an_incremental_migration_blocks_regeneration_before_any_provider_is_cleared(self):
-        self.assert_upgrade_preserved("")
+        self.assert_upgrade_preserved("Migrations/WorkflowsDesign/MySql")
 
     def test_a_nested_migration_also_protects_the_initial_migration(self):
+        self.assert_upgrade_preserved("Migrations/WorkflowsDesign/MySql/Upgrades")
+
+    def test_a_migration_generated_elsewhere_in_the_project_protects_its_context(self):
         self.assert_upgrade_preserved("Upgrades")
 
     def assert_upgrade_preserved(self, subdirectory):
         directory, _ = self.owners["WorkflowsDesign"]
-        folder = self.root / directory / "Migrations/WorkflowsDesign/MySql" / subdirectory
+        folder = self.root / directory / subdirectory
         folder.mkdir(exist_ok=True)
         for suffix in (".cs", ".Designer.cs"):
             path = folder / ("20261002010101_Upgrade" + suffix)
-            path.write_text("existing change")
+            path.write_text("[DbContext(typeof(WorkflowsDesignMySqlDbContext))]" if suffix == ".Designer.cs" else "existing change")
             self.originals[path] = path.read_text()
 
         result = self.run_generator()
