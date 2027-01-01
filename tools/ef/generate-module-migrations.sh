@@ -89,7 +89,8 @@ select_initial() {
   fi
 
   # EF can put a later migration in a different folder of the same project.
-  other_designers="$(find "${directory%/Migrations/*}" -name '*.Designer.cs' \
+  local project="${directory%%/EntityFrameworkCore/Migrations/*}/EntityFrameworkCore"
+  other_designers="$(find "$project" -name '*.Designer.cs' \
     -not -path "$designer" -not -path '*/obj/*' -not -path '*/bin/*')"
   while IFS= read -r candidate; do
     [[ -n "$candidate" ]] || continue

@@ -25,7 +25,8 @@ class MigrationGeneratorTests(unittest.TestCase):
         self.owners = {
             "Runtime": ("engine/src/Runtime/Persistence/Schema/EntityFrameworkCore",
                         "Elsa.Workflows.Runtime.Persistence.Schema.EntityFrameworkCore"),
-            "WorkflowsDesign": ("modules/Workflows/src/Design/Persistence/EntityFrameworkCore",
+            # Include Migrations/Migrations/<provider> so the project scan cannot stop at the context name.
+            "Migrations": ("modules/Workflows/src/Design/Persistence/EntityFrameworkCore",
                                 "Elsa.Workflows.Design.Persistence.EntityFrameworkCore"),
         }
         for module, (directory, assembly) in self.owners.items():
@@ -51,7 +52,7 @@ set -eu
 printf '%s\\n' "$*" >> "$ELSA_GENERATOR_TEST_LOG"
 if [[ "$*" == "ef migrations add"* && -n "${ELSA_GENERATOR_FAIL:-}" ]]; then echo "the model could not be built"; exit 1; fi
 if [[ "${1:-}" == "run" ]]; then
-  for module in Runtime WorkflowsDesign; do
+  for module in Runtime Migrations; do
     case "$module" in
       Runtime) assembly="$ELSA_GENERATOR_RUNTIME_OWNER";;
       *) assembly=Elsa.Workflows.Design.Persistence.EntityFrameworkCore;;
@@ -141,26 +142,26 @@ exec "{shutil.which('find')}" "$@"
         self.assert_preserved()
 
     def test_an_incremental_migration_blocks_regeneration_before_any_provider_is_cleared(self):
-        self.assert_upgrade_preserved("Migrations/WorkflowsDesign/MySql")
+        self.assert_upgrade_preserved("Migrations/Migrations/MySql")
 
     def test_a_nested_migration_also_protects_the_initial_migration(self):
-        self.assert_upgrade_preserved("Migrations/WorkflowsDesign/MySql/Upgrades")
+        self.assert_upgrade_preserved("Migrations/Migrations/MySql/Upgrades")
 
     def test_a_migration_generated_elsewhere_in_the_project_protects_its_context(self):
         self.assert_upgrade_preserved("Upgrades")
 
     def test_an_unrecognized_designer_outside_the_set_prevents_regeneration(self):
-        self.assert_upgrade_preserved("Upgrades", "[DbContextAttribute(\n    typeof(WorkflowsDesignMySqlDbContext))]")
+        self.assert_upgrade_preserved("Upgrades", "[DbContextAttribute(\n    typeof(MigrationsMySqlDbContext))]")
 
     def test_the_initial_designer_must_belong_to_the_selected_snapshot(self):
-        designer = next(path for path in self.originals if "WorkflowsDesign" in path.parts
+        designer = next(path for path in self.originals if path.parent.parent.name == "Migrations"
                         and "MySql" in path.parts and path.name.endswith(".Designer.cs"))
         designer.write_text("[DbContext(typeof(AnotherDbContext))]")
         self.originals[designer] = designer.read_text()
         self.assert_regeneration_refused()
 
-    def assert_upgrade_preserved(self, subdirectory, owner="[DbContext(typeof(WorkflowsDesignMySqlDbContext))]"):
-        directory, _ = self.owners["WorkflowsDesign"]
+    def assert_upgrade_preserved(self, subdirectory, owner="[DbContext(typeof(MigrationsMySqlDbContext))]"):
+        directory, _ = self.owners["Migrations"]
         folder = self.root / directory / subdirectory
         folder.mkdir(exist_ok=True)
         for suffix in (".cs", ".Designer.cs"):
@@ -170,21 +171,21 @@ exec "{shutil.which('find')}" "$@"
         self.assert_regeneration_refused()
 
     def assert_regeneration_refused(self):
-        result = self.run_generator("Runtime.*DbContext|WorkflowsDesignMySqlDbContext")
+        result = self.run_generator("Runtime.*DbContext|MigrationsMySqlDbContext")
         self.assertNotEqual(0, result.returncode)
-        self.assertIn("WorkflowsDesignMySqlDbContext", result.stderr)
+        self.assertIn("MigrationsMySqlDbContext", result.stderr)
         self.assertFalse(self.log.exists())
         self.assert_preserved()
 
     def test_an_added_migration_targets_only_the_matching_contexts_and_deletes_nothing(self):
-        result = self.run_generator("--add", "NextAddition", "WorkflowsDesign.*DbContext")
+        result = self.run_generator("--add", "NextAddition", "Migrations.*DbContext")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assert_preserved()
         additions = self.additions()
         self.assertEqual(4, len(additions))
-        directory, assembly = self.owners["WorkflowsDesign"]
+        directory, assembly = self.owners["Migrations"]
         for line in additions:
-            self.assertIn("migrations add NextAddition --context WorkflowsDesign", line)
+            self.assertIn("migrations add NextAddition --context Migrations", line)
             self.assertIn(f"--project {directory}/{assembly}.csproj", line)
             self.assertIn("--startup-project tools/ef/Elsa.EntityFrameworkCore.Tooling/", line)
 
