@@ -80,7 +80,11 @@ select_initial() {
   local migrations=("$directory"/*_Initial.cs)
   local initial="${migrations[0]}"
   local designer="${initial%.cs}.Designer.cs"
-  local source_count
+  local source_count provider="${directory##*/}" module="${directory%/*}"
+  if [[ "$directory" != */EntityFrameworkCore/Migrations/*/* || "$context" != "${module##*/}${provider}DbContext" ]]; then
+    echo "Cannot regenerate $context. Unexpected snapshot location $snapshot." >&2
+    exit 1
+  fi
   source_count="$(find "$directory" -name '*.cs' | wc -l)"
   if (( source_count != 3 )) || [[ ! ${initial##*/} =~ ^[0-9]{14}_Initial\.cs$ || ! -f "$initial" || ! -f "$designer" ||
                                   "$(migration_owner "$snapshot")" != "$context" || "$(migration_owner "$designer")" != "$context" ]]; then
@@ -96,30 +100,33 @@ is_selected() {
   matches_context "$1" && [[ "$registered" == *".$1>"* ]]
 }
 
-# A designer can be outside the snapshot folder, or left behind when the snapshot is lost.
-check_designers() {
-  local designers designer owner path project
-  designers="$(find "${module_roots[@]}" -type f -path '*/EntityFrameworkCore/*' -name '*.Designer.cs' \
-    -not -path '*/obj/*' -not -path '*/bin/*')"
-  while IFS= read -r designer; do
-    [[ -n "$designer" ]] || continue
+# Later migrations can be outside the snapshot folder. Never leave them without their Initial.
+check_remaining_migrations() {
+  local file path owner project
+  while IFS= read -r file; do
+    [[ "$file" == *.cs && "$file" != *ModelSnapshot.cs ]] || continue
+    if [[ "$file" != *.Designer.cs ]]; then
+      [[ "${file##*/}" =~ ^[0-9]{14}_.*\.cs$ && ! -f "${file%.cs}.Designer.cs" ]] || continue
+      echo "Missing migration designer for $file. Restore it before regenerating." >&2
+      exit 1
+    fi
     for path in "${selected[@]-}"; do
-      [[ "$path" != "$designer" ]] || continue 2
+      [[ "$path" != "$file" ]] || continue 2
     done
 
-    owner="$(migration_owner "$designer")"
+    owner="$(migration_owner "$file")"
     if [[ "$owner" =~ ^[[:alnum:]_]+$ ]]; then
       is_selected "$owner" || continue
-      echo "Cannot regenerate $owner. Check the unpaired migration in $designer." >&2
+      echo "Cannot regenerate $owner. Check the unpaired migration in $file." >&2
       exit 1
     fi
     for project in "${selected_projects[@]-}"; do
-      if [[ "$designer" == "$project/"* ]]; then
-        echo "Cannot identify the context of $designer. Check this project before regenerating." >&2
+      if [[ "$file" == "$project/"* ]]; then
+        echo "Cannot identify the context of $file. Check this project before regenerating." >&2
         exit 1
       fi
     done
-  done <<< "$designers"
+  done <<< "$files"
 }
 
 # Old migrations can prevent the tooling from building. Check all selected sets before removing any files.
@@ -127,21 +134,22 @@ selected=()
 selected_projects=()
 if [[ "$mode" == "regenerate" ]]; then
   registered="$(cat "$factories")"
-  snapshots="$(find "${module_roots[@]}" -type f -name '*ModelSnapshot.cs' \
-    -path '*/EntityFrameworkCore/Migrations/*' -not -path '*/obj/*' -not -path '*/bin/*')"
+  files="$(find "${module_roots[@]}" -type f -path '*/EntityFrameworkCore/*' \
+    -not -path '*/obj/*' -not -path '*/bin/*' \
+    \( -name '*ModelSnapshot.cs' -o -name '*.Designer.cs' -o -name '??????????????_*.cs' \))"
   seen=" "
   while IFS= read -r snapshot; do
-    [[ -n "$snapshot" ]] || continue
+    [[ "$snapshot" == *ModelSnapshot.cs ]] || continue
     context="$(basename "$snapshot" ModelSnapshot.cs)"
     is_selected "$context" || continue
     if [[ "$seen" == *" $context "* ]]; then
-      echo "Cannot regenerate $context. Multiple projects contain a snapshot for this context." >&2
+      echo "Cannot regenerate $context. Multiple snapshots found for this context." >&2
       exit 1
     fi
     seen+="$context "
     select_initial "$snapshot" "$context"
-  done <<< "$snapshots"
-  check_designers
+  done <<< "$files"
+  check_remaining_migrations
 fi
 
 quietly dotnet tool restore

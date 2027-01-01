@@ -26,7 +26,8 @@ The generator matches the entire context name. Omitting the filter selects every
 An empty or invalid filter stops the command. Before removing files, the generator checks that
 each selected set has one Initial migration, its designer and a matching snapshot. A duplicate
 snapshot, an additional migration for that context or an unrecognized designer in the same
-project stops regeneration. Use `--add` to extend an existing migration history.
+project stops regeneration. Restore any missing migration designers before regenerating.
+Use `--add` to extend an existing migration history.
 Save any local edits first. The generator removes the selected files before building the tooling.
 
 `apply`, `validate`, `script` and `script-check` are thin shims (#1878) over the `dotnet elsa persistence`

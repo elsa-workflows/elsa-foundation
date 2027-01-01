@@ -170,6 +170,21 @@ exec "{shutil.which('find')}" "$@"
                 self.originals[copy] = content
         self.assert_regeneration_refused()
 
+    def test_a_second_snapshot_outside_the_migrations_folder_is_ambiguous(self):
+        self.assert_stray_file_refused("MigrationsMySqlDbContextModelSnapshot.cs",
+                                       "[DbContext(typeof(MigrationsMySqlDbContext))]", "MigrationsMySqlDbContext")
+
+    def test_an_upgrade_without_its_designer_blocks_regeneration(self):
+        self.assert_stray_file_refused("20261002010101_Upgrade.cs", "existing change", "20261002010101_Upgrade.cs")
+
+    def assert_stray_file_refused(self, name, content, message):
+        directory, _ = self.owners["Migrations"]
+        path = self.root / directory / "Upgrades" / name
+        path.parent.mkdir()
+        path.write_text(content)
+        self.originals[path] = content
+        self.assert_regeneration_refused(message)
+
     def test_the_initial_designer_must_belong_to_the_selected_snapshot(self):
         designer = next(path for path in self.originals if path.parent.parent.name == "Migrations"
                         and "MySql" in path.parts and path.name.endswith(".Designer.cs"))
