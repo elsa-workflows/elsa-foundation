@@ -36,7 +36,8 @@ internal partial class SecretsJsonContext : JsonSerializerContext
     {
         var options = JsonBaseline.CreateCopy();
         StrictDateTimeConverters.Configure(options, apiMode: true);
-        options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
+        options.Converters.Add(new JsonStringEnumConverter<SecretStatus>(JsonNamingPolicy.CamelCase));
+        options.Converters.Add(new JsonStringEnumConverter<SecretStoreCapabilities>(JsonNamingPolicy.CamelCase));
         return options;
     }
 }
