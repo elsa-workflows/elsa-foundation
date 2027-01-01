@@ -8,7 +8,7 @@ using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Management;
-using Elsa.Connections.Management.Update;
+using Elsa.Connections.Core.Management.Update;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
 using Elsa.Foundation.Identity.Core.Authorization;

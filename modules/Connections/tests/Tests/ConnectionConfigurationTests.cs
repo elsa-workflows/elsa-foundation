@@ -1,12 +1,13 @@
-using Elsa.Connections.AuthenticationSchemes;
 using Elsa.Connections.AzureIdentity;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Credentials;
+using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.Management;
 using Elsa.Connections.Core.NamedCredentials;
+using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
 using Elsa.Connections.Workflows;
-using Elsa.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -16,6 +17,38 @@ namespace Elsa.Connections.Tests;
 
 public sealed class ConnectionConfigurationTests
 {
+    [Fact]
+    public async Task Core_alone_can_create_and_resolve_a_connection_with_a_named_credential()
+    {
+        using var settings = Settings("configured-token");
+        var services = CreateServices();
+        services.AddElsaConnections(settings);
+
+        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+        await using var scope = provider.CreateAsyncScope();
+        var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
+        var resolver = scope.ServiceProvider.GetRequiredService<IConnectionResolver>();
+
+        await manager.CreateAsync("tenant-a", new CreateConnectionRequest
+        {
+            Name = "orders",
+            Settings = { [HttpConnectionSettingKeys.AllowedHosts] = "orders.example" },
+            SecretFields =
+            {
+                [HttpConnectionSecretFields.Token] = new()
+                {
+                    SourceKind = ConnectionCredentialSourceKinds.NamedCredential,
+                    NamedCredentialName = "orders"
+                }
+            }
+        });
+
+        await using var connection = await resolver.ResolveAsync(new ConnectionResolveRequest { TenantId = "tenant-a", Name = "orders" });
+        var token = await connection.GetSensitiveAsync(HttpConnectionSecretFields.Token);
+        Assert.Equal("configured-token", token.Reveal());
+        Assert.Same(typeof(IConnectionManager).Assembly, typeof(ConnectionsServiceCollectionExtensions).Assembly);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -131,7 +164,6 @@ public sealed class ConnectionConfigurationTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSecrets();
         return services;
     }
 

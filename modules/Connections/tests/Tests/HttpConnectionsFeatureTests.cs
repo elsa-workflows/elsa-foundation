@@ -1,7 +1,7 @@
 using Elsa.Activities.Http;
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Http.Sending;
-using Elsa.Connections.Http;
+using Elsa.Connections.Core.Http;
 using Elsa.Connections.Workflows;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;

@@ -2,7 +2,6 @@ using System.Security.Claims;
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Http.Sending;
-using Elsa.Connections;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Http;

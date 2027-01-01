@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Duende.IdentityModel.Client;
-using Elsa.Connections;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Management;
 using Elsa.Connections.Core.OAuth;

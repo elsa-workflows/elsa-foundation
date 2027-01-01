@@ -1,7 +1,7 @@
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Management;
-using Elsa.Connections.Persistence;
 using Xunit;
+using Elsa.Connections.Core.Persistence;
 
 namespace Elsa.Connections.Tests;
 

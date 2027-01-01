@@ -1,4 +1,5 @@
 using CShells.Features;
+using Elsa.Connections.Core;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Microsoft.Extensions.DependencyInjection;
 

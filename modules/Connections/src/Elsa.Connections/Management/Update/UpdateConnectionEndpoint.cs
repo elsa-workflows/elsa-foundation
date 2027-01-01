@@ -1,4 +1,5 @@
 using Elsa.Connections.Core;
+using Elsa.Connections.Core.Management.Update;
 using Elsa.Foundation.Identity.Authorization;
 using MinimalEndpoints;
 
