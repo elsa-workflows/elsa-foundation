@@ -9,13 +9,13 @@ internal sealed class RevokeConnection(IConnectionStore store, IConnectionPermis
     public async Task<ConnectionMetadata?> HandleAsync(string tenantId, string name, CancellationToken cancellationToken)
     {
         await permissionGate.EnsureManageAsync(tenantId, cancellationToken);
-        var document = await store.FindAsync(tenantId, ConnectionName.Normalize(name), cancellationToken);
+        var document = await store.FindByNameAsync(tenantId, ConnectionName.Normalize(name), cancellationToken);
         if (document is null)
             return null;
 
         document.State.Status = ConnectionStatuses.Revoked;
         document.State.UpdatedAt = timeProvider.GetUtcNow();
-        await store.SaveAndAdvanceAsync(document, cancellationToken);
+        await store.SaveStateAsync(document, cancellationToken);
         return document.ToMetadata();
     }
 }

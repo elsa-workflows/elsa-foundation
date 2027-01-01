@@ -17,7 +17,7 @@ internal sealed class TestConnection(
     {
         await permissionGate.EnsureTestAsync(tenantId, cancellationToken);
 
-        var document = await store.FindAsync(tenantId, ConnectionName.Normalize(name), cancellationToken);
+        var document = await store.FindByNameAsync(tenantId, ConnectionName.Normalize(name), cancellationToken);
         if (document is null)
             return new ConnectionTestResult { Succeeded = false, Message = "Connection not found." };
 
@@ -36,7 +36,7 @@ internal sealed class TestConnection(
 
             var result = await type.TestAsync(resolved, cancellationToken);
             document.State.LastTestedAt = timeProvider.GetUtcNow();
-            await store.SaveAndAdvanceAsync(document, cancellationToken);
+            await store.SaveStateAsync(document, cancellationToken);
             return result;
         }
         catch (ConnectionUnavailableException exception)
