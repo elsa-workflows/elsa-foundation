@@ -215,6 +215,7 @@ class LinkedTests(unittest.TestCase):
     checks = "engine/tests/Model/Migration/Checks/Checks.csproj"
     sqlite = "engine/tests/Model/Migration/SqliteFixture/Sqlite.csproj"
     fixture = {shared: "namespace Elsa.Model.Migration; internal class InMemoryActorFixture;"}
+    helper = "engine/tests/Model/Migration/Helper.cs"
     include = '<Compile Include="../InMemoryActorFixture.cs" Link="InMemoryActorFixture.cs" />'
 
     @staticmethod
@@ -232,13 +233,30 @@ class LinkedTests(unittest.TestCase):
                 problem, = changes(layout, Layout(self.fixture), {})
                 self.assertEqual(("ownership", self.shared), (problem.rule, problem.path))
 
-    def test_an_unrelated_removal_leaves_an_explicit_link_in_place(self):
-        item = '<Compile Include="../InMemoryActorFixture.cs" /><Compile Remove="Unused.cs" />'
-        layout = Layout(self.fixture | {self.checks: self.project(item)})
-        self.assertEqual([self.checks], layout.linked_owners[self.shared])
+    def test_a_literal_include_list_places_each_source_under_its_link_base(self):
+        item = r'<Compile Include="..\InMemoryActorFixture.cs; ..\Helper.cs;" LinkBase="Shared" />'
+        layout = Layout(self.fixture | {self.helper: "class Helper {}", self.checks: self.project(item)})
+        self.assertEqual([(self.checks, "Shared/InMemoryActorFixture.cs")], layout.linked[self.shared])
+        self.assertEqual([(self.checks, "Shared/Helper.cs")], layout.linked[self.helper])
+
+    def test_a_link_base_cannot_place_two_files_at_the_same_logical_path(self):
+        other = "engine/tests/Model/Migration/Other/Helper.cs"
+        sources = {self.helper: "class Helper {}", other: "class OtherHelper {}"}
+        for items in ('<Compile Include="../Helper.cs;../Other/Helper.cs" LinkBase="Shared" />',
+                      '<Compile Include="../Helper.cs" LinkBase="Shared" />'
+                      '<Compile Include="../Other/Helper.cs" LinkBase="Shared" />'):
+            with self.subTest(items=items):
+                ambiguous = Layout(sources | {self.checks: self.project(items)})
+                self.assertEqual({}, ambiguous.linked_owners)
+
+                remaining = self.project(items + '<Compile Remove=" ../Other/Helper.cs " />')
+                layout = Layout(sources | {self.checks: remaining})
+                self.assertEqual({self.helper: [self.checks]}, layout.linked_owners)
 
     def test_a_conditional_or_unproven_link_does_not_establish_ownership(self):
         for item in (self.include.replace("Compile ", "None "),
+                     '<Compile Include="../InMemoryActorFixture.cs;$(MoreFiles)" />',
+                     '<Compile Include="../InMemoryActorFixture.cs;../Helper.cs" Link="Same.cs" />',
                      self.include.replace("Include=", 'Condition="false" Include='),
                      self.include.replace('Link="', 'Link="../'),
                      self.include + '<Compile Remove="**/*.cs" />',

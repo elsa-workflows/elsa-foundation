@@ -221,6 +221,8 @@ def snapshot(commit: str) -> Snapshot:
 
     for path, info in files.items():
         info["projects"] = sorted(graph.owners(path) or linked.get(path, ()))
+        if path in linked and (additional := linked[path].difference(info["projects"])):
+            info["linkedConsumers"] = sorted(additional)
     packages = workspace_packages(tree)
     return Snapshot(commit, graph, files, projects, packages, other_test_suites(tree, packages),
                     module_wire_models(tree), findings)

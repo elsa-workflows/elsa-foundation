@@ -58,21 +58,29 @@ def explicit_test_links(folder: PurePosixPath, xml: ElementTree.Element) -> Iter
         if target:
             if indirect.search(target):
                 return  # The effective Compile list requires MSBuild evaluation.
-            overrides.add(posixpath.normpath(target.replace("\\", "/")))
+            overrides.add(posixpath.normpath(target.strip().replace("\\", "/")))
+    sources_by_link = defaultdict(list)
     for group in xml.findall("./{*}ItemGroup"):
         if "Condition" in group.attrib:
             continue
         for item in group.findall("{*}Compile"):
             if "Condition" in item.attrib or "Exclude" in item.attrib:
                 continue
-            include = item.get("Include", "").replace("\\", "/")
-            if (not include.endswith(".cs") or include.startswith("/") or indirect.search(include)
-                    or posixpath.normpath(include) in overrides):
+            parts = item.get("Include", "").replace("\\", "/").split(";")
+            includes = [part.strip() for part in parts if part.strip()]
+            if any(not path.endswith(".cs") or path.startswith("/") or indirect.search(path) for path in includes):
                 continue
-            link = logical_path(item, include)
-            if not link or link.startswith("/") or indirect.search(link) or ".." in PurePosixPath(link).parts:
-                continue
-            yield posixpath.normpath(str(folder / include)), posixpath.normpath(link)
+            for include in includes:
+                if posixpath.normpath(include) in overrides:
+                    continue
+                link = logical_path(item, include)
+                if not link or link.startswith("/") or indirect.search(link) or ".." in PurePosixPath(link).parts:
+                    continue
+                sources_by_link[posixpath.normpath(link)].append(posixpath.normpath(str(folder / include)))
+    # Separate Compile items can also place different files at the same logical path.
+    for link, sources in sources_by_link.items():
+        if len(sources) == 1:
+            yield sources[0], link
 
 
 @dataclass(frozen=True)
