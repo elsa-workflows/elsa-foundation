@@ -70,24 +70,35 @@ quietly() {
   rm -f "$log"
 }
 
+# Only accept the context attribute written by EF. Never guess the owner of a custom designer.
+migration_owner() {
+  sed -En 's/^[[:space:]]*\[DbContext\(typeof\(([[:alnum:]_]+)\)\)\][[:space:]]*$/\1/p' "$1"
+}
+
 select_initial() {
   local snapshot="$1" context="$2" directory="${1%/*}"
   local migrations=("$directory"/*_Initial.cs)
   local initial="${migrations[0]}"
   local designer="${initial%.cs}.Designer.cs"
-  local source_count other_designers
+  local source_count other_designers candidate owner
   source_count="$(find "$directory" -name '*.cs' | wc -l)"
-
-  # EF can put a later migration in a different folder of the same project.
-  local owner="\[DbContext\(typeof\([[:space:]]*(global::)?([[:alnum:]_]+\.)*${context}[[:space:]]*\)\)\]"
-  other_designers="$(find "${directory%/Migrations/*}" -name '*.Designer.cs' \
-    -not -path "$designer" -not -path '*/obj/*' -not -path '*/bin/*' \
-    -exec sed -En "/$owner/p" {} +)"
-  if (( source_count != 3 )) || [[ -n "$other_designers" || ! ${initial##*/} =~ ^[0-9]{14}_Initial\.cs$ ||
-                                  ! -f "$initial" || ! -f "$designer" ]]; then
+  if (( source_count != 3 )) || [[ ! ${initial##*/} =~ ^[0-9]{14}_Initial\.cs$ || ! -f "$initial" || ! -f "$designer" ||
+                                  "$(migration_owner "$snapshot")" != "$context" || "$(migration_owner "$designer")" != "$context" ]]; then
     echo "Cannot regenerate $context. Expected one Initial migration, its designer and its snapshot in $directory." >&2
     exit 1
   fi
+
+  # EF can put a later migration in a different folder of the same project.
+  other_designers="$(find "${directory%/Migrations/*}" -name '*.Designer.cs' \
+    -not -path "$designer" -not -path '*/obj/*' -not -path '*/bin/*')"
+  while IFS= read -r candidate; do
+    [[ -n "$candidate" ]] || continue
+    owner="$(migration_owner "$candidate")"
+    if [[ ! "$owner" =~ ^[[:alnum:]_]+$ || "$owner" == "$context" ]]; then
+      echo "Cannot regenerate $context. Check the migration in $candidate." >&2
+      exit 1
+    fi
+  done <<< "$other_designers"
   selected+=("$snapshot" "$initial" "$designer")
 }
 

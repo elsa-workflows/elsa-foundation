@@ -35,9 +35,11 @@ class MigrationGeneratorTests(unittest.TestCase):
             for provider in PROVIDERS:
                 migrations = base / "Migrations" / module / provider
                 migrations.mkdir(parents=True)
-                for name, content in ((module + provider + "DbContextModelSnapshot.cs", "snapshot"),
+                context = module + provider + "DbContext"
+                owner = f"[DbContext(typeof({context}))]"
+                for name, content in ((context + "ModelSnapshot.cs", owner),
                                       ("20260928040714_Initial.cs", "original migration"),
-                                      ("20260928040714_Initial.Designer.cs", "original model")):
+                                      ("20260928040714_Initial.Designer.cs", owner)):
                     path = migrations / name
                     path.write_text(content)
                     self.originals[path] = content
@@ -147,16 +149,28 @@ exec "{shutil.which('find')}" "$@"
     def test_a_migration_generated_elsewhere_in_the_project_protects_its_context(self):
         self.assert_upgrade_preserved("Upgrades")
 
-    def assert_upgrade_preserved(self, subdirectory):
+    def test_an_unrecognized_designer_outside_the_set_prevents_regeneration(self):
+        self.assert_upgrade_preserved("Upgrades", "[DbContextAttribute(\n    typeof(WorkflowsDesignMySqlDbContext))]")
+
+    def test_the_initial_designer_must_belong_to_the_selected_snapshot(self):
+        designer = next(path for path in self.originals if "WorkflowsDesign" in path.parts
+                        and "MySql" in path.parts and path.name.endswith(".Designer.cs"))
+        designer.write_text("[DbContext(typeof(AnotherDbContext))]")
+        self.originals[designer] = designer.read_text()
+        self.assert_regeneration_refused()
+
+    def assert_upgrade_preserved(self, subdirectory, owner="[DbContext(typeof(WorkflowsDesignMySqlDbContext))]"):
         directory, _ = self.owners["WorkflowsDesign"]
         folder = self.root / directory / subdirectory
         folder.mkdir(exist_ok=True)
         for suffix in (".cs", ".Designer.cs"):
             path = folder / ("20261002010101_Upgrade" + suffix)
-            path.write_text("[DbContext(typeof(WorkflowsDesignMySqlDbContext))]" if suffix == ".Designer.cs" else "existing change")
+            path.write_text(owner if suffix == ".Designer.cs" else "existing change")
             self.originals[path] = path.read_text()
+        self.assert_regeneration_refused()
 
-        result = self.run_generator()
+    def assert_regeneration_refused(self):
+        result = self.run_generator("Runtime.*DbContext|WorkflowsDesignMySqlDbContext")
         self.assertNotEqual(0, result.returncode)
         self.assertIn("WorkflowsDesignMySqlDbContext", result.stderr)
         self.assertFalse(self.log.exists())

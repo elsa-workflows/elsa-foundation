@@ -24,7 +24,8 @@ bash tools/ef/module-migrate.sh script-check db/migrations       # CI-safe: fail
 
 The generator matches the entire context name. Omitting the filter selects every listed context.
 An empty or invalid filter stops the command. Regeneration checks all selected snapshots before
-removing any files. It refuses to replace a set containing additional migrations.
+removing any files. It stops if it finds an additional migration for the selected context
+or cannot identify the context of a migration designer in the same project.
 Save any local edits first. The generator removes the selected files before building the tooling.
 
 `apply`, `validate`, `script` and `script-check` are thin shims (#1878) over the `dotnet elsa persistence`
