@@ -33,11 +33,23 @@ try {
   const page = await context.newPage(); const errors = []; const writes = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("request", request => { if (request.url().startsWith(backend + "/_elsa/identity/external-connections") && request.method() !== "GET") writes.push(request.method()); });
-  await page.goto(backend + "/_elsa/identity/login?returnUrl=/backend/resource");
-  await page.getByLabel("Username", { exact: true }).fill("admin"); await page.getByLabel("Password", { exact: true }).fill("Password123!");
-  await Promise.all([page.waitForURL(backend + "/resource"), page.getByRole("button", { name: "Sign in", exact: true }).click()]);
-  await page.goto(settings.studioUrl + "/security/external-sign-in?backend=owned");
   const profile = settings.uiProfile;
+  const studioPage = settings.studioUrl + "/security/external-sign-in?backend=owned";
+  if (profile === "configuration") {
+    // Start signed out so the preferred provider has to open the chooser through Studio.
+    await page.goto(studioPage);
+    await expect(page.getByRole("button", { name: /^Continue with Company/ })).toBeVisible();
+  } else {
+    await page.goto(backend + "/_elsa/identity/login?returnUrl=/backend/resource");
+  }
+  await page.getByLabel("Username", { exact: true }).fill("admin"); await page.getByLabel("Password", { exact: true }).fill("Password123!");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  if (profile === "configuration") {
+    await expect(page).toHaveURL(url => url.origin === settings.studioUrl && url.pathname === "/security/external-sign-in" && url.searchParams.get("backend") === "owned");
+  } else {
+    await page.waitForURL(backend + "/resource");
+    await page.goto(studioPage);
+  }
   if (profile === "empty") {
     await expect(page.getByText("No external sign-in connections yet. Add one to prepare a disabled draft.", { exact: true })).toBeVisible();
     await uiEvidence.capture(page, "empty-managed-catalog", { action: "inspect-empty-connection-list" });

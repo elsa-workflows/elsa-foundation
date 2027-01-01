@@ -1,6 +1,6 @@
 import { createAuthProviderManager, type AuthProviderManagerOptions } from "./AuthProviderManager";
 import { createRedirectAuthAdapter } from "./adapters/redirect";
-import type { AuthBootstrap, AuthCapabilities, AuthProviderManager } from "./types";
+import type { AuthBootstrap, AuthBootstrapProvider, AuthCapabilities, AuthChallenge, AuthProviderManager } from "./types";
 import { resolveBackendPath } from "../sdk/backends";
 
 /** Default endpoint the redirect adapter exchanges the session cookie for a bearer token at. */
@@ -31,6 +31,17 @@ export function createBackendAuthProviderManager(options: BackendAuthProviderMan
   const tokenEndpoint = options.tokenEndpoint ?? defaultBackendTokenEndpoint;
   const path = (value: string) => options.shellRelative ? resolveBackendPath(baseUrl,value) : value;
 
+  function browserChallenge({ id, challenge }: AuthBootstrapProvider): AuthChallenge | undefined {
+    if (!challenge || ("type" in challenge && challenge.type === "none")) return challenge;
+    // The backend chooser owns the protected POST. Opening Studio must never submit it.
+    if ("method" in challenge && challenge.method === "POST") {
+      return { method: "GET", url: path(`/_elsa/identity/challenge/${encodeURIComponent(id)}`) };
+    }
+    if (!options.shellRelative) return challenge;
+    if ("loginPath" in challenge) return { ...challenge, loginPath: path(challenge.loginPath) };
+    return challenge.url.startsWith("/") ? { ...challenge, url: path(challenge.url) } : challenge;
+  }
+
   return createAuthProviderManager({
     bootstrap: () => readJson<AuthBootstrap>(request, baseUrl, path("/_elsa/identity/bootstrap")),
     capabilities: () => readJson<AuthCapabilities>(request, baseUrl, path("/_elsa/identity/capabilities")),
@@ -40,10 +51,7 @@ export function createBackendAuthProviderManager(options: BackendAuthProviderMan
       id: provider.id,
       kind: provider.kind,
       baseUrl,
-      challenge: options.shellRelative && provider.challenge && "url" in provider.challenge && provider.challenge.url.startsWith("/")
-        ? {...provider.challenge,url:path(provider.challenge.url)}
-        : options.shellRelative && provider.challenge && "loginPath" in provider.challenge
-          ? {...provider.challenge,loginPath:path(provider.challenge.loginPath)} : provider.challenge,
+      challenge: browserChallenge(provider),
       sessionEndpoint: path("/_elsa/identity/session"),
       logoutEndpoint: path(`/_elsa/identity/logout/${encodeURIComponent(provider.id)}`),
       tokenEndpoint: path(tokenEndpoint),

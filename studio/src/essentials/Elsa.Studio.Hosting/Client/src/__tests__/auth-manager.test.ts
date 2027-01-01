@@ -242,6 +242,28 @@ describe("auth provider manager", () => {
     await expect(manager.initialize()).rejects.toBeInstanceOf(AuthConfigurationError);
   });
 
+  it("opens the backend chooser for a managed POST challenge and keeps the Studio deep link", async () => {
+    const assign = vi.fn();
+    const href = "https://studio.example/workflows?backend=owned#activity";
+    vi.stubGlobal("window", { location: { assign, href, origin: "https://studio.example" } });
+    const provider = {
+      id: "external:company", kind: "oidc", enabled: true, isDefault: true,
+      challenge: { url: "https://foundation.example/tenant/_elsa/identity/external/signin/company", method: "POST" }
+    };
+    const manager = createBackendAuthProviderManager({
+      baseUrl: "https://foundation.example/tenant",
+      shellRelative: true,
+      fetch: async () => jsonResponse({ providers: [provider] })
+    });
+
+    await manager.login();
+
+    expect(assign).toHaveBeenCalledOnce();
+    const chooser = new URL(assign.mock.calls[0][0]);
+    expect(chooser.origin + chooser.pathname).toBe("https://foundation.example/tenant/_elsa/identity/challenge/external%3Acompany");
+    expect(chooser.searchParams.get("returnUrl")).toBe("https://studio.example/workflows?backend=owned&authProviderId=external%3Acompany#activity");
+  });
+
   it("can build provider adapters dynamically from backend bootstrap metadata", async () => {
     const fetchMock = vi.fn<typeof fetch>(async input => {
       const url = String(input);
