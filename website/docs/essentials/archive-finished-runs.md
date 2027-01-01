@@ -6,7 +6,7 @@ An application of your own can copy every finished run out of Elsa, for example 
 
 1. **Overlap your reads.** Start each read some minutes before the last end time you saw, and expect to read runs again.
 2. **Turn automatic deletion off.** Elsa deletes finished runs by their age. It does not know whether you have copied them.
-3. **Delete a run only after your archive has stored it.** What is still in Elsa and not in the archive then shows what is missing, whatever went wrong before.
+3. **Verify the archive before deleting a run.** Keep the source run in Elsa until you have checked that the archive holds every detail you need.
 
 ## Read the finished runs
 
@@ -23,7 +23,7 @@ One read goes like this:
 1. Set `from` to the last end time of the previous read, minus the overlap. Leave it out in the first read.
 2. Follow `nextCursor` until it is null. A page can be empty and still have a `nextCursor`.
 3. Skip runs without a `completedAt`. They have not finished.
-4. Store each other run under its `tenantId` and `workflowExecutionId`, with the [details](#read-one-run) you want to keep. If you already have the run with the same status and `completedAt`, you can skip it. Otherwise replace it.
+4. Store each other run under its `tenantId` and `workflowExecutionId`, with the [details](#read-one-run) you want to keep. Skip it only if the archive has a verified copy with the same status and `completedAt`. Otherwise read it again and replace the copy.
 5. Once every page is stored, remember the highest `completedAt`. If the read stops halfway, repeat it from the old time.
 
 Runs that finish while you read do not move the pages that follow. The next read finds them.
@@ -49,7 +49,9 @@ History and steps page in different directions. Keep the same `limit` on each re
 
 For example, with three steps and `limit=2`, the first page contains steps 2 and 3. Its `nextCursor` is already null. Following `previousCursor` gives you steps 1 and 2. Store step 2 just once.
 
-Before deleting the source run, check that the number of distinct steps matches `totalCount` and that you have saved the details and values you need for each one. If a read failed or anything is missing, keep the run and retry.
+Mark a copy as verified only after the archive has saved the run and the details you need. For a full export, check that the history is complete, the number of distinct steps matches `totalCount` and every requested value is stored. If a read or write fails, leave the copy unverified and retry from the source.
+
+Treat older copies without this check as unverified, even if the status and end time match. In particular, if you followed only `nextCursor` for steps, recheck those runs against Elsa before cleanup.
 
 ## Why the overlap is needed
 
@@ -77,8 +79,8 @@ Leave `FinishedRetentionSeconds`, `CancelledRetentionSeconds` and `FaultedRetent
 
 To keep a week of runs in Elsa, for example, list the runs with `to` set to a week ago and handle each one that has a `completedAt`:
 
-- If your archive has it with the same status and `completedAt`, delete it with `DELETE /runtime/workflows/instances/{workflowExecutionId}`. This needs `workflows/runtime:manage` too.
-- Otherwise store it first.
+- If the archive has a [verified copy](#read-one-run) for that tenant and run with the same status and `completedAt`, delete the source with `DELETE /runtime/workflows/instances/{workflowExecutionId}`. This needs `workflows/runtime:manage` too.
+- Otherwise keep the source run and repeat the export and verification.
 
 **Never delete a run without a `completedAt`.** Deleting a run that has not finished stops it.
 
