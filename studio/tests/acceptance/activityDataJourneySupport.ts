@@ -15,7 +15,7 @@ export type Node = { nodeId: string; activityVersionId: string; inputs: { refere
   intrinsic?: unknown;
   structure?: { kind: string; schemaVersion: string; payload: { activities: Node[]; variables?: unknown[]; [key: string]: unknown } } | null };
 export type State = { rootActivity: Node; variables: unknown[]; inputs: unknown[]; outputs: unknown[] };
-export type Created = { definition: { id: string }; draftId: string };
+export type Created = { definition: { id: string; name: string }; draftId: string };
 type Draft = { state: State; layout: unknown; activityPresentation: unknown };
 export type Context = { request: { definitionId: string; nodeId: string; inputKey: string; documentRevision: string; expectedSnapshotHash?: string;
   query?: { source?: Binding; parameterSource?: unknown; expressionType?: string; memberPath?: string[] }; snapshot: State };
@@ -322,11 +322,17 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     const output = outputs.getByRole("listitem").filter({ has: page.getByText("Observed", { exact: true }) });
     await expect(output).toHaveCount(1);
     const value = output.locator("code");
-    await expect(value).toHaveText(result.consumerInput.preview);
-    await expect(output.getByText("Observed", { exact: true })).toBeVisible();
+    // The definition name and action load separately. Both can wrap and move the output on narrow screens.
+    const details = page.getByRole("complementary", { name: "Run details panel", exact: true });
+    await expect(details.getByText(created.definition.name, { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open definition", exact: true })).toBeVisible();
+    const label = output.getByText("Observed", { exact: true });
+    await expect(label).toBeVisible();
+    await expect(value).toBeVisible();
     await output.scrollIntoViewIfNeeded();
-    await expect(output.getByText("Observed", { exact: true })).toBeInViewport();
+    await expect(label).toBeInViewport();
     await expect(value).toBeInViewport({ ratio: 1 });
+    await expect(value).toHaveText(result.consumerInput.preview);
     await capture(page, info, name);
     observations.push(`${name}: exact run ${id} displayed Observed=${result.consumerInput.preview}`);
     // The panel preference survives navigation to the next run. Restore only the change this helper made.
