@@ -1,5 +1,7 @@
+using Elsa.Connections.AuthenticationSchemes;
 using Elsa.Connections.AzureIdentity;
 using Elsa.Connections.Core;
+using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.NamedCredentials;
 using Elsa.Connections.Core.Types;
@@ -97,6 +99,32 @@ public sealed class ConnectionConfigurationTests
         services.AddConnections(settings);
 
         Assert.Throws<InvalidOperationException>(() => services.AddConnections(other));
+    }
+
+    [Fact]
+    public void The_registry_reports_all_duplicate_scheme_names_ignoring_case()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => new AuthenticationSchemeRegistry(
+            [new Scheme("Token"), new Scheme("Key"), new Scheme("KEY"), new Scheme("token")]));
+
+        Assert.Contains("Token, Key", exception.Message);
+    }
+
+    [Fact]
+    public void Scheme_lookup_ignores_case_and_keeps_registration_order()
+    {
+        var token = new Scheme("Token");
+        var key = new Scheme("Key");
+        var registry = new AuthenticationSchemeRegistry([token, key]);
+
+        Assert.Same(key, registry.Find("KEY"));
+        Assert.Null(registry.Find("unknown"));
+        Assert.Equal([token, key], registry.List());
+    }
+
+    private sealed class Scheme(string name) : IAuthenticationSchemeProvider
+    {
+        public AuthSchemeDescriptor Descriptor { get; } = new(name, name, [], false, false, false, false);
     }
 
     private static ServiceCollection CreateServices()
