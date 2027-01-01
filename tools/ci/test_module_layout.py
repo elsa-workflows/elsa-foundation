@@ -216,7 +216,6 @@ class LinkedTests(unittest.TestCase):
     sqlite = "engine/tests/Model/Migration/SqliteFixture/Sqlite.csproj"
     fixture = {shared: "namespace Elsa.Model.Migration; internal class InMemoryActorFixture;"}
     helper = "engine/tests/Model/Migration/Helper.cs"
-    sources = fixture | {helper: "class Helper {}"}
     include = '<Compile Include="../InMemoryActorFixture.cs" Link="InMemoryActorFixture.cs" />'
 
     @staticmethod
@@ -236,15 +235,19 @@ class LinkedTests(unittest.TestCase):
 
     def test_a_literal_include_list_places_each_source_under_its_link_base(self):
         item = r'<Compile Include="..\InMemoryActorFixture.cs; ..\Helper.cs;" LinkBase="Shared" />'
-        layout = Layout(self.sources | {self.checks: self.project(item)})
+        layout = Layout(self.fixture | {self.helper: "class Helper {}", self.checks: self.project(item)})
         self.assertEqual([(self.checks, "Shared/InMemoryActorFixture.cs")], layout.linked[self.shared])
         self.assertEqual([(self.checks, "Shared/Helper.cs")], layout.linked[self.helper])
 
-    def test_removing_one_source_leaves_the_other_link_in_place(self):
-        item = '<Compile Include="../InMemoryActorFixture.cs;../Helper.cs" /><Compile Remove=" ../Helper.cs " />'
-        layout = Layout(self.sources | {self.checks: self.project(item)})
-        self.assertEqual([self.checks], layout.linked_owners[self.shared])
-        self.assertNotIn(self.helper, layout.linked_owners)
+    def test_a_link_base_cannot_place_two_files_at_the_same_logical_path(self):
+        other = "engine/tests/Model/Migration/Other/Helper.cs"
+        item = '<Compile Include="../Helper.cs;../Other/Helper.cs" LinkBase="Shared" />'
+        sources = {self.helper: "class Helper {}", other: "class OtherHelper {}"}
+        ambiguous = Layout(sources | {self.checks: self.project(item)})
+        self.assertEqual({}, ambiguous.linked_owners)
+
+        remaining = self.project(item + '<Compile Remove=" ../Other/Helper.cs " />')
+        self.assertEqual({self.helper: [self.checks]}, Layout(sources | {self.checks: remaining}).linked_owners)
 
     def test_a_conditional_or_unproven_link_does_not_establish_ownership(self):
         for item in (self.include.replace("Compile ", "None "),

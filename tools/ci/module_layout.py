@@ -69,16 +69,17 @@ def explicit_test_links(folder: PurePosixPath, xml: ElementTree.Element) -> Iter
             includes = [part.strip() for part in parts if part.strip()]
             if any(not path.endswith(".cs") or path.startswith("/") or indirect.search(path) for path in includes):
                 continue
-            # A single Link would place every source at the same logical path.
-            if len(includes) > 1 and ("Link" in item.attrib or item.find("{*}Link") is not None):
-                continue
+            links = []
             for include in includes:
                 if posixpath.normpath(include) in overrides:
                     continue
                 link = logical_path(item, include)
                 if not link or link.startswith("/") or indirect.search(link) or ".." in PurePosixPath(link).parts:
                     continue
-                yield posixpath.normpath(str(folder / include)), posixpath.normpath(link)
+                links.append((posixpath.normpath(str(folder / include)), posixpath.normpath(link)))
+            # Link and LinkBase can place different sources at the same logical path.
+            if len({link for _, link in links}) == len(links):
+                yield from links
 
 
 @dataclass(frozen=True)
