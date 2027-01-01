@@ -1,8 +1,6 @@
 using Elsa.Connections.Core;
-using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Management;
 using Elsa.Connections.Core.Persistence;
-using Elsa.Connections.Core.Types;
 using Xunit;
 
 namespace Elsa.Connections.Tests;
@@ -97,42 +95,13 @@ public abstract class ConnectionStoreContractTests(IConnectionStore store)
         Assert.Null(await store.FindAsync(Tenant, _name));
     }
 
+    public static IEnumerable<object[]> IdentityChanges =>
+        ConnectionStoreScenarios.IdentityChanges.Select(pair => new object[] { pair.OldIdentity, pair.NewIdentity });
+
     [Theory]
-    [InlineData("incarnation-a", "incarnation-b")]
-    [InlineData("incarnation", "INCARNATION")]
-    [InlineData("", "new-known-incarnation")]
-    [InlineData("known", "")]
-    public async Task An_earlier_revision_cannot_overwrite_or_delete_a_replacement_with_the_same_version(string oldIdentity, string newIdentity)
-    {
-        var original = NewDocument();
-        original.Definition.IncarnationId = oldIdentity;
-        original.Definition.SecretFields["token"] = new() { SecretName = "stale-secret" };
-        Assert.True(await store.TryAddAsync(original));
-        var stale = (await store.FindAsync(Tenant, _name))!;
-        Assert.True(await store.DeleteAsync(Tenant, _name));
-        var replacement = NewDocument();
-        replacement.Definition.IncarnationId = newIdentity;
-        replacement.Definition.SecretFields["token"] = new() { SecretName = "replacement-secret" };
-        Assert.True(await store.TryAddAsync(replacement));
-        var staleRevision = stale.GetRevision();
-        stale.Definition.DisplayName = "Stale overwrite";
-
-        await Assert.ThrowsAsync<ConnectionConflictException>(() => store.SaveAsync(stale).AsTask());
-        Assert.False(await store.TryDeleteAsync(Tenant, _name, staleRevision));
-
-        var saved = (await store.FindAsync(Tenant, _name))!;
-        Assert.Equal(newIdentity, saved.Definition.IncarnationId);
-        Assert.Equal(replacement.State.Version, saved.State.Version);
-        Assert.Equal(replacement.Definition.DisplayName, saved.Definition.DisplayName);
-        Assert.True(await store.IsSecretReferencedAsync(Tenant, "replacement-secret"));
-        Assert.False(await store.IsSecretReferencedAsync(Tenant, "stale-secret"));
-        saved.Definition.DisplayName = "Valid subsequent save";
-        await store.SaveAsync(saved);
-        var updated = (await store.FindAsync(Tenant, _name))!;
-        Assert.Equal("Valid subsequent save", updated.Definition.DisplayName);
-        Assert.True(await store.TryDeleteAsync(Tenant, _name, updated.GetRevision()));
-        Assert.False(await store.IsSecretReferencedAsync(Tenant, "replacement-secret"));
-    }
+    [MemberData(nameof(IdentityChanges))]
+    public Task An_earlier_revision_cannot_overwrite_or_delete_a_replacement_with_the_same_version(string oldIdentity, string newIdentity) =>
+        ConnectionStoreScenarios.VerifyReplacementAsync(store, store, Tenant, oldIdentity, newIdentity);
 
     [Fact]
     public async Task SaveAsync_CannotChangeAKnownCreationIdentityAtTheCurrentRevision()
@@ -187,16 +156,5 @@ public abstract class ConnectionStoreContractTests(IConnectionStore store)
         return (await store.FindAsync(Tenant, _name))!;
     }
 
-    private ConnectionDocument NewDocument() => new()
-    {
-        Definition = new ConnectionDefinition
-        {
-            TenantId = Tenant,
-            Name = _name,
-            DisplayName = _name,
-            TypeName = ConnectionTypeNames.Http,
-            AuthScheme = HttpAuthSchemes.Bearer
-        },
-        State = new ConnectionState { CreatedAt = DateTimeOffset.UnixEpoch }
-    };
+    private ConnectionDocument NewDocument() => ConnectionStoreScenarios.NewDocument(Tenant, _name);
 }
