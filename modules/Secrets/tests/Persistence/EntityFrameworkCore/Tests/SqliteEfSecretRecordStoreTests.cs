@@ -42,16 +42,36 @@ public sealed class SqliteEfSecretRecordStoreTests
         await using var anotherScope = second.CreateAsyncScope();
         var service = anotherScope.ServiceProvider.GetRequiredService<CredentialConsumer>().Credentials;
         var stale = field with { OwnerId = "incarnation-2" };
-        Assert.Equal(1, (await service.FindAsync(field))!.CurrentVersion);
+        var original = Assert.IsType<ManagedSecretState>(await service.FindAsync(field));
         await Assert.ThrowsAsync<SecretNameInUseException>(() => service.FindAsync(stale));
-        await Assert.ThrowsAsync<SecretNameInUseException>(() => service.RotateAsync(stale, "wrong", 1));
+        await Assert.ThrowsAsync<SecretNameInUseException>(() => service.RotateAsync(stale, "wrong", original));
         await Assert.ThrowsAsync<SecretNameInUseException>(() => service.DeleteAsync(stale));
-        await service.RotateAsync(field, "new", 1);
+        await service.RotateAsync(field, "new", original);
+        await Assert.ThrowsAsync<SecretChangedException>(() => service.RotateAsync(field, "stale", original));
 
         var stored = await fixture.RecordStore.FindAsync(field.TenantId, service.NameOf(field));
-        Assert.Equal(field.OwnerId, stored!.OwnerId);
+        Assert.Equal(original.SecretId, stored!.Id);
+        Assert.Equal(field.OwnerId, stored.OwnerId);
         Assert.Equal(2, stored.Versions.Count);
         Assert.True(await service.DeleteAsync(field));
+    }
+
+    [Fact]
+    public async Task Recreating_a_field_for_the_same_owner_invalidates_the_original_rotation()
+    {
+        await using var fixture = await SqliteFixture.CreateAsync();
+        await using var provider = Open(fixture.RecordStore, runtimeField: "token");
+        await using var scope = provider.CreateAsyncScope();
+        var credentials = scope.ServiceProvider.GetRequiredService<CredentialConsumer>().Credentials;
+        var field = new ManagedSecretField("tenant-a", "service", "incarnation-1", "token");
+        await credentials.CreateAsync(field, "original");
+        var previous = Assert.IsType<ManagedSecretState>(await credentials.FindAsync(field));
+        Assert.True(await credentials.DeleteAsync(field));
+        await credentials.CreateAsync(field, "replacement");
+
+        await Assert.ThrowsAsync<SecretNameInUseException>(() => credentials.RotateAsync(field, "stale", previous));
+
+        Assert.Equal("replacement", (await credentials.OpenRuntimeFieldAsync(field)).Value);
     }
 
     [Fact]
@@ -59,7 +79,13 @@ public sealed class SqliteEfSecretRecordStoreTests
     {
         await using var fixture = await SqliteFixture.CreateAsync();
         var field = new ManagedSecretField("tenant-a", "service", "incarnation-1", "token");
-        var original = Secret(field.TenantId, "connection:service:token", "original");
+        await using var first = Open(fixture.RecordStore);
+        await using var initialScope = first.CreateAsyncScope();
+        var owner = initialScope.ServiceProvider.GetRequiredService<CredentialConsumer>().Credentials;
+        await owner.CreateAsync(field, "previous");
+        var previous = Assert.IsType<ManagedSecretState>(await owner.FindAsync(field));
+        Assert.True(await owner.DeleteAsync(field));
+        var original = Secret(field.TenantId, owner.NameOf(field), "original");
         Assert.True(await fixture.RecordStore.TryAddAsync(original));
 
         await using var reopened = await fixture.CreateSiblingAsync();
@@ -67,7 +93,7 @@ public sealed class SqliteEfSecretRecordStoreTests
         await using var scope = provider.CreateAsyncScope();
         var credentials = scope.ServiceProvider.GetRequiredService<CredentialConsumer>().Credentials;
 
-        await Assert.ThrowsAsync<SecretNameInUseException>(() => credentials.RotateAsync(field, "replacement", 1));
+        await Assert.ThrowsAsync<SecretNameInUseException>(() => credentials.RotateAsync(field, "replacement", previous));
         await Assert.ThrowsAsync<SecretNameInUseException>(() => credentials.DeleteAsync(field));
 
         var stored = await fixture.RecordStore.FindAsync(field.TenantId, original.Name);
@@ -126,10 +152,12 @@ public sealed class SqliteEfSecretRecordStoreTests
         await service.CreateAsync(target, "first");
         await service.BeginExchangeAsync(field, 3, target.FieldName, "transient", now.AddMinutes(10));
         var exchange = await service.ClaimExchangeAsync(field, 3, target.FieldName);
-        await service.RotateAsync(target, "winner", 1);
+        var original = Assert.IsType<ManagedSecretState>(await service.FindAsync(target));
+        await service.RotateAsync(target, "winner", original);
 
         await Assert.ThrowsAsync<SecretVersionConflictException>(() => exchange.CompleteAsync("stale"));
-        Assert.Equal(2, (await service.FindAsync(target))!.CurrentVersion);
+        var stored = await fixture.RecordStore.FindAsync(target.TenantId, service.NameOf(target));
+        Assert.Equal(2, stored!.GetLatestActiveVersion(now)?.Version);
     }
 
     [Fact]

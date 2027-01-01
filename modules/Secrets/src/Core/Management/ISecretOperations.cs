@@ -15,8 +15,13 @@ public interface ISecretOperations
     /// <summary>Apply <see cref="SecretInventoryScope"/> before filtering, counting and paging the inventory.</summary>
     Task<Page<SecretMetadata>> ListAsync(string tenantId, SecretQuery query, CancellationToken cancellationToken = default);
 
+    /// <summary>Return the secret identity and revision from the same read for managed replacements.</summary>
     Task<SecretMetadata?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Enforce every supplied owner, identity, revision and version condition. A stale record revision throws
+    /// <see cref="SecretChangedException"/>. Time passing alone does not change a revision.
+    /// </summary>
     Task<SecretMetadata> RotateAsync(string tenantId, string name, RotateSecretRequest request, CancellationToken cancellationToken = default);
 
     Task<SecretMetadata> UpdateAsync(string tenantId, string name, string? displayName, string? description = null, CancellationToken cancellationToken = default);

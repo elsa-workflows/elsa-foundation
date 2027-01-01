@@ -9,7 +9,7 @@ namespace Elsa.Connections.Core.Management;
 /// the connection was deleted meanwhile; nothing was saved.
 /// </description></item>
 /// <item><description>
-/// An update was saved, but a credential's secret was rotated, deleted or created under the same name by another
+/// An update was saved, but a credential's secret was edited, deleted or created under the same name by another
 /// request before the update wrote its new value, so that value was not written. The message names the fields.
 /// </description></item>
 /// </list>

@@ -1,3 +1,4 @@
+using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
 
 namespace Elsa.Secrets.Core.Management;
@@ -10,7 +11,20 @@ public sealed record ManagedSecretField(string TenantId, string OwnerName, strin
 }
 
 /// <summary>Information needed for a conditional update. Never contains the value.</summary>
-public sealed record ManagedSecretState(int? CurrentVersion, SecretStatus Status, DateTimeOffset? UpdatedAt);
+public sealed class ManagedSecretState
+{
+    internal ManagedSecretState(SecretMetadata secret)
+    {
+        if (string.IsNullOrWhiteSpace(secret.Id) || string.IsNullOrWhiteSpace(secret.Revision))
+            throw new SecretStoreConfigurationException("Managed credential updates require a secret identity and revision.");
+
+        SecretId = secret.Id;
+        Revision = secret.Revision;
+    }
+
+    public string SecretId { get; }
+    public string Revision { get; }
+}
 
 public enum SecretBinding
 {
@@ -79,7 +93,7 @@ public sealed class ManagedSecrets
         if (current.TenantId != field.TenantId || current.OwnerId != field.OwnerId)
             throw new SecretNameInUseException(name);
 
-        return new ManagedSecretState(current.CurrentVersion, current.Status, current.UpdatedAt);
+        return new ManagedSecretState(current);
     }
 
     public Task<PendingSecretCreation> CreatePendingAsync(ManagedSecretField field, string value, CancellationToken cancellationToken = default) =>
@@ -125,11 +139,13 @@ public sealed class ManagedSecrets
         return _exchanges.OpenRuntimeFieldAsync(field, NameOf(field), _storeName, cancellationToken);
     }
 
-    public async Task RotateAsync(ManagedSecretField field, string value, int? expectedVersion, CancellationToken cancellationToken = default) =>
+    /// <summary>Replace only the exact record observed by <see cref="FindAsync"/>. Expiry alone is not a write.</summary>
+    public async Task RotateAsync(ManagedSecretField field, string value, ManagedSecretState expected, CancellationToken cancellationToken = default) =>
         await _owned.RotateAsync(field.TenantId, NameOf(field), new RotateSecretRequest
         {
             ExpectedOwnerId = field.OwnerId,
-            ExpectedVersion = expectedVersion,
+            ExpectedSecretId = expected.SecretId,
+            ExpectedRevision = expected.Revision,
             Value = value
         }, cancellationToken);
 

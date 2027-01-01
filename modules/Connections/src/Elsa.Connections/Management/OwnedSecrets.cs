@@ -18,7 +18,7 @@ internal sealed class OwnedSecrets(
     ILogger<OwnedSecrets> logger)
 {
     /// <summary>
-    /// Check every inline name before any write. For existing fields, retain the version used by the conditional
+    /// Check every inline name before any write. For existing fields, retain the identity and revision used by the conditional
     /// write after save. A missing owned secret must be recreated only after that save wins.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, ManagedSecretState?>> InspectInlineFieldsAsync(

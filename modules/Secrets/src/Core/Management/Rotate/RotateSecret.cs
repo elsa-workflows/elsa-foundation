@@ -1,3 +1,4 @@
+using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
 
@@ -20,7 +21,7 @@ internal sealed class RotateSecret(
                 tenantId,
                 name,
                 "rotate",
-                secret => AddVersionAsync(secret, request, cancellationToken),
+                record => AddVersionAsync(record, request, cancellationToken),
                 cancellationToken,
                 // The secret was at the expected version when it was loaded, so losing the save means it no longer is.
                 lostSave: request.ExpectedVersion is { } expected ? secret => new SecretVersionConflictException(secret.Name, expected) : null);
@@ -32,11 +33,15 @@ internal sealed class RotateSecret(
         }
     }
 
-    private async Task AddVersionAsync(Secret secret, RotateSecretRequest request, CancellationToken cancellationToken)
+    private async Task AddVersionAsync(SecretRevisionedRecord record, RotateSecretRequest request, CancellationToken cancellationToken)
     {
+        var secret = record.Secret;
         if (request.ExpectedOwnerId is not null && request.ExpectedOwnerId != secret.OwnerId ||
             request.ExpectedSecretId is not null && request.ExpectedSecretId != secret.Id)
             throw new SecretNameInUseException(secret.Name);
+
+        if (request.ExpectedRevision is not null && request.ExpectedRevision != record.Revision)
+            throw new SecretChangedException();
 
         var now = timeProvider.GetUtcNow();
         var currentVersion = secret.GetLatestActiveVersion(now)?.Version;
