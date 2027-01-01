@@ -175,11 +175,12 @@ unassessed. Secrets acceptance and release approval have separate criteria.
 
 Full mode includes unchanged findings and projects outside the solution.
 
-A shared test fixture can live outside any project. Check `linkedOwners` in the layout JSON
-(add `--json` to the layout command). Match each literal `Compile Include` to its project.
-Each consumer can give the file a different logical folder through `Link` or `LinkBase`.
-Compare the file's `projects` in `base.json` and `full.json`. Removing a link can change ownership
-even when the shared file itself stays the same.
+A shared test fixture can live outside any project. Compare the file's `projects` in
+`base.json` and `full.json`, including fixtures under `tests/` and `hosts/tests/`.
+Removing a link can change ownership even when the file stays the same.
+For engine, foundation and module tests, also check `linkedOwners` in the layout JSON
+(add `--json` to the layout command). Match each unconditional, literal `Compile Include`
+to its project. Each consumer can give the file a different logical folder through `Link` or `LinkBase`.
 Check uncertain or conditional membership with `dotnet msbuild <project> -getItem:Compile`
 for each affected configuration.
 

@@ -153,6 +153,11 @@ def tracked_inputs(commit: str) -> dict[str, dict]:
     return files
 
 
+def backend_test_input(path: str) -> bool:
+    # The inventory also covers test trees outside the module layout check.
+    return path.startswith(("tests/", "hosts/tests/")) or module_layout.is_backend_test(path)
+
+
 def snapshot(commit: str) -> Snapshot:
     # Every tracked blob is a subject. Neither the server solution nor the test matrix sets the scope.
     files = tracked_inputs(commit)
@@ -204,9 +209,9 @@ def snapshot(commit: str) -> Snapshot:
         else:
             record(project, "outside-solution", [affected_tests.SOLUTION, STUDIO])
         xml = project_xml(project, texts[project])
-        if module_layout.is_backend_test(project):
+        if backend_test_input(project):
             for source, _ in module_layout.explicit_test_links(PurePosixPath(project).parent, xml):
-                if module_layout.is_backend_test(source):
+                if backend_test_input(source):
                     linked[source].add(project)
         info["test"] = executable_test(xml)
         if info["solution"] not in {"studio", "template"} and info["test"] and project not in tiers:
