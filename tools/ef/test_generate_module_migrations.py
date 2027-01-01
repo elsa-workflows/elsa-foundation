@@ -130,6 +130,15 @@ fi
         self.assertFalse(self.additions())
         self.assert_preserved()
 
+    def test_a_non_migration_source_with_an_underscore_is_ignored(self):
+        directory, _ = self.owners["Runtime"]
+        path = self.root / directory / "Configurations/WorkflowEntity_Mapping.cs"
+        path.parent.mkdir()
+        path.write_text("class WorkflowEntity_Mapping {}")
+        result = self.run_generator("RuntimeMySqlDbContext")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("class WorkflowEntity_Mapping {}", path.read_text())
+
     def test_an_anchored_filter_rebuilds_the_same_context_it_clears(self):
         selected = [path for path in self.originals if "Runtime" in path.parts and "MySql" in path.parts]
         note = selected[0].with_name("README.md")

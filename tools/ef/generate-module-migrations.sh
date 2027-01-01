@@ -107,6 +107,7 @@ check_remaining_migrations() {
       echo "Missing migration designer for $file. Restore it before regenerating." >&2
       exit 1
     fi
+    [[ "$file" == *.Designer.cs || "$file" == *ModelSnapshot.cs ]] || continue
 
     # A misplaced snapshot can identify the selected context by name or by its EF attribute.
     owner="$(migration_owner "$file")"
