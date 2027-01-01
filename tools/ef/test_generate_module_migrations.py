@@ -103,6 +103,46 @@ fi
         kept = [path for path in self.originals if path.exists()]
         self.assertEqual(["OtherSqliteDbContextModelSnapshot.cs"], [path.name for path in kept])
 
+    def test_an_anchored_filter_rebuilds_the_same_context_it_clears(self):
+        selected = [path for path in self.originals if "Runtime" in path.parts and "MySql" in path.parts]
+        note = selected[0].with_name("README.md")
+        note.write_text("provider notes")
+        result = self.run_generator("^RuntimeMySqlDbContext$")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        addition, = self.additions()
+        self.assertIn("migrations add Initial --context RuntimeMySqlDbContext ", addition)
+        self.assertFalse(any(path.exists() for path in selected))
+        self.assert_preserved([path for path in self.originals if path not in selected])
+        self.assertEqual("provider notes", note.read_text())
+
+    def test_a_partial_context_name_does_not_select_a_provider(self):
+        result = self.run_generator("MySql")
+        self.assertEqual(2, result.returncode)
+        self.assertIn("No module context matches", result.stderr)
+        self.assertFalse(self.additions())
+        self.assert_preserved()
+
+    def test_an_incremental_migration_blocks_regeneration_before_any_provider_is_cleared(self):
+        self.assert_upgrade_preserved("")
+
+    def test_a_nested_migration_also_protects_the_initial_migration(self):
+        self.assert_upgrade_preserved("Upgrades")
+
+    def assert_upgrade_preserved(self, subdirectory):
+        directory, _ = self.owners["WorkflowsDesign"]
+        folder = self.root / directory / "Migrations/WorkflowsDesign/MySql" / subdirectory
+        folder.mkdir(exist_ok=True)
+        for suffix in (".cs", ".Designer.cs"):
+            path = folder / ("20261002010101_Upgrade" + suffix)
+            path.write_text("existing change")
+            self.originals[path] = path.read_text()
+
+        result = self.run_generator()
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("WorkflowsDesignMySqlDbContext", result.stderr)
+        self.assertFalse(self.log.exists())
+        self.assert_preserved()
+
     def test_an_added_migration_targets_only_the_matching_contexts_and_deletes_nothing(self):
         result = self.run_generator("--add", "NextAddition", "WorkflowsDesign.*DbContext")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
@@ -117,7 +157,8 @@ fi
 
     def test_invalid_arguments_refuse_before_invoking_any_tool(self):
         for arguments in (("--add",), ("--add", "Next"), ("--add", "Initial", ".*"), ("--add", "../escape", ".*"),
-                          ("--add", "", ".*"), ("--runtime-incremental",), ("Runtime.*", "Secrets.*")):
+                          ("--add", "", ".*"), ("--runtime-incremental",), ("Runtime.*", "Secrets.*"),
+                          ("",), ("--add", "Next", ""), ("[",), ("Foo)|(.*",), ("--add", "Next", "Foo)|(.*")):
             result = self.run_generator(*arguments)
             self.assertEqual(2, result.returncode, arguments)
             self.assertFalse(self.log.exists())

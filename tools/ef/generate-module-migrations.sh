@@ -27,8 +27,17 @@ if [[ "${1:-}" == "--add" ]]; then
   migration_name="$2"
   shift 2
 fi
-filter="${1:-.*}"
-[[ "$filter" != --* && $# -le 1 ]] || usage
+filter="${1-.*}"
+[[ -n "$filter" && "$filter" != --* && $# -le 1 ]] || usage
+
+matches_context() {
+  # Wrapping the filter in parentheses can turn an invalid expression into a valid one.
+  [[ "$1" =~ $filter ]] && [[ "${BASH_REMATCH[0]}" == "$1" ]]
+}
+
+# Bash returns 1 for no match and 2 for an invalid expression.
+matches_context "" || [[ $? == 1 ]] || usage
+
 tooling="tools/ef/Elsa.EntityFrameworkCore.Tooling/Elsa.EntityFrameworkCore.Tooling.csproj"
 factories="tools/ef/Elsa.EntityFrameworkCore.Tooling/ModuleDesignTimeFactories.cs"
 configuration="${ELSA_EF_CONFIGURATION:-Release}"
@@ -61,20 +70,37 @@ quietly() {
   rm -f "$log"
 }
 
-# Old migrations can stop the tooling from building, so find the matching sets by snapshot name
-# and delete them before the first build. A context without a design-time factory can't be regenerated, so it stays.
+# Old migrations can prevent the tooling from building. Check all selected sets before
+# removing any files. Only a single Initial migration can be regenerated.
+selected=()
 if [[ "$mode" == "regenerate" ]]; then
   while IFS= read -r snapshot; do
     context="$(basename "$snapshot" ModelSnapshot.cs)"
-    if [[ "$context" =~ ^($filter)$ ]] && grep -q "\.$context>" "$factories"; then rm -rf "$(dirname "$snapshot")"; fi
-  done < <(find "${module_roots[@]}" -name '*ModelSnapshot.cs' -path '*/EntityFrameworkCore/Migrations/*' -not -path '*/obj/*')
+    matches_context "$context" || continue
+    grep -Fq ".$context>" "$factories" || continue
+    directory="${snapshot%/*}"
+    migrations=("$directory"/*_Initial.cs)
+    initial="${migrations[0]}"
+    designer="${initial%.cs}.Designer.cs"
+    source_count="$(find "$directory" -name '*.cs' | wc -l)"
+    if (( source_count != 3 )) || [[ ! ${initial##*/} =~ ^[0-9]{14}_Initial\.cs$ ||
+                                    ! -f "$initial" || ! -f "$designer" ]]; then
+      echo "Cannot regenerate $context. Expected one Initial migration, its designer and its snapshot in $directory." >&2
+      exit 1
+    fi
+    selected+=("$snapshot" "$initial" "$designer")
+  done < <(find "${module_roots[@]}" -type f -name '*ModelSnapshot.cs' -path '*/EntityFrameworkCore/Migrations/*' -not -path '*/obj/*')
 fi
 
 quietly dotnet tool restore
+if (( ${#selected[@]} )); then rm -- "${selected[@]}"; fi
 echo "Building the tooling. If this fails on a half-generated migration set, delete that set first."
 quietly dotnet build "$tooling" -c "$configuration" -v q -nologo -clp:ErrorsOnly
 rows=()
-while IFS= read -r line; do rows+=("$line"); done < <(dotnet run --project "$tooling" -c "$configuration" --no-build -- list | grep -E "^($filter)[|]" || true)
+contexts="$(dotnet run --project "$tooling" -c "$configuration" --no-build -- list)"
+while IFS= read -r row; do
+  if [[ "$row" == *'|'* ]] && matches_context "${row%%|*}"; then rows+=("$row"); fi
+done <<< "$contexts"
 if [[ ${#rows[@]} -eq 0 ]]; then
   echo "No module context matches '$filter'." >&2
   exit 2

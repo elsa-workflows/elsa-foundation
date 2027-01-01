@@ -22,6 +22,11 @@ bash tools/ef/module-migrate.sh script PostgreSql db/migrations  # reviewable SQ
 bash tools/ef/module-migrate.sh script-check db/migrations       # CI-safe: fails on edited/stale SQL
 ```
 
+The generator matches the entire context name. Omitting the filter selects every listed context.
+An empty or invalid filter stops the command. Regeneration checks all selected snapshots before
+removing any files. It refuses to replace a set containing additional migrations.
+Save any local edits first. The generator removes the selected files before building the tooling.
+
 `apply`, `validate`, `script` and `script-check` are thin shims (#1878) over the `dotnet elsa persistence`
 CLI (`hosts/src/Cli`, [spec 171](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/171-persistence-script-cli/spec.md)) rather than a second
 implementation of the same behavior; they no longer drive `dotnet ef` themselves. `pending` alone still does,
