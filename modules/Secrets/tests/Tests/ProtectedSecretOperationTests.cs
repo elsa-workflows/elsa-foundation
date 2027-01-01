@@ -2,6 +2,7 @@ using System.Text.Json;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Primitives.Persistence;
 using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Auditing;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Management.List;
 using Elsa.Secrets.Core.Persistence;
@@ -302,6 +303,39 @@ public sealed class ProtectedSecretOperationTests(ITestOutputHelper output)
         await credentials.BeginExchangeAsync(field, 1, "token", "temporary-value", clock.GetUtcNow().AddMinutes(1));
 
         await Assert.ThrowsAsync<SecretNotFoundException>(() => credentials.ClaimExchangeAsync(field, 1, "token"));
+    }
+
+    [Theory]
+    [InlineData("create")]
+    [InlineData("consume")]
+    public async Task A_single_use_exchange_requires_audit_delivery_at_issue_and_consumption(string rejectedOperation)
+    {
+        await using var container = IntegrationServices(new ObservedCaller(true))
+            .AddSingleton<ISecretAuditSink>(new RejectExchangeAudit(rejectedOperation))
+            .BuildServiceProvider(validateScopes: true);
+        await using var scope = container.CreateAsyncScope();
+        var credentials = scope.ServiceProvider.GetRequiredService<TestIntegration>().Credentials;
+        var field = new ManagedSecretField(Tenant, "Example", "original", "temporary");
+        var clock = scope.ServiceProvider.GetRequiredService<TimeProvider>();
+        Task BeginAsync() => credentials.BeginExchangeAsync(field, 1, "token", "temporary-value", clock.GetUtcNow().AddMinutes(1));
+
+        if (rejectedOperation == "create")
+        {
+            await Assert.ThrowsAsync<TimeoutException>(BeginAsync);
+            return;
+        }
+
+        await BeginAsync();
+        await Assert.ThrowsAsync<TimeoutException>(() => credentials.ClaimExchangeAsync(field, 1, "token"));
+        await Assert.ThrowsAsync<SecretNotFoundException>(() => credentials.ClaimExchangeAsync(field, 1, "token"));
+    }
+
+    private sealed class RejectExchangeAudit(string rejectedOperation) : ISecretAuditSink
+    {
+        public ValueTask RecordAsync(SecretOperationAuditRecord record, CancellationToken cancellationToken) =>
+            record.Operation == rejectedOperation && record.Outcome == "succeeded"
+                ? ValueTask.FromException(new TimeoutException())
+                : ValueTask.CompletedTask;
     }
 
     private static IServiceCollection IntegrationServices(ISecretCaller caller, string? runtimeField = null) =>
