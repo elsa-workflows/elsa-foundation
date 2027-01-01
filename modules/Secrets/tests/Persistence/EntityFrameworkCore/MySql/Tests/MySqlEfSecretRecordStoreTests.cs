@@ -1,18 +1,14 @@
 using Elsa.Persistence.EntityFrameworkCore;
-using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Persistence;
-using Elsa.Secrets.Core.Stores;
-using Elsa.Secrets.Core.Types;
-using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support;
-using Elsa.Secrets.Tests.Support;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using static Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support.StoredSecrets;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.MySql.Tests;
 
@@ -63,13 +59,14 @@ public sealed class MySqlEfSecretRecordStoreTests(MySqlContainerFixture fixture)
         Assert.True(await context.Database.EnsureCreatedAsync());
 
         var recordStore = new EfSecretRecordStore(context);
-        var original = Secret("tenant-a", "payments.api", "alpha", "Finance");
+        var original = Secret("tenant-a", "payments.api", "alpha", scope: "Finance");
         Assert.True(await recordStore.TryAddAsync(original));
         Assert.False(await recordStore.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
         var storedAlpha = await recordStore.FindAsync("tenant-a", "payments.api");
         Assert.Equal("alpha", storedAlpha?.GetLatestActiveVersion(DateTimeOffset.UnixEpoch)?.Payload.Value);
 
         var renamed = (await recordStore.FindWithRevisionAsync("tenant-a", "payments.api"))!;
+        Assert.Equal("payments.api", renamed.Secret.DisplayName);
         renamed.Secret.DisplayName = "Payments API";
         Assert.Equal(SecretRevisionSaveStatus.Saved, (await recordStore.SaveAsync(renamed.Secret, renamed.Revision)).Status);
         var page = await recordStore.ListPageAsync("tenant-a", new SecretRecordStoreListRequest(search: "payments", scope: "FINANCE"));
@@ -124,18 +121,4 @@ public sealed class MySqlEfSecretRecordStoreTests(MySqlContainerFixture fixture)
                 .MigrationsAssembly(typeof(SecretsMySqlDbContext).Assembly.GetName().Name)
                 .MigrationsHistoryTable(SecretsEfModule.HistoryTableName))
             .Options);
-
-    private static Secret Secret(string tenant, string name, string value, string? scope = null) => new()
-    {
-        Id = SecretTestIds.Next(),
-        TenantId = tenant,
-        Name = name,
-        DisplayName = name == "payments.api" ? "Payments API" : name,
-        Scope = scope,
-        TypeName = SecretTypeNames.Text,
-        StoreName = SecretStoreNames.Encrypted,
-        Status = SecretStatus.Active,
-        CreatedAt = DateTimeOffset.UtcNow,
-        Versions = [new SecretVersion { Version = 1, Payload = SecretPayload.FromValue(value) }]
-    };
 }
