@@ -70,6 +70,7 @@ Elsa.Connections.Core.ConnectionDefinition.TypeName.get -> string!
 Elsa.Connections.Core.ConnectionDefinition.TypeName.set -> void
 Elsa.Connections.Core.ConnectionDocument
 Elsa.Connections.Core.ConnectionDocument.ConnectionDocument() -> void
+Elsa.Connections.Core.ConnectionDocument.Copy() -> Elsa.Connections.Core.ConnectionDocument!
 Elsa.Connections.Core.ConnectionDocument.Definition.get -> Elsa.Connections.Core.ConnectionDefinition!
 Elsa.Connections.Core.ConnectionDocument.Definition.set -> void
 Elsa.Connections.Core.ConnectionDocument.GetRevision() -> Elsa.Connections.Core.ConnectionRevision

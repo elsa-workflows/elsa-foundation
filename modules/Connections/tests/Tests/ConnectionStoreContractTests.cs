@@ -18,6 +18,44 @@ public abstract class ConnectionStoreContractTests(IConnectionStore store)
     private readonly string _name = $"contract-{Guid.NewGuid():N}";
 
     [Fact]
+    public async Task Changes_to_nested_values_stay_private_until_saved()
+    {
+        var original = NewDocument();
+        var key = $"{_name}-key";
+        var replacement = $"{_name}-replacement";
+        var unsaved = $"{_name}-unsaved";
+        original.Definition.Settings["Host"] = "mail.test";
+        original.Definition.SecretFields["key"] = new() { SecretName = key };
+        original.Definition.SecretFields["Key"] = new() { SecretName = key.ToUpperInvariant() };
+        original.Definition.Tags.Add("mail");
+        Assert.True(await store.TryAddAsync(original));
+
+        original.Definition.Settings.Clear();
+        original.Definition.SecretFields["key"].SecretName = unsaved;
+        original.Definition.Tags.Clear();
+        original.State.Version++;
+
+        var listed = Assert.Single(await store.ListAsync(Tenant, new ConnectionQuery { Search = _name }));
+        Assert.Equal("mail.test", listed.Definition.Settings["host"]);
+        Assert.Equal(key, listed.Definition.SecretFields["key"].SecretName);
+        Assert.Equal(key.ToUpperInvariant(), listed.Definition.SecretFields["Key"].SecretName);
+        Assert.Equal("mail", Assert.Single(listed.Definition.Tags));
+        Assert.Equal(0, listed.State.Version);
+
+        listed.Definition.SecretFields["key"].SecretName = replacement;
+        Assert.False(await store.IsSecretReferencedAsync(Tenant, replacement));
+        await store.SaveAsync(listed);
+        listed.Definition.SecretFields.Clear();
+
+        var saved = (await store.FindAsync(Tenant, _name))!;
+        Assert.Equal(replacement, saved.Definition.SecretFields["key"].SecretName);
+        saved.Definition.SecretFields["Key"].SecretName = unsaved;
+        Assert.True(await store.IsSecretReferencedAsync(Tenant, key));
+        Assert.True(await store.IsSecretReferencedAsync(Tenant, replacement));
+        Assert.False(await store.IsSecretReferencedAsync(Tenant, unsaved));
+    }
+
+    [Fact]
     public async Task SaveAsync_StoresTheDocumentAndIncrementsItsVersion()
     {
         var loaded = await AddAndLoadAsync();

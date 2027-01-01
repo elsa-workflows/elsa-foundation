@@ -20,7 +20,7 @@ internal sealed class InMemoryConnectionStore : IConnectionStore
         Validate(tenantId, name);
         cancellationToken.ThrowIfCancellationRequested();
         _documents.TryGetValue(Key(tenantId, name), out var document);
-        return new(Clone(document));
+        return new(document?.Copy());
     }
 
     public ValueTask<bool> IsSecretReferencedAsync(
@@ -65,9 +65,7 @@ internal sealed class InMemoryConnectionStore : IConnectionStore
         var list = items
             .OrderBy(document => document.Definition.Name, StringComparer.OrdinalIgnoreCase)
             .Take(pageSize)
-            .Select(Clone)
-            .Where(document => document is not null)
-            .Cast<ConnectionDocument>()
+            .Select(document => document.Copy())
             .ToArray();
         return new(list);
     }
@@ -75,7 +73,7 @@ internal sealed class InMemoryConnectionStore : IConnectionStore
     public ValueTask<bool> TryAddAsync(ConnectionDocument document, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
-        var snapshot = Clone(document)!;
+        var snapshot = document.Copy();
         Validate(snapshot.Definition.TenantId, snapshot.Definition.Name);
         return new(_documents.TryAdd(Key(snapshot.Definition.TenantId, snapshot.Definition.Name), snapshot));
     }
@@ -83,7 +81,7 @@ internal sealed class InMemoryConnectionStore : IConnectionStore
     public ValueTask SaveAsync(ConnectionDocument document, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
-        var next = Clone(document)!;
+        var next = document.Copy();
         Validate(next.Definition.TenantId, next.Definition.Name);
         var key = Key(next.Definition.TenantId, next.Definition.Name);
         var expected = next.GetRevision();
@@ -141,49 +139,5 @@ internal sealed class InMemoryConnectionStore : IConnectionStore
 
         public int GetHashCode((string TenantId, string Name) key) =>
             HashCode.Combine(StringComparer.Ordinal.GetHashCode(key.TenantId), StringComparer.OrdinalIgnoreCase.GetHashCode(key.Name));
-    }
-
-    private static ConnectionDocument? Clone(ConnectionDocument? document)
-    {
-        if (document is null)
-            return null;
-
-        return new ConnectionDocument
-        {
-            Definition = new ConnectionDefinition
-            {
-                IncarnationId = document.Definition.IncarnationId,
-                TenantId = document.Definition.TenantId,
-                Name = document.Definition.Name,
-                DisplayName = document.Definition.DisplayName,
-                TypeName = document.Definition.TypeName,
-                AuthScheme = document.Definition.AuthScheme,
-                Settings = new Dictionary<string, string>(document.Definition.Settings, StringComparer.OrdinalIgnoreCase),
-                SecretFields = document.Definition.SecretFields.ToDictionary(
-                    pair => pair.Key,
-                    pair => new ConnectionSecretField
-                    {
-                        FieldName = pair.Value.FieldName,
-                        SourceKind = pair.Value.SourceKind,
-                        SecretName = pair.Value.SecretName,
-                        IsOwnedSecret = pair.Value.IsOwnedSecret,
-                        NamedCredentialName = pair.Value.NamedCredentialName
-                    },
-                    StringComparer.Ordinal),
-                ManagedBy = document.Definition.ManagedBy,
-                Owner = document.Definition.Owner,
-                Tags = [..document.Definition.Tags]
-            },
-            State = new ConnectionState
-            {
-                Status = document.State.Status,
-                GrantSecretName = document.State.GrantSecretName,
-                GrantSecretVersion = document.State.GrantSecretVersion,
-                LastTestedAt = document.State.LastTestedAt,
-                CreatedAt = document.State.CreatedAt,
-                UpdatedAt = document.State.UpdatedAt,
-                Version = document.State.Version
-            }
-        };
     }
 }

@@ -9,4 +9,6 @@ public sealed class ConnectionSecretField
     public string? SecretName { get; set; }
     public bool IsOwnedSecret { get; set; }
     public string? NamedCredentialName { get; set; }
+
+    internal ConnectionSecretField Copy() => (ConnectionSecretField)MemberwiseClone();
 }
