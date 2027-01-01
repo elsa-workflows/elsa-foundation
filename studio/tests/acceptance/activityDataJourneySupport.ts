@@ -327,8 +327,11 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     const details = page.getByRole("complementary", { name: "Run details panel", exact: true });
     await expect(details.getByText(created.definition.name, { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Open definition", exact: true })).toBeVisible();
+    const label = output.getByText("Observed", { exact: true });
+    await expect(label).toBeVisible();
+    await expect(value).toBeVisible();
     await output.scrollIntoViewIfNeeded();
-    await expect(output.getByText("Observed", { exact: true })).toBeInViewport();
+    await expect(label).toBeInViewport();
     await expect(value).toBeInViewport({ ratio: 1 });
     await capture(page, info, name);
     observations.push(`${name}: exact run ${id} displayed Observed=${result.consumerInput.preview}`);
