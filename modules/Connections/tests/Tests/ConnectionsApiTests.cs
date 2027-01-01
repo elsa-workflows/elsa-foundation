@@ -633,7 +633,7 @@ public sealed class ConnectionsApiTests
             });
         builder.Services.AddSecrets(configuration);
         builder.Services.Configure<SecretsOptions>(options => options.EncryptionKey ??= "connections-api-tests-encryption-key");
-        builder.Services.AddConnections(configuration);
+        builder.Services.AddElsaConnections(configuration);
         builder.Services.Configure<Elsa.Connections.ConnectionsOptions>(options => options.PublicBaseUrl = publicBaseUrl);
         new ConnectionsApiFeature().ConfigureServices(builder.Services);
         configure?.Invoke(builder.Services);

@@ -372,7 +372,7 @@ public sealed class AuthorizeBeginApiTests
         builder.Services.AddHttpClient();
         builder.Services.AddSecrets(configuration);
         builder.Services.Configure<SecretsOptions>(options => options.EncryptionKey ??= "oauth2-authorize-api-tests-key");
-        builder.Services.AddConnections(configuration);
+        builder.Services.AddElsaConnections(configuration);
         builder.Services.AddOAuth2Connector();
         if (clock is not null)
             builder.Services.AddSingleton(clock);

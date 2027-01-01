@@ -38,7 +38,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
 }
 
 services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(connectionString));
-services.AddConnections();
+services.AddElsaConnections();
 services.AddConnectionsStore<ApplicationDbContext>();
 ```
 
