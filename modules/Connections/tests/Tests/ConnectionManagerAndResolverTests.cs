@@ -22,6 +22,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace Elsa.Connections.Tests;
@@ -31,6 +32,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     private const string Tenant = "tenant-a";
 
     // Shared arrange for the tests that script secret-store faults and race the connection save.
+    private readonly FakeTimeProvider _clock = new();
     private readonly SaveInterceptor _interceptor = new();
     private readonly ScriptedSecretOperations _secretHooks = new();
     private readonly RecordingLogger _logger = new();
@@ -43,7 +45,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
 
     public ConnectionManagerAndResolverTests()
     {
-        _provider = CreateInstrumentedProvider(_interceptor, _secretHooks, _logger);
+        _provider = CreateInstrumentedProvider();
         _scope = _provider.CreateAsyncScope();
         _manager = _scope.ServiceProvider.GetRequiredService<IConnectionManager>();
         _operations = new(_scope.ServiceProvider);
@@ -278,7 +280,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         {
             Name = "expired-token",
             Value = "secret",
-            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1)
+            ExpiresAt = _clock.GetUtcNow().AddMinutes(-1)
         });
 
         foreach (var secretName in new[] { "missing-token", "other-tenant-token", "rsa-token", "revoked-token", "expired-token" })
@@ -1427,70 +1429,81 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         AssertLoggedError(failure);
     }
 
-    [Fact]
-    public async Task Update_StaysAFaultWhenARotationThrowsWhileTheSecretIsUnchanged()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_provider_fault_stays_a_fault_with_or_without_a_concurrent_rotation(bool concurrentRotation)
     {
-        const string connectionName = "unchanged-fault";
+        const string connectionName = "provider-fault";
+        const string secretName = "connection:provider-fault:token";
         await CreateConnectionAsync(connectionName, TokenValue("previous-value"));
-
-        // The same exception type Secrets uses for a vanished secret, but the secret is still there and unchanged.
-        var simulated = new InvalidOperationException("Simulated rotation failure.");
-        _secretHooks.OnRotate = _ => simulated;
-        var failure = await Assert.ThrowsAsync<ConnectionCredentialWriteException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
-        {
-            SecretFields = TokenValue("new-value")
-        }));
-
-        Assert.Same(simulated, failure.InnerException);
-        Assert.Equal([HttpConnectionSecretFields.Token], failure.FieldNames);
-    }
-
-    [Fact]
-    public async Task Update_ReportsTheOriginalFailureAndLogsWhenClassifyingItCannotReadTheSecret()
-    {
-        const string connectionName = "classify-outage";
-        await CreateConnectionAsync(connectionName, TokenValue("previous-value"));
-
-        var simulated = new InvalidOperationException("Simulated rotation failure.");
-        var readFault = new IOException("Simulated read outage.");
-        _secretHooks.OnRotate = _ => simulated;
-        // Only the classification re-read, which follows the save, may fail.
-        _interceptor.AfterOuterSave = () =>
-        {
-            _secretHooks.OnFind = _ => readFault;
-            return Task.CompletedTask;
-        };
-        var failure = await Assert.ThrowsAsync<ConnectionCredentialWriteException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
-        {
-            SecretFields = TokenValue("new-value")
-        }));
-
-        Assert.Same(simulated, failure.InnerException);
-        Assert.Contains(_logger.Entries, entry => entry.Exception == readFault && entry.Message.Contains("connection:classify-outage:token"));
-    }
-
-    [Fact]
-    public async Task Update_ReportsAConflictWhenASecretWithoutAnActiveVersionChangedMidRotation()
-    {
-        const string connectionName = "revoked-changed";
-        await CreateConnectionAsync(connectionName, TokenValue("previous-value"));
-        await RevokeSecretAsync("connection:revoked-changed:token");
-
-        // No active version means no expected version, so Secrets reports a concurrent writer only as a plain
-        // InvalidOperationException; the secret's changed metadata is what tells it from a fault.
-        var rotateConcurrently = RotateConcurrently("connection:revoked-changed:token");
+        var rotate = RotateConcurrently(secretName);
+        var failure = new InvalidOperationException("Simulated rotation failure.");
         _interceptor.AfterOuterSave = async () =>
         {
-            await rotateConcurrently();
-            _secretHooks.OnRotate = _ => new InvalidOperationException("Secret changed concurrently.");
+            if (concurrentRotation)
+                await rotate();
+            _secretHooks.OnRotate = _ => failure;
         };
-        var conflict = await Assert.ThrowsAsync<ConnectionConflictException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
-        {
-            SecretFields = TokenValue("stale-value")
-        }));
+
+        var exception = await Assert.ThrowsAsync<ConnectionCredentialWriteException>(() =>
+            _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest { SecretFields = TokenValue("new-value") }));
+
+        Assert.Same(failure, exception.InnerException);
+        Assert.Equal([HttpConnectionSecretFields.Token], exception.FieldNames);
+    }
+
+    [Fact]
+    public async Task Replacing_a_revoked_credential_cannot_overwrite_a_concurrent_rotation()
+    {
+        const string connectionName = "revoked-changed";
+        const string secretName = "connection:revoked-changed:token";
+        await CreateConnectionAsync(connectionName, TokenValue("previous-value"));
+        await RevokeSecretAsync(secretName);
+        _interceptor.AfterOuterSave = RotateConcurrently(secretName);
+
+        var conflict = await Assert.ThrowsAsync<ConnectionConflictException>(() =>
+            _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest { SecretFields = TokenValue("stale-value") }));
 
         Assert.Contains($"'{HttpConnectionSecretFields.Token}'", conflict.Message);
         Assert.Equal("concurrent-value", await RevealAsync(connectionName));
+    }
+
+    [Fact]
+    public async Task Expiry_during_the_connection_save_does_not_prevent_replacement()
+    {
+        const string connectionName = "expires-during-save";
+        await CreateConnectionAsync(connectionName, TokenValue("initial-value"));
+        await _secrets.RotateAsync(Tenant, "connection:expires-during-save:token", new RotateSecretRequest
+        {
+            Value = "expiring-value",
+            ExpiresAt = _clock.GetUtcNow().AddMinutes(1)
+        });
+        _interceptor.AfterOuterSave = () =>
+        {
+            _clock.Advance(TimeSpan.FromMinutes(1));
+            return Task.CompletedTask;
+        };
+
+        await _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest { SecretFields = TokenValue("new-value") });
+
+        Assert.Equal("new-value", await RevealAsync(connectionName));
+    }
+
+    [Fact]
+    public async Task A_concurrent_edit_conflicts_even_when_the_credential_version_and_timestamp_match()
+    {
+        const string connectionName = "metadata-change";
+        const string secretName = "connection:metadata-change:token";
+        await CreateConnectionAsync(connectionName, TokenValue("previous-value"));
+        await _secrets.UpdateAsync(Tenant, secretName, "Before");
+        _interceptor.AfterOuterSave = () => _secrets.UpdateAsync(Tenant, secretName, "After");
+
+        await Assert.ThrowsAsync<ConnectionConflictException>(() =>
+            _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest { SecretFields = TokenValue("stale-value") }));
+
+        Assert.Equal("previous-value", await RevealAsync(connectionName));
+        Assert.Equal("After", (await _secrets.FindAsync(Tenant, secretName))!.DisplayName);
     }
 
     [Fact]
@@ -1618,12 +1631,28 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_provider_that_omits_the_revision_is_refused_before_saving_the_connection()
+    {
+        const string connectionName = "missing-revision";
+        var created = await CreateConnectionAsync(connectionName, TokenValue("original"));
+        _secretHooks.OnFind = _ => new SecretMetadata { Id = "secret", OwnerId = created.IncarnationId, TenantId = Tenant };
+
+        var failure = await Assert.ThrowsAsync<ConnectionStoreException>(() =>
+            _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest { SecretFields = TokenValue("new-value") }));
+
+        Assert.IsType<SecretStoreConfigurationException>(failure.InnerException);
+        AssertLoggedError(failure, "update", retryable: false);
+        Assert.Equal(created.Version, (await _manager.FindAsync(Tenant, connectionName))!.Version);
+        Assert.Equal("original", await RevealAsync(connectionName));
+    }
+
+    [Fact]
     public async Task Update_WrapsASecretStoreReadFailureBeforeTheSave()
     {
         const string connectionName = "read-outage";
         await CreateConnectionAsync(connectionName, TokenValue("previous-value"));
 
-        _secretHooks.OnFind = _ => new IOException("Secret store unreachable.");
+        _secretHooks.OnFind = _ => throw new IOException("Secret store unreachable.");
         var failure = await Assert.ThrowsAsync<ConnectionStoreException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = TokenValue("new-value")
@@ -1815,17 +1844,18 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         }
     }
 
-    private static ServiceProvider CreateInstrumentedProvider(SaveInterceptor interceptor, ScriptedSecretOperations secretHooks, ILogger logger) =>
+    private ServiceProvider CreateInstrumentedProvider() =>
         ConnectionsTestComposition.CreateProvider(NamedCredentialConfiguration(), configure: services =>
         {
+            services.AddSingleton<TimeProvider>(_clock);
             services.RemoveAll<IConnectionStore>();
-            services.AddSingleton<IConnectionStore>(_ => new InterceptingConnectionStore(new InMemoryConnectionStore(), interceptor));
+            services.AddSingleton<IConnectionStore>(_ => new InterceptingConnectionStore(new InMemoryConnectionStore(), _interceptor));
             services.DecorateDefaultSecretOperations(manager =>
             {
-                secretHooks.Inner = manager;
-                return secretHooks;
+                _secretHooks.Inner = manager;
+                return _secretHooks;
             });
-            services.AddLogging(logging => logging.AddProvider(new ConnectionsLoggerProvider(logger)));
+            services.AddLogging(logging => logging.AddProvider(new ConnectionsLoggerProvider(_logger)));
             services.AddSingleton<ISecretTypeProvider, ConfigurationOnlyTextType>();
         });
 
@@ -1939,7 +1969,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         public Func<string, Exception?>? OnRotate { get; set; }
         public Func<string, Exception?>? OnDelete { get; set; }
         public Func<string, bool>? HideFind { get; set; }
-        public Func<string, Exception?>? OnFind { get; set; }
+        public Func<string, SecretMetadata>? OnFind { get; set; }
         public List<CancellationToken> DeleteTokens { get; } = [];
         public int Rollbacks { get; private set; }
 
@@ -1969,9 +1999,9 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
 
         public async Task<SecretMetadata?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default)
         {
-            if (OnFind?.Invoke(name) is { } fault)
-                throw fault;
-            return HideFind?.Invoke(name) == true ? null : await Inner.FindAsync(tenantId, name, cancellationToken);
+            if (HideFind?.Invoke(name) == true)
+                return null;
+            return OnFind?.Invoke(name) ?? await Inner.FindAsync(tenantId, name, cancellationToken);
         }
 
         public Task<SecretMetadata> RotateAsync(string tenantId, string name, RotateSecretRequest request, CancellationToken cancellationToken = default)

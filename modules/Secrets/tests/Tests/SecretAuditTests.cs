@@ -5,6 +5,7 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Auditing;
 using Elsa.Secrets.Core.Management;
+using Elsa.Secrets.Core.Management.Create;
 using Elsa.Secrets.Core.Resolution;
 using Elsa.Serialization.Core;
 using Elsa.Testing;
@@ -20,6 +21,7 @@ public sealed class SecretAuditTests : IDisposable
 {
     private const string TenantId = "tenant-1";
     private readonly RecordingSecretAuditSink _auditSink = new();
+    private readonly RecordingLogger<CreateSecret> _createLog = new();
     private readonly RecordingLogger<SecretEditor> _editorLog = new();
     private readonly ServiceProvider _provider;
     private readonly ISecretOperations _operations;
@@ -32,6 +34,7 @@ public sealed class SecretAuditTests : IDisposable
         services.Configure<FoundationIdentityOptions>(options => options.NormalizedAuthenticationTypes = new HashSet<string> { "test" });
         services.RemoveAll<ISecretAuditSink>();
         services.AddSingleton<ISecretAuditSink>(_auditSink);
+        services.AddSingleton<ILogger<CreateSecret>>(_createLog);
         services.AddSingleton<ILogger<SecretEditor>>(_editorLog);
         _provider = services.BuildServiceProvider();
         _operations = ActivatorUtilities.CreateInstance<DefaultSecretOperations>(_provider);
@@ -178,6 +181,49 @@ public sealed class SecretAuditTests : IDisposable
     }
 
     [Fact]
+    public async Task A_failed_audit_export_cannot_turn_a_committed_creation_into_a_name_conflict()
+    {
+        const string name = "payments.key";
+        _auditSink.Failure = new SecretNameInUseException(name);
+
+        var created = await _operations.CreateAsync(TenantId, new CreateSecretRequest { Name = name, Value = "initial" });
+
+        Assert.Equal(created.Id, (await _operations.FindAsync(TenantId, name))!.Id);
+        AssertCommittedAudit(_createLog, "create", created.Id, nameof(SecretNameInUseException));
+    }
+
+    [Fact]
+    public async Task A_failed_audit_export_cannot_turn_a_committed_rotation_into_a_failed_write()
+    {
+        const string name = "payments.key";
+        var created = await _operations.CreateAsync(TenantId, new CreateSecretRequest { Name = name, Value = "initial" });
+        _auditSink.Records.Clear();
+        _auditSink.Failure = new TimeoutException("private export detail");
+
+        var rotated = await _operations.RotateAsync(TenantId, name, new RotateSecretRequest { ExpectedVersion = 1, Value = "private replacement" });
+
+        Assert.Equal(2, rotated.CurrentVersion);
+        Assert.Equal(2, (await _operations.FindAsync(TenantId, name))!.CurrentVersion);
+        var warning = AssertCommittedAudit(_editorLog, "rotate", created.Id, nameof(TimeoutException));
+        Assert.DoesNotContain("private", warning.Message, StringComparison.Ordinal);
+    }
+
+    private LogEntry AssertCommittedAudit(RecordingLogger logger, string operation, string id, string failureType)
+    {
+        var record = Assert.Single(_auditSink.Records);
+        Assert.Equal(operation, record.Operation);
+        Assert.Equal(id, record.SecretId);
+        Assert.Equal("succeeded", record.Outcome);
+        var warning = Assert.Single(logger.Warnings);
+        Assert.Equal(operation, warning.Fields["Operation"]);
+        Assert.Equal(id, warning.Fields["SecretId"]);
+        Assert.Equal("succeeded", warning.Fields["Outcome"]);
+        Assert.Equal(failureType, warning.Fields["FailureType"]);
+        Assert.Null(warning.Exception);
+        return warning;
+    }
+
+    [Fact]
     public async Task An_audit_failure_preserves_the_edit_error_and_keeps_exception_details_out_of_the_warning()
     {
         const string privateDetail = "sensitive audit detail";
@@ -196,6 +242,34 @@ public sealed class SecretAuditTests : IDisposable
         Assert.Equal(nameof(TimeoutException), warning.Fields["FailureType"]);
         Assert.Null(warning.Exception);
         Assert.DoesNotContain(privateDetail, warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_broken_logging_provider_cannot_mask_either_a_commit_or_a_genuine_conflict()
+    {
+        _auditSink.Failure = new TimeoutException();
+        var logger = new FailingLogger();
+        var operations = ActivatorUtilities.CreateInstance<DefaultSecretOperations>(_provider, logger);
+        var request = new CreateSecretRequest { Name = "payments.key", Value = "initial" };
+
+        var created = await operations.CreateAsync(TenantId, request);
+        await Assert.ThrowsAsync<SecretNameInUseException>(() => operations.CreateAsync(TenantId, request));
+
+        Assert.Equal(created.Id, (await _operations.FindAsync(TenantId, request.Name))!.Id);
+        Assert.Equal(2, logger.Attempts);
+    }
+
+    private sealed class FailingLogger : ILogger<CreateSecret>
+    {
+        public int Attempts { get; private set; }
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Attempts++;
+            throw new InvalidOperationException();
+        }
     }
 
     public void Dispose() => _provider.Dispose();

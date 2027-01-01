@@ -11,6 +11,10 @@ public sealed class SecretMetadata
     [JsonIgnore]
     public string? OwnerId { get; init; }
 
+    /// <summary>The opaque record revision returned by a single-secret lookup, independent of version expiry.</summary>
+    [JsonIgnore]
+    public string? Revision { get; init; }
+
     public string TenantId { get; set; } = "";
     public string Name { get; set; } = "";
     public string DisplayName { get; set; } = "";

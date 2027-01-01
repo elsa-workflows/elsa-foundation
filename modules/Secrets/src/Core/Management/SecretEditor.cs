@@ -20,22 +20,24 @@ internal sealed class SecretEditor(
         string tenantId,
         string name,
         string operation,
-        Func<Secret, Task> change,
+        Func<SecretRevisionedRecord, Task> change,
         CancellationToken cancellationToken,
-        Func<Secret, Exception>? lostSave = null) =>
-        (await ApplyAsync(tenantId, name, operation, required: true, change, lostSave, cancellationToken))!;
+        Func<Secret, Exception>? lostSave = null,
+        bool requireAuditDelivery = false) =>
+        (await ApplyAsync(tenantId, name, operation, required: true, change, lostSave, requireAuditDelivery, cancellationToken))!;
 
     /// <summary>Applies <paramref name="change"/>, or returns <see langword="null"/> for a missing or deleted secret.</summary>
     public Task<Secret?> TryEditAsync(string tenantId, string name, string operation, Func<Secret, Task> change, CancellationToken cancellationToken) =>
-        ApplyAsync(tenantId, name, operation, required: false, change, lostSave: null, cancellationToken);
+        ApplyAsync(tenantId, name, operation, required: false, record => change(record.Secret), lostSave: null, requireAuditDelivery: false, cancellationToken);
 
     private Task<Secret?> ApplyAsync(
         string tenantId,
         string name,
         string operation,
         bool required,
-        Func<Secret, Task> change,
+        Func<SecretRevisionedRecord, Task> change,
         Func<Secret, Exception>? lostSave,
+        bool requireAuditDelivery,
         CancellationToken cancellationToken) =>
         SecretWriteAudit.RunAsync(audit, tenantId, operation, name, logger, async attempt =>
         {
@@ -47,7 +49,7 @@ internal sealed class SecretEditor(
             attempt.SecretId = secret.Id;
             try
             {
-                await change(secret);
+                await change(loaded);
             }
             catch (Exception exception) when (exception is SecretNameInUseException or SecretNotFoundException)
             {
@@ -61,7 +63,7 @@ internal sealed class SecretEditor(
             if (saved.Status is not SecretRevisionSaveStatus.Saved)
                 throw lostSave?.Invoke(secret) ?? (saved.Status is SecretRevisionSaveStatus.NotFound ? new SecretNotFoundException() : new SecretChangedException());
 
-            await audit.RecordAsync(tenantId, operation, secret.Name, secret.Id, "succeeded", null, cancellationToken);
+            await attempt.RecordSuccessAsync(secret.Name, requireAuditDelivery, cancellationToken);
             return secret;
         }, cancellationToken);
 }

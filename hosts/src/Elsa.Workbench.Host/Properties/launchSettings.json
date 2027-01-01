@@ -19,6 +19,18 @@
         "ASPNETCORE_ENVIRONMENT": "Development"
       }
     },
+    "postgresql": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:5095",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Elsa__Persistence__EntityFramework__Provider": "PostgreSql",
+        "CShells__Shells__default__Features__DatabaseDistributedLocking__Provider": "PostgreSql",
+        "CShells__Shells__default__Features__WorkflowsRuntimeHosting__Provider": "PostgreSql"
+      }
+    },
     "elsa3-import": {
       "commandName": "Project",
       "dotnetRunMessages": true,

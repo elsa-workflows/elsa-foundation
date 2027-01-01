@@ -1,8 +1,6 @@
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Management;
 using Elsa.Secrets.Core.Management;
-using Elsa.Secrets.Core.Stores;
-using Microsoft.Extensions.Logging;
 
 namespace Elsa.Connections.Management.Update;
 
@@ -11,7 +9,7 @@ namespace Elsa.Connections.Management.Update;
 /// another request is a <see cref="ConnectionConflictException"/> (HTTP 409) instead of an overwrite, and any other failure
 /// is a <see cref="ConnectionCredentialWriteException"/> (HTTP 500), which is not hidden behind a 409.
 /// </summary>
-internal sealed class ReplacedCredentials(ConnectionSecrets secrets, OwnedSecrets ownedSecrets, ILogger<ReplacedCredentials> logger)
+internal sealed class ReplacedCredentials(ConnectionSecrets secrets, OwnedSecrets ownedSecrets)
 {
     public async Task WriteAsync(ConnectionDefinition definition, IEnumerable<ReplacementValue> values)
     {
@@ -31,24 +29,15 @@ internal sealed class ReplacedCredentials(ConnectionSecrets secrets, OwnedSecret
                     continue;
                 }
 
-                // Expecting the version read before the save keeps a later writer's value instead of overwriting it.
-                await secrets.Credentials.RotateAsync(target, value.Value, value.Current.CurrentVersion, CancellationToken.None);
+                await secrets.Credentials.RotateAsync(target, value.Value, value.Current, CancellationToken.None);
             }
-            catch (Exception exception) when (exception is SecretVersionConflictException or SecretNameInUseException)
+            catch (Exception exception) when (exception is SecretNameInUseException ||
+                value.Current is not null && exception is (SecretChangedException or SecretNotFoundException or SecretVersionConflictException))
             {
-                // A later rotation, or (for a deferred create) a concurrent writer that took the name.
                 conflictedFields.Add(value.FieldName);
             }
             catch (Exception exception)
             {
-                if (exception is InvalidOperationException and not SecretStoreConfigurationException &&
-                    value.Current is not null &&
-                    await ChangedConcurrentlyAsync(target, value.Current))
-                {
-                    conflictedFields.Add(value.FieldName);
-                    continue;
-                }
-
                 faultedFields.Add(value.FieldName);
                 faults.Add(exception);
             }
@@ -109,26 +98,6 @@ internal sealed class ReplacedCredentials(ConnectionSecrets secrets, OwnedSecret
                 failedFields,
                 $"Connection '{connectionName}' was updated, but the replaced secret(s) of credential(s) {QuoteAll(failedFields)} could not be deleted and stay Active and unreferenced.",
                 failures.Count == 1 ? failures[0] : new AggregateException(failures));
-        }
-    }
-
-    /// <summary>
-    /// Secrets reports a rotate of a secret that vanished, or (without an expected version) one a concurrent writer
-    /// moved, as a plain <see cref="InvalidOperationException"/>. Reading the secret again tells a concurrent writer
-    /// apart from a genuine fault: it is gone, or its version, status or update time differs from what was read.
-    /// </summary>
-    private async Task<bool> ChangedConcurrentlyAsync(ManagedSecretField target, ManagedSecretState read)
-    {
-        try
-        {
-            var current = await secrets.Credentials.FindAsync(target, CancellationToken.None);
-            return current is null ||
-                read.CurrentVersion != current.CurrentVersion || read.Status != current.Status || read.UpdatedAt != current.UpdatedAt;
-        }
-        catch (Exception exception)
-        {
-            logger.LogWarning(exception, "Could not re-read secret '{SecretName}' to classify a failed write; reporting the original failure.", secrets.Credentials.NameOf(target));
-            return false;
         }
     }
 

@@ -7,6 +7,9 @@ public sealed class RotateSecretRequest
     /// <summary>When present, the stored secret must have this creation identity even when the version matches.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string? ExpectedSecretId { get; internal init; }
+    /// <summary>For a managed replacement, match the record read before saving its owner, even if its value has expired.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ExpectedRevision { get; internal init; }
     public string? Value { get; set; }
     public string? ConfigurationKey { get; set; }
     public DateTimeOffset? ExpiresAt { get; set; }
