@@ -81,8 +81,10 @@ def build(projects: list[Path]) -> None:
             encoding="utf-8")
         subprocess.run(
             ["dotnet", "build", str(traversal), "-c", "Release", "-v:quiet", "-clp:ErrorsOnly",
-             # The differences this build looks for must not fail it.
-             "-p:WarningsAsErrors=", "-p:TreatWarningsAsErrors=false", f"-p:ErrorLog={ERROR_LOG}%2cversion=2.1"],
+             # Keep API differences as explicit warnings so .editorconfig's blanket suppression for generated
+             # code cannot hide public members from this build. Normal CI builds still treat them as errors.
+             "-p:WarningsAsErrors=", "-p:TreatWarningsAsErrors=false",
+             f"-p:WarningsNotAsErrors={UNDECLARED_MEMBER}%3B{MISSING_MEMBER}", f"-p:ErrorLog={ERROR_LOG}%2cversion=2.1"],
             cwd=ROOT, check=True)
 
 
