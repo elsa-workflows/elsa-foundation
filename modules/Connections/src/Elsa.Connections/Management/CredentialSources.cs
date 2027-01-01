@@ -78,7 +78,7 @@ internal sealed class CredentialSources(
     }
 
     /// <summary>Binding a credential the request does not carry itself takes the bind-secret permission.</summary>
-    public async ValueTask EnsureMayBindAsync(
+    public async Task EnsureMayBindAsync(
         string tenantId,
         IDictionary<string, ConnectionSecretFieldInput> inputs,
         CancellationToken cancellationToken)

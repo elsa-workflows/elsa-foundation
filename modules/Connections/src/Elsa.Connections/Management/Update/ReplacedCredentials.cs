@@ -13,7 +13,7 @@ namespace Elsa.Connections.Management.Update;
 /// </summary>
 internal sealed class ReplacedCredentials(ConnectionSecrets secrets, OwnedSecrets ownedSecrets, ILogger<ReplacedCredentials> logger)
 {
-    public async ValueTask WriteAsync(ConnectionDefinition definition, IEnumerable<ReplacementValue> values)
+    public async Task WriteAsync(ConnectionDefinition definition, IEnumerable<ReplacementValue> values)
     {
         var connectionName = definition.Name;
         // Every field is attempted: one that lost a race must not stop the others from taking their new values.
@@ -74,7 +74,7 @@ internal sealed class ReplacedCredentials(ConnectionSecrets secrets, OwnedSecret
         }
     }
 
-    public async ValueTask DeleteReplacedAsync(
+    public async Task DeleteReplacedAsync(
         ConnectionDefinition definition,
         IDictionary<string, ConnectionSecretField> previous,
         IDictionary<string, ConnectionSecretField> next,
@@ -117,7 +117,7 @@ internal sealed class ReplacedCredentials(ConnectionSecrets secrets, OwnedSecret
     /// moved, as a plain <see cref="InvalidOperationException"/>. Reading the secret again tells a concurrent writer
     /// apart from a genuine fault: it is gone, or its version, status or update time differs from what was read.
     /// </summary>
-    private async ValueTask<bool> ChangedConcurrentlyAsync(ManagedSecretField target, ManagedSecretState read)
+    private async Task<bool> ChangedConcurrentlyAsync(ManagedSecretField target, ManagedSecretState read)
     {
         try
         {

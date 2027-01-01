@@ -66,7 +66,7 @@ public sealed class NamedCredentialLimitsTests : IAsyncDisposable
         await Assert.ThrowsAsync<ArgumentException>(() => new ConnectionOperations(_scope.ServiceProvider).UpdateAsync(Tenant, "orders", new()
         {
             Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "evil.example" }
-        }).AsTask());
+        }));
 
         Assert.Equal("made-up-token", await ResolveAsync());
     }
@@ -132,7 +132,7 @@ public sealed class NamedCredentialLimitsTests : IAsyncDisposable
         {
             [HttpConnectionSecretFields.Token] = new() { SourceKind = ConnectionCredentialSourceKinds.NamedCredential, NamedCredentialName = "orders-api" }
         }
-    }).AsTask();
+    });
 
     private async Task<string> ResolveAsync()
     {

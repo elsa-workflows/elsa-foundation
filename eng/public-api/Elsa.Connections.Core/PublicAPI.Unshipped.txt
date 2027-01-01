@@ -253,9 +253,9 @@ Elsa.Connections.Core.Management.CreateConnectionRequest.Tags.set -> void
 Elsa.Connections.Core.Management.CreateConnectionRequest.TypeName.get -> string!
 Elsa.Connections.Core.Management.CreateConnectionRequest.TypeName.set -> void
 Elsa.Connections.Core.Management.IConnectionManager
-Elsa.Connections.Core.Management.IConnectionManager.CreateAsync(string! tenantId, Elsa.Connections.Core.Management.CreateConnectionRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.ConnectionMetadata!>
-Elsa.Connections.Core.Management.IConnectionManager.DeleteAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
-Elsa.Connections.Core.Management.IConnectionManager.FindAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.ConnectionMetadata?>
+Elsa.Connections.Core.Management.IConnectionManager.CreateAsync(string! tenantId, Elsa.Connections.Core.Management.CreateConnectionRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Connections.Core.ConnectionMetadata!>!
+Elsa.Connections.Core.Management.IConnectionManager.DeleteAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.Connections.Core.Management.IConnectionManager.FindAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Connections.Core.ConnectionMetadata?>!
 Elsa.Connections.Core.NamedCredentials.AccessToken
 Elsa.Connections.Core.NamedCredentials.AccessToken.<Clone>$() -> Elsa.Connections.Core.NamedCredentials.AccessToken!
 Elsa.Connections.Core.NamedCredentials.AccessToken.AccessToken(string! TokenType, string! Token, System.DateTimeOffset ExpiresOn) -> void

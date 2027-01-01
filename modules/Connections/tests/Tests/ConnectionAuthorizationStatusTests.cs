@@ -103,7 +103,7 @@ public sealed class ConnectionAuthorizationStatusTests
                 AuthScheme = scheme,
                 Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "api.example" },
                 SecretFields = secretFields
-            }).AsTask());
+            }));
             Assert.Contains($"'{field}' is required", refused.Message, StringComparison.Ordinal);
         }
 

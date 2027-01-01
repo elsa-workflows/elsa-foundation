@@ -17,6 +17,6 @@ internal sealed class CreateConnectionEndpoint(CreateConnection create) : ApiEnd
         options.SuccessStatus = StatusCodes.Status201Created;
     }
 
-    public override async Task<ConnectionMetadata> HandleAsync(CreateConnectionRequest request, CancellationToken cancellationToken) =>
-        await create.HandleAsync(HttpContext.User.RequireTenantId(), request, cancellationToken);
+    public override Task<ConnectionMetadata> HandleAsync(CreateConnectionRequest request, CancellationToken cancellationToken) =>
+        create.HandleAsync(HttpContext.User.RequireTenantId(), request, cancellationToken);
 }

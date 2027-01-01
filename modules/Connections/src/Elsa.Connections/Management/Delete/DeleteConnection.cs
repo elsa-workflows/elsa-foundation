@@ -5,7 +5,7 @@ namespace Elsa.Connections.Management.Delete;
 
 internal sealed class DeleteConnection(IConnectionStore store, OwnedSecrets ownedSecrets, IConnectionPermissionGate permissionGate)
 {
-    public async ValueTask<bool> HandleAsync(string tenantId, string name, CancellationToken cancellationToken)
+    public async Task<bool> HandleAsync(string tenantId, string name, CancellationToken cancellationToken)
     {
         await permissionGate.EnsureManageAsync(tenantId, cancellationToken);
         var document = await store.FindAsync(tenantId, ConnectionName.Normalize(name), cancellationToken);
