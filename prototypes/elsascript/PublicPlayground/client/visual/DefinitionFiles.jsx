@@ -3,15 +3,15 @@ import { FilePlus2, FolderOpen, Save, Workflow } from "lucide-react"
 import { Modal } from "../dialogs"
 import { emptyRoot } from "./definition"
 
-export const storageKey = "elsa.playground.visual.v1"
+import { emptyFlow } from "./flowchart"
 
-export function DefinitionFiles({ close, reset, example, fail, load }) {
+export function DefinitionFiles({ close, reset, example, fail, load, flow, storageKey }) {
   const file = useRef(null)
   return (
     <Modal title="Visual workflows" close={() => close()}>
-      <button className="choice" onClick={() => reset(emptyRoot())}>
+      <button className="choice" onClick={() => reset(flow ? emptyFlow() : emptyRoot())}>
         <FilePlus2 />
-        New sequence
+        New {flow ? "flowchart" : "sequence"}
       </button>
       <button className="choice" onClick={() => example()}>
         <Workflow />
@@ -53,8 +53,8 @@ export function DefinitionFiles({ close, reset, example, fail, load }) {
         }}
       />
       <p>
-        Save keeps one draft in this browser. Download a copy to keep more. Scripted steps include the
-        attached source. Review imported scripts before running.
+        Save keeps one draft per designer in this browser. Download a copy to keep more. Scripted steps
+        include the attached source. Review imported scripts before running.
       </p>
     </Modal>
   )

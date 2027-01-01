@@ -5,7 +5,19 @@ import {
   sequenceStructureKind,
 } from "@workflows/workflow-model/workflowAdapter"
 
+import { arrange, connect, emptyFlow, isFlow, portsFor, restoreFlow } from "./flowchart"
+
+const comparison = {
+  module: "Logic",
+  name: "atLeast",
+  documentation: "Follow True when the value meets or exceeds the threshold.",
+  ports: {
+    parameters: ["value", "threshold"].map((name) => ({ name, shape: { type: "Int" } })),
+    result: { type: "Bool" },
+  },
+}
 const defaults = {
+  threshold: 10,
   title: "Approve order P-102",
   assignee: "manager",
   part: "motor",
@@ -23,6 +35,7 @@ const defaults = {
   duration: "1d",
 }
 const icons = {
+  Logic: "GitBranch",
   HumanTasks: "Activity",
   Clock: "Timer",
   Plant: "Boxes",
@@ -48,9 +61,10 @@ const duration = {
 
 export const titleFor = (name) =>
   name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase())
-export function catalogFor(library, exports) {
+export function catalogFor(library, exports, flow = false) {
   return [
     ...exports.map((x) => ({ ...x, module: "ElsaScript", documentation: "Exported by the current script." })),
+    ...(flow ? [comparison] : []),
     ...library.filter((x) => x.simulated),
     duration,
   ].map((item) => {
@@ -68,6 +82,9 @@ export function catalogFor(library, exports) {
     return {
       ...item,
       inputs,
+      outputs: flow
+        ? portsFor({ ...item, activityVersionId: id }).map((name) => ({ name, type: "outcome" }))
+        : [],
       activityVersionId: id,
       activityTypeKey: id,
       category: module,
@@ -102,8 +119,22 @@ export function starter(catalog) {
   notify.inputs.find((i) => i.referenceKey === "message.text").value = reference(approval.nodeId, "action")
   return replaceSteps(emptyRoot(), [approval, notify])
 }
+export function approvalFlow(catalog) {
+  const make = (id) => newStep(catalog.find((c) => c.activityVersionId === id))
+  const approval = make("HumanTasks.requestApproval"),
+    ship = make("Shipping.shipOrder")
+  const reject = make("Messages.sendEmail"),
+    notify = make("Messages.postMessage")
+  reject.inputs.find((i) => i.referenceKey === "email.subject").value = literal("Order declined")
+  notify.inputs.find((i) => i.referenceKey === "message.text").value = reference(ship.nodeId)
+  let root = replaceSteps(emptyFlow(), [approval, ship, reject, notify])
+  root = connect(root, approval.nodeId, "Approve", ship.nodeId)
+  root = connect(root, approval.nodeId, "Reject", reject.nodeId)
+  return arrange(connect(root, ship.nodeId, "Done", notify.nodeId))
+}
 export function optionsFor(steps, items, type) {
   return steps.flatMap((step, index) => {
+    if (!step) return []
     const item = items.get(step.activityVersionId)
     if (!item) return []
     const result = item.ports.result
@@ -119,23 +150,34 @@ export function optionsFor(steps, items, type) {
 }
 
 // The browser definition references the simulation catalog. It is not a Studio publication artifact.
-const format = "elsa-playground/sequence-1"
+const format = "elsa-playground/sequence-1",
+  graphFormat = "elsa-playground/flowchart-1"
 export const usesScript = (root) => stepsOf(root).some((n) => n.activityVersionId.startsWith("ElsaScript."))
 export const snapshot = (root, source) =>
-  JSON.stringify({ format, rootActivity: root, script: usesScript(root) ? source : "" }, null, 2)
+  JSON.stringify(
+    {
+      format: isFlow(root) ? graphFormat : format,
+      rootActivity: root,
+      script: usesScript(root) ? source : "",
+    },
+    null,
+    2,
+  )
 export function readSnapshot(text) {
   if (text.length > 100000) throw Error("The draft is too large.")
   const { format: version, rootActivity, script } = JSON.parse(text)
   const steps = rootActivity?.structure?.payload?.activities
   if (
-    version !== format ||
-    rootActivity?.structure?.kind !== sequenceStructureKind ||
+    !(
+      (version === format && rootActivity?.structure?.kind === sequenceStructureKind) ||
+      (version === graphFormat && isFlow(rootActivity))
+    ) ||
     !Array.isArray(steps) ||
     steps.length > stepLimit ||
     typeof script !== "string" ||
     script.length > 12000
   )
-    throw Error("Choose a playground sequence file.")
+    throw Error("Choose a playground sequence or flowchart file.")
   const ids = new Set(["root"])
   const cleaned = steps.map((s) => {
     if (
@@ -163,7 +205,10 @@ export function readSnapshot(text) {
     })
     return { nodeId: s.nodeId, activityVersionId: s.activityVersionId, inputs, outputs: [], structure: null }
   })
-  const root = replaceSteps(emptyRoot(), cleaned)
-  if (usesScript(root) !== !!script) throw Error("A scripted sequence must include its source.")
+  const root =
+    version === graphFormat
+      ? restoreFlow(cleaned, rootActivity.structure.payload, rootActivity.layout)
+      : replaceSteps(emptyRoot(), cleaned)
+  if (usesScript(root) !== !!script) throw Error("A scripted workflow must include its source.")
   return { root, script }
 }

@@ -66,7 +66,7 @@ function Field({ field, binding, options, change }) {
   )
 }
 
-export function Inspector({ item, step, earlier, items, update, editScript }) {
+export function Inspector({ item, step, earlier, items, update, editScript, children }) {
   return (
     <section className="panel visual-properties">
       <div className="bar">
@@ -113,6 +113,7 @@ export function Inspector({ item, step, earlier, items, update, editScript }) {
             {item.ports.result.type !== "Unit" && <p>Use this result in a matching input on a later step.</p>}
           </>
         )}
+        {children}
       </div>
     </section>
   )

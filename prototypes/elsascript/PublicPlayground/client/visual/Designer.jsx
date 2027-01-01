@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react"
-import { ChevronDown, Download, Play, Save, Square, Workflow, X } from "lucide-react"
+import { ChevronDown, Network, ListOrdered, Download, Play, Save, Square, Workflow, X } from "lucide-react"
 import { SequenceDesigner } from "@workflows/canvas/SequenceDesigner"
 import { buildCanvas, resolveScope } from "@workflows/workflow-model/workflowAdapter"
 import { Output } from "../log"
-import { DefinitionFiles, storageKey } from "./DefinitionFiles"
+import { DefinitionFiles } from "./DefinitionFiles"
 import {
+  approvalFlow,
   stepLimit,
   catalogFor,
   newStep,
@@ -18,6 +19,8 @@ import {
 import { compile } from "./compile"
 import { Palette } from "./Palette"
 import { Inspector } from "./Inspector"
+import { FlowCanvas, Routing } from "./FlowCanvas"
+import { isFlow, providers } from "./flowchart"
 import "./designer.css"
 
 const modes = ["Activities", "Canvas", "Properties"]
@@ -35,6 +38,8 @@ function attempt(fn) {
 }
 
 export default function Designer({
+  flow,
+  toggleFlow,
   library,
   source,
   exports,
@@ -52,9 +57,13 @@ export default function Designer({
   showExample,
   restoreScript,
 }) {
-  const catalog = useMemo(() => catalogFor(library, exports), [library, exports])
+  const catalog = useMemo(() => catalogFor(library, exports, flow), [library, exports, flow])
   const items = useMemo(() => new Map(catalog.map((x) => [x.activityVersionId, x])), [catalog])
-  const [initial] = useState(() => starter(catalog))
+  const noun = flow ? "Flowchart" : "Sequence"
+  const other = flow ? "Sequence" : "Flowchart"
+  const storageKey = flow ? "elsa.playground.flowchart.v1" : "elsa.playground.visual.v1"
+  const example = () => (flow ? approvalFlow(catalog) : starter(catalog))
+  const [initial] = useState(example)
   const root = draft?.root ?? initial,
     steps = stepsOf(root)
   const selected = draft?.selected === undefined ? steps[0]?.nodeId : draft.selected
@@ -68,7 +77,7 @@ export default function Designer({
     [error, fail] = useState("")
   const canvas = useRef(null)
   const plan = useMemo(() => attempt(() => compile(root, items, source)), [root, items, source])
-  const { nodes } = buildCanvas(resolveScope(root, []), catalog, [], summary)
+  const { nodes, edges } = buildCanvas(resolveScope(root, []), catalog, root.layout ?? [], summary)
   const data = useMemo(() => snapshot(root, source), [root, source])
   const dirty = draft?.baseline !== undefined && draft.baseline !== data
   const ready = status === "Ready"
@@ -80,7 +89,8 @@ export default function Designer({
     setDraft({ ...draft, root, selected: id })
     place(null)
     show(focus ? "Canvas" : id ? "Properties" : "Canvas")
-    if (focus)
+    if (focus && flow) requestAnimationFrame(() => canvas.current?.focusStep(id))
+    else if (focus)
       requestAnimationFrame(() =>
         canvas.current
           ?.querySelectorAll(".wf-sequence-group")
@@ -88,11 +98,14 @@ export default function Designer({
       )
   }
   function replace(next, id) {
+    change(replaceSteps(root, next), id)
+  }
+  function change(next, id) {
     clear()
     report("")
     fail("")
     place(null)
-    setDraft({ root: replaceSteps(root, next), selected: id, baseline: draft?.baseline ?? data })
+    setDraft({ root: next, selected: id, baseline: draft?.baseline ?? data })
   }
   function insert(id, at = insertAt ?? steps.length) {
     const item = items.get(id)
@@ -101,7 +114,22 @@ export default function Designer({
   }
   function addNode(node, at) {
     if (steps.length >= stepLimit) {
-      fail(`Use up to ${stepLimit} steps in one browser sequence.`)
+      fail(`Use up to ${stepLimit} steps in one browser workflow.`)
+      return
+    }
+    if (flow) {
+      const position =
+        typeof at === "object"
+          ? at
+          : { x: 0, y: steps.length ? Math.max(...root.layout.map((p) => p.y)) + 180 : 0 }
+      change(
+        {
+          ...replaceSteps(root, [...steps, node]),
+          layout: [...root.layout, { nodeId: node.nodeId, ...position }],
+        },
+        node.nodeId,
+      )
+      show("Canvas")
       return
     }
     replace(steps.toSpliced(at, 0, node), node.nodeId)
@@ -154,6 +182,7 @@ export default function Designer({
     try {
       if (!text) throw Error("No saved draft in this browser.")
       const doc = readSnapshot(text)
+      if (isFlow(doc.root) !== flow) throw Error("Switch to " + other + " to open this file.")
       reset(doc.root, doc.script)
     } catch (e) {
       fail(e.message)
@@ -164,7 +193,7 @@ export default function Designer({
     if (!ready || busy || plan.error) return
     fail("")
     report("")
-    await execute("runVisual", plan.source, {})
+    await execute("runVisual", plan.source, {}, plan.finish)
   }
   useEffect(() => {
     function keydown(e) {
@@ -189,7 +218,10 @@ export default function Designer({
   }
   for (const node of nodes) {
     const mark =
-      node.id === action ? "Waiting" : (statuses.get(node.id) ?? (result?.passed ? "Completed" : null))
+      node.id === action
+        ? "Waiting"
+        : (statuses.get(node.id) ??
+          ((flow ? result?.route?.includes(node.id) : result?.passed) ? "Completed" : null))
     if (mark)
       node.data.runtime = {
         status: mark,
@@ -205,11 +237,22 @@ export default function Designer({
           className="example outline"
           disabled={busy}
           onClick={() => manage(true)}
-          aria-label="Sequence files"
+          aria-label={noun + " files"}
         >
           <Workflow />
-          Sequence{dirty ? " *" : ""}
+          {noun}
+          {dirty ? " *" : ""}
           <ChevronDown />
+        </button>
+        <button
+          className="switch-design"
+          disabled={busy}
+          onClick={toggleFlow}
+          aria-label={other}
+          title={"Switch to " + other}
+        >
+          {flow ? <ListOrdered /> : <Network />}
+          <span>{other}</span>
         </button>
         <div className="fill" />
         <small role="status">{notice}</small>
@@ -228,7 +271,7 @@ export default function Designer({
           title="Download playground JSON"
           aria-disabled={missingExport}
           href={missingExport ? undefined : "data:application/json;charset=utf-8," + encodeURIComponent(data)}
-          download="Sequence.playground.json"
+          download={noun + ".playground.json"}
         >
           <Download />
           <span>Download</span>
@@ -253,10 +296,12 @@ export default function Designer({
         <div className="guide">
           <Workflow className="guideIcon" />
           <div className="fill">
-            <div className="guideTitle">Build a sequence</div>
-            {exports.length
-              ? "Add an ElsaScript activity from the list. Its inputs and output come from your script."
-              : "Drag an activity between steps or select it to append. Run this example and approve the order to see its decision in a message."}
+            <div className="guideTitle">Build a {noun.toLowerCase()}</div>
+            {flow
+              ? "Run and approve or reject the order. Drag from an outcome to another step, or edit connections in Properties."
+              : exports.length
+                ? "Add an ElsaScript activity from the list. Its inputs and output come from your script."
+                : "Drag an activity between steps or select it to append. Run this example and approve the order to see its decision in a message."}
           </div>
           <button aria-label="Dismiss designer tip" onClick={() => guideVisible(false)}>
             <X />
@@ -286,35 +331,44 @@ export default function Designer({
               </button>
             </div>
           )}
-          <SequenceDesigner
-            nodes={nodes}
-            selectedNodeId={selected}
-            canvasRef={canvas}
-            onSelect={(id) => select(id)}
-            onInsert={(i) => {
-              place(i)
-              show("Activities")
-            }}
-            onDropActivity={insert}
-            onMove={move}
-            onDelete={(ids) => {
-              const next = steps.filter((s) => !ids.includes(s.nodeId))
-              replace(next, next.find((s) => s.nodeId === selected)?.nodeId ?? next[0]?.nodeId ?? null)
-            }}
-            onDuplicate={(id) => {
-              const i = steps.findIndex((n) => n.nodeId === id)
-              addNode({ ...steps[i], nodeId: crypto.randomUUID() }, i + 1)
-            }}
-          />
+          {flow ? (
+            <FlowCanvas
+              {...{ root, nodes, edges, selected, select, change, insert, canvas }}
+              taken={result?.taken}
+            />
+          ) : (
+            <SequenceDesigner
+              nodes={nodes}
+              selectedNodeId={selected}
+              canvasRef={canvas}
+              onSelect={(id) => select(id)}
+              onInsert={(i) => {
+                place(i)
+                show("Activities")
+              }}
+              onDropActivity={insert}
+              onMove={move}
+              onDelete={(ids) => {
+                const next = steps.filter((s) => !ids.includes(s.nodeId))
+                replace(next, next.find((s) => s.nodeId === selected)?.nodeId ?? next[0]?.nodeId ?? null)
+              }}
+              onDuplicate={(id) => {
+                const i = steps.findIndex((n) => n.nodeId === id)
+                addNode({ ...steps[i], nodeId: crypto.randomUUID() }, i + 1)
+              }}
+            />
+          )}
         </section>
         <Inspector
           step={step}
           item={items.get(step?.activityVersionId)}
-          earlier={steps.slice(0, index)}
+          earlier={providers(root, steps, index)}
           items={items}
           update={(node) => replace(steps.with(index, node), node.nodeId)}
           editScript={editScript}
-        />
+        >
+          {flow && step && <Routing {...{ root, step, steps, items, edges, change }} />}
+        </Inspector>
       </div>
       <Output
         event={event}
@@ -333,7 +387,9 @@ export default function Designer({
         <DefinitionFiles
           close={() => manage(false)}
           reset={reset}
-          example={() => reset(starter(catalog))}
+          flow={flow}
+          storageKey={storageKey}
+          example={() => reset(example())}
           fail={fail}
           load={load}
         />

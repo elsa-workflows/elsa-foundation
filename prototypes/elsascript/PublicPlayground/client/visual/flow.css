@@ -1,0 +1,111 @@
+.visual-surface .wf-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  --wf-text: var(--ink);
+  --wf-muted-text: var(--soft);
+  --wf-panel: white;
+  --wf-panel-muted: #f1f5fb;
+  --wf-border: var(--border);
+  --wf-border-strong: #91a7c7;
+  --wf-canvas: #f7faff;
+  --wf-radius-xl: 11px;
+  --wf-radius-md: 8px;
+  --wf-radius-sm: 5px;
+  --wf-shadow-node: 0 3px 7px #21376a10;
+  --wf-accent: var(--accent);
+  --wf-accent-soft: #e7f1ff;
+  --wf-activity-runtime: var(--accent);
+  --studio-accent-text: white;
+  --studio-success-fg: #078261;
+  --studio-text-subtle: var(--soft);
+  --wf-label-weight: 600;
+  --wf-danger: #ad233c;
+  --studio-danger-fg: var(--wf-danger);
+}
+.visual-surface .react-flow__controls-button {
+  padding: 5px;
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+}
+.visual-surface .react-flow__handle {
+  width: 13px;
+  height: 13px;
+  cursor: crosshair;
+}
+.empty-chart {
+  position: absolute;
+  inset: 30% 10% auto;
+  text-align: center;
+  color: var(--soft);
+  pointer-events: none;
+}
+.routing {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+.routing > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-top: 12px;
+}
+.routing button {
+  font-size: 13px;
+  padding: 7px;
+}
+.routing button:last-child {
+  color: #ac263b;
+}
+@media (max-width: 720px) {
+  .designer .tools {
+    gap: 3px;
+  }
+  .designer .tools .switch-design {
+    padding: 6px;
+  }
+  .designer .switch-design span {
+    display: none;
+  }
+}
+@media (max-width: 430px) {
+  .designer .tools .primary svg {
+    display: none;
+  }
+  .designer .tools .example {
+    min-width: 0;
+    padding: 6px;
+    gap: 2px;
+  }
+}
+.visual-surface .wf-node-runtime-strip {
+  margin-top: 5px;
+}
+.visual-surface .studio-status-chip {
+  border-radius: 16px;
+  padding: 3px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #fff0d6;
+  color: #805000;
+}
+.visual-surface .studio-status-chip[data-tone="success"] {
+  background: #e2f7ef;
+  color: #077451;
+}
+.visual-surface .studio-status-chip[data-tone="danger"] {
+  background: #fce5ea;
+  color: #a8203a;
+}
+@media (min-width: 380px) and (max-width: 720px) {
+  .designer .tools button.switch-design span {
+    display: inline;
+    font-size: 12px;
+  }
+  .designer .tools button.switch-design svg {
+    display: none;
+  }
+}

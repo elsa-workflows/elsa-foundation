@@ -7,6 +7,7 @@ export default {
   esbuild: { jsx: "automatic" },
   resolve: {
     alias: [
+      { find: "@xyflow/react", replacement: workflows + "../node_modules/@xyflow/react" },
       { find: "@workflows", replacement: workflows },
       // The playground only offers the built-in Studio glyphs. Skip arbitrary extension icons.
       {

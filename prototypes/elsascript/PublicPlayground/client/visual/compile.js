@@ -1,3 +1,5 @@
+import { flowProgram } from "./flowProgram"
+import { isFlow, providers, routesFor } from "./flowchart"
 import { inputOf, optionsFor, stepsOf, usesScript } from "./definition"
 
 // Generate only checked catalog calls, previous results and escaped literals. The document
@@ -21,11 +23,12 @@ function expression(value, type, available) {
 
 export function compile(root, items, script) {
   const steps = stepsOf(root)
-  if (!steps.length) throw Error("Add an activity to start your sequence.")
+  if (!steps.length) throw Error("Add an activity to start your workflow.")
   const library = usesScript(root) ? script : ""
   const imports = new Map(),
     statements = []
   let output
+  const flow = isFlow(root) ? routesFor(root, steps, items) : null
   for (const [index, step] of steps.entries()) {
     const item = items.get(step.activityVersionId)
     const prefix = "Step " + (index + 1) + " · "
@@ -33,10 +36,11 @@ export function compile(root, items, script) {
     if (!item.supported) throw Error(prefix + "This input type needs the script editor.")
     if (step.inputs.length !== item.inputs.length)
       throw Error(prefix + "The signature changed. Add the activity again.")
+    const earlier = providers(root, steps, index)
     const parameters = item.ports.parameters.map(({ name, shape }) => {
       function bind(key, type) {
         try {
-          return expression(inputOf(step, key), type, optionsFor(steps.slice(0, index), items, type))
+          return expression(inputOf(step, key), type, optionsFor(earlier, items, type))
         } catch (e) {
           throw Error(prefix + key + " · " + e.message)
         }
@@ -49,6 +53,10 @@ export function compile(root, items, script) {
             " }"
         : bind(name, shape.type)
     })
+    if (item.activityVersionId === "Logic.atLeast") {
+      statements.push(parameters[0] + " >= " + parameters[1])
+      continue
+    }
     let name = item.name
     if (item.module !== "ElsaScript" && item.module !== "Clock") {
       let alias = name
@@ -60,7 +68,7 @@ export function compile(root, items, script) {
       name = alias
     }
     const call = name + "(" + parameters.join(", ") + ")"
-    if (item.ports.result.type === "Unit") statements.push(call)
+    if (flow || item.ports.result.type === "Unit") statements.push(call)
     else {
       output = "step" + (index + 1)
       statements.push("const " + output + " = " + call)
@@ -68,11 +76,14 @@ export function compile(root, items, script) {
   }
   const lines = [...imports.values(), library, "workflow PlaygroundVisual() {"]
   const firstLine = lines.join("\n").split("\n").length + 1
-  const source = [...lines, ...statements, output ? "return " + output : "", "}"].join("\n")
-  if (source.length > 12000) throw Error("Shorten the sequence or the attached script.")
+  const program = flow ? flowProgram(flow, steps, items, statements) : null
+  const body = program?.body ?? [...statements, output ? "return " + output : ""]
+  const source = [...lines, ...body, "}"].join("\n")
+  if (source.length > 12000) throw Error("Shorten the workflow or the attached script.")
   return {
     source,
-    nodeFor: (line) => steps[line - firstLine]?.nodeId,
+    finish: program?.finish,
+    nodeFor: (line) => (program ? program.locations.get(line - firstLine) : steps[line - firstLine]?.nodeId),
     scriptLine: (line) => line - imports.size,
   }
 }

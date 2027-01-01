@@ -1,6 +1,6 @@
 # Elsa Playground
 
-Run the ElsaScript compiler and Native workflow model in a browser worker. The UI shares the Studio source editor, syntax highlighting, completion and syntax tree. The script diagram shows the script structure. The separate **Designer** workspace uses Studio's editable sequence designer. Each workspace keeps its own authoring model.
+Run the ElsaScript compiler and Native workflow model in a browser worker. The UI shares the Studio source editor, syntax highlighting, completion and syntax tree. The script diagram shows the script structure. The separate **Designer** workspace uses Studio's sequence and flowchart designers. Each workspace keeps its own authoring model.
 
 Scroll inside the editor or drag the diagram to explore a long workflow. Select an activity to jump to its source. On narrow screens, switch between **Script** and **Diagram**. Output stays visible and long activity logs scroll within the panel.
 
@@ -26,13 +26,24 @@ Share links contain source and inputs in the URL fragment. Treat links as readab
 
 Select an activity to append it, drag it to an insertion point or use a plus button to choose a position. On small screens switch among **Activities**, **Canvas** and **Properties**. The result is the last step that returns a value. The log shows calls to simulated activities.
 
-**Save draft** keeps one visual definition in this browser. Use **Sequence → Open saved draft** after a reload. **Download** saves a playground-specific JSON file, which **Sequence → Open playground JSON** reopens. When a sequence uses an exported activity, the file includes the entire current script. Review it before running or sharing. Changing the open script changes the available exports. The playground blocks execution and saving if a required export disappears.
+## Follow a flowchart
+
+1. Choose **Designer → Flowchart**. Run the example twice. **Approve** ships the order and posts the tracking number. **Reject** sends an email instead. Follow the green path and compare the log entries.
+2. Drag a card to move it. Drag an outcome to another card’s input to connect it. You can also select a destination under **Properties → Connections**. Double-click a line or choose **No connection** to remove it. Select **Auto-layout** to arrange the cards.
+3. Choose **Flowchart → New flowchart**. Add **Stock On Hand**, **At Least**, **Post Message** and **Send Email**. Connect **Done** on the first card to **At Least**. Select **1. Stock On Hand** as its **Value source**, then connect **True** to the message and **False** to the email. Compare thresholds of 10 and 13 with 12 motors on hand.
+4. Try an exported activity that returns a Bool in place of **At Least**. Use **Make start** to change the entry point when you insert a step ahead of it.
+
+Each outcome has at most one destination. A card with no outgoing connections ends a run. Connect both outcomes of a branching card to continue. Paths can converge. A result is available only if every path to the receiving card passes through its producer. Every card must be reachable and have a path to an end. The browser stops after 64 card visits, even when a loop has an exit.
+
+## Keep a visual workflow
+
+**Save draft** keeps one sequence and one flowchart in this browser. Use **Open saved draft** from the corresponding menu after a reload. **Download** saves a playground-specific JSON file, which **Open playground JSON** reopens in the same designer. When a workflow uses an exported activity, the file includes the entire current script. Review it before running or sharing. Changing the open script changes the available exports. The playground blocks execution and saving if a required export disappears.
 
 ## What runs in the browser
 
-The visual workspace uses Studio's `SequenceDesigner`, activity nodes and workflow adapter. The browser host supplies a limited catalog and property inspector. It supports ordered steps, literal String, Int, Bool and Duration inputs, flat records and compatible outputs from earlier steps. A sequence may contain up to 40 steps. A script containing exported activities still needs a workflow entry point. Exports are available to this designer only.
+The visual workspace uses Studio's `SequenceDesigner`, `GraphAuthoringCanvas`, activity nodes and workflow adapter. The browser host supplies a limited catalog and property inspector. It supports ordered steps, literal String, Int, Bool and Duration inputs, flat records and compatible outputs from earlier steps. A visual workflow may contain up to 40 steps. A script containing exported activities still needs a workflow entry point. Exports are available to this designer only.
 
-The adapter compiles a temporary workflow from catalog calls and validated data bindings. The same WebAssembly worker checks and executes it through ElsaScript and the Native runtime. The generated source is an implementation detail. The playground format carries simulation activity IDs and result references. It cannot be published directly to a Studio server. Flowchart and BPMN editing, server plugins, shared drafts, durable run history and publication services remain outside the experiment.
+The adapter compiles a temporary workflow from catalog calls and validated data bindings. The same WebAssembly worker checks and executes it through ElsaScript and the Native runtime. The generated source is an implementation detail. The playground format carries simulation activity IDs and result references. It cannot be published directly to a Studio server. BPMN editing, server plugins, shared drafts, durable run history and publication services remain outside the experiment.
 
 ## Execution boundary
 
@@ -54,6 +65,12 @@ dotnet restore -p:ElsaScriptPinnedRuntime=true -p:ManagePackageVersionsCentrally
 python3 -m http.server 8140 --bind 127.0.0.1 --directory "$work/site"
 ```
 
-With Chrome installed, run `node verify.cjs http://127.0.0.1:8140` and `node verify-visual.cjs http://127.0.0.1:8140` from this directory. The second check exercises Studio drag and drop, data binding, approval, virtual time, invalid order, local storage, file import, private and exported activities, and mobile editing. The check covers all examples, both approval paths, retry exhaustion, keyboard editing, sharing, download, package rejection, stopping and mobile execution. Use a fresh output directory for each build. Publish only its static contents at the origin root, serving WebAssembly as `application/wasm`.
+With Chrome installed, run these checks from this directory.
+
+- `node verify.cjs http://127.0.0.1:8140` exercises the script examples, editor, worker and mobile execution.
+- `node verify-visual.cjs http://127.0.0.1:8140` covers the sequence designer, bindings, scripted activities and draft handling.
+- `node verify-flowchart.cjs http://127.0.0.1:8140` covers canvas wiring, branching, loops, positioning, saved files and mobile editing.
+
+Use a fresh output directory for each build. Publish only its static contents at the origin root, serving WebAssembly as `application/wasm`.
 
 The build preserves the browser assembly and JSON reflection metadata. The SDK reports trim warnings for the pinned libraries. Run the browser checks against the published assets after each runtime change. The final build step removes local build directories from CodeView debug records in the deployment copy and updates the .NET asset hashes.

@@ -67,6 +67,8 @@ function App() {
     [version, setVersion] = useState(0)
   const [visual, setVisual] = useState(false)
   const [draft, setDraft] = useState()
+  const [flowDraft, setFlowDraft] = useState()
+  const [flow, setFlow] = useState(false)
   const [pane, setPane] = useState("script")
   const nav = useRef(null)
   const engine = useMemo(() => runtime(setStatus, setEvent), [])
@@ -169,14 +171,14 @@ function App() {
     }
     await execute("run", source, inputs)
   }
-  async function execute(kind, program, inputs) {
+  async function execute(kind, program, inputs, finish) {
     clear()
     setBusy(true)
     const reply = await engine.ask(kind, program, JSON.stringify(inputs))
     setBusy(false)
     setEvent(undefined)
     if (reply.error === "Stopped") return
-    setResult(reply)
+    setResult(finish ? finish(reply) : reply)
     if (kind === "run") setStage(progress(stage, reply, inputs, source))
   }
   async function format() {
@@ -257,8 +259,14 @@ function App() {
             library={library}
             exports={valid ? check.exports : empty}
             source={source}
-            draft={draft}
-            setDraft={setDraft}
+            key={String(flow)}
+            flow={flow}
+            toggleFlow={() => {
+              clear()
+              setFlow(!flow)
+            }}
+            draft={flow ? flowDraft : draft}
+            setDraft={flow ? setFlowDraft : setDraft}
             execute={execute}
             busy={busy}
             event={event}
