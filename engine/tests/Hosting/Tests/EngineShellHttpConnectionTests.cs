@@ -9,7 +9,7 @@ using Elsa.Activities.Http.Sending;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Hosting;
 using Elsa.Activities.Http;
-using Elsa.Connections;
+using Elsa.Connections.Core;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Management;
 using Elsa.Connections.Workflows;

@@ -1,10 +1,10 @@
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Management;
+using Elsa.Connections.Core.Management.List;
+using Elsa.Connections.Core.Management.Revoke;
+using Elsa.Connections.Core.Management.Test;
+using Elsa.Connections.Core.Management.Update;
 using Elsa.Connections.Core.Types;
-using Elsa.Connections.Management.List;
-using Elsa.Connections.Management.Revoke;
-using Elsa.Connections.Management.Test;
-using Elsa.Connections.Management.Update;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Connections.Tests;

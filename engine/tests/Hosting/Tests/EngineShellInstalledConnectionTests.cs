@@ -7,7 +7,6 @@ using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Hosting;
 using Elsa.Activities.Http.Connections;
-using Elsa.Connections;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Management;

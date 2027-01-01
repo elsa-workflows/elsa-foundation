@@ -7,7 +7,6 @@ using Elsa.Connections.Core.Management;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Core.Types;
 using Elsa.Connections.Design;
-using Elsa.Connections.Persistence;
 using Elsa.Expressions.Core.Models;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;

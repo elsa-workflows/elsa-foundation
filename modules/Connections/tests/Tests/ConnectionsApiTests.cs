@@ -5,10 +5,10 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Management;
+using Elsa.Connections.Core.Management.Update;
 using Elsa.Connections.Core.OAuth;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Core.Types;
-using Elsa.Connections.Management.Update;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Secrets;
@@ -672,7 +672,7 @@ public sealed class ConnectionsApiTests
         builder.Services.AddSecrets(configuration);
         builder.Services.Configure<SecretsOptions>(options => options.EncryptionKey ??= "connections-api-tests-encryption-key");
         builder.Services.AddElsaConnections(configuration);
-        builder.Services.Configure<Elsa.Connections.ConnectionsOptions>(options => options.PublicBaseUrl = publicBaseUrl);
+        builder.Services.Configure<ConnectionsOptions>(options => options.PublicBaseUrl = publicBaseUrl);
         new ConnectionsApiFeature().ConfigureServices(builder.Services);
         configure?.Invoke(builder.Services);
 

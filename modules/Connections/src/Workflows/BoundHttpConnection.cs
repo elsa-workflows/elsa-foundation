@@ -7,7 +7,6 @@ using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
-using Elsa.Connections.Http;
 using Elsa.Workflows.Runtime.Core.Contracts;
 
 namespace Elsa.Connections.Workflows;

@@ -1,4 +1,5 @@
 using Elsa.Api.AspNetCore;
+using Elsa.Connections.Core;
 using Elsa.Connections.Core.OAuth;
 using Microsoft.AspNetCore.Http;
 using MinimalEndpoints;

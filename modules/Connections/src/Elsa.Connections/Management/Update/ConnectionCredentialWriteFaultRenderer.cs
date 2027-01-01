@@ -1,3 +1,4 @@
+using Elsa.Connections.Core.Management.Update;
 using Microsoft.AspNetCore.Http;
 using MinimalEndpoints;
 

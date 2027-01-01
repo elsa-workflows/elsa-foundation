@@ -5,6 +5,7 @@ using CShells.AspNetCore.Features;
 using CShells.Features;
 using Elsa.Api.AspNetCore;
 using Elsa.Connections.Authorization;
+using Elsa.Connections.Core;
 using Elsa.Connections.Core.Authorization;
 using Elsa.Connections.Management.Update;
 using Elsa.Foundation.Identity.Extensions;

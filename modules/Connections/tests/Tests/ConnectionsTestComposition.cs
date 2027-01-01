@@ -1,3 +1,4 @@
+using Elsa.Connections.Core;
 using Elsa.Connections.Workflows;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Secrets;

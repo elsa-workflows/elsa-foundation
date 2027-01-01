@@ -128,8 +128,8 @@ not automatic constitution violations.
 
 | Domain | Catalog |
 |---|---|
-| Connections core (provider-neutral contracts — repository, manager, resolver, credential sources, auth schemes, `SensitiveValue`) | [`modules/Connections/src/Core/EXTENSION_POINTS.md`](modules/Connections/src/Core/EXTENSION_POINTS.md) |
-| Connections (default services, http type, built-in schemes, named credentials, REST API and OAuth callback) | [`modules/Connections/src/Elsa.Connections/EXTENSION_POINTS.md`](modules/Connections/src/Elsa.Connections/EXTENSION_POINTS.md) |
+| Connections Core (contracts, default services, store, resolver, outbound HTTP and named credentials) | [`modules/Connections/src/Core/EXTENSION_POINTS.md`](modules/Connections/src/Core/EXTENSION_POINTS.md) |
+| Connections (shell features, REST API and OAuth callback) | [`modules/Connections/src/Elsa.Connections/EXTENSION_POINTS.md`](modules/Connections/src/Elsa.Connections/EXTENSION_POINTS.md) |
 | Connections EF persistence (scoped metadata, version checks, secret references and consumer-owned contexts) | [`modules/Connections/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](modules/Connections/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
 | Connections Design (publish gate) | [`modules/Connections/src/Design/EXTENSION_POINTS.md`](modules/Connections/src/Design/EXTENSION_POINTS.md) |
 | Connections Workflows (http applicator + secret mask) | [`modules/Connections/src/Workflows/EXTENSION_POINTS.md`](modules/Connections/src/Workflows/EXTENSION_POINTS.md) |

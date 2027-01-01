@@ -8,7 +8,7 @@ using CShells.Lifecycle;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Management;
-using Elsa.Connections.Management.Revoke;
+using Elsa.Connections.Core.Management.Revoke;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;

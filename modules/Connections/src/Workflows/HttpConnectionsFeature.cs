@@ -1,7 +1,7 @@
 using CShells.Features;
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Http.Sending;
-using Elsa.Connections.Http;
+using Elsa.Connections.Core.Http;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Options;
 using Elsa.Specifications.PackageManifest.Generator.Hints;

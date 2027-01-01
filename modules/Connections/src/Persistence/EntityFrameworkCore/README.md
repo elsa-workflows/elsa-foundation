@@ -23,7 +23,7 @@ migration inventory tooling. Consumer-owned contexts retain their own migration 
 ## Consumer-owned contexts
 
 Inheritance from `ConnectionsDbContext` is optional. Install the mappings in an existing context,
-then register the store over that context:
+then register the store over that context. Import `Elsa.Connections.Core` for `AddElsaConnections()`.
 
 ```csharp
 public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
