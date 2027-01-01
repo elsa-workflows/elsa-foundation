@@ -42,7 +42,14 @@ The list holds a summary only. Deleting a run deletes everything below too, so r
 | The same with `/activity-executions/{activityExecutionId}` | One step, with its incidents and the references to its recorded values (`valueSnapshots`) |
 | The same with `/activity-executions/{activityExecutionId}/value-evidence/{evidenceId}/payload` | One recorded value. Needs `workflows/activity-executions:resolve-value-payloads` for its content |
 
-The history and the list of steps are paged. Pass `nextContinuationToken` of the history, or `nextCursor` of the steps, as `cursor` until it is null. Ignore the `catchUpToken` of the history, because it never ends. The history is only whole if `coverage.state` is `complete`.
+History and steps page in different directions. Keep the same `limit` on each request.
+
+- **History** starts at the beginning. Pass `nextContinuationToken` as `cursor` until the token is null, even if a page is empty. Ignore `catchUpToken`. Check that `coverage.state` is `complete` before you count the history as complete.
+- **Steps** start on the last page. Request `/activity-executions` without filters or an anchor. Pass `previousCursor` as `cursor` until it is null. Pages can overlap. Keep each `execution.activityExecutionId` once per run and use `position` to restore the order.
+
+For example, with three steps and `limit=2`, the first page contains steps 2 and 3. Its `nextCursor` is already null. Following `previousCursor` gives you steps 1 and 2. Store step 2 just once.
+
+Before deleting the source run, check that the number of distinct steps matches `totalCount` and that you have saved the details and values you need for each one. If a read failed or anything is missing, keep the run and retry.
 
 ## Why the overlap is needed
 
