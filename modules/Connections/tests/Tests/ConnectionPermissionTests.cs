@@ -98,7 +98,7 @@ public sealed class ConnectionPermissionTests
             {
                 [HttpConnectionSecretFields.Token] = new() { ExistingSecretName = "existing-token" }
             }
-        }).AsTask());
+        }));
         Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
     }
 
@@ -122,7 +122,7 @@ public sealed class ConnectionPermissionTests
                     NamedCredentialName = "payments"
                 }
             }
-        }).AsTask());
+        }));
         Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
     }
 
@@ -170,7 +170,7 @@ public sealed class ConnectionPermissionTests
         var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.UpdateAsync(Tenant, "retarget", new UpdateConnectionRequest
         {
             Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "other.example" }
-        }).AsTask());
+        }));
         Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
     }
 
@@ -201,7 +201,7 @@ public sealed class ConnectionPermissionTests
         var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.UpdateAsync(Tenant, "prefix-retarget", new UpdateConnectionRequest
         {
             Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "other.example" }
-        }).AsTask());
+        }));
         Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
     }
 
@@ -236,7 +236,7 @@ public sealed class ConnectionPermissionTests
         var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.UpdateAsync(Tenant, "port-retarget", new UpdateConnectionRequest
         {
             Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.BaseUrl] = "https://api.example:8443/v1" }
-        }).AsTask());
+        }));
         Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
     }
 
@@ -270,7 +270,7 @@ public sealed class ConnectionPermissionTests
         await operations.UpdateAsync(Tenant, "exchange", new UpdateConnectionRequest { Settings = settings });
         settings[setting] = value;
         var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() =>
-            operations.UpdateAsync(Tenant, "exchange", new UpdateConnectionRequest { Settings = settings }).AsTask());
+            operations.UpdateAsync(Tenant, "exchange", new UpdateConnectionRequest { Settings = settings }));
 
         Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
     }
@@ -285,7 +285,7 @@ public sealed class ConnectionPermissionTests
         var operations = new ConnectionOperations(scope.ServiceProvider);
 
         await manager.CreateAsync(Tenant, BearerRequest("needs-test"));
-        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.TestAsync(Tenant, "needs-test").AsTask());
+        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.TestAsync(Tenant, "needs-test"));
         Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
         Assert.Equal([ConnectionsPermissions.Test], gate.TestCalls);
     }
@@ -299,8 +299,8 @@ public sealed class ConnectionPermissionTests
         var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
         var operations = new ConnectionOperations(scope.ServiceProvider);
 
-        var delete = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => manager.DeleteAsync(Tenant, "any").AsTask());
-        var revoke = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.RevokeAsync(Tenant, "any").AsTask());
+        var delete = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => manager.DeleteAsync(Tenant, "any"));
+        var revoke = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.RevokeAsync(Tenant, "any"));
         Assert.Equal(ConnectionFaultCodes.Forbidden, delete.Code);
         Assert.Equal(ConnectionFaultCodes.Forbidden, revoke.Code);
     }
@@ -314,7 +314,7 @@ public sealed class ConnectionPermissionTests
         var request = BearerRequest("invalid-source");
         request.SecretFields = InvalidCredentialSources;
 
-        await Assert.ThrowsAsync<ArgumentException>(() => manager.CreateAsync(Tenant, request).AsTask());
+        await Assert.ThrowsAsync<ArgumentException>(() => manager.CreateAsync(Tenant, request));
     }
 
     [Theory]
@@ -334,7 +334,7 @@ public sealed class ConnectionPermissionTests
             ? new UpdateConnectionRequest { Settings = new Dictionary<string, string>() }
             : new UpdateConnectionRequest { SecretFields = InvalidCredentialSources };
 
-        await Assert.ThrowsAsync<ArgumentException>(() => operations.UpdateAsync(Tenant, "update-invalid", request).AsTask());
+        await Assert.ThrowsAsync<ArgumentException>(() => operations.UpdateAsync(Tenant, "update-invalid", request));
     }
 
     [Fact]

@@ -51,7 +51,7 @@ internal sealed class OwnedSecrets(
     }
 
     /// <summary>Turns a request's credential field into a stored one, creating the secret for an inline value.</summary>
-    public async ValueTask<ConnectionSecretField?> BindAsync(
+    public async Task<ConnectionSecretField?> BindAsync(
         ConnectionDefinition definition,
         string fieldName,
         ConnectionSecretFieldInput input,
@@ -100,7 +100,7 @@ internal sealed class OwnedSecrets(
     }
 
     /// <summary>Deletes the field's secret when Connections owns it and neither the retained fields nor a stored connection use it.</summary>
-    public async ValueTask DeleteAsync(
+    public async Task DeleteAsync(
         ConnectionDefinition definition,
         ConnectionSecretField field,
         IEnumerable<ConnectionSecretField>? retainedFields,
@@ -125,7 +125,7 @@ internal sealed class OwnedSecrets(
     }
 
     /// <summary>Deletes the tokens the connection was granted. No other connection can use them, so nothing refers to them.</summary>
-    public async ValueTask DeleteGrantAsync(ConnectionDefinition definition, CancellationToken cancellationToken)
+    public async Task DeleteGrantAsync(ConnectionDefinition definition, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(definition.IncarnationId) ||
             !string.Equals(definition.AuthScheme, HttpAuthSchemes.OAuth2, StringComparison.OrdinalIgnoreCase))
@@ -134,7 +134,7 @@ internal sealed class OwnedSecrets(
         await DeleteOwnedAsync(ConnectionSecrets.Field(definition, OAuthGrantFields.Grant), cancellationToken);
     }
 
-    private async ValueTask DeleteOwnedAsync(ManagedSecretField target, CancellationToken cancellationToken)
+    private async Task DeleteOwnedAsync(ManagedSecretField target, CancellationToken cancellationToken)
     {
         const int maxAttempts = 8;
         for (var attempt = 1; ; attempt++)
@@ -161,7 +161,7 @@ internal sealed class OwnedSecrets(
     /// whatever the others did, and one that a stored connection references (a save that committed and then failed)
     /// is kept. A changed or replaced secret is left alone. Each failure is logged and none escapes.
     /// </summary>
-    public async ValueTask RollBackAsync(
+    public async Task RollBackAsync(
         string tenantId,
         string connectionName,
         IReadOnlyCollection<PendingCredential> createdOwnedSecrets,

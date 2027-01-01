@@ -6,7 +6,7 @@ namespace Elsa.Connections.Management.List;
 
 internal sealed class ListConnections(IConnectionStore store)
 {
-    public async ValueTask<IReadOnlyList<ConnectionMetadata>> HandleAsync(string tenantId, ConnectionQuery? query, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ConnectionMetadata>> HandleAsync(string tenantId, ConnectionQuery? query, CancellationToken cancellationToken)
     {
         var documents = await store.ListAsync(tenantId, query, cancellationToken);
         return documents.Select(document => document.ToMetadata()).ToArray();

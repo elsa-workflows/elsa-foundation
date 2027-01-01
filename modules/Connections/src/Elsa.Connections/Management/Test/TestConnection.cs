@@ -13,7 +13,7 @@ internal sealed class TestConnection(
     IConnectionPermissionGate permissionGate,
     TimeProvider timeProvider)
 {
-    public async ValueTask<ConnectionTestResult> HandleAsync(string tenantId, string name, CancellationToken cancellationToken)
+    public async Task<ConnectionTestResult> HandleAsync(string tenantId, string name, CancellationToken cancellationToken)
     {
         await permissionGate.EnsureTestAsync(tenantId, cancellationToken);
 

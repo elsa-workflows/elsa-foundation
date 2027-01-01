@@ -6,7 +6,7 @@ namespace Elsa.Connections.Management.Revoke;
 
 internal sealed class RevokeConnection(IConnectionStore store, IConnectionPermissionGate permissionGate, TimeProvider timeProvider)
 {
-    public async ValueTask<ConnectionMetadata?> HandleAsync(string tenantId, string name, CancellationToken cancellationToken)
+    public async Task<ConnectionMetadata?> HandleAsync(string tenantId, string name, CancellationToken cancellationToken)
     {
         await permissionGate.EnsureManageAsync(tenantId, cancellationToken);
         var document = await store.FindAsync(tenantId, ConnectionName.Normalize(name), cancellationToken);
