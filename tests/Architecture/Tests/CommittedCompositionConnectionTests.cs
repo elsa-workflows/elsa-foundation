@@ -273,6 +273,7 @@ public sealed class CommittedCompositionConnectionTests
             throw new InvalidOperationException($"Missing named value for {diagnostic.Path}.");
 
         var requested = inspection.RequestedFeatures.ToArray();
+        // Use the catalog's assemblies. A process-wide snapshot can keep another test's collectible module alive.
         var prepared = EfPersistencePreparation.Prepare(
             new ShellSettingsPreparationContext(
                 new ShellId(shell.Key),
@@ -280,7 +281,8 @@ public sealed class CommittedCompositionConnectionTests
                 requested, [], [],
                 [.. requested.Where(EfFeatures.ContainsKey).Select(name => new ShellFeaturePreparationDescriptor(name, [], EfFeatures[name].Type, false))],
                 requested, [], []),
-            configuration);
+            configuration,
+            hostAssemblies: RuntimeLibraries.Assemblies);
         Assert.Empty(prepared.RefusalCodes);
 
         return requested.Select(name => new ConnectionSettings(name,
