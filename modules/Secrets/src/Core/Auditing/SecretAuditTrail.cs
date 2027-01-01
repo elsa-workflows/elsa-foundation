@@ -12,6 +12,13 @@ public sealed class SecretAuditTrail(ISecretAuditSink sink, TimeProvider timePro
         _ => throw new InvalidOperationException("Register only one ISecretCaller for audit attribution.")
     };
 
-    public ValueTask RecordAsync(string tenantId, string operation, string secretName, string outcome, string? reason, CancellationToken cancellationToken = default) =>
-        sink.RecordAsync(new SecretOperationAuditRecord(operation, secretName, outcome, timeProvider.GetUtcNow(), tenantId, _caller?.ActorId, reason), cancellationToken);
+    public ValueTask RecordAsync(
+        string tenantId,
+        string operation,
+        string secretName,
+        string? secretId,
+        string outcome,
+        string? reason,
+        CancellationToken cancellationToken = default) =>
+        sink.RecordAsync(new SecretOperationAuditRecord(operation, secretName, secretId, outcome, timeProvider.GetUtcNow(), tenantId, _caller?.ActorId, reason), cancellationToken);
 }

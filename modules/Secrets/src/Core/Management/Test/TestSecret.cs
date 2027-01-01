@@ -22,7 +22,7 @@ internal sealed class TestSecret(
             return SecretTestResult.Failure("inactive", "Secret has no active version.");
 
         var result = await storeRegistry.Get(secret.StoreName).TestAsync(new SecretTestContext(secret, version), cancellationToken);
-        await audit.RecordAsync(tenantId, "test", secret.Name, result.Succeeded ? "succeeded" : "failed", result.Code, cancellationToken);
+        await audit.RecordAsync(tenantId, "test", secret.Name, secret.Id, result.Succeeded ? "succeeded" : "failed", result.Code, cancellationToken);
         return result;
     }
 }

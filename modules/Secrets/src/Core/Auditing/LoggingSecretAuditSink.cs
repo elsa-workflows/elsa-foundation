@@ -7,7 +7,7 @@ namespace Elsa.Secrets.Core.Auditing;
 /// Default <see cref="ISecretAuditSink"/> that writes audit records to the application log so that
 /// secret lifecycle activity is visible out of the box instead of being silently discarded.
 /// <para>
-/// Only non-sensitive audit metadata is logged (operation, secret name, outcome, actor and reason);
+/// Only non-sensitive audit metadata is logged (operation, secret name and ID, outcome, actor and reason);
 /// <see cref="SecretOperationAuditRecord"/> never carries secret values.
 /// </para>
 /// <para>
@@ -30,9 +30,10 @@ internal sealed class LoggingSecretAuditSink(ILoggerFactory? loggerFactory = nul
         }
 
         _logger.LogInformation(
-            "Secret audit: operation={Operation} secret={SecretName} outcome={Outcome} actor={ActorId} reason={Reason} at {Timestamp:o}",
+            "Secret audit: operation={Operation} secret={SecretName} secretId={SecretId} outcome={Outcome} actor={ActorId} reason={Reason} at {Timestamp:o}",
             record.Operation,
             record.SecretName,
+            record.SecretId,
             record.Outcome,
             record.ActorId,
             record.Reason,
