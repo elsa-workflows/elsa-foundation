@@ -353,7 +353,7 @@ public sealed class EngineShellInstalledConnectionTests
         services.AddLogging();
         services.AddScoped<ISecretCaller, ConnectionSetupCaller>();
         services.AddSecrets(config);
-        services.AddConnections(config);
+        services.AddElsaConnections(config);
         ShellHttp.Add(services, TimeSpan.FromSeconds(10));
         new HttpConnectionsFeature().ConfigureServices(services);
         var runtime = new SqliteConnectionStringBuilder

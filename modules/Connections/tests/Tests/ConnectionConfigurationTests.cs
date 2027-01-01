@@ -25,7 +25,7 @@ public sealed class ConnectionConfigurationTests
         var services = CreateServices();
         if (workflowsFirst)
             services.AddConnectionsWorkflows();
-        services.AddConnections(configuration);
+        services.AddElsaConnections(configuration);
         if (!workflowsFirst)
             services.AddConnectionsWorkflows();
 
@@ -45,7 +45,7 @@ public sealed class ConnectionConfigurationTests
         using var settings = Settings("other-token");
         var services = CreateServices();
         services.AddSingleton<IConfiguration>(host);
-        services.AddConnections(settings);
+        services.AddElsaConnections(settings);
 
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -59,7 +59,7 @@ public sealed class ConnectionConfigurationTests
     public async Task An_unconfigured_host_refuses_named_credentials_without_installing_a_global_configuration()
     {
         var services = CreateServices();
-        services.AddConnections();
+        services.AddElsaConnections();
         services.AddAzureNamedCredentials();
 
         await using var provider = services.BuildServiceProvider();
@@ -83,7 +83,7 @@ public sealed class ConnectionConfigurationTests
         using var settings = new ConfigurationManager { ["Elsa:Connections:PublicBaseUrl"] = "https://default.example" };
         var services = new ServiceCollection();
         services.Configure<ConnectionsOptions>(options => options.PublicBaseUrl = "https://app.example");
-        services.AddConnections(settings);
+        services.AddElsaConnections(settings);
 
         using var provider = services.BuildServiceProvider();
         Assert.Equal("https://app.example", provider.GetRequiredService<IOptions<ConnectionsOptions>>().Value.PublicBaseUrl);
@@ -95,10 +95,10 @@ public sealed class ConnectionConfigurationTests
         using var settings = Settings("first");
         using var other = Settings("second");
         var services = new ServiceCollection();
-        services.AddConnections(settings);
-        services.AddConnections(settings);
+        services.AddElsaConnections(settings);
+        services.AddElsaConnections(settings);
 
-        Assert.Throws<InvalidOperationException>(() => services.AddConnections(other));
+        Assert.Throws<InvalidOperationException>(() => services.AddElsaConnections(other));
     }
 
     [Fact]

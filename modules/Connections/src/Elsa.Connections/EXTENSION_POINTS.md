@@ -5,7 +5,11 @@ connections. It depends on `Elsa.Secrets`.
 
 ## Service Overrides
 
-Use `services.AddConnections()` to register defaults, then replace these services as needed:
+Import `Elsa.Connections` and call `services.AddElsaConnections()` for defaults, or
+`services.AddElsaConnections(configuration)` to read application settings. ASP.NET Core's
+`AddConnections()` registers HTTP transport services and leaves Elsa's services unregistered.
+
+You can replace these services as needed:
 
 - `IConnectionStore` for persistence. The default `InMemoryConnectionStore` drops metadata
   on restart. Opt into [EF persistence](../Persistence/EntityFrameworkCore/README.md) to retain it;

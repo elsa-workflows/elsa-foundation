@@ -38,7 +38,7 @@ namespace Elsa.Connections;
 
 public static class ConnectionsServiceCollectionExtensions
 {
-    public static IServiceCollection AddConnections(this IServiceCollection services, IConfiguration? configuration = null)
+    public static IServiceCollection AddElsaConnections(this IServiceCollection services, IConfiguration? configuration = null)
     {
         services.AddOptions<ConnectionsOptions>();
         services.AddOptions<WritableSecretStoreOptions>();

@@ -38,7 +38,7 @@ public class ConnectionsApiFeature : IWebShellFeature
             "elsa.api.connections", 1,
             [new("connections", "connections"), new("connection-picker", "connections/picker")],
             "ConnectionsApi"));
-        services.AddConnections();
+        services.AddElsaConnections();
         services.AddHttpContextAccessor();
         services.AddDynamicEndpointApiExplorerRefresh();
         services.AddPermissionContributor<ConnectionsPermissionContributor>();
