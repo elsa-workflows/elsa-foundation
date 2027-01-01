@@ -294,27 +294,8 @@ public sealed class SqliteEfSecretRecordStoreTests
     {
         await using var fixture = await SqliteFixture.CreateAsync();
         var recordStore = fixture.RecordStore;
-        var alpha = Secret("tenant-a", "payments.api", "alpha");
-        var beta = Secret("tenant-b", "payments.api", "beta");
+        var current = await SecretRecordScenarios.SaveAndRejectStaleRevisionAsync(recordStore);
 
-        Assert.True(await recordStore.TryAddAsync(alpha));
-        Assert.False(await recordStore.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
-        Assert.True(await recordStore.TryAddAsync(beta));
-        var storedAlpha = await recordStore.FindAsync("tenant-a", alpha.Name);
-        Assert.Equal("alpha", storedAlpha?.GetLatestActiveVersion(DateTimeOffset.UnixEpoch)?.Payload.Value);
-        var storedBeta = await recordStore.FindAsync("tenant-b", beta.Name);
-        Assert.Equal("beta", storedBeta?.GetLatestActiveVersion(DateTimeOffset.UnixEpoch)?.Payload.Value);
-
-        var current = await recordStore.FindWithRevisionAsync("tenant-a", alpha.Name);
-        Assert.NotNull(current);
-        Assert.StartsWith("ef:", current.Revision, StringComparison.Ordinal);
-        current.Secret.DisplayName = "updated";
-        var updated = await recordStore.SaveAsync(current.Secret, current.Revision);
-        Assert.Equal(SecretRevisionSaveStatus.Saved, updated.Status);
-        Assert.NotEqual(current.Revision, updated.Revision);
-
-        var stale = await recordStore.SaveAsync(current.Secret, current.Revision);
-        Assert.Equal(SecretRevisionSaveStatus.Conflict, stale.Status);
         var missing = await recordStore.SaveAsync(
             Secret("tenant-a", "missing", "value"),
             "ef:" + new string('0', 32));
@@ -322,12 +303,13 @@ public sealed class SqliteEfSecretRecordStoreTests
         var invalid = await recordStore.SaveAsync(current.Secret, "gw:00000000000000000001");
         Assert.Equal(SecretRevisionSaveStatus.Conflict, invalid.Status);
 
+        var name = current.Secret.Name;
         current.Secret.Status = SecretStatus.Deleted;
-        Assert.Equal(SecretRevisionSaveStatus.Saved, (await recordStore.SaveAsync(current.Secret, updated.Revision)).Status);
-        Assert.Equal(SecretStatus.Deleted, (await recordStore.FindAsync("tenant-a", alpha.Name))!.Status);
-        var successor = Secret("tenant-a", alpha.Name, "successor");
+        Assert.Equal(SecretRevisionSaveStatus.Saved, (await recordStore.SaveAsync(current.Secret, current.Revision)).Status);
+        Assert.Equal(SecretStatus.Deleted, (await recordStore.FindAsync("tenant-a", name))!.Status);
+        var successor = Secret("tenant-a", name, "successor");
         Assert.True(await recordStore.TryAddAsync(successor));
-        Assert.Equal(successor.Id, (await recordStore.FindAsync("tenant-a", alpha.Name))!.Id);
+        Assert.Equal(successor.Id, (await recordStore.FindAsync("tenant-a", name))!.Id);
     }
 
     [Fact]

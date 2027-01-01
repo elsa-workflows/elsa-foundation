@@ -59,16 +59,7 @@ public sealed class MySqlEfSecretRecordStoreTests(MySqlContainerFixture fixture)
         Assert.True(await context.Database.EnsureCreatedAsync());
 
         var recordStore = new EfSecretRecordStore(context);
-        var original = Secret("tenant-a", "payments.api", "alpha", scope: "Finance");
-        Assert.True(await recordStore.TryAddAsync(original));
-        Assert.False(await recordStore.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
-        var storedAlpha = await recordStore.FindAsync("tenant-a", "payments.api");
-        Assert.Equal("alpha", storedAlpha?.GetLatestActiveVersion(DateTimeOffset.UnixEpoch)?.Payload.Value);
-
-        var renamed = (await recordStore.FindWithRevisionAsync("tenant-a", "payments.api"))!;
-        Assert.Equal("payments.api", renamed.Secret.DisplayName);
-        renamed.Secret.DisplayName = "Payments API";
-        Assert.Equal(SecretRevisionSaveStatus.Saved, (await recordStore.SaveAsync(renamed.Secret, renamed.Revision)).Status);
+        await SecretRecordScenarios.SaveAndRejectStaleRevisionAsync(recordStore);
         var page = await recordStore.ListPageAsync("tenant-a", new SecretRecordStoreListRequest(search: "payments", scope: "FINANCE"));
         Assert.Equal("payments.api", Assert.Single(page.Items).Name);
         Assert.Equal("Payments API", page.Items[0].DisplayName);

@@ -43,21 +43,8 @@ public sealed class PostgreSqlEfSecretRecordStoreTests(PostgresContainerFixture 
         var recordStore = new EfSecretRecordStore(context);
         await EfDatabaseMigrator.ApplyAsync(context, SecretsPostgreSqlDbContext.ExpectedProviderName);
 
-        Assert.True(await recordStore.TryAddAsync(Secret("tenant-a", "payments.api", "alpha", "Payments API")));
-        Assert.False(await recordStore.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
-
-        var current = await recordStore.FindWithRevisionAsync("tenant-a", "payments.api");
-        current!.Secret.DisplayName = "updated";
-        var saved = await recordStore.SaveAsync(current.Secret, current.Revision);
-        Assert.Equal(SecretRevisionSaveStatus.Saved, saved.Status);
-        var stale = await recordStore.SaveAsync(current.Secret, current.Revision);
-        Assert.Equal(SecretRevisionSaveStatus.Conflict, stale.Status);
-
-        var page = await recordStore.ListPageAsync(
-            "tenant-a",
-            new SecretRecordStoreListRequest(search: "PAYMENTS", take: 10));
-        Assert.Equal("payments.api", Assert.Single(page.Items).Name);
-        Assert.Equal("updated", page.Items[0].DisplayName);
+        await SecretRecordScenarios.SaveAndRejectStaleRevisionAsync(recordStore);
+        await SecretRecordScenarios.FindByLongScopeAsync(recordStore);
 
         var plusTwo = new DateTimeOffset(2026, 8, 16, 14, 0, 0, TimeSpan.FromHours(2));
         Assert.True(await recordStore.TryAddAsync(Secret("tenant-a", "offset.future", "v", expiresAt: plusTwo)));
@@ -66,14 +53,6 @@ public sealed class PostgreSqlEfSecretRecordStoreTests(PostgresContainerFixture 
             "tenant-a",
             new SecretRecordStoreListRequest(activeOnly: true, now: now, take: 10));
         Assert.Contains(active.Items, secret => secret.Name == "offset.future");
-
-        var longScope = new string('s', 100) + "München";
-        await recordStore.TryAddAsync(Secret("tenant-a", "long.lookup", "long", scope: longScope));
-        Assert.Contains(
-            (await recordStore.ListPageAsync(
-                "tenant-a",
-                new SecretRecordStoreListRequest(scope: longScope.ToUpperInvariant()))).Items,
-            secret => secret.Name == "long.lookup");
     }
 
     [SkippableFact]
