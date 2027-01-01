@@ -122,6 +122,22 @@ fi
         self.assertFalse(self.additions())
         self.assert_preserved()
 
+    def test_a_failed_snapshot_scan_leaves_the_sets_it_found_intact(self):
+        snapshot = next(path for path in self.originals if path.name.endswith("ModelSnapshot.cs"))
+        scan = self.root / "shims/find"
+        scan.write_text(f"""#!/bin/bash
+if [[ "$1" == "engine/src" ]]; then
+  echo "{snapshot.relative_to(self.root)}"
+  exit 1
+fi
+exec "{shutil.which('find')}" "$@"
+""")
+        scan.chmod(0o755)
+        result = self.run_generator()
+        self.assertNotEqual(0, result.returncode)
+        self.assertFalse(self.log.exists())
+        self.assert_preserved()
+
     def test_an_incremental_migration_blocks_regeneration_before_any_provider_is_cleared(self):
         self.assert_upgrade_preserved("")
 

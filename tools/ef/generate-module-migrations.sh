@@ -74,7 +74,10 @@ quietly() {
 # removing any files. Only a single Initial migration can be regenerated.
 selected=()
 if [[ "$mode" == "regenerate" ]]; then
+  snapshots="$(find "${module_roots[@]}" -type f -name '*ModelSnapshot.cs' \
+    -path '*/EntityFrameworkCore/Migrations/*' -not -path '*/obj/*')"
   while IFS= read -r snapshot; do
+    [[ -n "$snapshot" ]] || continue
     context="$(basename "$snapshot" ModelSnapshot.cs)"
     matches_context "$context" || continue
     grep -Fq ".$context>" "$factories" || continue
@@ -89,7 +92,7 @@ if [[ "$mode" == "regenerate" ]]; then
       exit 1
     fi
     selected+=("$snapshot" "$initial" "$designer")
-  done < <(find "${module_roots[@]}" -type f -name '*ModelSnapshot.cs' -path '*/EntityFrameworkCore/Migrations/*' -not -path '*/obj/*')
+  done <<< "$snapshots"
 fi
 
 quietly dotnet tool restore
