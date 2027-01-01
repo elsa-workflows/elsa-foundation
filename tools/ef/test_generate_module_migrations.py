@@ -51,6 +51,10 @@ class MigrationGeneratorTests(unittest.TestCase):
 set -eu
 printf '%s\\n' "$*" >> "$ELSA_GENERATOR_TEST_LOG"
 if [[ "$*" == "ef migrations add"* && -n "${ELSA_GENERATOR_FAIL:-}" ]]; then echo "the model could not be built"; exit 1; fi
+if [[ "${1:-}" == "build" && "$*" == *DefaultItemExcludesInProjectFolder* ]]; then
+  [[ "$BaseOutputPath" == bin/ef-regenerate/ && "$IntermediateOutputPath" == obj/ef-regenerate/* ]] || exit 1
+fi
+if [[ "${1:-}" == "build" && -n "${ELSA_BUILD_FAIL:-}" ]]; then exit 1; fi
 if [[ "${1:-}" == "run" ]]; then
   for module in Runtime Migrations; do
     case "$module" in
@@ -58,6 +62,7 @@ if [[ "${1:-}" == "run" ]]; then
       *) assembly=Elsa.Workflows.Design.Persistence.EntityFrameworkCore;;
     esac
     for provider in Sqlite SqlServer PostgreSql MySql; do
+      [[ "$module${provider}DbContext" != "${ELSA_MISSING_FACTORY:-}" ]] || continue
       printf '%s%sDbContext|%s|%s|Elsa.Test\\n' "$module" "$provider" "$provider" "$assembly"
     done
   done
@@ -93,6 +98,7 @@ fi
     def test_regeneration_replaces_only_the_matching_sets(self):
         result = self.run_generator("Runtime.*DbContext")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("DefaultItemExcludesInProjectFolder=Migrations/*/*/*.cs", self.log.read_text())
         self.assertEqual(4, len(self.additions()))
         self.assertTrue(all("migrations add Initial --context Runtime" in line for line in self.additions()))
         runtime = [path for path in self.originals if "Runtime" in path.parts]
@@ -105,6 +111,24 @@ fi
         self.assertEqual(8, len(self.additions()))
         kept = [path for path in self.originals if path.exists()]
         self.assertEqual(["OtherSqliteDbContextModelSnapshot.cs"], [path.name for path in kept])
+
+    def test_a_commented_out_factory_cannot_authorize_removing_a_set(self):
+        context = "MigrationsMySqlDbContext"
+        factories = self.root / "tools/ef/Elsa.EntityFrameworkCore.Tooling/ModuleDesignTimeFactories.cs"
+        factories.write_text(factories.read_text().replace(f"ModuleDesignTimeFactory<Elsa.{context}>",
+                                                            f"// ModuleDesignTimeFactory<Elsa.{context}>"))
+        self.environment["ELSA_MISSING_FACTORY"] = context
+        result = self.run_generator(context)
+        self.assertEqual(2, result.returncode)
+        self.assertFalse(self.additions())
+        self.assert_preserved()
+
+    def test_a_failed_tooling_build_leaves_every_set_intact(self):
+        self.environment["ELSA_BUILD_FAIL"] = "1"
+        result = self.run_generator()
+        self.assertNotEqual(0, result.returncode)
+        self.assertFalse(self.additions())
+        self.assert_preserved()
 
     def test_an_anchored_filter_rebuilds_the_same_context_it_clears(self):
         selected = [path for path in self.originals if "Runtime" in path.parts and "MySql" in path.parts]
@@ -129,7 +153,7 @@ fi
         snapshot = next(path for path in self.originals if path.name.endswith("ModelSnapshot.cs"))
         scan = self.root / "shims/find"
         scan.write_text(f"""#!/bin/bash
-if [[ "$1" == "engine/src" ]]; then
+if [[ "$1" == "engine/src" && "$*" == *ModelSnapshot.cs* ]]; then
   echo "{snapshot.relative_to(self.root)}"
   exit 1
 fi
@@ -138,7 +162,7 @@ exec "{shutil.which('find')}" "$@"
         scan.chmod(0o755)
         result = self.run_generator()
         self.assertNotEqual(0, result.returncode)
-        self.assertFalse(self.log.exists())
+        self.assertFalse(self.additions())
         self.assert_preserved()
 
     def test_an_incremental_migration_blocks_regeneration_before_any_provider_is_cleared(self):
@@ -218,13 +242,14 @@ exec "{shutil.which('find')}" "$@"
         result = self.run_generator("Runtime.*DbContext|MigrationsMySqlDbContext")
         self.assertNotEqual(0, result.returncode)
         self.assertIn(message, result.stderr)
-        self.assertFalse(self.log.exists())
+        self.assertFalse(self.additions())
         self.assert_preserved()
 
     def test_an_added_migration_targets_only_the_matching_contexts_and_deletes_nothing(self):
         result = self.run_generator("--add", "NextAddition", "Migrations.*DbContext")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assert_preserved()
+        self.assertNotIn("DefaultItemExcludesInProjectFolder", self.log.read_text())
         additions = self.additions()
         self.assertEqual(4, len(additions))
         directory, assembly = self.owners["Migrations"]

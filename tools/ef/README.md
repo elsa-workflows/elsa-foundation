@@ -28,7 +28,10 @@ each selected set has one Initial migration, its designer and a matching snapsho
 snapshot, an additional migration for that context or an unrecognized designer in the same
 project stops regeneration. Restore any missing migration designers before regenerating.
 Use `--add` to extend an existing migration history.
-Save any local edits first. The generator removes the selected files before building the tooling.
+Regenerate locally. A separate design-time build omits old migrations and lists compiled
+factories before replacing any files. CI checks the public API on the normal build, including
+the migrations. Save local edits first. Scaffolding failures after file removal do not
+restore the old files.
 
 `apply`, `validate`, `script` and `script-check` are thin shims (#1878) over the `dotnet elsa persistence`
 CLI (`hosts/src/Cli`, [spec 171](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/171-persistence-script-cli/spec.md)) rather than a second

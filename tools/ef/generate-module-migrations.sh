@@ -39,7 +39,6 @@ matches_context() {
 matches_context "" || [[ $? == 1 ]] || usage
 
 tooling="tools/ef/Elsa.EntityFrameworkCore.Tooling/Elsa.EntityFrameworkCore.Tooling.csproj"
-factories="tools/ef/Elsa.EntityFrameworkCore.Tooling/ModuleDesignTimeFactories.cs"
 configuration="${ELSA_EF_CONFIGURATION:-Release}"
 module_roots=(engine/src foundation/*/src modules/*/src)
 
@@ -50,7 +49,7 @@ unset ELSA_EF_SCHEMA
 module_project() {
   local assembly="$1"
   # Cover backend modules without admitting colocated Studio or extension tests.
-  find "${module_roots[@]}" -name "$assembly.csproj" -not -path '*/obj/*' | head -n 1
+  find "${module_roots[@]}" -name "$assembly.csproj" -not -path '*/obj/*'
 }
 
 output_dir() {
@@ -80,12 +79,7 @@ select_initial() {
   local migrations=("$directory"/*_Initial.cs)
   local initial="${migrations[0]}"
   local designer="${initial%.cs}.Designer.cs"
-  local source_count provider="${directory##*/}" module="${directory%/*}"
-  local migrations_root="${module%/*}"
-  if [[ "$migrations_root" != */EntityFrameworkCore/Migrations || "$context" != "${module##*/}${provider}DbContext" ]]; then
-    echo "Cannot regenerate $context. Unexpected snapshot location $snapshot." >&2
-    exit 1
-  fi
+  local source_count
   source_count="$(find "$directory" -name '*.cs' | wc -l)"
   if (( source_count != 3 )) || [[ ! ${initial##*/} =~ ^[0-9]{14}_Initial\.cs$ || ! -f "$initial" || ! -f "$designer" ||
                                   "$(migration_owner "$snapshot")" != "$context" || "$(migration_owner "$designer")" != "$context" ]]; then
@@ -94,34 +88,36 @@ select_initial() {
   fi
 
   selected+=("$snapshot" "$initial" "$designer")
-  selected_projects+=("${migrations_root%/Migrations}")
-}
-
-is_selected() {
-  matches_context "$1" && [[ "$registered" == *".$1>"* ]]
 }
 
 # Later migrations can be outside the snapshot folder. Never leave them without their Initial.
 check_remaining_migrations() {
-  local file path owner project
+  local files file path owner project
+  files="$(find "${module_roots[@]}" -type f -path '*/EntityFrameworkCore/*' \
+    -not -path '*/obj/*' -not -path '*/bin/*' \
+    \( -name '*ModelSnapshot.cs' -o -name '*.Designer.cs' -o -name '??????????????_*.cs' \))"
   while IFS= read -r file; do
-    if [[ "$file" != *.Designer.cs ]]; then
-      [[ "${file##*/}" =~ ^[0-9]{14}_.*\.cs$ && ! -f "${file%.cs}.Designer.cs" ]] || continue
-      echo "Missing migration designer for $file. Restore it before regenerating." >&2
-      exit 1
-    fi
+    [[ -n "$file" ]] || continue
     for path in "${selected[@]-}"; do
       [[ "$path" != "$file" ]] || continue 2
     done
 
-    owner="$(migration_owner "$file")"
+    if [[ "$file" == *.Designer.cs ]]; then
+      owner="$(migration_owner "$file")"
+    elif [[ "${file##*/}" =~ ^[0-9]{14}_.*\.cs$ ]]; then
+      [[ -f "${file%.cs}.Designer.cs" ]] && continue
+      echo "Missing migration designer for $file. Restore it before regenerating." >&2
+      exit 1
+    else
+      owner="$(basename "$file" ModelSnapshot.cs)"
+    fi
     if [[ "$owner" =~ ^[[:alnum:]_]+$ ]]; then
-      is_selected "$owner" || continue
-      echo "Cannot regenerate $owner. Check the unpaired migration in $file." >&2
+      [[ "$matched" == *" $owner "* ]] || continue
+      echo "Cannot regenerate $owner. Check the additional migration file $file." >&2
       exit 1
     fi
-    for project in "${selected_projects[@]-}"; do
-      if [[ "$file" == "$project/"* ]]; then
+    for project in "${projects[@]}"; do
+      if [[ "$file" == "${project%/*}/"* ]]; then
         echo "Cannot identify the context of $file. Check this project before regenerating." >&2
         exit 1
       fi
@@ -129,46 +125,52 @@ check_remaining_migrations() {
   done <<< "$files"
 }
 
-# Old migrations can prevent the tooling from building. Check all selected sets before removing any files.
-selected=()
-selected_projects=()
-if [[ "$mode" == "regenerate" ]]; then
-  registered="$(cat "$factories")"
-  files="$(find "${module_roots[@]}" -type f -path '*/EntityFrameworkCore/*' \
-    -not -path '*/obj/*' -not -path '*/bin/*' \
-    \( -name '*ModelSnapshot.cs' -o -name '*.Designer.cs' -o -name '??????????????_*.cs' \))"
-  seen=" "
-  while IFS= read -r snapshot; do
-    [[ "$snapshot" == *ModelSnapshot.cs ]] || continue
-    context="$(basename "$snapshot" ModelSnapshot.cs)"
-    is_selected "$context" || continue
-    if [[ "$seen" == *" $context "* ]]; then
-      echo "Cannot regenerate $context. Multiple snapshots found for this context." >&2
-      exit 1
-    fi
-    seen+="$context "
-    select_initial "$snapshot" "$context"
-  done <<< "$files"
-  check_remaining_migrations
-fi
-
 quietly dotnet tool restore
-if (( ${#selected[@]} )); then rm -- "${selected[@]}"; fi
-echo "Building the tooling. If this fails on a half-generated migration set, delete that set first."
-quietly dotnet build "$tooling" -c "$configuration" -v q -nologo -clp:ErrorsOnly
+echo "Building the tooling."
+build=(dotnet build "$tooling" -c "$configuration" -v q -nologo -clp:ErrorsOnly)
+if [[ "$mode" == "regenerate" ]]; then
+  # Keep a migration-free design-time build separate from the binaries used by the host.
+  export BaseOutputPath=bin/ef-regenerate/
+  export IntermediateOutputPath="obj/ef-regenerate/$configuration/"
+  build+=('-p:DefaultItemExcludesInProjectFolder=Migrations/*/*/*.cs')
+fi
+quietly "${build[@]}"
+
+# Only compiled factories can authorize replacement. Resolve every destination before touching any set.
 rows=()
+projects=()
+selected=()
+matched=" "
 contexts="$(dotnet run --project "$tooling" -c "$configuration" --no-build -- list)"
 while IFS= read -r row; do
-  if [[ "$row" == *'|'* ]] && matches_context "${row%%|*}"; then rows+=("$row"); fi
+  [[ "$row" == *'|'* ]] || continue
+  matches_context "${row%%|*}" || continue
+  IFS='|' read -r context provider assembly namespace <<< "$row"
+  project="$(module_project "$assembly")"
+  if [[ ! -f "$project" || "$matched" == *" $context "* ]]; then
+    echo "Expected a unique project and factory for $context." >&2
+    exit 1
+  fi
+  matched+="$context "
+  rows+=("$row")
+  projects+=("$project")
+  if [[ "$mode" == "regenerate" ]]; then
+    snapshot="${project%/*}/$(output_dir "$context" "$provider")/${context}ModelSnapshot.cs"
+    if [[ -f "$snapshot" ]]; then select_initial "$snapshot" "$context"; fi
+  fi
 done <<< "$contexts"
 if [[ ${#rows[@]} -eq 0 ]]; then
   echo "No module context matches '$filter'." >&2
   exit 2
 fi
+if [[ "$mode" == "regenerate" ]]; then
+  check_remaining_migrations
+  if (( ${#selected[@]} )); then rm -- "${selected[@]}"; fi
+fi
 
-for row in "${rows[@]}"; do
-  IFS='|' read -r context provider assembly namespace <<<"$row"
-  project="$(module_project "$assembly")"
+for index in "${!rows[@]}"; do
+  IFS='|' read -r context provider assembly namespace <<< "${rows[$index]}"
+  project="${projects[$index]}"
   dir="$(output_dir "$context" "$provider")"
   echo "migrations add $migration_name --context $context"
   quietly dotnet ef migrations add "$migration_name" \
