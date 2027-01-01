@@ -469,21 +469,36 @@ public sealed class SqliteEfSecretRecordStoreTests
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await fixture.RecordStore.ListPageAsync(
-                "tenant-a",
-                new SecretRecordStoreListRequest(search: "pay", take: 25)));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.RecordStore.ListPageAsync("tenant-a",
+                new SecretRecordStoreListRequest(search: "pay", excludedStatus: SecretStatus.Deleted)).AsTask());
         Assert.Contains("10,000", exception.Message, StringComparison.Ordinal);
-
-        var atLimit = await fixture.RecordStore.ListPageAsync("tenant-a",
-            new SecretRecordStoreListRequest(search: "bounded", names: SecretNameFilter.Except(["BOUNDED-00000"]), take: 1));
-        Assert.Equal(10_000, atLimit.TotalCount);
-        Assert.Equal("bounded-00001", Assert.Single(atLimit.Items).Name);
 
         var visible = await fixture.RecordStore.ListPageAsync("tenant-a",
             new SecretRecordStoreListRequest(search: "bounded", names: SecretNameFilter.Only(["BOUNDED-00010"])));
         Assert.Equal(1, visible.TotalCount);
         Assert.Equal("bounded-00010", Assert.Single(visible.Items).Name);
+
+        var names = SecretNameFilter.Except(["BOUNDED-00000"]);
+        var includingHistory = new SecretRecordStoreListRequest(search: "bounded", names: names, take: 1);
+        await AssertAtLimitAsync(includingHistory);
+
+        var deleted = Secret("tenant-a", "bounded-00001", "old");
+        deleted.Status = SecretStatus.Deleted;
+        Assert.True(await fixture.RecordStore.TryAddAsync(deleted));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.RecordStore.ListPageAsync("tenant-a", includingHistory).AsTask());
+
+        await AssertAtLimitAsync(new(search: "bounded", names: names, excludedStatus: SecretStatus.Deleted, take: 1));
+        await AssertAtLimitAsync(new(search: "bounded", names: names, status: SecretStatus.Active, take: 1));
+        await AssertAtLimitAsync(new(search: "bounded", names: names, activeOnly: true, now: DateTimeOffset.UnixEpoch, take: 1));
+
+        async Task AssertAtLimitAsync(SecretRecordStoreListRequest request)
+        {
+            var page = await fixture.RecordStore.ListPageAsync("tenant-a", request);
+            Assert.Equal(10_000, page.TotalCount);
+            Assert.Equal("bounded-00001", Assert.Single(page.Items).Name);
+        }
     }
 
     [Fact]

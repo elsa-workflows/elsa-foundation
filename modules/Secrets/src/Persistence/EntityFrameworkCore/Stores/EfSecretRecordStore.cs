@@ -58,7 +58,14 @@ internal sealed class EfSecretRecordStore(SecretsDbContext context) : ISecretRec
             return new SecretRecordStorePage([], 0);
 
         if (request.Search is not null)
+        {
+            // A name can have many deleted predecessors. Count them only in searches that can return them.
+            if (request.ActiveOnly || request.ExcludedStatus == SecretStatus.Deleted ||
+                request.Status is not (null or SecretStatus.Deleted))
+                catalog = catalog.Where(row => row.Tombstone == "");
+
             await EnsureSubstringSearchCatalogBound(catalog, cancellationToken);
+        }
 
         var query = ListQuery(catalog, request);
         var totalCount = await query.LongCountAsync(cancellationToken);
