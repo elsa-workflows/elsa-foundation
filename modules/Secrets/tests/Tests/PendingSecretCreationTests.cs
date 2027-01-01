@@ -71,8 +71,11 @@ public sealed class PendingSecretCreationTests
         var error = await Assert.ThrowsAsync<TimeoutException>(() => service.CreatePendingAsync(Tenant, Request));
 
         Assert.Same(sink.FirstFailure, error);
-        Assert.Equal(SecretStatus.Deleted, (await records.FindAsync(Tenant, Name))!.Status);
-        Assert.Equal(["create", "rollback", "create"], sink.Attempts);
+        var retired = await records.FindAsync(Tenant, Name);
+        Assert.NotNull(retired);
+        Assert.Equal(SecretStatus.Deleted, retired.Status);
+        Assert.Equal(["create", "rollback", "create"], sink.Attempts.Select(record => record.Operation));
+        Assert.All(sink.Attempts, record => Assert.Equal(retired.Id, record.SecretId));
     }
 
     private static ServiceProvider BuildProvider(ISecretAuditSink? audit = null)
@@ -98,11 +101,11 @@ public sealed class PendingSecretCreationTests
     private sealed class FailingAuditSink : ISecretAuditSink
     {
         public TimeoutException FirstFailure { get; } = new("First failure");
-        public List<string> Attempts { get; } = [];
+        public List<SecretOperationAuditRecord> Attempts { get; } = [];
 
         public ValueTask RecordAsync(SecretOperationAuditRecord record, CancellationToken cancellationToken)
         {
-            Attempts.Add(record.Operation);
+            Attempts.Add(record);
             throw Attempts.Count == 1 ? FirstFailure : new InvalidOperationException("Subsequent failure");
         }
     }

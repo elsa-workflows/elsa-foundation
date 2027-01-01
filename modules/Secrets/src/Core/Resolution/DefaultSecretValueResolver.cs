@@ -57,7 +57,7 @@ internal sealed class DefaultSecretValueResolver(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
         if (!nameValidator.IsValid(reference.Name, out var nameError))
-            return await FailureAsync(tenantId, reference.Name, SecretResolutionFailureCode.NotFound, nameError ?? "Secret name is invalid.", cancellationToken);
+            return await FailureAsync(null, SecretResolutionFailureCode.NotFound, nameError ?? "Secret name is invalid.");
 
         var normalizedName = nameValidator.Normalize(reference.Name);
         Secret? secret;
@@ -70,24 +70,24 @@ internal sealed class DefaultSecretValueResolver(
             // An outage of either store is transient. An unreadable record is a permanent failure.
             // Keep the exception out of the result because it may name a connection target or a credential.
             cancellationToken.ThrowIfCancellationRequested();
-            return await ReadFailureAsync(tenantId, reference.Name, exception, "Secret metadata could not be read.", "Secret metadata is unusable.", cancellationToken);
+            return await ReadFailureAsync(null, exception, "Secret metadata could not be read.", "Secret metadata is unusable.");
         }
 
         // Check the record that supplies the payload. A separate name lookup could see a replacement.
         if (expectedOwnerId is not null && (secret?.OwnerId != expectedOwnerId || secret.TenantId != tenantId))
-            return await FailureAsync(tenantId, reference.Name, SecretResolutionFailureCode.NotFound, "Secret not found.", cancellationToken);
+            return await FailureAsync(null, SecretResolutionFailureCode.NotFound, "Secret not found.");
 
         var decision = SecretLifecyclePolicy.EvaluateRuntimeResolution(secret, reference);
 
         if (!decision.Allowed)
-            return await FailureAsync(tenantId, secret?.Name ?? reference.Name, ToResolutionFailureCode(decision.FailureCode), decision.Reason, cancellationToken);
+            return await FailureAsync(secret, ToResolutionFailureCode(decision.FailureCode), decision.Reason);
 
         var resolvedSecret = secret!;
         var now = timeProvider.GetUtcNow();
         var versionDecision = SecretLifecyclePolicy.EvaluateRuntimeVersion(resolvedSecret, now);
 
         if (!versionDecision.Allowed)
-            return await FailureAsync(tenantId, resolvedSecret.Name, ToResolutionFailureCode(versionDecision.FailureCode), versionDecision.Reason, cancellationToken);
+            return await FailureAsync(resolvedSecret, ToResolutionFailureCode(versionDecision.FailureCode), versionDecision.Reason);
 
         try
         {
@@ -95,12 +95,12 @@ internal sealed class DefaultSecretValueResolver(
             var payload = await store.ReadAsync(new SecretReadContext(resolvedSecret, versionDecision.Version!), cancellationToken);
 
             if (payload is null)
-                return await FailureAsync(tenantId, resolvedSecret.Name, SecretResolutionFailureCode.CorruptState, "Secret payload is unusable.", cancellationToken);
+                return await FailureAsync(resolvedSecret, SecretResolutionFailureCode.CorruptState, "Secret payload is unusable.");
 
             if (payload.Value is null)
-                return await FailureAsync(tenantId, resolvedSecret.Name, SecretResolutionFailureCode.CorruptState, "Secret store returned an empty value.", cancellationToken);
+                return await FailureAsync(resolvedSecret, SecretResolutionFailureCode.CorruptState, "Secret store returned an empty value.");
 
-            await audit.RecordAsync(tenantId, "resolve", resolvedSecret.Name, "succeeded", reason: null, cancellationToken);
+            await audit.RecordAsync(tenantId, "resolve", resolvedSecret.Name, resolvedSecret.Id, "succeeded", reason: null, cancellationToken);
             return ResolvedSecret.Success(payload.Value, resolvedSecret.ToMetadata(now));
         }
         catch (Exception exception) when (!IsFatal(exception))
@@ -108,19 +108,19 @@ internal sealed class DefaultSecretValueResolver(
             // A payload store outage is transient. Missing registration, decryption and parsing failures are permanent.
             // Keep the exception out of the result for the same reason as a failed record read.
             cancellationToken.ThrowIfCancellationRequested();
-            return await ReadFailureAsync(tenantId, resolvedSecret.Name, exception, "Secret payload could not be read.", "Secret payload is unusable.", cancellationToken);
+            return await ReadFailureAsync(resolvedSecret, exception, "Secret payload could not be read.", "Secret payload is unusable.");
         }
-    }
 
-    private Task<ResolvedSecret> ReadFailureAsync(string tenantId, string name, Exception exception, string outageError, string unusableError, CancellationToken cancellationToken) =>
-        IsOutage(exception)
-            ? FailureAsync(tenantId, name, SecretResolutionFailureCode.StoreUnavailable, outageError, cancellationToken)
-            : FailureAsync(tenantId, name, SecretResolutionFailureCode.CorruptState, unusableError, cancellationToken);
+        Task<ResolvedSecret> ReadFailureAsync(Secret? target, Exception exception, string outageError, string unusableError) =>
+            IsOutage(exception)
+                ? FailureAsync(target, SecretResolutionFailureCode.StoreUnavailable, outageError)
+                : FailureAsync(target, SecretResolutionFailureCode.CorruptState, unusableError);
 
-    private async Task<ResolvedSecret> FailureAsync(string tenantId, string? name, SecretResolutionFailureCode code, string error, CancellationToken cancellationToken)
-    {
-        await audit.RecordAsync(tenantId, "resolve", name ?? "", "failed", code.ToString(), cancellationToken);
-        return ResolvedSecret.Failure(code, error);
+        async Task<ResolvedSecret> FailureAsync(Secret? target, SecretResolutionFailureCode code, string error)
+        {
+            await audit.RecordAsync(tenantId, "resolve", target?.Name ?? reference.Name ?? "", target?.Id, "failed", code.ToString(), cancellationToken);
+            return ResolvedSecret.Failure(code, error);
+        }
     }
 
     /// <summary>

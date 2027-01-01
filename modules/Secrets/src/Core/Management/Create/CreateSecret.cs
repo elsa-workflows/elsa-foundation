@@ -18,18 +18,19 @@ internal sealed class CreateSecret(
     ILogger<CreateSecret>? logger = null)
 {
     public Task<SecretMetadata> HandleAsync(string tenantId, CreateSecretRequest request, CancellationToken cancellationToken) =>
-        audit.RecordFailureAsync(tenantId, "create", request.Name, logger, async () =>
+        SecretWriteAudit.RunAsync(audit, tenantId, "create", request.Name, logger, async attempt =>
         {
             var (secret, normalizedName) = await PrepareAsync(tenantId, request, pending: false, cancellationToken);
             if (!await recordStore.TryAddAsync(secret, cancellationToken))
                 throw new SecretNameInUseException(normalizedName);
 
-            await audit.RecordAsync(tenantId, "create", normalizedName, "succeeded", null, cancellationToken);
+            attempt.SecretId = secret.Id;
+            await audit.RecordAsync(tenantId, "create", normalizedName, secret.Id, "succeeded", null, cancellationToken);
             return secret.ToMetadata(timeProvider.GetUtcNow());
         }, cancellationToken);
 
     public Task<PendingSecretCreation> CreatePendingAsync(string tenantId, CreateSecretRequest request, CancellationToken cancellationToken) =>
-        audit.RecordFailureAsync(tenantId, "create", request.Name, logger, async () =>
+        SecretWriteAudit.RunAsync(audit, tenantId, "create", request.Name, logger, async attempt =>
         {
             var (secret, normalizedName) = await PrepareAsync(tenantId, request, pending: true, cancellationToken);
             var saved = await recordStore.SaveAsync(secret, expectedRevision: null, cancellationToken);
@@ -38,10 +39,11 @@ internal sealed class CreateSecret(
             if (saved.Status != SecretRevisionSaveStatus.Saved || string.IsNullOrEmpty(saved.Revision))
                 throw new InvalidOperationException("The secret store did not confirm the creation revision.");
 
+            attempt.SecretId = secret.Id;
             var creation = TrackCreation(tenantId, normalizedName, secret.Id, saved.Revision);
             try
             {
-                await audit.RecordAsync(tenantId, "create", normalizedName, "succeeded", null, cancellationToken);
+                await audit.RecordAsync(tenantId, "create", normalizedName, secret.Id, "succeeded", null, cancellationToken);
                 return creation;
             }
             catch
@@ -117,6 +119,6 @@ internal sealed class CreateSecret(
             current.Secret.UpdatedAt = timeProvider.GetUtcNow();
             var result = await recordStore.SaveAsync(current.Secret, revision, CancellationToken.None);
             if (result.Status == SecretRevisionSaveStatus.Saved)
-                await audit.RecordAsync(tenantId, "rollback", name, "succeeded", null, CancellationToken.None);
+                await audit.RecordAsync(tenantId, "rollback", name, id, "succeeded", null, CancellationToken.None);
         });
 }

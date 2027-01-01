@@ -5,13 +5,13 @@ Elsa.Secrets.Core.Auditing.NullSecretAuditSink
 Elsa.Secrets.Core.Auditing.NullSecretAuditSink.NullSecretAuditSink() -> void
 Elsa.Secrets.Core.Auditing.NullSecretAuditSink.RecordAsync(Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord! record, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Secrets.Core.Auditing.SecretAuditTrail
-Elsa.Secrets.Core.Auditing.SecretAuditTrail.RecordAsync(string! tenantId, string! operation, string! secretName, string! outcome, string? reason, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Secrets.Core.Auditing.SecretAuditTrail.RecordAsync(string! tenantId, string! operation, string! secretName, string? secretId, string! outcome, string? reason, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Secrets.Core.Auditing.SecretAuditTrail.SecretAuditTrail(Elsa.Secrets.Core.Auditing.ISecretAuditSink! sink, System.TimeProvider! timeProvider, System.Collections.Generic.IEnumerable<Elsa.Secrets.Core.Management.ISecretCaller!>! callers) -> void
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.<Clone>$() -> Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord!
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.ActorId.get -> string?
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.ActorId.init -> void
-Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.Deconstruct(out string! Operation, out string! SecretName, out string! Outcome, out System.DateTimeOffset Timestamp, out string! TenantId, out string? ActorId, out string? Reason) -> void
+Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.Deconstruct(out string! Operation, out string! SecretName, out string? SecretId, out string! Outcome, out System.DateTimeOffset Timestamp, out string! TenantId, out string? ActorId, out string? Reason) -> void
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.Equals(Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord? other) -> bool
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.Operation.get -> string!
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.Operation.init -> void
@@ -19,9 +19,11 @@ Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.Outcome.get -> string!
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.Outcome.init -> void
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.Reason.get -> string?
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.Reason.init -> void
+Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.SecretId.get -> string?
+Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.SecretId.init -> void
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.SecretName.get -> string!
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.SecretName.init -> void
-Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.SecretOperationAuditRecord(string! Operation, string! SecretName, string! Outcome, System.DateTimeOffset Timestamp, string! TenantId, string? ActorId = null, string? Reason = null) -> void
+Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.SecretOperationAuditRecord(string! Operation, string! SecretName, string? SecretId, string! Outcome, System.DateTimeOffset Timestamp, string! TenantId, string? ActorId = null, string? Reason = null) -> void
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.TenantId.get -> string!
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.TenantId.init -> void
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.Timestamp.get -> System.DateTimeOffset
