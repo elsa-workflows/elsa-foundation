@@ -26,6 +26,8 @@ You can replace these services as needed:
   contract on `IConnectionStore.SaveAsync`, and the exception contract in the `IConnectionManager` XML docs.
   The HTTP endpoints do not go through it: each calls its own operation, next to it in `Management/<Operation>/`.
   The order in which a create and an update write is documented on `CreateConnection` and `UpdateConnection`.
+  Managed replacements compare the secret ID and record revision read before the connection save.
+  A concurrent edit conflicts even without an active version. Expiry alone does not change the revision.
 - `IConnectionResolver` for point-of-use resolution. A connection in `NeedsAuthorization` is
   refused unless the request sets `AllowNeedsAuthorization` (authorization begin and callback).
   Callers that need credentials receive `ConnectionUnavailableException`, which implements
@@ -50,11 +52,6 @@ You can replace these services as needed:
   in-memory store commits visibly or not at all; adding durable metadata does not resolve this limit.
 - A custom `ISecretAuditSink` that throws after Secrets committed a write makes that write look failed: it is
   reported as not written (500), or as a false 409 when the failure reads as a concurrent change (#3153).
-- A secret with no active version (revoked or expired) is rotated without an expected version, and Secrets has
-  no guard there, so concurrent updaters are last-writer-wins (#3153).
-- A credential version that expires between the update's read and its rotation is reported as a 409 although no
-  other request changed it; retrying the update succeeds (#3153).
-- `Revoke`, `Delete`, `Test`, `Find` and `List` do not wrap store failures (#3139).
 
 ## Extend
 

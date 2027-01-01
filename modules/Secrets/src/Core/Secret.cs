@@ -33,7 +33,7 @@ public sealed class Secret
         .Where(version => version.Status == SecretStatus.Active && !version.IsExpired(now))
         .MaxBy(version => version.Version);
 
-    public SecretMetadata ToMetadata(DateTimeOffset now)
+    public SecretMetadata ToMetadata(DateTimeOffset now, string? revision = null)
     {
         var currentVersion = GetLatestActiveVersion(now);
 
@@ -41,6 +41,7 @@ public sealed class Secret
         {
             Id = Id,
             OwnerId = OwnerId,
+            Revision = revision,
             TenantId = TenantId,
             Name = Name,
             DisplayName = DisplayName,
