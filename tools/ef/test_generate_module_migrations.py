@@ -208,6 +208,10 @@ exec "{shutil.which('find')}" "$@"
         self.assert_stray_file_refused("MigrationsMySqlDbContextModelSnapshot.cs",
                                        "[DbContext(typeof(MigrationsMySqlDbContext))]", "MigrationsMySqlDbContext")
 
+    def test_a_renamed_snapshot_still_identifies_its_context(self):
+        self.assert_stray_file_refused("BackupModelSnapshot.cs",
+                                       "[DbContext(typeof(MigrationsMySqlDbContext))]", "MigrationsMySqlDbContext")
+
     def test_an_upgrade_without_its_designer_blocks_regeneration(self):
         self.assert_stray_file_refused("20261002010101_UpdateModelSnapshot.cs", "existing change",
                                        "20261002010101_UpdateModelSnapshot.cs")

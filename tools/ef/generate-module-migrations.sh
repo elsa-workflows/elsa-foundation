@@ -102,14 +102,18 @@ check_remaining_migrations() {
       [[ "$path" != "$file" ]] || continue 2
     done
 
-    if [[ "$file" == *.Designer.cs ]]; then
-      owner="$(migration_owner "$file")"
-    elif [[ "${file##*/}" =~ ^[0-9]{14}_.*\.cs$ ]]; then
+    if [[ "$file" != *.Designer.cs && "${file##*/}" =~ ^[0-9]{14}_.*\.cs$ ]]; then
       [[ -f "${file%.cs}.Designer.cs" ]] && continue
       echo "Missing migration designer for $file. Restore it before regenerating." >&2
       exit 1
-    else
-      owner="$(basename "$file" ModelSnapshot.cs)"
+    fi
+
+    # A misplaced snapshot can identify the selected context by name or by its EF attribute.
+    owner="$(migration_owner "$file")"
+    if [[ "$file" == *ModelSnapshot.cs ]]; then
+      local name="${file##*/}"
+      name="${name%ModelSnapshot.cs}"
+      if [[ "$matched" == *" $name "* ]]; then owner="$name"; fi
     fi
     if [[ "$owner" =~ ^[[:alnum:]_]+$ ]]; then
       [[ "$matched" == *" $owner "* ]] || continue
