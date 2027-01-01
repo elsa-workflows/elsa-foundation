@@ -4,20 +4,27 @@ This page covers the defaults that make a PostgreSQL host fast without extra set
 
 ## One connection string
 
-Name the provider and the connection once, for every module of the host, and put the engine on PostgreSQL with its own connection string left empty:
+To run Workbench from source, set `ConnectionStrings__Elsa` in your environment to the connection string for a **dedicated development database**. The `postgresql` launch profile applies migrations and seeds the demo administrator. Keep credentials out of `launchSettings.json`. From the repository root, run
 
-```json
-"ConnectionStrings": { "Elsa": "<connection string>" },
-"Elsa": { "Persistence": { "EntityFramework": { "Provider": "PostgreSql" } } }
+```sh
+dotnet run --project hosts/src/Elsa.Workbench.Host --launch-profile postgresql
 ```
 
-```json
-"WorkflowsRuntimeHosting": { "Provider": "PostgreSql" }
+Check `http://localhost:5095/health/ready` and look for `The engine shares the Runtime store's connection` in the startup log. Readiness alone can also mean the engine is using its own SQLite file.
+
+The profile selects PostgreSQL for the EF modules, distributed locks and workflow engine. To make the same selection in the default Workbench shell without a launch profile, supply these environment variables alongside `ConnectionStrings__Elsa` and leave the engine's own connection string empty.
+
+```text
+Elsa__Persistence__EntityFramework__Provider=PostgreSql
+CShells__Shells__default__Features__DatabaseDistributedLocking__Provider=PostgreSql
+CShells__Shells__default__Features__WorkflowsRuntimeHosting__Provider=PostgreSql
 ```
 
-To connect to Azure without a password in that string, see [Azure databases](azure-database-identity.md).
+Database locks coordinate hosts that share a database. Workbench refuses to start with its default local file locks on a shared database.
 
-A module you add later uses them too. A feature that names its own `Provider` or connection keeps it. One that connects to another engine must name both. Workbench's own `shells.json` does that to keep Structured Logs and OpenTelemetry in a SQLite file.
+For passwordless connections to Azure, see [Azure databases](azure-database-identity.md).
+
+New EF modules inherit the host provider and connection. A feature that names its own `Provider` or connection keeps it. One that connects to another engine must name both. Workbench's own `shells.json` does that to keep Structured Logs and OpenTelemetry in a SQLite file.
 
 The engine then shares the Runtime store's connection. With a shared connection, the host turns on two things by itself:
 
