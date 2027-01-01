@@ -1,17 +1,15 @@
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Persistence;
-using Elsa.Secrets.Core.Stores;
-using Elsa.Secrets.Core.Types;
-using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support;
 using Elsa.Secrets.Tests.Support;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Xunit;
+using static Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support.StoredSecrets;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.SqlServer.Tests;
 
@@ -136,24 +134,4 @@ public sealed class SqlServerEfSecretRecordStoreTests(SqlServerContainerFixture 
             .UseSqlServer(connectionString, sqlServer => sqlServer
                 .MigrationsAssembly(typeof(SecretsSqlServerDbContext).Assembly.GetName().Name)
                 .MigrationsHistoryTable(SecretsEfModule.HistoryTableName));
-
-    private static Secret Secret(string tenantId, string name, string value, string? scope = null) => new()
-    {
-        Id = SecretTestIds.Next(),
-        TenantId = tenantId,
-        Name = name,
-        DisplayName = name,
-        TypeName = SecretTypeNames.Text,
-        StoreName = SecretStoreNames.Encrypted,
-        Scope = scope,
-        Versions =
-        [
-            new SecretVersion
-            {
-                Version = 1,
-                Status = SecretStatus.Active,
-                Payload = SecretPayload.FromValue(value)
-            }
-        ]
-    };
 }

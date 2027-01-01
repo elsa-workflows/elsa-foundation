@@ -1,18 +1,14 @@
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore.Tooling;
-using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Persistence;
-using Elsa.Secrets.Core.Stores;
-using Elsa.Secrets.Core.Types;
-using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support;
-using Elsa.Secrets.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 using Xunit;
+using static Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support.StoredSecrets;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.PostgreSql.Tests;
 
@@ -205,31 +201,4 @@ public sealed class PostgreSqlEfSecretRecordStoreTests(PostgresContainerFixture 
     private static bool ContainsSensitiveConnectionData(string text, string connectionString, string? password) =>
         text.Contains(connectionString, StringComparison.Ordinal) ||
         (!string.IsNullOrEmpty(password) && text.Contains(password, StringComparison.Ordinal));
-
-    private static Secret Secret(
-        string tenantId,
-        string name,
-        string value,
-        string? displayName = null,
-        DateTimeOffset? expiresAt = null,
-        string? scope = null) => new()
-    {
-        Id = SecretTestIds.Next(),
-        TenantId = tenantId,
-        Name = name,
-        DisplayName = displayName ?? name,
-        TypeName = SecretTypeNames.Text,
-        StoreName = SecretStoreNames.Encrypted,
-        Scope = scope,
-        Versions =
-        [
-            new SecretVersion
-            {
-                Version = 1,
-                Status = SecretStatus.Active,
-                ExpiresAt = expiresAt,
-                Payload = SecretPayload.FromValue(value)
-            }
-        ]
-    };
 }

@@ -19,6 +19,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
+using static Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support.StoredSecrets;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Tests;
 
@@ -807,34 +808,6 @@ public sealed class SqliteEfSecretRecordStoreTests
             .UseSqlite(connection, sqlite => sqlite
                 .MigrationsAssembly(typeof(SecretsSqliteDbContext).Assembly.GetName().Name)
                 .MigrationsHistoryTable(SecretsEfModule.HistoryTableName));
-
-    private static Secret Secret(
-        string tenantId,
-        string name,
-        string value,
-        string? displayName = null,
-        string storeName = SecretStoreNames.Encrypted,
-        string? scope = null,
-        DateTimeOffset? expiresAt = null) => new()
-        {
-            Id = SecretTestIds.Next(),
-            TenantId = tenantId,
-            Name = name,
-            DisplayName = displayName ?? name,
-            TypeName = SecretTypeNames.Text,
-            StoreName = storeName,
-            Scope = scope,
-            Versions =
-            [
-                new SecretVersion
-                {
-                    Version = 1,
-                    Status = SecretStatus.Active,
-                    ExpiresAt = expiresAt,
-                    Payload = SecretPayload.FromValue(value)
-                }
-            ]
-        };
 
     internal sealed class SqliteFixture : IAsyncDisposable
     {
