@@ -75,7 +75,7 @@ The host sends all metrics of Elsa, the HTTP requests of ASP.NET Core, and memor
 | | `elsa.engine.commit.duration` | How long the database takes to save a step. |
 | Do jobs wait for a host that can run them? | `elsa.engine.jobs.skipped` | Times that this host left a waiting job in the queue because it doesn't have the job's code. It rises on every look at the queue while the job waits, as long as the host has a free slot. The log names the job, or the workflow and the activity that the host lacks. |
 | | `elsa.engine.jobs.stranded` | Jobs that wait in a [worker pool](architecture/job-workers.md#worker-pools) that this host is not in, by `pool`, while none has run there for a minute. |
-| Is the cluster healthy? | `elsa.engine.partitions.owned` | This host's share of the work. All hosts together own all partitions: 1024 on a database server, and 64 more for each number up to the highest one that a [workload class](workload-classes.md) ever had. |
+| Is the cluster healthy? | `elsa.engine.partitions.owned` | Partitions owned by workers in this process. Some partitions can briefly have no owner [while hosts change](#replace-a-host). |
 | | `elsa.engine.nodes` | How many nodes of the host take work (`state` is `running`), and how many finish what they started (`stopping`). A host runs four nodes by default, or one when the engine has a database of its own, and one more for each worker of a workload class. |
 | | `elsa.engine.heartbeats.missed` | Times that a node could not renew its lease, because the database didn't answer or the host hung. Each node tries every second. |
 | | `elsa.engine.lease.takeovers` | Partitions taken from a host that died, hung or was cut off. A normal stop hands them over and doesn't count. |
@@ -131,4 +131,26 @@ groups:
 - `ElsaJobsWaitForHost`: background jobs wait for a host that has their module or is in their worker pool. They wait without a limit and nothing is lost. If other hosts have the module, the first half of the rule also sees the jobs that wait for those, so drop it when your hosts differ on purpose.
 - `ElsaServerErrors`: status 503 means that a host is busy or that its database is away. Elsa's log tells which.
 
-In the first two cases, add hosts or see [PostgreSQL tuning](postgresql-tuning.md). An orchestrator should watch `/health/live` and `/health/ready` instead of metrics.
+In the first two cases, add hosts or see [PostgreSQL tuning](postgresql-tuning.md).
+
+## Replace a host
+
+Use `/health/live` and `/health/ready` for the orchestrator's probes. In Workbench, a ready response means the default shell
+can serve requests. A workflow can start immediately and then wait for a worker to take over its partition and resume it.
+
+Replace one host at a time. Check that work already waiting can resume before you move on to the next host.
+
+1. Before stopping the host, start a harmless, persistent workflow with a Delay long enough to span the replacement.
+   Record the run ID and expected wake time. Confirm the run is waiting on the Delay. For a [workload class](workload-classes.md),
+   check that the run landed in that class. Sending a request to a host doesn't guarantee it owns the run's partition.
+   If you can't confirm the outgoing host owns it, try several runs and treat the result as a sample.
+2. After replacement, sum one fresh reading of `elsa.engine.partitions.owned` per live process sharing the engine database. Exclude stopped
+   hosts and check that the total settles over several readings. PostgreSQL, SQL Server and MySQL start with 1,024 ordinary
+   partitions. Add 64 for each number up to the highest workload class number ever used. If the
+   first class is number 2, expect 1,152 partitions. A process serving several engine databases reports a combined count,
+   so its gauge alone can't tell you whether one database has recovered.
+3. Follow those same run IDs through completion. Compare the time each run resumed with its expected wake time and the
+   delay you normally see under similar load.
+
+If the total stays low or workflows take longer than usual to resume, pause the rollout. Check `elsa.engine.heartbeats.missed`
+for lease renewal problems and `elsa.engine.starts.wait` and `elsa.engine.starts.braked` for a backlog or refused starts.
