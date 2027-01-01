@@ -27,7 +27,7 @@ class MigrationGeneratorTests(unittest.TestCase):
                         "Elsa.Workflows.Runtime.Persistence.Schema.EntityFrameworkCore"),
             # Include Migrations/Migrations/<provider> so the project scan cannot stop at the context name.
             "Migrations": ("modules/Workflows/src/Design/Persistence/EntityFrameworkCore",
-                                "Elsa.Workflows.Design.Persistence.EntityFrameworkCore"),
+                           "Elsa.Workflows.Design.Persistence.EntityFrameworkCore"),
         }
         for module, (directory, assembly) in self.owners.items():
             base = self.root / directory
@@ -151,7 +151,24 @@ exec "{shutil.which('find')}" "$@"
         self.assert_upgrade_preserved("Upgrades")
 
     def test_an_unrecognized_designer_outside_the_set_prevents_regeneration(self):
-        self.assert_upgrade_preserved("Upgrades", "[DbContextAttribute(\n    typeof(MigrationsMySqlDbContext))]")
+        self.assert_upgrade_preserved("Upgrades", "[DbContextAttribute(\n    typeof(MigrationsMySqlDbContext))]",
+                                      "Cannot identify the context")
+
+    def test_a_missing_snapshot_blocks_regeneration_of_other_selected_contexts(self):
+        snapshot = next(path for path in self.originals if path.name == "MigrationsMySqlDbContextModelSnapshot.cs")
+        snapshot.unlink()
+        del self.originals[snapshot]
+        self.assert_regeneration_refused()
+
+    def test_the_same_context_in_two_projects_cannot_be_regenerated(self):
+        duplicate = self.root / "modules/Copy/src/Persistence/EntityFrameworkCore/Migrations/Migrations/MySql"
+        duplicate.mkdir(parents=True)
+        for path, content in list(self.originals.items()):
+            if path.parent.parent.name == "Migrations" and path.parent.name == "MySql":
+                copy = duplicate / path.name
+                copy.write_text(content)
+                self.originals[copy] = content
+        self.assert_regeneration_refused()
 
     def test_the_initial_designer_must_belong_to_the_selected_snapshot(self):
         designer = next(path for path in self.originals if path.parent.parent.name == "Migrations"
@@ -160,7 +177,8 @@ exec "{shutil.which('find')}" "$@"
         self.originals[designer] = designer.read_text()
         self.assert_regeneration_refused()
 
-    def assert_upgrade_preserved(self, subdirectory, owner="[DbContext(typeof(MigrationsMySqlDbContext))]"):
+    def assert_upgrade_preserved(self, subdirectory, owner="[DbContext(typeof(MigrationsMySqlDbContext))]",
+                                 message="MigrationsMySqlDbContext"):
         directory, _ = self.owners["Migrations"]
         folder = self.root / directory / subdirectory
         folder.mkdir(exist_ok=True)
@@ -168,12 +186,12 @@ exec "{shutil.which('find')}" "$@"
             path = folder / ("20261002010101_Upgrade" + suffix)
             path.write_text(owner if suffix == ".Designer.cs" else "existing change")
             self.originals[path] = path.read_text()
-        self.assert_regeneration_refused()
+        self.assert_regeneration_refused(message)
 
-    def assert_regeneration_refused(self):
+    def assert_regeneration_refused(self, message="MigrationsMySqlDbContext"):
         result = self.run_generator("Runtime.*DbContext|MigrationsMySqlDbContext")
         self.assertNotEqual(0, result.returncode)
-        self.assertIn("MigrationsMySqlDbContext", result.stderr)
+        self.assertIn(message, result.stderr)
         self.assertFalse(self.log.exists())
         self.assert_preserved()
 

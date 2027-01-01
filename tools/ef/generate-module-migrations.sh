@@ -80,7 +80,7 @@ select_initial() {
   local migrations=("$directory"/*_Initial.cs)
   local initial="${migrations[0]}"
   local designer="${initial%.cs}.Designer.cs"
-  local source_count other_designers candidate owner
+  local source_count
   source_count="$(find "$directory" -name '*.cs' | wc -l)"
   if (( source_count != 3 )) || [[ ! ${initial##*/} =~ ^[0-9]{14}_Initial\.cs$ || ! -f "$initial" || ! -f "$designer" ||
                                   "$(migration_owner "$snapshot")" != "$context" || "$(migration_owner "$designer")" != "$context" ]]; then
@@ -88,33 +88,60 @@ select_initial() {
     exit 1
   fi
 
-  # EF can put a later migration in a different folder of the same project.
-  local project="${directory%%/EntityFrameworkCore/Migrations/*}/EntityFrameworkCore"
-  other_designers="$(find "$project" -name '*.Designer.cs' \
-    -not -path "$designer" -not -path '*/obj/*' -not -path '*/bin/*')"
-  while IFS= read -r candidate; do
-    [[ -n "$candidate" ]] || continue
-    owner="$(migration_owner "$candidate")"
-    if [[ ! "$owner" =~ ^[[:alnum:]_]+$ || "$owner" == "$context" ]]; then
-      echo "Cannot regenerate $context. Check the migration in $candidate." >&2
+  selected+=("$snapshot" "$initial" "$designer")
+  selected_projects+=("${directory%%/EntityFrameworkCore/Migrations/*}/EntityFrameworkCore")
+}
+
+is_selected() {
+  matches_context "$1" && [[ "$registered" == *".$1>"* ]]
+}
+
+# A designer can be outside the snapshot folder, or left behind when the snapshot is lost.
+check_designers() {
+  local designers designer owner path project
+  designers="$(find "${module_roots[@]}" -type f -path '*/EntityFrameworkCore/*' -name '*.Designer.cs' \
+    -not -path '*/obj/*' -not -path '*/bin/*')"
+  while IFS= read -r designer; do
+    [[ -n "$designer" ]] || continue
+    for path in "${selected[@]-}"; do
+      [[ "$path" != "$designer" ]] || continue 2
+    done
+
+    owner="$(migration_owner "$designer")"
+    if [[ "$owner" =~ ^[[:alnum:]_]+$ ]]; then
+      is_selected "$owner" || continue
+      echo "Cannot regenerate $owner. Check the unpaired migration in $designer." >&2
       exit 1
     fi
-  done <<< "$other_designers"
-  selected+=("$snapshot" "$initial" "$designer")
+    for project in "${selected_projects[@]-}"; do
+      if [[ "$designer" == "$project/"* ]]; then
+        echo "Cannot identify the context of $designer. Check this project before regenerating." >&2
+        exit 1
+      fi
+    done
+  done <<< "$designers"
 }
 
 # Old migrations can prevent the tooling from building. Check all selected sets before removing any files.
 selected=()
+selected_projects=()
 if [[ "$mode" == "regenerate" ]]; then
+  registered="$(cat "$factories")"
   snapshots="$(find "${module_roots[@]}" -type f -name '*ModelSnapshot.cs' \
-    -path '*/EntityFrameworkCore/Migrations/*' -not -path '*/obj/*')"
+    -path '*/EntityFrameworkCore/Migrations/*' -not -path '*/obj/*' -not -path '*/bin/*')"
+  seen=" "
   while IFS= read -r snapshot; do
     [[ -n "$snapshot" ]] || continue
     context="$(basename "$snapshot" ModelSnapshot.cs)"
-    matches_context "$context" || continue
-    grep -Fq ".$context>" "$factories" || continue
+    is_selected "$context" || continue
+    if [[ "$seen" == *" $context "* ]]; then
+      echo "Cannot regenerate $context. Multiple projects contain a snapshot for this context." >&2
+      exit 1
+    fi
+    seen+="$context "
     select_initial "$snapshot" "$context"
   done <<< "$snapshots"
+  check_designers
 fi
 
 quietly dotnet tool restore
