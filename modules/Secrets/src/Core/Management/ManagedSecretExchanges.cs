@@ -90,7 +90,7 @@ internal sealed class ManagedSecretExchanges(SecretEditor editor, ISecretValueRe
 
             value = resolved.Value;
             secret.Status = SecretStatus.Deleted;
-        }, cancellationToken);
+        }, cancellationToken, requireAuditDelivery: true);
 
         var destination = consumed.PendingWrite!;
         // Consume the one-time authorization first. A stale grant must stop the exchange before a provider call.

@@ -50,8 +50,6 @@ You can replace these services as needed:
   commit is not yet visible, the rollback can delete a secret the committed row uses, so the connection fails to
   resolve that credential. Retrying the create or update with the inline value writes the secret again. The
   in-memory store commits visibly or not at all; adding durable metadata does not resolve this limit.
-- A custom `ISecretAuditSink` that throws after Secrets committed a write makes that write look failed: it is
-  reported as not written (500), or as a false 409 when the failure reads as a concurrent change (#3153).
 
 ## Extend
 

@@ -25,7 +25,8 @@ internal sealed class CreateSecret(
                 throw new SecretNameInUseException(normalizedName);
 
             attempt.SecretId = secret.Id;
-            await audit.RecordAsync(tenantId, "create", normalizedName, secret.Id, "succeeded", null, cancellationToken);
+            // Issuing a one-time authorization still requires audit delivery.
+            await attempt.RecordSuccessAsync(normalizedName, requireDelivery: request.PendingWrite is not null, cancellationToken);
             return secret.ToMetadata(timeProvider.GetUtcNow());
         }, cancellationToken);
 
@@ -43,7 +44,7 @@ internal sealed class CreateSecret(
             var creation = TrackCreation(tenantId, normalizedName, secret.Id, saved.Revision);
             try
             {
-                await audit.RecordAsync(tenantId, "create", normalizedName, secret.Id, "succeeded", null, cancellationToken);
+                await attempt.RecordSuccessAsync(normalizedName, requireDelivery: true, cancellationToken);
                 return creation;
             }
             catch
