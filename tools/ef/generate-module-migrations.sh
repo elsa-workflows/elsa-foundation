@@ -81,7 +81,8 @@ select_initial() {
   local initial="${migrations[0]}"
   local designer="${initial%.cs}.Designer.cs"
   local source_count provider="${directory##*/}" module="${directory%/*}"
-  if [[ "$directory" != */EntityFrameworkCore/Migrations/*/* || "$context" != "${module##*/}${provider}DbContext" ]]; then
+  local migrations_root="${module%/*}"
+  if [[ "$migrations_root" != */EntityFrameworkCore/Migrations || "$context" != "${module##*/}${provider}DbContext" ]]; then
     echo "Cannot regenerate $context. Unexpected snapshot location $snapshot." >&2
     exit 1
   fi
@@ -93,7 +94,7 @@ select_initial() {
   fi
 
   selected+=("$snapshot" "$initial" "$designer")
-  selected_projects+=("${directory%%/EntityFrameworkCore/Migrations/*}/EntityFrameworkCore")
+  selected_projects+=("${migrations_root%/Migrations}")
 }
 
 is_selected() {
@@ -104,7 +105,6 @@ is_selected() {
 check_remaining_migrations() {
   local file path owner project
   while IFS= read -r file; do
-    [[ "$file" == *.cs && "$file" != *ModelSnapshot.cs ]] || continue
     if [[ "$file" != *.Designer.cs ]]; then
       [[ "${file##*/}" =~ ^[0-9]{14}_.*\.cs$ && ! -f "${file%.cs}.Designer.cs" ]] || continue
       echo "Missing migration designer for $file. Restore it before regenerating." >&2

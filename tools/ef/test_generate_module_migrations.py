@@ -170,12 +170,23 @@ exec "{shutil.which('find')}" "$@"
                 self.originals[copy] = content
         self.assert_regeneration_refused()
 
+    def test_an_archived_set_is_not_a_regeneration_target(self):
+        directory, _ = self.owners["Migrations"]
+        source = self.root / directory / "Migrations/Migrations/MySql"
+        archive = self.root / directory / "Migrations/Archive/Migrations/MySql"
+        archive.parent.mkdir(parents=True)
+        source.rename(archive)
+        self.originals = {archive / path.name if path.parent == source else path: content
+                          for path, content in self.originals.items()}
+        self.assert_regeneration_refused()
+
     def test_a_second_snapshot_outside_the_migrations_folder_is_ambiguous(self):
         self.assert_stray_file_refused("MigrationsMySqlDbContextModelSnapshot.cs",
                                        "[DbContext(typeof(MigrationsMySqlDbContext))]", "MigrationsMySqlDbContext")
 
     def test_an_upgrade_without_its_designer_blocks_regeneration(self):
-        self.assert_stray_file_refused("20261002010101_Upgrade.cs", "existing change", "20261002010101_Upgrade.cs")
+        self.assert_stray_file_refused("20261002010101_UpdateModelSnapshot.cs", "existing change",
+                                       "20261002010101_UpdateModelSnapshot.cs")
 
     def assert_stray_file_refused(self, name, content, message):
         directory, _ = self.owners["Migrations"]
