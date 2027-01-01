@@ -62,6 +62,32 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
             cluster.Receiver.Calls.Select(call => $"{call.Branch}:{call.Node}").Order(StringComparer.Ordinal));
     }
 
+    [Trait("Database", "Server")]
+    [SkippableFact]
+    public async Task A_running_host_finishes_work_in_a_new_class_when_its_only_owner_dies()
+    {
+        await using var cluster = await Cluster.CreateAsync(output, TimeSpan.FromSeconds(90), 1, PersistenceMode.Balanced, "a", "b");
+        await cluster.StartNodeAsync("ordinary");
+
+        // Only the ordinary host serves the default job pool. Hold both calls there while the batch host owns the workflow.
+        var batch = await cluster.StartNodeAsync(new EngineWorkerClusterNode.Settings("batch", cluster.Database, Pools: ["other"], BatchWorkflow: "jobs-0"));
+        await cluster.ExecuteAsync(batch, 0);
+        await cluster.Receiver.WaitForAsync(calls => calls.Length >= 2);
+
+        // Only the batch host has a worker for group 1. Check who owns the held jobs' partition before killing it.
+        await using var engine = cluster.OpenEngine();
+        var owner = await (from job in engine.WorkerAssignmentRows()
+            join partition in engine.PartitionRows() on job.Partition equals partition.Id
+            select partition.Owner).Distinct().SingleAsync(cluster.Token);
+        Assert.EndsWith("-group-1", owner, StringComparison.Ordinal);
+
+        batch.Kill();
+        cluster.Receiver.ReleaseAll();
+        await cluster.WaitForFinishedAsync(1);
+        Assert.Equal(["a:ordinary", "b:ordinary", "downstream:ordinary"],
+            cluster.Receiver.Calls.Select(call => $"{call.Branch}:{call.Node}").Order(StringComparer.Ordinal));
+    }
+
     /// <summary>
     /// The first host owns the workflows and has no capacity left, so the second host runs their jobs. Losing the worker repeats
     /// its unfinished jobs. Losing the owner repeats none of them: an attempt outlives the owner of its workflow.
