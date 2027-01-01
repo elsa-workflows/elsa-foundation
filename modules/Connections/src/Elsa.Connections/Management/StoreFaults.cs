@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Elsa.Connections.Management;
 
-/// <summary>Reports a store that failed before a create or update was confirmed saved.</summary>
+/// <summary>Translates provider failures at the connection boundary.</summary>
 internal static class StoreFaults
 {
     /// <summary>
@@ -21,6 +21,9 @@ internal static class StoreFaults
             or ConnectionStoreException or OperationCanceledException
             or NullReferenceException or InvalidCastException or NotImplementedException or NotSupportedException
             or ObjectDisposedException);
+
+    public static ConnectionStoreException Failed(string? connectionName, Exception exception) =>
+        new(connectionName, "The connection or secret store could not complete the operation.", exception);
 
     /// <summary>Logs the store's failure, which never reaches the response, and says whether a retry can help.</summary>
     /// <param name="operation"><c>create</c> or <c>update</c>.</param>

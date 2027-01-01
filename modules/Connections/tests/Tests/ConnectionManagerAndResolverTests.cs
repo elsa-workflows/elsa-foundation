@@ -6,6 +6,7 @@ using Elsa.Connections.Core.Management;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
+using Elsa.Connections.Http;
 using Elsa.Connections.Management.Update;
 using Elsa.Connections.Persistence;
 using Elsa.Primitives.Persistence;
@@ -13,6 +14,7 @@ using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Management.List;
 using Elsa.Secrets.Core.Persistence;
+using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
 using Elsa.Testing;
@@ -1673,6 +1675,108 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_failed_lookup_keeps_the_cause_and_never_wraps_a_store_exception_twice()
+    {
+        var outage = new IOException("private-db-host");
+        _interceptor.OnFind = () => outage;
+
+        var failure = await Assert.ThrowsAsync<ConnectionStoreException>(() => _manager.FindAsync(Tenant, " Sales "));
+
+        Assert.Equal("sales", failure.ConnectionName);
+        Assert.Same(outage, failure.InnerException);
+        Assert.DoesNotContain(outage.Message, failure.Message);
+        _interceptor.OnFind = () => failure;
+        Assert.Same(failure, await Assert.ThrowsAsync<ConnectionStoreException>(() => _manager.FindAsync(Tenant, "sales")));
+    }
+
+    [Fact]
+    public async Task Testing_a_connection_also_protects_the_lookup_during_resolution()
+    {
+        await CreateConnectionAsync("sales");
+        var outage = new TimeoutException("private-db-host");
+        var reads = 0;
+        _interceptor.OnFind = () => ++reads == 2 ? outage : null;
+
+        var failure = await Assert.ThrowsAsync<ConnectionStoreException>(() => _operations.TestAsync(Tenant, "sales"));
+
+        Assert.Same(outage, failure.InnerException);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Testing_a_credential_distinguishes_a_secret_outage_from_a_connection_test_failure(bool failSecretRead)
+    {
+        var outage = new IOException("private-db-host");
+        await using var provider = ConnectionsTestComposition.CreateProvider(configure: services =>
+        {
+            services.RemoveAll<IConnectionTypeProvider>();
+            services.AddSingleton<IConnectionTypeProvider>(new CredentialTest(failSecretRead ? null : outage));
+            services.Replace(ServiceDescriptor.Singleton<ISecretValueResolver>(new UnavailableSecrets(outage)));
+        });
+        await using var scope = provider.CreateAsyncScope();
+        var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
+        await manager.CreateAsync(Tenant, BearerConnection("sales", TokenValue("owned")));
+        var operations = new ConnectionOperations(scope.ServiceProvider);
+
+        var error = await Record.ExceptionAsync(() => operations.TestAsync(Tenant, "sales"));
+
+        if (failSecretRead)
+        {
+            var failure = Assert.IsType<ConnectionStoreException>(error);
+            Assert.Same(outage, failure.InnerException);
+            Assert.DoesNotContain(outage.Message, failure.Message);
+        }
+        else
+            Assert.Same(outage, error);
+    }
+
+    [Theory]
+    [InlineData("revoke")]
+    [InlineData("test")]
+    public async Task A_failed_status_save_preserves_the_store_failure(string operation)
+    {
+        await CreateConnectionAsync("sales");
+        var outage = new TimeoutException("private-db-host");
+        _interceptor.BeforeOuterSave = () => Task.FromException(outage);
+
+        var failure = await Assert.ThrowsAsync<ConnectionStoreException>(() =>
+            operation == "revoke" ? _operations.RevokeAsync(Tenant, "sales") : _operations.TestAsync(Tenant, "sales"));
+
+        Assert.Equal("sales", failure.ConnectionName);
+        Assert.Same(outage, failure.InnerException);
+        Assert.DoesNotContain(outage.Message, failure.Message);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Deleting_a_connection_protects_both_stores(bool failSecretDelete)
+    {
+        await CreateConnectionAsync("sales", TokenValue("owned"));
+        var outage = new TimeoutException("private-db-host");
+        if (failSecretDelete)
+            _secretHooks.OnDelete = _ => outage;
+        else
+            _interceptor.OnConnectionDelete = () => outage;
+
+        var failure = await Assert.ThrowsAsync<ConnectionStoreException>(() => _manager.DeleteAsync(Tenant, "sales"));
+
+        Assert.Equal("sales", failure.ConnectionName);
+        Assert.Same(outage, failure.InnerException);
+        Assert.DoesNotContain(outage.Message, failure.Message);
+    }
+
+    [Fact]
+    public async Task Cancellation_while_reading_a_connection_passes_through()
+    {
+        var cancellation = new OperationCanceledException();
+        _interceptor.OnFind = () => cancellation;
+
+        Assert.Same(cancellation, await Assert.ThrowsAsync<OperationCanceledException>(() => _manager.FindAsync(Tenant, "sales")));
+    }
+
+    [Fact]
     public async Task Update_DoesNotOverwriteAConcurrentRevoke()
     {
         await CreateConnectionAsync("raced");
@@ -1773,6 +1877,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     /// <summary>Checks that the store's failure was logged once at Error, naming the operation and whether a retry can help.</summary>
     private void AssertLoggedError(ConnectionStoreException failure, string operation, bool retryable = true)
     {
+        Assert.NotNull(failure.ConnectionName);
         var entry = AssertSingleError(failure, failure.ConnectionName);
         Assert.Equal(operation, entry.Fields["Operation"]);
         Assert.Equal(retryable, entry.Fields["Retryable"]);
@@ -1894,8 +1999,31 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         }
     }
 
+    private sealed class CredentialTest(Exception? failure) : IConnectionTypeProvider
+    {
+        public ConnectionTypeDescriptor Descriptor { get; } = new HttpConnectionTypeProvider().Descriptor;
+
+        public async Task<ConnectionTestResult> TestAsync(IResolvedConnection connection, CancellationToken cancellationToken)
+        {
+            if (failure is not null)
+                throw failure;
+            await connection.GetSensitiveAsync(HttpConnectionSecretFields.Token, cancellationToken);
+            return new ConnectionTestResult { Succeeded = true };
+        }
+    }
+
+    private sealed class UnavailableSecrets(Exception failure) : ISecretValueResolver
+    {
+        public Task<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken) =>
+            Task.FromException<ResolvedSecret>(failure);
+
+        public Task<ResolvedSecret> ResolveOwnedAsync(string tenantId, string name, string ownerId, CancellationToken cancellationToken) =>
+            Task.FromException<ResolvedSecret>(failure);
+    }
+
     private sealed class SaveInterceptor
     {
+        public Func<Exception?>? OnFind { get; set; }
         public Func<Task>? BeforeOuterSave { get; set; }
         public Func<Task>? AfterOuterSave { get; set; }
         public Func<Task>? BeforeConditionalDelete { get; set; }
@@ -1908,7 +2036,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         private int _saveDepth;
 
         public ValueTask<ConnectionDocument?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default) =>
-            inner.FindAsync(tenantId, name, cancellationToken);
+            interceptor.OnFind?.Invoke() is { } fault ? throw fault : inner.FindAsync(tenantId, name, cancellationToken);
 
         public ValueTask<bool> IsSecretReferencedAsync(
             string tenantId,

@@ -30,9 +30,11 @@ public interface IConnectionManager
     Task<ConnectionMetadata> CreateAsync(string tenantId, CreateConnectionRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>Finds a connection, or returns null when there is none.</summary>
+    /// <exception cref="ConnectionStoreException">The store could not read the connection.</exception>
     Task<ConnectionMetadata?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default);
 
     /// <summary>Deletes a connection and the secrets it owns, and returns false when there is none.</summary>
     /// <exception cref="ConnectionUnavailableException">The permission gate refused the caller.</exception>
+    /// <exception cref="ConnectionStoreException">A store failed. Some owned secrets may already have been deleted.</exception>
     Task<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default);
 }

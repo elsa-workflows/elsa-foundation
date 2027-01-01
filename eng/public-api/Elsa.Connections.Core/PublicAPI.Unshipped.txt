@@ -343,8 +343,8 @@ Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities.IsDurable.init -> 
 Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities.Provider.get -> string!
 Elsa.Connections.Core.Persistence.ConnectionStoreCapabilities.Provider.init -> void
 Elsa.Connections.Core.Persistence.ConnectionStoreException
-Elsa.Connections.Core.Persistence.ConnectionStoreException.ConnectionName.get -> string!
-Elsa.Connections.Core.Persistence.ConnectionStoreException.ConnectionStoreException(string! connectionName, string! message, System.Exception! innerException) -> void
+Elsa.Connections.Core.Persistence.ConnectionStoreException.ConnectionName.get -> string?
+Elsa.Connections.Core.Persistence.ConnectionStoreException.ConnectionStoreException(string? connectionName, string! message, System.Exception! innerException) -> void
 Elsa.Connections.Core.Persistence.IConnectionStore
 Elsa.Connections.Core.Persistence.IConnectionStore.DeleteAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 Elsa.Connections.Core.Persistence.IConnectionStore.FindAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.ConnectionDocument?>

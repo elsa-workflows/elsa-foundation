@@ -23,8 +23,7 @@ internal sealed class ConnectionsExceptionTranslator : IEndpointExceptionTransla
             EndpointProblem.General(StatusCodes.Status403Forbidden, exception.Message),
         ConnectionNotFoundException => EndpointProblem.General(StatusCodes.Status404NotFound, exception.Message),
         ConnectionConflictException => EndpointProblem.General(StatusCodes.Status409Conflict, exception.Message),
-        // The change is not confirmed saved, and the message says whether a retry can help. It names only the connection and
-        // its fields: the operation logs the store's failure, which never reaches the response.
+        // The wrapper has a safe message. Provider details stay in the inner exception.
         ConnectionStoreException =>
             EndpointProblem.General(StatusCodes.Status500InternalServerError, exception.Message),
         _ => null
