@@ -5,7 +5,7 @@ internal sealed class CountingStore(IWorkerStore inner, Action committed, Action
     Func<CommitBatch, ValueTask>? beforeCommit = null, Action? beforeRelease = null, Func<ValueTask>? afterRelease = null,
     Func<ValueTask>? beforePartitionCount = null, Func<ValueTask>? beforeSetTake = null, Action<string>? beforeRead = null) : IWorkerStore, IFoundationSchedulingStore, IDueBacklogStore
 {
-    public Func<long>? FoundationClock => inner.FoundationClock;
+    public Func<long>? FoundationClock { get; init; } = inner.FoundationClock;
     string? IFoundationSchedulingStore.FoundationScheduleTenant(CreationAddress address) =>
         (inner as IFoundationSchedulingStore)?.FoundationScheduleTenant(address);
     ParkDrainSample? IFoundationSchedulingStore.SampleParkDrains(string node, IReadOnlyList<PartitionFence> owned, Func<InboxKey, bool> handedOffHere) =>
