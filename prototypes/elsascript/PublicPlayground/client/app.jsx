@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import {
+  Workflow,
   Share2,
   Download,
   Play,
@@ -24,6 +25,7 @@ import { Guide, progress } from "./guide"
 import { Modal, LibraryList } from "./dialogs"
 import "./style.css"
 
+const Designer = React.lazy(() => import("./visual/Designer"))
 const shared = sharedFile()
 const first = shared?.source != null ? shared : examples[0]
 const empty = []
@@ -63,6 +65,8 @@ function App() {
     [stage, setStage] = useState(first === examples[0] ? 0 : null)
   const [message, setMessage] = useState(shared?.error),
     [version, setVersion] = useState(0)
+  const [visual, setVisual] = useState(false)
+  const [draft, setDraft] = useState()
   const [pane, setPane] = useState("script")
   const nav = useRef(null)
   const engine = useMemo(() => runtime(setStatus, setEvent), [])
@@ -100,6 +104,7 @@ function App() {
     }
   }, [source, ready, busy, current])
   useEffect(() => {
+    if (visual) return
     function shortcut(e) {
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !dialog) {
         e.preventDefault()
@@ -115,10 +120,25 @@ function App() {
     setResult(undefined)
     setEvent(undefined)
   }
-  function open(example) {
+  function switchMode(next) {
+    if (next === visual) return
+    clear()
+    setVisual(next)
+  }
+  function stop() {
+    engine.stop()
+    engine.start()
+    clear()
+  }
+  function answer(value) {
+    setEvent(undefined)
+    engine.answer(value)
+  }
+  function open(example, stayInDesigner = false) {
     if (source !== file.source && !confirm("Replace your edited script? Download it first to keep a copy."))
       return
     clear()
+    setVisual(stayInDesigner)
     setPane("script")
     setFile(example)
     setSource(example.source)
@@ -129,6 +149,7 @@ function App() {
     setGuided(true)
     setStage(example === examples[0] ? 0 : null)
     if (location.hash) history.replaceState(null, "", location.pathname)
+    return true
   }
   function jump(item) {
     const offset = source
@@ -139,7 +160,6 @@ function App() {
     requestAnimationFrame(() => nav.current?.jump(offset + (item.column || 1) - 1))
   }
   async function run() {
-    clear()
     let inputs
     try {
       inputs = argumentsFor(fields, values)
@@ -147,13 +167,17 @@ function App() {
       setMessage(e.message)
       return
     }
+    await execute("run", source, inputs)
+  }
+  async function execute(kind, program, inputs) {
+    clear()
     setBusy(true)
-    const reply = await engine.ask("run", source, JSON.stringify(inputs))
+    const reply = await engine.ask(kind, program, JSON.stringify(inputs))
     setBusy(false)
     setEvent(undefined)
     if (reply.error === "Stopped") return
     setResult(reply)
-    setStage(progress(stage, reply, inputs, source))
+    if (kind === "run") setStage(progress(stage, reply, inputs, source))
   }
   async function format() {
     if (!valid || busy) return
@@ -199,9 +223,19 @@ function App() {
   const error = message || issue?.message || result?.error
   return (
     <>
-      <header>
+      <header className="app-header">
         <img src="/icon.png" alt="" width="34" height="34" />
         <h1>Elsa Playground</h1>
+        <div className="author-mode" role="group" aria-label="Authoring mode">
+          <button aria-pressed={!visual} disabled={busy} onClick={() => switchMode(false)}>
+            <Braces />
+            ElsaScript
+          </button>
+          <button aria-pressed={visual} disabled={busy || !library.length} onClick={() => switchMode(true)}>
+            <Workflow />
+            Designer
+          </button>
+        </div>
         <span className="preview">Preview</span>
         <div className="fill" />
         <button disabled={busy} onClick={() => open(examples[0])} aria-label="Start tour">
@@ -217,7 +251,42 @@ function App() {
           <span>Docs</span>
         </a>
       </header>
-      <main>
+      {visual && (
+        <React.Suspense fallback={<main>Opening the designer…</main>}>
+          <Designer
+            library={library}
+            exports={valid ? check.exports : empty}
+            source={source}
+            draft={draft}
+            setDraft={setDraft}
+            execute={execute}
+            busy={busy}
+            event={event}
+            result={result}
+            answer={answer}
+            status={status}
+            stop={stop}
+            clear={clear}
+            editScript={(line) => {
+              switchMode(false)
+              jump({ line })
+            }}
+            showExample={() => open(examples.find((e) => e.title === "Check the warehouse"))}
+            restoreScript={(text) =>
+              open(
+                {
+                  source: text,
+                  inputs: {},
+                  title: "Attached script",
+                  tip: "This script supplies activities for your visual workflow.",
+                },
+                true,
+              )
+            }
+          />
+        </React.Suspense>
+      )}
+      <main hidden={visual}>
         <div className="tools">
           <button
             className="example outline"
@@ -238,14 +307,7 @@ function App() {
             <span>Share</span>
           </button>
           {busy ? (
-            <button
-              className="outline"
-              onClick={() => {
-                engine.stop()
-                engine.start()
-                clear()
-              }}
-            >
+            <button className="outline" onClick={stop}>
               <Square /> Stop
             </button>
           ) : !ready && status !== "Loading" ? (
@@ -266,6 +328,12 @@ function App() {
             </button>
           )}
         </div>
+        {valid && check.exports?.length > 0 && (
+          <button className="export-banner" disabled={busy} onClick={() => switchMode(true)}>
+            <Workflow />
+            Use {check.exports.map((x) => x.name).join(", ")} in the designer
+          </button>
+        )}
         {guided && (
           <Guide
             stage={stage === 0 && event?.kind === "approval" ? 1 : stage}
@@ -355,16 +423,19 @@ function App() {
               {valid && !Object.keys(fields).length && <span>No inputs</span>}
             </div>
           </section>
-          <Diagram key={version} activities={check?.activities} tree={valid ? check.tree : null} jump={jump} focus={event?.call} />
+          <Diagram
+            key={version}
+            activities={check?.activities}
+            tree={valid ? check.tree : null}
+            jump={jump}
+            focus={event?.call}
+          />
         </div>
         <Output
           event={event}
           result={result}
           busy={busy}
-          answer={(value) => {
-            setEvent(undefined)
-            engine.answer(value)
-          }}
+          answer={answer}
           error={!ready && status !== "Loading" ? status : error}
           jump={jump}
         />

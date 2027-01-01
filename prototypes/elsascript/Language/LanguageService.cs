@@ -38,6 +38,7 @@ public sealed partial class LanguageService(Catalog catalog)
                 _ when s[0] == '"' => "string",
                 _ when char.IsAsciiDigit(s[0]) => char.IsAsciiDigit(s[^1]) ? "number" : "duration",
                 _ when s == "@" || last == "@" => "annotation",
+                "export" when tokens[i + 1].Text == "activity" => "keyword",
                 "activity" when Identifier(tokens[i + 1].Text) => "keyword",
                 "sequence" when tokens[i + 1].Text.StartsWith('"') => "keyword",
                 _ when Keywords.Contains(s) => "keyword",
@@ -113,7 +114,7 @@ public sealed partial class LanguageService(Catalog catalog)
         foreach (var (key, def) in defs)
         {
             signatures[key] = script?.Signatures[key] ?? new(def.Result ?? new("inferred"), [.. def.Parameters.Values]);
-            help[key] = new([.. def.Parameters.Keys], def.IsActivity ? "Local activity in this file." : "Workflow in this file.", "ElsaScript");
+            help[key] = new([.. def.Parameters.Keys], def.IsExported ? "Exported activity in this file." : def.IsActivity ? "Local activity in this file." : "Workflow in this file.", "ElsaScript");
         }
 
         string Describe(string key)
@@ -184,6 +185,7 @@ public sealed partial class LanguageService(Catalog catalog)
                     items.Insert(0, new(slot.Name, "property", slot.Label, "Named child block"));
             items.Add(new("values", "function", "values(record) → list", "Collect the fields of a homogeneous record in order."));
             foreach (var key in Keywords) items.Add(new(key, "keyword", "ElsaScript"));
+            items.Add(new("export", "keyword", "Expose an activity to an authoring host"));
             items.Add(new("activity", "keyword", "Declare a file-local activity"));
             items.Add(new("sequence", "keyword", "Group statements under a label"));
             if (prev == ":" || catalog.Types.ContainsKey(name))

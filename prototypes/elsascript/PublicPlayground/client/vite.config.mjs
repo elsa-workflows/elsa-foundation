@@ -1,10 +1,18 @@
 import { fileURLToPath } from "node:url"
 
 const studio = fileURLToPath(new URL("../../../../studio/", import.meta.url))
+const workflows = studio + "../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/"
 const hosting = studio + "src/essentials/Elsa.Studio.Hosting/Client/"
 export default {
+  esbuild: { jsx: "automatic" },
   resolve: {
     alias: [
+      { find: "@workflows", replacement: workflows },
+      // The playground only offers the built-in Studio glyphs. Skip arbitrary extension icons.
+      {
+        find: "lucide-react/dynamicIconImports",
+        replacement: fileURLToPath(new URL("./visual/icons.js", import.meta.url)),
+      },
       {
         find: /^@codemirror\/(.*)$/,
         replacement: studio + "src/essentials/Elsa.Studio.CodeEditor/Client/node_modules/@codemirror/$1",

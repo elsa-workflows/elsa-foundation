@@ -45,12 +45,13 @@ export function runtime(status, notify) {
   }
   function ask(kind, source = "", argument = "") {
     if (!worker || running) return Promise.resolve({ error: "Engine busy" })
-    if (!queue.size || kind === "run") watchdog(kind === "run" ? 15000 : 6000)
-    if (kind === "run") running = true
+    const execute = kind === "run" || kind === "runVisual"
+    if (!queue.size || execute) watchdog(execute ? 15000 : 6000)
+    if (execute) running = true
     const id = ++sequence
     return new Promise((resolve) => {
       queue.set(id, (result) => {
-        if (kind === "run") running = false
+        if (execute) running = false
         resolve(result)
       })
       worker.postMessage({ id, kind, source, argument })

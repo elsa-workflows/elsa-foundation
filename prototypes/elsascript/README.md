@@ -4,7 +4,7 @@ This is a local compiler, Studio and execution experiment for Elsa 4. The protot
 
 ## Try ElsaScript in the browser
 
-The [standalone playground](PublicPlayground/README.md) runs the compiler, the Native model and a guided tour with simulated activities. It needs no local Studio backend.
+The [standalone playground](PublicPlayground/README.md) runs the compiler, the Native model and a guided tour with simulated activities. Choose **Designer** to build an executable sequence with Studio's sequence editor. It needs no local Studio backend.
 
 ## Local activities and named sequences
 
@@ -23,7 +23,7 @@ activity Subtotal(units: Int, price: Int): Int {
 }
 ```
 
-An `activity` has its own parameters, locals and return value. Calls can suspend and resume within the caller's run. A local activity can call another local activity. Recursive calls are rejected. Only workflows are entry points. Local activities have no independent identity, version or toolbox registration. A change to a called activity participates in the caller's release fingerprint.
+An `activity` has its own parameters, locals and return value. Calls can suspend and resume within the caller's run. A local activity can call another local activity. Recursive calls are rejected. Only workflows are entry points. Local activities have no independent identity or version. An author can write `export activity Subtotal` to opt into the browser designer's activity palette. A plain `activity` stays private. A change to a called activity participates in the caller's release fingerprint.
 
 A named `sequence` groups inline statements in the diagram. It preserves variable scope and control flow, including early returns. It adds no separate execution or persistence boundary. Use `workflow` for an independently callable entry point. The script remains the editable source.
 

@@ -130,6 +130,7 @@ public sealed record Definition(string Name, Location At, Dictionary<string, Sha
     string? Id = null, string? Version = null)
 {
     public bool IsActivity { get; init; }
+    public bool IsExported { get; init; }
 }
 
 internal sealed partial class Parser(string source)
@@ -280,7 +281,9 @@ internal sealed partial class Parser(string source)
             if (version != null && id == null)
                 throw Error("@version requires @id.");
             var at = Here.At;
+            var exported = Eat("export");
             var activity = Eat("activity");
+            if (exported && !activity) throw Error("Only an activity can be exported.");
             if (!activity) Need("workflow");
             if (activity && id != null)
                 throw Error("A local activity cannot have @id or @version.");
@@ -288,7 +291,7 @@ internal sealed partial class Parser(string source)
             Need("(");
             var parameters = Fields(")");
             var result = Eat(":") ? Type() : null;
-            defs[name] = new(name, at, parameters, result, Block(), id, version) { IsActivity = activity };
+            defs[name] = new(name, at, parameters, result, Block(), id, version) { IsActivity = activity, IsExported = exported };
         } while (Here.Text != "<end>");
         if (defs.Values.All(d => d.IsActivity))
             throw new ScriptError(new(1, 1), "Declare a workflow to run these local activities.");

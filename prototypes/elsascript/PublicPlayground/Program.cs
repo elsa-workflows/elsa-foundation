@@ -22,6 +22,19 @@ public static partial class Playground
     private static string Describe(Shape shape) => shape.Fields == null ? shape.ToString() :
         "{ " + string.Join(", ", shape.Fields.Select(f => $"{f.Key}: {Describe(f.Value)}")) + " }";
 
+    // Describe both registered and script-defined activities from their checked signatures.
+    private static object Port(Shape shape) => new
+    {
+        type = Describe(shape),
+        fields = shape.Fields?.ToDictionary(p => p.Key, p => Describe(p.Value))
+    };
+
+    private static object Ports(Signature signature, IEnumerable<string> names) => new
+    {
+        parameters = names.Zip(signature.Inputs, (name, shape) => new { name, shape = Port(shape) }),
+        result = Port(signature.Result)
+    };
+
     private static string Encode(object value) => JsonSerializer.Serialize(value, Json);
     private static Script Compile(string source)
     {
@@ -38,14 +51,19 @@ public static partial class Playground
             if (source.Length > 12000 || data.Length > 4096) throw new InvalidDataException("Shorten the script or inputs.");
             if (kind == "library") return Encode(Catalog.Exports.Select(item => new {
                 item.Module, item.Name, item.Help.Documentation, simulated = item.Activity != null,
+                ports = Ports(item.Signature, item.Help.Parameters),
                 signature = $"{item.Name}({string.Join(", ", item.Signature.Inputs.Select(Describe))}) → {Describe(item.Signature.Result)}"
             }));
             if (kind == "query") return Encode(Language.Query(source, int.Parse(data)));
             if (kind == "format") return Encode(new { source = Language.Format(source) });
             var script = Compile(source);
-            var entry = script.Workflows.Values.FirstOrDefault(e => e.Id != null) ?? script.Workflows.Values.First();
+            var entry = kind == "runVisual"
+                ? script.Workflows["PlaygroundVisual"]
+                : script.Workflows.Values.FirstOrDefault(e => e.Id != null) ?? script.Workflows.Values.First();
             if (kind == "check") return Encode(new {
                 entry = entry.Name, inputs = entry.Parameters.ToDictionary(p => p.Key, p => p.Value.ToString()),
+                exports = script.Definitions.Values.Where(d => d.IsExported)
+                    .Select(d => new { d.Name, line = d.At.Line, ports = Ports(script.Signatures[d.Name], d.Parameters.Keys) }),
                 colors = Language.Highlight(source), activities = WorkflowTree.Activities(script, source),
                 tree = WorkflowTree.Visit(entry.Body, source, script)
             });

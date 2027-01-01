@@ -56,7 +56,7 @@ workflow FollowUp(order: String): String {
     title: "Check the warehouse",
     lesson: "Parallel work and inventory",
     inputs: { units: "8" },
-    tip: "Expand CheckStock to see both checks run in parallel. Try 15 units to exceed the motor supply, or 50 to exceed both.",
+    tip: "Expand CheckStock to see both checks in parallel. In Designer, add CheckStock and use its motors output as the units for Reserve Stock.",
     source: `import { stockOnHand, reserveStock } from "Plant"
 
 workflow ReserveParts(units: Int): String {
@@ -70,7 +70,7 @@ workflow ReserveParts(units: Int): String {
     return "Parts reserved"
 }
 
-activity CheckStock(): { frames: Int, motors: Int } {
+export activity CheckStock(): { frames: Int, motors: Int } {
     return parallel {
         frames: stockOnHand("frame"),
         motors: stockOnHand("motor")

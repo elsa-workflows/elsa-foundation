@@ -205,6 +205,11 @@ const string grouped = """
     }
     """;
 var composed = Script.Compile(grouped, Contracts.Create());
+var exposed = Script.Compile(grouped.Replace("activity Twice", "export activity Twice"), Contracts.Create());
+Check(exposed.Definitions["Twice"].IsExported && !composed.Definitions["Twice"].IsExported &&
+    exposed.Workflows.Keys.SequenceEqual(["W"]), "Only explicit exports opt in and they remain non-launchable");
+Reject("export workflow W() {}", "Only an activity");
+Reject("""@id("example") export activity A() {} workflow W() {}""", "local activity");
 Check(composed.Workflows.Keys.SequenceEqual(["W"]) && Script.Declarations(grouped).Keys.SequenceEqual(["W"]) &&
     composed.Definitions["Twice"].IsActivity, "Local activities cannot be selected as workflow entries");
 Check((await Run(grouped)).Run.Output!.GetValue<int>() == 12, "Sequence preserves bindings and activity returns are local");
