@@ -23,6 +23,7 @@ public sealed class ProtectedSecretOperationTests(ITestOutputHelper output)
     private const string Project = "modules/Secrets/src/Core/Elsa.Secrets.Core.csproj";
     private const string Tenant = "test-tenant";
     private const string Name = "payments.api";
+    private static readonly (string Permission, string TenantId, string? Resource) RotationCheck = ("SECRETS:UPDATE-VALUE", Tenant, Name);
     private static string? Revision => Environment.GetEnvironmentVariable("ELSA_TEST_REVISION");
 
     [Fact]
@@ -90,10 +91,7 @@ public sealed class ProtectedSecretOperationTests(ITestOutputHelper output)
         var calls = new List<string>();
         var alternative = new AlternativeOperations();
         var policy = new ObservedCaller(granted);
-        var services = new ServiceCollection()
-            .AddScoped<ISecretCaller>(_ => policy)
-            .AddSingleton<ISecretRecordStore>(records)
-            .Configure<SecretsOptions>(options => options.EncryptionKey = "test-only-encryption-key");
+        var services = ServicesFor(policy).AddSingleton<ISecretRecordStore>(records);
         if (replacement)
             services.UseSecretOperations(_ => alternative);
         services.AddSecretsCore();
@@ -210,6 +208,58 @@ public sealed class ProtectedSecretOperationTests(ITestOutputHelper output)
             };
             Assert.Equal(expectedVersion, metadata.CurrentVersion);
         }
+    }
+
+    [Fact]
+    public async Task A_permitted_preview_cannot_authorize_rotation_after_permission_is_withdrawn()
+    {
+        var caller = new ObservedCaller(true);
+        var operations = new AlternativeOperations();
+        await using var container = ServicesFor(caller)
+            .UseSecretOperations(_ => operations)
+            .BuildServiceProvider(validateScopes: true);
+        await using var scope = container.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
+        var request = new RotateSecretRequest { Value = "replacement" };
+
+        Assert.True(await service.Can.RotateAsync(Tenant, "Payments.Api", request));
+        Assert.Equal([RotationCheck], caller.Calls);
+        Assert.Equal(0, operations.Calls);
+
+        caller.Granted = false;
+        var attempt = await service.Try.RotateAsync(Tenant, "Payments.Api", request);
+
+        Assert.Equal(OperationAuthorization.Forbidden, attempt.Status);
+        Assert.Equal([RotationCheck, RotationCheck], caller.Calls);
+        Assert.Equal(0, operations.Calls);
+    }
+
+    [Fact]
+    public async Task A_permitted_attempt_rotates_once_and_a_stale_retry_raises_the_version_conflict()
+    {
+        var caller = new ObservedCaller(true);
+        await using var container = ServicesFor(caller).AddSecretsCore().BuildServiceProvider(validateScopes: true);
+        await using var scope = container.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
+        var records = scope.ServiceProvider.GetRequiredService<ISecretRecordStore>();
+        await service.CreateAsync(Tenant, new CreateSecretRequest { Name = Name, Value = "prior" });
+        var request = new RotateSecretRequest { Value = "replacement", ExpectedVersion = 1 };
+        caller.Calls.Clear();
+
+        var attempt = await service.Try.RotateAsync(Tenant, Name, request);
+
+        Assert.Equal(OperationAuthorization.Granted, attempt.Status);
+        Assert.Equal(2, attempt.Value.CurrentVersion);
+        Assert.Equal([RotationCheck], caller.Calls);
+        var rotated = await records.FindWithRevisionAsync(Tenant, Name);
+        Assert.NotNull(rotated);
+        Assert.Equal(2, rotated.Secret.Versions.Count);
+
+        var conflict = await Assert.ThrowsAsync<SecretVersionConflictException>(() => service.Try.RotateAsync(Tenant, Name, request));
+
+        Assert.Equal(2, conflict.CurrentVersion);
+        Assert.Equal([RotationCheck, RotationCheck], caller.Calls);
+        Assert.Equal(rotated.Revision, (await records.FindWithRevisionAsync(Tenant, Name))?.Revision);
     }
 
     [Theory]
@@ -338,11 +388,13 @@ public sealed class ProtectedSecretOperationTests(ITestOutputHelper output)
                 : ValueTask.CompletedTask;
     }
 
-    private static IServiceCollection IntegrationServices(ISecretCaller caller, string? runtimeField = null) =>
+    private static IServiceCollection ServicesFor(ISecretCaller caller) =>
         new ServiceCollection()
             .AddScoped(_ => caller)
-            .Configure<SecretsOptions>(options => options.EncryptionKey = "test-only-encryption-key")
-            .AddManagedSecrets("sample", "sample:manage", "sample:bind", credentials => new TestIntegration(credentials), runtimeField);
+            .Configure<SecretsOptions>(options => options.EncryptionKey = "test-only-encryption-key");
+
+    private static IServiceCollection IntegrationServices(ISecretCaller caller, string? runtimeField = null) =>
+        ServicesFor(caller).AddManagedSecrets("sample", "sample:manage", "sample:bind", credentials => new TestIntegration(credentials), runtimeField);
 
     private sealed class NameOnlyResolver : ISecretValueResolver
     {
@@ -384,12 +436,13 @@ public sealed class ProtectedSecretOperationTests(ITestOutputHelper output)
     private sealed class ObservedCaller(bool granted) : ISecretCaller
     {
         public string ActorId => "operator";
+        public bool Granted { get; set; } = granted;
         public List<(string Permission, string TenantId, string? Resource)> Calls { get; } = [];
 
         public Task<OperationAuthorization> AuthorizeAsync(string permission, string tenantId, string? normalizedName, CancellationToken cancellationToken)
         {
             Calls.Add((permission, tenantId, normalizedName));
-            return Task.FromResult(granted ? OperationAuthorization.Granted : OperationAuthorization.Forbidden);
+            return Task.FromResult(Granted ? OperationAuthorization.Granted : OperationAuthorization.Forbidden);
         }
     }
 
