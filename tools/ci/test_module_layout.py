@@ -215,6 +215,8 @@ class LinkedTests(unittest.TestCase):
     checks = "engine/tests/Model/Migration/Checks/Checks.csproj"
     sqlite = "engine/tests/Model/Migration/SqliteFixture/Sqlite.csproj"
     fixture = {shared: "namespace Elsa.Model.Migration; internal class InMemoryActorFixture;"}
+    helper = "engine/tests/Model/Migration/Helper.cs"
+    sources = fixture | {helper: "class Helper {}"}
     include = '<Compile Include="../InMemoryActorFixture.cs" Link="InMemoryActorFixture.cs" />'
 
     @staticmethod
@@ -232,13 +234,22 @@ class LinkedTests(unittest.TestCase):
                 problem, = changes(layout, Layout(self.fixture), {})
                 self.assertEqual(("ownership", self.shared), (problem.rule, problem.path))
 
-    def test_an_unrelated_removal_leaves_an_explicit_link_in_place(self):
-        item = '<Compile Include="../InMemoryActorFixture.cs" /><Compile Remove="Unused.cs" />'
-        layout = Layout(self.fixture | {self.checks: self.project(item)})
+    def test_a_literal_include_list_places_each_source_under_its_link_base(self):
+        item = r'<Compile Include="..\InMemoryActorFixture.cs; ..\Helper.cs;" LinkBase="Shared" />'
+        layout = Layout(self.sources | {self.checks: self.project(item)})
+        self.assertEqual([(self.checks, "Shared/InMemoryActorFixture.cs")], layout.linked[self.shared])
+        self.assertEqual([(self.checks, "Shared/Helper.cs")], layout.linked[self.helper])
+
+    def test_removing_one_source_leaves_the_other_link_in_place(self):
+        item = '<Compile Include="../InMemoryActorFixture.cs;../Helper.cs" /><Compile Remove=" ../Helper.cs " />'
+        layout = Layout(self.sources | {self.checks: self.project(item)})
         self.assertEqual([self.checks], layout.linked_owners[self.shared])
+        self.assertNotIn(self.helper, layout.linked_owners)
 
     def test_a_conditional_or_unproven_link_does_not_establish_ownership(self):
         for item in (self.include.replace("Compile ", "None "),
+                     '<Compile Include="../InMemoryActorFixture.cs;$(MoreFiles)" />',
+                     '<Compile Include="../InMemoryActorFixture.cs;../Helper.cs" Link="Same.cs" />',
                      self.include.replace("Include=", 'Condition="false" Include='),
                      self.include.replace('Link="', 'Link="../'),
                      self.include + '<Compile Remove="**/*.cs" />',
