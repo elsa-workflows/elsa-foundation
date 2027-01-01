@@ -20,37 +20,50 @@ internal sealed class SecretEditor(
         string tenantId,
         string name,
         string operation,
-        Func<Secret, Task> change,
+        Func<SecretRevisionedRecord, Task> change,
         CancellationToken cancellationToken,
-        Func<Secret, Exception>? lostSave = null) =>
-        (await ApplyAsync(tenantId, name, operation, required: true, change, lostSave, cancellationToken))!;
+        Func<Secret, Exception>? lostSave = null,
+        bool requireAuditDelivery = false) =>
+        (await ApplyAsync(tenantId, name, operation, required: true, change, lostSave, requireAuditDelivery, cancellationToken))!;
 
     /// <summary>Applies <paramref name="change"/>, or returns <see langword="null"/> for a missing or deleted secret.</summary>
     public Task<Secret?> TryEditAsync(string tenantId, string name, string operation, Func<Secret, Task> change, CancellationToken cancellationToken) =>
-        ApplyAsync(tenantId, name, operation, required: false, change, lostSave: null, cancellationToken);
+        ApplyAsync(tenantId, name, operation, required: false, record => change(record.Secret), lostSave: null, requireAuditDelivery: false, cancellationToken);
 
     private Task<Secret?> ApplyAsync(
         string tenantId,
         string name,
         string operation,
         bool required,
-        Func<Secret, Task> change,
+        Func<SecretRevisionedRecord, Task> change,
         Func<Secret, Exception>? lostSave,
+        bool requireAuditDelivery,
         CancellationToken cancellationToken) =>
-        audit.RecordFailureAsync(tenantId, operation, name, logger, async () =>
+        SecretWriteAudit.RunAsync(audit, tenantId, operation, name, logger, async attempt =>
         {
             var loaded = await recordStore.FindWithRevisionAsync(tenantId, nameValidator.Normalize(name), cancellationToken);
             if (loaded is null or { Secret.Status: SecretStatus.Deleted })
                 return required ? throw new SecretNotFoundException() : (Secret?)null;
 
             var secret = loaded.Secret;
-            await change(secret);
+            attempt.SecretId = secret.Id;
+            try
+            {
+                await change(loaded);
+            }
+            catch (Exception exception) when (exception is SecretNameInUseException or SecretNotFoundException)
+            {
+                // The change rejected the name holder. Losing it later during the save still identifies this record.
+                attempt.SecretId = null;
+                throw;
+            }
+
             secret.UpdatedAt = timeProvider.GetUtcNow();
             var saved = await recordStore.SaveAsync(secret, loaded.Revision, cancellationToken);
             if (saved.Status is not SecretRevisionSaveStatus.Saved)
                 throw lostSave?.Invoke(secret) ?? (saved.Status is SecretRevisionSaveStatus.NotFound ? new SecretNotFoundException() : new SecretChangedException());
 
-            await audit.RecordAsync(tenantId, operation, secret.Name, "succeeded", null, cancellationToken);
+            await attempt.RecordSuccessAsync(secret.Name, requireAuditDelivery, cancellationToken);
             return secret;
         }, cancellationToken);
 }

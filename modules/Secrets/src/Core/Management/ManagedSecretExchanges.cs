@@ -71,8 +71,9 @@ internal sealed class ManagedSecretExchanges(SecretEditor editor, ISecretValueRe
     {
         string? value = null;
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(ownerVersion);
-        var consumed = await editor.EditAsync(source.TenantId, sourceName, "consume", async secret =>
+        var consumed = await editor.EditAsync(source.TenantId, sourceName, "consume", async record =>
         {
+            var secret = record.Secret;
             if (secret.TenantId != source.TenantId || secret.Name != sourceName || secret.OwnerId != source.OwnerId ||
                 secret.PendingWrite is not { } write || write.OwnerVersion != ownerVersion || write.TargetName != targetName ||
                 (write.TargetId is null) != (write.ExpectedVersion is null) || write.ExpectedVersion is <= 0 ||
@@ -89,7 +90,7 @@ internal sealed class ManagedSecretExchanges(SecretEditor editor, ISecretValueRe
 
             value = resolved.Value;
             secret.Status = SecretStatus.Deleted;
-        }, cancellationToken);
+        }, cancellationToken, requireAuditDelivery: true);
 
         var destination = consumed.PendingWrite!;
         // Consume the one-time authorization first. A stale grant must stop the exchange before a provider call.

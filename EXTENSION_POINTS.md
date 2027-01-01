@@ -128,8 +128,8 @@ not automatic constitution violations.
 
 | Domain | Catalog |
 |---|---|
-| Connections core (provider-neutral contracts — repository, manager, resolver, credential sources, auth schemes, `SensitiveValue`) | [`modules/Connections/src/Core/EXTENSION_POINTS.md`](modules/Connections/src/Core/EXTENSION_POINTS.md) |
-| Connections (default services, http type, built-in schemes, named credentials, REST API and OAuth callback) | [`modules/Connections/src/Elsa.Connections/EXTENSION_POINTS.md`](modules/Connections/src/Elsa.Connections/EXTENSION_POINTS.md) |
+| Connections Core (contracts, default services, store, resolver, outbound HTTP and named credentials) | [`modules/Connections/src/Core/EXTENSION_POINTS.md`](modules/Connections/src/Core/EXTENSION_POINTS.md) |
+| Connections (shell features, REST API and OAuth callback) | [`modules/Connections/src/Elsa.Connections/EXTENSION_POINTS.md`](modules/Connections/src/Elsa.Connections/EXTENSION_POINTS.md) |
 | Connections EF persistence (scoped metadata, version checks, secret references and consumer-owned contexts) | [`modules/Connections/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](modules/Connections/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
 | Connections Design (publish gate) | [`modules/Connections/src/Design/EXTENSION_POINTS.md`](modules/Connections/src/Design/EXTENSION_POINTS.md) |
 | Connections Workflows (http applicator + secret mask) | [`modules/Connections/src/Workflows/EXTENSION_POINTS.md`](modules/Connections/src/Workflows/EXTENSION_POINTS.md) |
@@ -210,6 +210,7 @@ not automatic constitution violations.
 | Decision persistence ports | [Decisions persistence](modules/Decisions/src/Persistence/Core/EXTENSION_POINTS.md) |
 | Decision authoring and completed tests | [Decisions design](modules/Decisions/src/Design/EXTENSION_POINTS.md) |
 | Decision API and permission contributions | [Decisions API](modules/Decisions/src/Api/EXTENSION_POINTS.md) |
+| Workflow publication permissions | [Decisions workflow integration](modules/Decisions/src/Workflows/EXTENSION_POINTS.md) |
 | Studio authoring and version selection | [Decisions Studio](modules/Decisions/studio/Elsa.Studio.Decisions/EXTENSION_POINTS.md) |
 
 ### Legacy

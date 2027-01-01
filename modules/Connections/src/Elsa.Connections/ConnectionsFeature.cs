@@ -1,4 +1,5 @@
 using CShells.Features;
+using Elsa.Connections.Core;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -23,7 +24,7 @@ public class ConnectionsFeature : IShellFeature
 
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddConnections();
+        services.AddElsaConnections();
         services.Configure<ConnectionsOptions>(options =>
         {
             if (!string.IsNullOrWhiteSpace(PublicBaseUrl))

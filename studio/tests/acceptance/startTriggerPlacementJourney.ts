@@ -58,8 +58,13 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
   async function apply(root: Node) {
     await returnToCanvas();
     await views.getByRole("tab", { name: "Code", exact: true }).click();
-    await page.getByRole("textbox", { name: "Workflow JSON", exact: true }).fill(JSON.stringify({ state: state(root), layout: [], activityPresentation: [] }));
-    await page.getByRole("button", { name: "Apply", exact: true }).click();
+    // Select the whole document through the editor. A DOM fill can append to the existing JSON.
+    const editor = page.locator('[data-studio-code-editor-ready="true"]').getByRole("textbox", { name: "Workflow JSON", exact: true });
+    await editor.press("ControlOrMeta+a");
+    await page.keyboard.insertText(JSON.stringify({ state: state(root), layout: [], activityPresentation: [] }));
+    const applyButton = page.getByRole("button", { name: "Apply", exact: true });
+    await applyButton.click();
+    await expect(applyButton).toBeDisabled();
     await views.getByRole("tab", { name: "Designer", exact: true }).click();
     await saveWorkflow(page);
     await expect.poll(async () => (await api<{ state: { rootActivity: Node } }>(draftPath)).state.rootActivity).toMatchObject(root);

@@ -12,7 +12,7 @@ namespace Elsa.Connections.AzureIdentity;
 /// </summary>
 internal sealed partial class AzureAccessTokenSource(
     TokenCredential credential,
-    IConfiguration configuration,
+    IConfiguration? configuration,
     ILogger<AzureAccessTokenSource> logger) : IAccessTokenSource
 {
     public string Kind => "azure";
@@ -21,7 +21,7 @@ internal sealed partial class AzureAccessTokenSource(
     {
         try
         {
-            var scope = configuration[$"{NamedCredentialOptionKeys.SectionName}:{request.Name}:Scope"];
+            var scope = configuration?[$"{NamedCredentialOptionKeys.SectionName}:{request.Name}:Scope"];
             if (string.IsNullOrWhiteSpace(scope))
                 throw new InvalidOperationException($"Named credential '{request.Name}' has no Scope setting.");
 

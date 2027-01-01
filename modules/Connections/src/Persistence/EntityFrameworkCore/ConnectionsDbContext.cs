@@ -1,4 +1,3 @@
-using Elsa.Connections.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,5 +23,6 @@ public abstract class ConnectionsDbContext : DbContext
         EfOrdinalCollation.Apply(modelBuilder, Database.ProviderName!);
     }
 
-    protected abstract void ConfigureProvider(ModelBuilder modelBuilder);
+    /// <summary>Applies provider annotations to the module-owned model before schema version indexing.</summary>
+    protected virtual void ConfigureProvider(ModelBuilder modelBuilder) { }
 }

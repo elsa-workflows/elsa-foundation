@@ -6,7 +6,6 @@ namespace Elsa.Connections;
 public static class ConnectionsApi
 {
     internal const string OwnerId = "Elsa.Connections";
-    public const string OAuthCallbackPath = "/_elsa/connections/oauth/callback";
 
     // Listing connections is implied by Workflow Design's read permission, which that domain owns and contributes, or by
     // connections:manage, since whoever manages connections must see them. Connections does not reference the Workflow

@@ -33,7 +33,7 @@ public sealed class DecisionWorkflowDisclosureTests
         var executable = Compiled.Executable(decision);
         var store = new InMemoryWorkflowExecutableStore();
         await store.SaveAsync(executable);
-        var authorization = new DecisionAuthorization();
+        var authorization = new DecisionPermissionRecorder();
         var services = new ServiceCollection().AddPersistenceCore(Tenant)
             .AddSingleton<IWorkflowExecutableStore>(store)
             .AddSingleton<IPermissionAuthorizationService>(authorization);
@@ -53,23 +53,23 @@ public sealed class DecisionWorkflowDisclosureTests
         {
             Assert.True(handler.MayRestrictIndividualResources(key));
             var context = new PermissionEvaluationContext(principal, key, Tenant, resource);
-            authorization.Requests.Clear();
+            authorization.Checks.Clear();
             authorization.RefusedPermission = requiredGrants[^1];
             var denied = await handler.EvaluateAsync(context);
             Assert.NotNull(denied);
             Assert.False(denied.Succeeded);
-            Assert.Equal(requiredGrants, authorization.Requests.Select(request => request.Permission));
-            Assert.All(authorization.Requests, request =>
+            Assert.Equal(requiredGrants, authorization.Checks.Select(check => check.Context.Permission));
+            Assert.All(authorization.Checks, check =>
             {
-                Assert.Equal(Tenant, request.TenantId);
-                Assert.Equal("asset", request.Resource);
+                Assert.Equal(Tenant, check.Context.TenantId);
+                Assert.Equal("asset", check.Context.Resource);
             });
 
             // Decision access never grants the workflow permission. The workflow evaluator still decides.
-            authorization.Requests.Clear();
+            authorization.Checks.Clear();
             authorization.RefusedPermission = null;
             Assert.Null(await handler.EvaluateAsync(context));
-            Assert.Equal(requiredGrants, authorization.Requests.Select(request => request.Permission));
+            Assert.Equal(requiredGrants, authorization.Checks.Select(check => check.Context.Permission));
         }
     }
 
@@ -88,21 +88,5 @@ public sealed class DecisionWorkflowDisclosureTests
 
         Assert.False(handler.MayRestrictIndividualResources(permission));
         Assert.False(handler.MayRestrictIndividualResources(PermissionKey.Normalize(permission)));
-    }
-
-    private sealed class DecisionAuthorization : IPermissionAuthorizationService
-    {
-        public string? RefusedPermission { get; set; }
-        public List<PermissionEvaluationContext> Requests { get; } = [];
-
-        public ValueTask<PermissionEvaluationResult> AuthorizeAsync(
-            PermissionEvaluationContext context, CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            Requests.Add(context);
-            return ValueTask.FromResult(context.Permission == RefusedPermission
-                ? PermissionEvaluationResult.Denied()
-                : PermissionEvaluationResult.Success);
-        }
     }
 }

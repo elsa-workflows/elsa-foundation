@@ -15,4 +15,7 @@
     <PackageReference Include="coverlet.collector" PrivateAssets="all" />
     <ProjectReference Include="../../../../src/Persistence/EntityFrameworkCore/Elsa.Connections.Persistence.EntityFrameworkCore.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../../Tests/ConnectionStoreScenarios.cs" Link="ConnectionStoreScenarios.cs" />
+  </ItemGroup>
 </Project>

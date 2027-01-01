@@ -1,5 +1,3 @@
-using Elsa.Connections.Persistence.EntityFrameworkCore.Configuration;
-using Elsa.Connections.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 

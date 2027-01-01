@@ -23,7 +23,7 @@ migration inventory tooling. Consumer-owned contexts retain their own migration 
 ## Consumer-owned contexts
 
 Inheritance from `ConnectionsDbContext` is optional. Install the mappings in an existing context,
-then register the store over that context:
+then register the store over that context. Import `Elsa.Connections.Core` for `AddElsaConnections()`.
 
 ```csharp
 public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
@@ -38,7 +38,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
 }
 
 services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(connectionString));
-services.AddConnections();
+services.AddElsaConnections();
 services.AddConnectionsStore<ApplicationDbContext>();
 ```
 
@@ -93,4 +93,4 @@ normal and locked caches, and compares consumed package/DLL bytes with the retai
 Four processes write/read both the default module model and an unrelated consumer-owned context.
 The report covers metadata persistence; it does not qualify live models or credential storage.
 
-The tables are [frozen for 4.0](../../../../../tools/ef/README.md#the-schema-is-frozen-for-40).
+Table changes follow the [4.0 schema policy](../../../../../tools/ef/README.md#schema-changes-for-40).

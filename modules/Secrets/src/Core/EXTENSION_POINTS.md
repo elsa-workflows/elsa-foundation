@@ -18,13 +18,61 @@ The host and shell reject multiple callers at startup.
 
 To replace the implementation, call `services.UseSecretOperations(provider => ...)` once. The factory supplies an `ISecretOperations` instance once per scope. The host owns its lifetime. Keep the protected service registered and use it for all calls. A replacement must apply the filter returned by `SecretInventoryScope.GetFilterAsync` before searching, counting or paging. When a resource handler can hide names, register `ISecretNameVisibility` to supply a complete filter. Missing visibility must never expose an unfiltered list.
 
+### Check access to one secret in a console app
+
+Create a .NET 10 console app with references to `Elsa.Secrets.Core` and `Microsoft.Extensions.DependencyInjection`.
+Replace `Program.cs` with this example. It uses a fixed identity for the exercise. In your app, use the
+authenticated caller and grants from the host. Never accept them from the request.
+
+```csharp
+using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Secrets.Core.Management;
+using Microsoft.Extensions.DependencyInjection;
+
+var services = new ServiceCollection();
+services.AddScoped<ISecretCaller, ExampleReader>();
+services.AddSecretsCore();
+
+await using var host = services.BuildServiceProvider(validateScopes: true);
+await using var scope = host.CreateAsyncScope();
+var secrets = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
+
+Console.WriteLine(await secrets.Can.FindAsync("shop", "Orders.Token"));
+Console.WriteLine(await secrets.Can.FindAsync("other", "Orders.Token"));
+Console.WriteLine(await secrets.Can.FindAsync("shop", "payroll.token"));
+
+sealed class ExampleReader : ISecretCaller
+{
+    private static readonly string ReadPermission =
+        PermissionKey.NormalizeRequirement(SecretAdministration.ReadPermission);
+
+    public string ActorId => "sample-reader";
+
+    public Task<OperationAuthorization> AuthorizeAsync(
+        string permission, string tenantId, string? normalizedName, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var allowed = tenantId == "shop" && normalizedName == "orders.token" && permission == ReadPermission;
+        return Task.FromResult(allowed ? OperationAuthorization.Granted : OperationAuthorization.Forbidden);
+    }
+}
+```
+
+Run `dotnet run`. Expect `True`, `False`, `False`. The first call checks permission to read metadata.
+You can run this check without creating a secret. Changing the tenant or the name denies access. A null name also fails this
+policy, so the reader cannot browse the inventory.
+
+If the first call returns `False`, check the permission comparison. The constant is `secrets:read` and
+the caller receives `SECRETS:READ`. Normalize the expected requirement once for an exact match.
+For a set of grants that follows Elsa's wildcard and implication rules, use `PermissionKey.Grants(grants, permission)`.
+
 ## Managed credentials
 
 Use `AddManagedSecrets` at composition time to give a specific integration a name prefix, a management permission and a binding permission. The integration receives `ManagedSecrets` in its factory. Ordinary consumers continue to use `ISecretAdministration`. A host can wrap the default implementation once per scope with `DecorateDefaultSecretOperations`. This counts as its one selection.
 
-The default `ISecretCaller.AuthorizeIntegrationAsync` checks both the integration permission and the Secrets permission. The HTTP adapter accepts the registered integration permission in place of a general Secrets grant. A handler can still deny access to the named credential. Compare permissions using `PermissionKey.NormalizeRequirement`.
+The default `ISecretCaller.AuthorizeIntegrationAsync` checks both the integration permission and the Secrets permission. The HTTP adapter accepts the registered integration permission in place of a general Secrets grant. A handler can still deny access to the named credential.
 
-Use the owner's creation identity for each `ManagedSecretField`. A replacement must preserve `OwnerId` and `PendingWrite`, validate the expected identity and version on updates, and enforce the expected owner on deletion. For work awaiting an owner save, commit the receipt after the save. If the save fails, first check whether a stored owner uses the credential. Roll back only an unchanged, unreferenced creation. For managed and pending writes, choose a writable store that returns `true` for `ISecretStore.IsRecordBacked`. Only opt in if withdrawing the exact record also withdraws its payload. The default is `false`. Ordinary writes still work without this guarantee.
+Use the owner's creation identity for each `ManagedSecretField`. A replacement must preserve `OwnerId` and `PendingWrite`, validate the expected identity, revision and version on updates, and enforce the expected owner on deletion. For a managed replacement, pass the state from `FindAsync` to `RotateAsync`. A custom `ISecretOperations` must read the ID and revision together and reject a stale revision with `SecretChangedException`. An expired or revoked value still has a record revision. For work awaiting an owner save, commit the receipt after the save. If the save fails, first check whether a stored owner uses the credential. Roll back only an unchanged, unreferenced creation. For managed and pending writes, choose a writable store that returns `true` for `ISecretStore.IsRecordBacked`. Only opt in if withdrawing the exact record also withdraws its payload. The default is `false`. Ordinary writes still work without this guarantee.
 
 An exchange authorizes one destination and cleanup of its temporary credential before it starts. Only select a runtime field when the integration must use that field without an interactive caller. See [OAuth refresh](../../../Integrations/src/Connectors/OAuth2/README.md#refresh-ac-5) for the connection and version checks.
 
@@ -47,6 +95,10 @@ Resolve `ISecretValueResolver` inside a scope. Without a caller, a background re
 - `SecretScopeRegistry`: read-only catalogue of scope suggestions from the active module composition. Its `List()` result is static metadata, not an allowlist or an inventory of stored Secrets.
 - `ISecretScopeProvider`: static provider of advisory scope suggestions. Suggestions appear in the tenant-independent `/secrets/descriptors` metadata response; they do not constrain stored scopes, runtime resolution, or authorization.
 - `ISecretAuditSink`: audit event sink. The default sink logs each audit record and warns once when auditing is left unconfigured; hosts can replace it (including with the opt-out `NullSecretAuditSink`).
+  If delivery fails after a confirmed write, the operation still returns its result. The warning identifies
+  the operation, secret ID, outcome and exception type without including the exception message or payload.
+  A pending creation still requires audit delivery before handoff. Value reads and one-time authorizations
+  (issuance and consumption) keep their audit requirements.
 
 Each typed failure lives next to the contract that throws it and derives from `InvalidOperationException` so a handler written against that type keeps working. `SecretVersionConflictException` is a rotate whose expected version is no longer current. `SecretNameInUseException` is a create whose name a secret that is not deleted already holds. `SecretStoreConfigurationException` is an unregistered store or type, or a type that does not support the store. A replacement `ISecretOperations` or registry throws the same types, so callers can classify a failure without matching its message. The audit `Reason` of a failed operation is the thrown exception's type name, so a taken name or an unusable store or type now records `SecretNameInUseException` or `SecretStoreConfigurationException` where it recorded `InvalidOperationException`; an audit consumer that filters on the reason must match the typed names.
 

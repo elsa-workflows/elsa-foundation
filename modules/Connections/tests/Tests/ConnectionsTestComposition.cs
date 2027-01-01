@@ -1,3 +1,4 @@
+using Elsa.Connections.Core;
 using Elsa.Connections.Workflows;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Secrets;
@@ -41,7 +42,7 @@ internal static class ConnectionsTestComposition
         services.AddLogging();
         services.AddSecrets(config);
         services.Configure<SecretsOptions>(options => options.EncryptionKey ??= EncryptionKey);
-        Elsa.Connections.ConnectionsServiceCollectionExtensions.AddConnections(services, config);
+        services.AddElsaConnections(config);
         if (workflows)
         {
             services.AddConnectionsWorkflows();

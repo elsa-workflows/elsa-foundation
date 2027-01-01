@@ -41,8 +41,7 @@ public static class DecisionsApi
             async (context, service, caller) => await service.SaveAsync(caller, Id(context), await ReadBodyAsync<SaveDecisionRequest>(context), context.RequestAborted));
         Map("POST", "/{id}/validate", "DecisionsValidate", DecisionPermissions.Manage, typeof(DecisionValidation),
             async (context, service, caller) => await service.ValidateAsync(caller, Id(context), await ReadBodyAsync<ValidateDecisionRequest>(context), context.RequestAborted));
-        Map("POST", "/{id}/publish", "DecisionsPublish", DecisionPermissions.Publish, typeof(DecisionVersionView),
-            async (context, service, caller) => await service.PublishAsync(caller, Id(context), await ReadBodyAsync<PublishDecisionRequest>(context), context.RequestAborted));
+        api.MapEndpointsFrom(typeof(DecisionsApi).Assembly);
         Map("POST", "/{id}/unpublish", "DecisionsUnpublish", DecisionPermissions.Publish, typeof(DecisionWriteConfirmation),
             async (context, service, caller) => await service.UnpublishAsync(caller, Id(context), await ReadBodyAsync<DecisionLifecycleRequest>(context), context.RequestAborted));
         Map("POST", "/{id}/recycle", "DecisionsRecycle", DecisionPermissions.Manage, typeof(DecisionWriteConfirmation),
@@ -103,7 +102,7 @@ public static class DecisionsApi
         return new(tenants[0].Value, users[0].Value);
     }
 
-    private static async Task HandleAsync(HttpContext context, Func<HttpContext, IDecisionAdministration, DecisionCaller, Task<object?>> action)
+    internal static async Task HandleAsync(HttpContext context, Func<HttpContext, IDecisionAdministration, DecisionCaller, Task<object?>> action)
     {
         try
         {
@@ -146,7 +145,7 @@ public static class DecisionsApi
         }
     }
 
-    private static async Task<T> ReadBodyAsync<T>(HttpContext context)
+    internal static async Task<T> ReadBodyAsync<T>(HttpContext context)
     {
         const int maximum = 2 * 1024 * 1024;
         if (context.Request.ContentLength > maximum)
@@ -164,7 +163,7 @@ public static class DecisionsApi
         return await JsonSerializer.DeserializeAsync<T>(stream, Json, context.RequestAborted) ?? throw new DecisionDesignException("invalid", "A request body is required.");
     }
 
-    private static string Id(HttpContext context) => Route(context, "id");
+    internal static string Id(HttpContext context) => Route(context, "id");
     private static string Route(HttpContext context, string key) => context.Request.RouteValues[key]?.ToString() ?? throw new DecisionDesignException("invalid", "A resource identity is required.");
     private static string Query(HttpContext context, string key) => context.Request.Query[key].FirstOrDefault() ?? throw new DecisionDesignException("invalid", "A revision or operation identity is required.");
 }

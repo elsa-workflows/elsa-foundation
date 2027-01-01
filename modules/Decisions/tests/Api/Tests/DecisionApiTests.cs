@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -231,6 +232,7 @@ internal sealed class ApiFixture : IAsyncDisposable
     private readonly WebApplication app;
     private readonly string directory;
     public HttpClient Client { get; }
+    public IReadOnlyList<Endpoint> Endpoints => app.Services.GetRequiredService<EndpointDataSource>().Endpoints;
     private ApiFixture(WebApplication app, string directory) { this.app = app; this.directory = directory; Client = app.GetTestClient(); }
     public static async Task<ApiFixture> Create()
     {

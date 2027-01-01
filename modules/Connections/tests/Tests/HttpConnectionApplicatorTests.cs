@@ -93,12 +93,6 @@ public sealed class HttpConnectionApplicatorTests
         Assert.Null(overrideHost.Headers.Authorization);
     }
 
-    [Fact]
-    public void OAuthCallback_IsTheReservedBackendPath()
-    {
-        Assert.Equal("/_elsa/connections/oauth/callback", Elsa.Connections.ConnectionsApi.OAuthCallbackPath);
-    }
-
     // #6396: an engine host closes the admission for a run of another tenant, whose partition is still the host's tenant.
     [Fact]
     public async Task Apply_refuses_every_connection_when_the_run_is_not_admitted_to_connections()
@@ -195,7 +189,7 @@ public sealed class HttpConnectionApplicatorTests
         await applicator.ApplyAsync(request, new ConnectionReference("custom", "http"));
 
         Assert.Equal("tok-direct", request.Headers.GetValues(DirectHeaderAuthenticator.Header).Single());
-        using var client = new HttpClient(new Elsa.Connections.Http.HttpConnectionRedirectHandler(new RedirectTo("https://elsewhere.example/landing")));
+        using var client = new HttpClient(new HttpConnectionRedirectHandler(new RedirectTo("https://elsewhere.example/landing")));
         var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => client.SendAsync(request));
         Assert.Equal(ConnectionFaultCodes.HostNotAllowed, refused.Code);
     }
@@ -210,7 +204,7 @@ public sealed class HttpConnectionApplicatorTests
         using var request = await ApplyCustomAsync(scope, "https://api.example/v1?token=placeholder");
 
         Assert.Equal("https://api.example/v1?token=tok-direct", request.RequestUri!.ToString());
-        using var client = new HttpClient(new Elsa.Connections.Http.HttpConnectionRedirectHandler(new RedirectTo("https://elsewhere.example/landing?token=tok-direct")));
+        using var client = new HttpClient(new HttpConnectionRedirectHandler(new RedirectTo("https://elsewhere.example/landing?token=tok-direct")));
         var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => client.SendAsync(request));
         Assert.Equal(ConnectionFaultCodes.HostNotAllowed, refused.Code);
     }
@@ -237,7 +231,7 @@ public sealed class HttpConnectionApplicatorTests
         using var request = await ApplyCustomAsync(scope, "https://api.example/v1");
         var landing = new RedirectOnceThenRecord("http://api.example/landing?a=tok-direct&b=tok-direct-2");
 
-        using var client = new HttpClient(new Elsa.Connections.Http.HttpConnectionRedirectHandler(landing));
+        using var client = new HttpClient(new HttpConnectionRedirectHandler(landing));
         using var response = await client.SendAsync(request);
 
         Assert.Equal("http://api.example/landing", landing.Landed!.GetLeftPart(UriPartial.Path));

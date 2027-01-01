@@ -1,6 +1,7 @@
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Http.Sending;
-using Elsa.Connections.Http;
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -12,7 +13,7 @@ public static class ConnectionsWorkflowsServiceCollectionExtensions
     public static IServiceCollection AddConnectionsWorkflows(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.AddConnections();
+        services.AddElsaConnections();
         services.Replace(ServiceDescriptor.Scoped<IHttpConnectionApplicator, HttpConnectionApplicator>());
         services.AddTransient(sp =>
         {

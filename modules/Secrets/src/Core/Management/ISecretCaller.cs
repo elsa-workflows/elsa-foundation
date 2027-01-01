@@ -7,7 +7,12 @@ public interface ISecretCaller
 {
     string? ActorId { get; }
 
-    /// <summary>A null name requests the tenant inventory. Individual operations always supply a normalized name.</summary>
+    /// <summary>Checks the scoped caller's access to one secret or, for a null name, the tenant inventory.</summary>
+    /// <remarks>
+    /// Check the tenant and the normalized name. For an exact permission match, compare <paramref name="permission"/>
+    /// with the expected constant normalized by <see cref="PermissionKey.NormalizeRequirement"/>.
+    /// Use <see cref="PermissionKey.Grants"/> when applying Elsa's grant rules.
+    /// </remarks>
     Task<OperationAuthorization> AuthorizeAsync(string permission, string tenantId, string? normalizedName, CancellationToken cancellationToken) =>
         Task.FromResult(OperationAuthorization.Forbidden);
 

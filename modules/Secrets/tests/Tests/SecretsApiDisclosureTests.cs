@@ -54,7 +54,7 @@ public sealed class SecretsApiDisclosureTests
         using var response = await host.SendAsync(HttpMethod.Get, $"/secrets/{secret.Name}", "read");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        await response.AssertDoesNotContainMarkersAsync("ownerId", "pendingWrite", "private-owner", "private.destination");
+        await response.AssertDoesNotContainMarkersAsync("ownerId", "revision", "pendingWrite", "private-owner", "private.destination");
     }
 
     [Fact]

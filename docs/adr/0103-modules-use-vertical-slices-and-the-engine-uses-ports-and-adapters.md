@@ -100,8 +100,10 @@ it runs without ASP.NET Core. Cover startup, persistence, restart, resume and sh
    none of these. Keep stable names explicit or review the transition with the affected fixtures
    and migration, upcast or pre-stable regeneration evidence. Follow
    [Changing what is stored](../serialization.md#changing-what-is-stored) for the comparison and
-   the change note required by CI. The [schema freeze](../../tools/ef/README.md#the-schema-is-frozen-for-40)
-   remains the default. Obtain release-owner approval before implementing an exception.
+   the change note required by CI. Follow the [4.0 schema policy](../../tools/ef/README.md#schema-changes-for-40).
+   [On 31 December 2026](https://github.com/elsa-workflows/elsa-foundation/issues/2559#issuecomment-8266540141) the release owner
+   authorized justified, independently reviewed schema improvements without individual sign-off until the first
+   supported database or release candidate, whichever comes first.
    Update callers together with any deliberate contract break. Avoid temporary forwarding layers.
 
 The layout check must distinguish technical buckets at a project root from local groupings.

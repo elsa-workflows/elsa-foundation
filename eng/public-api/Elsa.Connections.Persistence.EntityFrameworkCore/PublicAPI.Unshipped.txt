@@ -44,7 +44,6 @@ Elsa.Connections.Persistence.EntityFrameworkCore.Migrations.Connections.SqlServe
 Elsa.Connections.Persistence.EntityFrameworkCore.Migrations.Connections.SqlServer.Initial.Initial() -> void
 Elsa.Connections.Persistence.EntityFrameworkCore.Migrations.Connections.Sqlite.Initial
 Elsa.Connections.Persistence.EntityFrameworkCore.Migrations.Connections.Sqlite.Initial.Initial() -> void
-abstract Elsa.Connections.Persistence.EntityFrameworkCore.ConnectionsDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
 const Elsa.Connections.Persistence.EntityFrameworkCore.ConnectionsEfModule.HistoryModuleName = "ElsaConnections" -> string!
 const Elsa.Connections.Persistence.EntityFrameworkCore.ConnectionsMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
 const Elsa.Connections.Persistence.EntityFrameworkCore.ConnectionsPostgreSqlDbContext.ExpectedProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL" -> string!
@@ -56,6 +55,7 @@ static Elsa.Connections.Persistence.EntityFrameworkCore.ConnectionsModelBuilderE
 static Elsa.Connections.Persistence.EntityFrameworkCore.DependencyInjection.ConnectionsEntityFrameworkCoreRegistration.AddConnectionsEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Connections.Persistence.EntityFrameworkCore.DependencyInjection.ConnectionsEntityFrameworkCoreOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Connections.Persistence.EntityFrameworkCore.DependencyInjection.ConnectionsEntityFrameworkCoreRegistration.AddConnectionsStore<TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static readonly Elsa.Connections.Persistence.EntityFrameworkCore.ConnectionsEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
+virtual Elsa.Connections.Persistence.EntityFrameworkCore.ConnectionsDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
 virtual Elsa.Connections.Persistence.EntityFrameworkCore.ConnectionsEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 ~override Elsa.Connections.Persistence.EntityFrameworkCore.Migrations.Connections.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa.Connections.Persistence.EntityFrameworkCore.Migrations.Connections.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

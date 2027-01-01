@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Duende.IdentityModel.Client;
-using Elsa.Connections;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Management;
 using Elsa.Connections.Core.OAuth;
@@ -34,16 +33,9 @@ internal sealed class OAuth2TokenService(
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
     };
 
-    public Uri CallbackUri
-    {
-        get
-        {
-            var origin = connectionsOptions.Value.PublicBaseUrl?.Trim().TrimEnd('/');
-            if (string.IsNullOrWhiteSpace(origin) || !Uri.TryCreate(origin, UriKind.Absolute, out var baseUri))
-                throw new InvalidOperationException("Elsa:Connections:PublicBaseUrl must be an absolute URL.");
-            return new Uri(baseUri.GetLeftPart(UriPartial.Path).TrimEnd('/') + "/_elsa/connections/oauth/callback");
-        }
-    }
+    private string RequireRedirectUri() => connectionsOptions.Value.GetOAuthRedirectUri()
+        ?? throw new InvalidOperationException(
+            "OAuth requires an absolute HTTP or HTTPS URL without user information in Elsa:Connections:PublicBaseUrl.");
 
     public async ValueTask<AuthorizationCodeRequest> BeginAuthorizationCodeAsync(
         IResolvedConnection connection,
@@ -52,6 +44,7 @@ internal sealed class OAuth2TokenService(
         ArgumentNullException.ThrowIfNull(connection);
         EnsureGrantStoreWritable();
         var authorizationUrl = RequiredSetting(connection, OAuth2SettingKeys.AuthorizationUrl);
+        var redirectUri = RequireRedirectUri();
         var client = await ResolveClientAsync(connection, cancellationToken);
         var verifier = Pkce.CreateVerifier();
         var nonce = Pkce.CreateNonce();
@@ -61,7 +54,7 @@ internal sealed class OAuth2TokenService(
         var challenge = Pkce.ChallengeS256(verifier);
         var url = new RequestUrl(authorizationUrl).CreateAuthorizeUrl(
             client.ClientId, "code", scope: connection.Settings.GetValueOrDefault(OAuth2SettingKeys.Scopes),
-            redirectUri: CallbackUri.ToString(), state: state, codeChallenge: challenge, codeChallengeMethod: "S256");
+            redirectUri: redirectUri, state: state, codeChallenge: challenge, codeChallengeMethod: "S256");
         return new AuthorizationCodeRequest(url, state, challenge);
     }
 
@@ -83,7 +76,7 @@ internal sealed class OAuth2TokenService(
         var claimed = await credentials.ClaimAsync(connection, nonce, cancellationToken);
         var verifier = claimed.Value ?? throw new SecretNotFoundException();
         return await ExchangeAsync(connection,
-            client => client.RequestAuthorizationCodeTokenAsync(code, CallbackUri.ToString(), verifier, cancellationToken: cancellationToken),
+            client => client.RequestAuthorizationCodeTokenAsync(code, RequireRedirectUri(), verifier, cancellationToken: cancellationToken),
             claimed, previous: null, cancellationToken, browserReturn: true);
     }
 

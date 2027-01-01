@@ -15,6 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../../../Tests/ConnectionStoreContractTests.cs" Link="ConnectionStoreContractTests.cs" />
+    <Compile Include="../../../Tests/ConnectionStoreScenarios.cs" Link="ConnectionStoreScenarios.cs" />
     <Compile Include="..\..\..\..\..\Secrets\tests\Tests\Support\SecretTestIdentity.cs" Link="Support\SecretTestIdentity.cs" />
   </ItemGroup>
   <ItemGroup>

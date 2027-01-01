@@ -1,6 +1,6 @@
 # Connections Core Extension Points
 
-The Connections core package defines the provider-neutral contracts for service connections: named,
+Connections Core provides the contracts and default services for named,
 tenant-owned instances of a connection type that hold non-secret settings plus secret-field
 references. Hosts and connector packages replace or extend these seams; core stays free of cloud
 vendor types.
@@ -10,18 +10,65 @@ vendor types.
 "Connection" in code and UI is a **service connection** (glossary). It is not a flowchart edge, a
 database connection string, or `RuntimeConnectionToken`.
 
+## Registration
+
+Reference the `Elsa.Connections.Core` package and import its root namespace. With logging registered,
+call `services.AddElsaConnections()` or pass the application configuration to
+`services.AddElsaConnections(configuration)`. Resolve `IConnectionManager` and `IConnectionResolver`
+inside a scope. This works without ASP.NET Core, CShells or a database provider.
+ASP.NET Core's `AddConnections()` registers HTTP transport services.
+
+Plain DI assumes a trusted host. Provide `IConnectionPermissionGate` for management, testing and
+binding on behalf of untrusted callers. Authorize metadata reads and runtime resolution in the
+host before calling `FindAsync` or `ResolveAsync`. These operations do not consult that gate.
+The [Connections API](../Elsa.Connections/EXTENSION_POINTS.md#api-permissions) registers its own
+gate and invokes the operations in `Core/Management/<Operation>/` directly. Replacing
+`IConnectionManager` changes the C# facade only.
+
+For secret-backed credentials, call `services.AddSecretsCore(configuration)` from
+`Elsa.Secrets.Core.Management` or supply `SecretsOptions` separately. The configuration passed
+to `AddElsaConnections` alone does not bind the Secrets encryption or writable-store settings.
+Register an authorized scoped [`ISecretCaller`](../../../Secrets/src/Core/EXTENSION_POINTS.md#administration)
+for managed writes and binding an existing secret. The [managed credential rules](../../../Secrets/src/Core/EXTENSION_POINTS.md#managed-credentials)
+apply even when the host trusts its connection callers.
+
+## Provider selection
+
+For a new type, scheme or credential source, [register the provider](#extend). Replace a registry
+before calling `AddElsaConnections()` when the host needs to control which providers are available.
+The defaults reject duplicate names or kinds ignoring case.
+
+- `IConnectionTypeRegistry` and `IAuthenticationSchemeRegistry` are singletons. The descriptors
+  endpoint lists their providers. Creation and resolution look up those same providers by name.
+  Keep `List()` and `Find(name)` consistent so a type or scheme offered to an author is usable.
+- `IConnectionCredentialSourceRegistry` selects a source by kind within the current scope.
+  A host can restrict which sources are available to that scope. Refuse unknown kinds and apply
+  the same policy when checking a cached credential and when resolving its value. Never cache a
+  scoped source in a singleton.
+
 ## Override
 
 - `IConnectionStore`: persistence of connection definition and state. The default is in-memory;
   [EF persistence](../Persistence/EntityFrameworkCore/README.md) replaces it. `GetCapabilitiesAsync`
   returns the configured metadata provider and its durability; existing contributions default to
   unspecified/non-durable until they explicitly supply `ConnectionStoreCapabilities`.
-  Saves compare both revision and ordinal creation identity atomically. Known identities cannot change through save;
-  legacy empty identities can update only equally empty legacy data and remain unknown for retained mapping guards.
-- `IConnectionManager`: what other modules may do with a connection (create, find, delete).
+  Choose durable Secrets storage separately for owned credentials. The writable store defaults
+  to `encrypted` and can be selected with `Elsa:Secrets:DefaultWritableStoreName`.
+  Derive replacement store tests from `ConnectionStoreContractTests` in `modules/Connections/tests/Tests/`.
+  Saves compare both revision and ordinal creation identity atomically. `SaveAsync` increments the
+  version on success and throws `ConnectionConflictException` on a mismatch. Pass the revision from
+  `ConnectionDocument.GetRevision()` to `TryDeleteAsync` to avoid deleting a later update or replacement.
+  Known identities cannot change through save.
+  Legacy empty identities can update only equally empty legacy data and remain unknown for retained mapping guards.
+- `IConnectionManager` creates, finds and deletes connections. Preserve the documented exceptions
+  and compare-and-swap behavior. `CreateConnection` and `UpdateConnection` document the write order.
+  Managed replacements compare the secret ID and record revision read before the connection save.
+  A concurrent edit conflicts even without an active version. Expiry alone does not change the revision.
 - `IConnectionResolver`: point-of-use resolution. Tenant-scoped; owner/run-as is reserved and only
-  `tenant` is valid in v1. `IResolvedConnection.Version` identifies the metadata revision captured
-  with that resolved settings snapshot. Its compatibility default is zero (unknown); consumers
+  `tenant` is valid in v1. A connection in `NeedsAuthorization` is refused unless authorization
+  begin or callback sets `AllowNeedsAuthorization`. `ConnectionUnavailableException` classifies
+  the failure as non-retryable for workflow execution. `IResolvedConnection.Version` identifies
+  the metadata revision captured with that resolved settings snapshot. Its compatibility default is zero (unknown); consumers
   requiring revision-bound access must refuse zero rather than separately reading a newer revision.
   `IncarnationId` distinguishes delete/recreate of the same name even when versions repeat. The
   compatibility default is null; new manager-created definitions retain their opaque creation ID
@@ -62,6 +109,29 @@ database connection string, or `RuntimeConnectionToken`.
 - `IOAuthCallbackHandler`: claims the reserved `/_elsa/connections/oauth/callback` route.
 - `IOAuthAuthorizeBeginHandler`: starts an interactive authorization flow for
   `POST /connections/{name}/oauth/authorize`. The first handler that returns a URL wins.
+
+## Known limits of the default operations
+
+- A replaced secret that cannot be deleted after a committed save is reported as a 500 although the update was
+  saved; after a conflicted rotation that cleanup failure is logged and not returned, and the replaced secret stays
+  Active and unreferenced (#2855 item 2.2).
+- The manager cleans up owned secrets before conditionally deleting the metadata. The two stores
+  do not share an atomic operation (#2855 item 2.4).
+- A failed create rolls back only its own metadata revision. A replacement with a new creation
+  identity survives even if it has the same version. Two documents with empty creation identities
+  and equal versions remain indistinguishable.
+- A create's or update's rollback keeps an owned secret a stored connection still references, but that check only
+  protects a commit the next read can see. When a durable store fails with the commit's outcome unknown and the
+  commit is not yet visible, the rollback can delete a secret the committed row uses, so the connection fails to
+  resolve that credential. Retrying the create or update with the inline value writes the secret again. The
+  in-memory store commits visibly or not at all; adding durable metadata does not resolve this limit.
+
+## HTTP type
+
+The built-in `http` connection type supports `api-key` (header or query), `basic`, `bearer`, and
+`oauth2`. The `oauth2` scheme is provided by the Integrations OAuth2 connector (#2728); creating an
+`http` connection with that scheme requires the connector's `IAuthenticationSchemeProvider` and
+`IHttpRequestAuthenticator`. OAuth is not a second HTTP activity.
 
 ## Safety Rules
 

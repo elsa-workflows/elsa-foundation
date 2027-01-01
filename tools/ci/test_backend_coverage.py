@@ -102,16 +102,47 @@ class InventoryTests(unittest.TestCase):
         self.assertIn(source, report["changed"])
         self.assertIn(other, report["selected"])
 
-    def test_an_external_link_cannot_claim_a_production_source_or_replace_a_physical_owner(self):
+    def test_the_inventory_tracks_shared_files_in_root_and_host_tests_when_a_link_is_removed(self):
+        source = "tests/Support/Clock.cs"
+        fixture = "hosts/tests/Cli/Process.cs"
+        host = "hosts/tests/Cli/Tests/Cli.Tests.csproj"
+        root = "tests/Architecture/Architecture.Tests.csproj"
+        base = self.commit({
+            source: "class Clock {}", fixture: "class Process {}",
+            root: '<Project><ItemGroup><Compile Include="../Support/Clock.cs" /></ItemGroup></Project>',
+            host: '<Project><ItemGroup><Compile Include="../Process.cs" />'
+                  '<Compile Include="../../../../tests/Support/Clock.cs" /></ItemGroup></Project>',
+        })
+        head = self.commit({host: '<Project><ItemGroup><Compile Include="../Process.cs" /></ItemGroup></Project>'})
+
+        self.assertEqual([host, root], coverage.inventory(base)["files"][source]["projects"])
+        report = coverage.inventory(head, base)
+        self.assertEqual([root], report["files"][source]["projects"])
+        self.assertEqual([host], report["files"][fixture]["projects"])
+        self.assertIn(source, report["changed"])
+        self.assertNotIn(fixture, report["changed"])
+
+    def test_adding_or_removing_a_consumer_changes_the_inventory_without_replacing_the_owner(self):
         source = "engine/tests/Local/Clock.cs"
         project = "engine/tests/Local/Local.Tests.csproj"
         production = "engine/src/Runtime/Tick.cs"
-        head = self.commit({source: "class Clock {}", project: TEST_PROJECT, production: "class Tick {}",
-                            SECOND: '<Project><ItemGroup><Compile Include="../Local/Clock.cs" />'
-                                    '<Compile Include="../../src/Runtime/Tick.cs" /></ItemGroup></Project>'})
-        files = coverage.inventory(head)["files"]
+        base = self.commit({source: "class Clock {}", project: TEST_PROJECT, production: "class Tick {}"})
+        linked = self.commit({SECOND: '<Project><ItemGroup><Compile Include="../Local/Clock.cs" />'
+                                      '<Compile Include="../../src/Runtime/Tick.cs" /></ItemGroup></Project>'})
+        head = self.commit({SECOND: TEST_PROJECT})
+
+        added = coverage.inventory(linked, base)
+        files = added["files"]
+        self.assertIn(source, added["changed"])
         self.assertEqual([project], files[source]["projects"])
+        self.assertEqual([SECOND], files[source]["linkedConsumers"])
         self.assertEqual([ENGINE], files[production]["projects"])
+        self.assertNotIn(production, added["changed"])
+
+        removed = coverage.inventory(head, linked)
+        self.assertIn(source, removed["changed"])
+        self.assertEqual([project], removed["files"][source]["projects"])
+        self.assertNotIn("linkedConsumers", removed["files"][source])
 
     def test_change_includes_a_studio_consumer_but_only_new_violations(self):
         report = coverage.inventory(self.head, self.base)

@@ -19,6 +19,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
+using static Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support.StoredSecrets;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Tests;
 
@@ -42,16 +43,36 @@ public sealed class SqliteEfSecretRecordStoreTests
         await using var anotherScope = second.CreateAsyncScope();
         var service = anotherScope.ServiceProvider.GetRequiredService<CredentialConsumer>().Credentials;
         var stale = field with { OwnerId = "incarnation-2" };
-        Assert.Equal(1, (await service.FindAsync(field))!.CurrentVersion);
+        var original = Assert.IsType<ManagedSecretState>(await service.FindAsync(field));
         await Assert.ThrowsAsync<SecretNameInUseException>(() => service.FindAsync(stale));
-        await Assert.ThrowsAsync<SecretNameInUseException>(() => service.RotateAsync(stale, "wrong", 1));
+        await Assert.ThrowsAsync<SecretNameInUseException>(() => service.RotateAsync(stale, "wrong", original));
         await Assert.ThrowsAsync<SecretNameInUseException>(() => service.DeleteAsync(stale));
-        await service.RotateAsync(field, "new", 1);
+        await service.RotateAsync(field, "new", original);
+        await Assert.ThrowsAsync<SecretChangedException>(() => service.RotateAsync(field, "stale", original));
 
         var stored = await fixture.RecordStore.FindAsync(field.TenantId, service.NameOf(field));
-        Assert.Equal(field.OwnerId, stored!.OwnerId);
+        Assert.Equal(original.SecretId, stored!.Id);
+        Assert.Equal(field.OwnerId, stored.OwnerId);
         Assert.Equal(2, stored.Versions.Count);
         Assert.True(await service.DeleteAsync(field));
+    }
+
+    [Fact]
+    public async Task Recreating_a_field_for_the_same_owner_invalidates_the_original_rotation()
+    {
+        await using var fixture = await SqliteFixture.CreateAsync();
+        await using var provider = Open(fixture.RecordStore, runtimeField: "token");
+        await using var scope = provider.CreateAsyncScope();
+        var credentials = scope.ServiceProvider.GetRequiredService<CredentialConsumer>().Credentials;
+        var field = new ManagedSecretField("tenant-a", "service", "incarnation-1", "token");
+        await credentials.CreateAsync(field, "original");
+        var previous = Assert.IsType<ManagedSecretState>(await credentials.FindAsync(field));
+        Assert.True(await credentials.DeleteAsync(field));
+        await credentials.CreateAsync(field, "replacement");
+
+        await Assert.ThrowsAsync<SecretNameInUseException>(() => credentials.RotateAsync(field, "stale", previous));
+
+        Assert.Equal("replacement", (await credentials.OpenRuntimeFieldAsync(field)).Value);
     }
 
     [Fact]
@@ -59,7 +80,13 @@ public sealed class SqliteEfSecretRecordStoreTests
     {
         await using var fixture = await SqliteFixture.CreateAsync();
         var field = new ManagedSecretField("tenant-a", "service", "incarnation-1", "token");
-        var original = Secret(field.TenantId, "connection:service:token", "original");
+        await using var first = Open(fixture.RecordStore);
+        await using var initialScope = first.CreateAsyncScope();
+        var owner = initialScope.ServiceProvider.GetRequiredService<CredentialConsumer>().Credentials;
+        await owner.CreateAsync(field, "previous");
+        var previous = Assert.IsType<ManagedSecretState>(await owner.FindAsync(field));
+        Assert.True(await owner.DeleteAsync(field));
+        var original = Secret(field.TenantId, owner.NameOf(field), "original");
         Assert.True(await fixture.RecordStore.TryAddAsync(original));
 
         await using var reopened = await fixture.CreateSiblingAsync();
@@ -67,7 +94,7 @@ public sealed class SqliteEfSecretRecordStoreTests
         await using var scope = provider.CreateAsyncScope();
         var credentials = scope.ServiceProvider.GetRequiredService<CredentialConsumer>().Credentials;
 
-        await Assert.ThrowsAsync<SecretNameInUseException>(() => credentials.RotateAsync(field, "replacement", 1));
+        await Assert.ThrowsAsync<SecretNameInUseException>(() => credentials.RotateAsync(field, "replacement", previous));
         await Assert.ThrowsAsync<SecretNameInUseException>(() => credentials.DeleteAsync(field));
 
         var stored = await fixture.RecordStore.FindAsync(field.TenantId, original.Name);
@@ -126,10 +153,12 @@ public sealed class SqliteEfSecretRecordStoreTests
         await service.CreateAsync(target, "first");
         await service.BeginExchangeAsync(field, 3, target.FieldName, "transient", now.AddMinutes(10));
         var exchange = await service.ClaimExchangeAsync(field, 3, target.FieldName);
-        await service.RotateAsync(target, "winner", 1);
+        var original = Assert.IsType<ManagedSecretState>(await service.FindAsync(target));
+        await service.RotateAsync(target, "winner", original);
 
         await Assert.ThrowsAsync<SecretVersionConflictException>(() => exchange.CompleteAsync("stale"));
-        Assert.Equal(2, (await service.FindAsync(target))!.CurrentVersion);
+        var stored = await fixture.RecordStore.FindAsync(target.TenantId, service.NameOf(target));
+        Assert.Equal(2, stored!.GetLatestActiveVersion(now)?.Version);
     }
 
     [Fact]
@@ -265,27 +294,8 @@ public sealed class SqliteEfSecretRecordStoreTests
     {
         await using var fixture = await SqliteFixture.CreateAsync();
         var recordStore = fixture.RecordStore;
-        var alpha = Secret("tenant-a", "payments.api", "alpha");
-        var beta = Secret("tenant-b", "payments.api", "beta");
+        var current = await SecretRecordScenarios.SaveAndRejectStaleRevisionAsync(recordStore);
 
-        Assert.True(await recordStore.TryAddAsync(alpha));
-        Assert.False(await recordStore.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
-        Assert.True(await recordStore.TryAddAsync(beta));
-        var storedAlpha = await recordStore.FindAsync("tenant-a", alpha.Name);
-        Assert.Equal("alpha", storedAlpha?.GetLatestActiveVersion(DateTimeOffset.UnixEpoch)?.Payload.Value);
-        var storedBeta = await recordStore.FindAsync("tenant-b", beta.Name);
-        Assert.Equal("beta", storedBeta?.GetLatestActiveVersion(DateTimeOffset.UnixEpoch)?.Payload.Value);
-
-        var current = await recordStore.FindWithRevisionAsync("tenant-a", alpha.Name);
-        Assert.NotNull(current);
-        Assert.StartsWith("ef:", current.Revision, StringComparison.Ordinal);
-        current.Secret.DisplayName = "updated";
-        var updated = await recordStore.SaveAsync(current.Secret, current.Revision);
-        Assert.Equal(SecretRevisionSaveStatus.Saved, updated.Status);
-        Assert.NotEqual(current.Revision, updated.Revision);
-
-        var stale = await recordStore.SaveAsync(current.Secret, current.Revision);
-        Assert.Equal(SecretRevisionSaveStatus.Conflict, stale.Status);
         var missing = await recordStore.SaveAsync(
             Secret("tenant-a", "missing", "value"),
             "ef:" + new string('0', 32));
@@ -293,12 +303,13 @@ public sealed class SqliteEfSecretRecordStoreTests
         var invalid = await recordStore.SaveAsync(current.Secret, "gw:00000000000000000001");
         Assert.Equal(SecretRevisionSaveStatus.Conflict, invalid.Status);
 
+        var name = current.Secret.Name;
         current.Secret.Status = SecretStatus.Deleted;
-        Assert.Equal(SecretRevisionSaveStatus.Saved, (await recordStore.SaveAsync(current.Secret, updated.Revision)).Status);
-        Assert.Equal(SecretStatus.Deleted, (await recordStore.FindAsync("tenant-a", alpha.Name))!.Status);
-        var successor = Secret("tenant-a", alpha.Name, "successor");
+        Assert.Equal(SecretRevisionSaveStatus.Saved, (await recordStore.SaveAsync(current.Secret, current.Revision)).Status);
+        Assert.Equal(SecretStatus.Deleted, (await recordStore.FindAsync("tenant-a", name))!.Status);
+        var successor = Secret("tenant-a", name, "successor");
         Assert.True(await recordStore.TryAddAsync(successor));
-        Assert.Equal(successor.Id, (await recordStore.FindAsync("tenant-a", alpha.Name))!.Id);
+        Assert.Equal(successor.Id, (await recordStore.FindAsync("tenant-a", name))!.Id);
     }
 
     [Fact]
@@ -441,16 +452,36 @@ public sealed class SqliteEfSecretRecordStoreTests
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await fixture.RecordStore.ListPageAsync(
-                "tenant-a",
-                new SecretRecordStoreListRequest(search: "pay", take: 25)));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.RecordStore.ListPageAsync("tenant-a",
+                new SecretRecordStoreListRequest(search: "pay", excludedStatus: SecretStatus.Deleted)).AsTask());
         Assert.Contains("10,000", exception.Message, StringComparison.Ordinal);
 
         var visible = await fixture.RecordStore.ListPageAsync("tenant-a",
             new SecretRecordStoreListRequest(search: "bounded", names: SecretNameFilter.Only(["BOUNDED-00010"])));
         Assert.Equal(1, visible.TotalCount);
         Assert.Equal("bounded-00010", Assert.Single(visible.Items).Name);
+
+        var names = SecretNameFilter.Except(["BOUNDED-00000"]);
+        var includingHistory = new SecretRecordStoreListRequest(search: "bounded", names: names, take: 1);
+        await AssertAtLimitAsync(includingHistory);
+
+        var deleted = Secret("tenant-a", "bounded-00001", "old");
+        deleted.Status = SecretStatus.Deleted;
+        Assert.True(await fixture.RecordStore.TryAddAsync(deleted));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.RecordStore.ListPageAsync("tenant-a", includingHistory).AsTask());
+
+        await AssertAtLimitAsync(new(search: "bounded", names: names, excludedStatus: SecretStatus.Deleted, take: 1));
+        await AssertAtLimitAsync(new(search: "bounded", names: names, status: SecretStatus.Active, take: 1));
+        await AssertAtLimitAsync(new(search: "bounded", names: names, activeOnly: true, now: DateTimeOffset.UnixEpoch, take: 1));
+
+        async Task AssertAtLimitAsync(SecretRecordStoreListRequest request)
+        {
+            var page = await fixture.RecordStore.ListPageAsync("tenant-a", request);
+            Assert.Equal(10_000, page.TotalCount);
+            Assert.Equal("bounded-00001", Assert.Single(page.Items).Name);
+        }
     }
 
     [Fact]
@@ -759,34 +790,6 @@ public sealed class SqliteEfSecretRecordStoreTests
             .UseSqlite(connection, sqlite => sqlite
                 .MigrationsAssembly(typeof(SecretsSqliteDbContext).Assembly.GetName().Name)
                 .MigrationsHistoryTable(SecretsEfModule.HistoryTableName));
-
-    private static Secret Secret(
-        string tenantId,
-        string name,
-        string value,
-        string? displayName = null,
-        string storeName = SecretStoreNames.Encrypted,
-        string? scope = null,
-        DateTimeOffset? expiresAt = null) => new()
-        {
-            Id = SecretTestIds.Next(),
-            TenantId = tenantId,
-            Name = name,
-            DisplayName = displayName ?? name,
-            TypeName = SecretTypeNames.Text,
-            StoreName = storeName,
-            Scope = scope,
-            Versions =
-            [
-                new SecretVersion
-                {
-                    Version = 1,
-                    Status = SecretStatus.Active,
-                    ExpiresAt = expiresAt,
-                    Payload = SecretPayload.FromValue(value)
-                }
-            ]
-        };
 
     internal sealed class SqliteFixture : IAsyncDisposable
     {

@@ -48,7 +48,7 @@ public sealed class AuthorizeBeginApiTests
             _ => ""
         };
         // The provider returns a browser to Elsa's public callback without the host's test identity.
-        using var response = await client.GetAsync(ConnectionsApi.OAuthCallbackPath + "?state=" + Uri.EscapeDataString(state) + suffix);
+        using var response = await client.GetAsync(ConnectionsOptions.OAuthCallbackPath + "?state=" + Uri.EscapeDataString(state) + suffix);
         await using var scope = host.Services.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<ISecretRecordStore>();
         var verifier = await store.FindAsync(tenantId, OAuth2SecretKeys.Pkce(name, nonce).ToLowerInvariant());
@@ -59,7 +59,7 @@ public sealed class AuthorizeBeginApiTests
                 : grant is null && server.TokenRequestCount == 0), evidence);
         if (outcome == "approved")
         {
-            using var repeated = await client.GetAsync(ConnectionsApi.OAuthCallbackPath + "?state=" + Uri.EscapeDataString(state) + suffix);
+            using var repeated = await client.GetAsync(ConnectionsOptions.OAuthCallbackPath + "?state=" + Uri.EscapeDataString(state) + suffix);
             Assert.Equal(HttpStatusCode.BadRequest, repeated.StatusCode);
             Assert.Equal(1, server.TokenRequestCount);
             Assert.Single((await store.FindAsync(tenantId, OAuth2SecretKeys.Grant(name)))!.Versions);
@@ -122,7 +122,7 @@ public sealed class AuthorizeBeginApiTests
         {
             var state = HttpUtility.ParseQueryString(url.Query)["state"]!;
             var code = server.ApproveAuthorization(url);
-            return client.GetAsync(ConnectionsApi.OAuthCallbackPath + "?state=" +
+            return client.GetAsync(ConnectionsOptions.OAuthCallbackPath + "?state=" +
                 Uri.EscapeDataString(state) + "&code=" + Uri.EscapeDataString(code));
         }
     }
@@ -140,7 +140,7 @@ public sealed class AuthorizeBeginApiTests
         var code = server.ApproveAuthorization(url);
         clock.Advance(TimeSpan.FromMinutes(10));
 
-        using var response = await client.GetAsync(ConnectionsApi.OAuthCallbackPath + "?state=" +
+        using var response = await client.GetAsync(ConnectionsOptions.OAuthCallbackPath + "?state=" +
             Uri.EscapeDataString(state) + "&code=" + Uri.EscapeDataString(code));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -182,6 +182,21 @@ public sealed class AuthorizeBeginApiTests
     {
         using var server = new MockOAuthServer();
         await using var host = await StartHostAsync(server, veto: veto);
+        await AssertSignInRefusedAsync(host, HttpStatusCode.Forbidden);
+        Assert.Equal(0, server.TokenRequestCount);
+    }
+
+    [Fact]
+    public async Task An_invalid_public_base_url_stops_sign_in_before_saving_a_verifier()
+    {
+        using var server = new MockOAuthServer();
+        await using var host = await StartHostAsync(server, publicBaseUrl: "/elsa");
+        await AssertSignInRefusedAsync(host, HttpStatusCode.BadRequest);
+        Assert.Equal(0, server.TokenRequestCount);
+    }
+
+    private static async Task AssertSignInRefusedAsync(WebApplication host, HttpStatusCode expected)
+    {
         using var client = host.GetTestClient();
         await CreateAuthorizationCodeConnectionAsync(client);
         await using var scope = host.Services.CreateAsyncScope();
@@ -190,13 +205,12 @@ public sealed class AuthorizeBeginApiTests
         using var request = Authed(HttpMethod.Post, "/connections/http-oauth/oauth/authorize");
         request.Headers.Add("X-Test-Permissions", "connections:manage");
         using var response = await client.SendAsync(request);
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(expected, response.StatusCode);
         var after = await store.ListPageAsync("tenant-a", new SecretRecordStoreListRequest());
         Assert.Equal(before.TotalCount, after.TotalCount);
         Assert.Equal(before.Items.Select(item => item.Id), after.Items.Select(item => item.Id));
         Assert.DoesNotContain(after.Items, item => item.PendingWrite is not null);
         Assert.Null(await store.FindAsync("tenant-a", OAuth2SecretKeys.Grant("http-oauth")));
-        Assert.Equal(0, server.TokenRequestCount);
     }
 
     private sealed class DenyGrantOrCleanup(string veto) : IPermissionResourceHandler
@@ -233,29 +247,38 @@ public sealed class AuthorizeBeginApiTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    [Fact]
-    public async Task Valid_request_returns_authorize_url_with_public_base_redirect()
+    [Theory]
+    [InlineData("https://app.example", "https://app.example/_elsa/connections/oauth/callback")]
+    [InlineData("https://APP.example:443/elsa///?view=1#preview", "https://app.example/elsa/_elsa/connections/oauth/callback")]
+    [InlineData("https://app.example:8443/@team/My%20App/", "https://app.example:8443/@team/My%20App/_elsa/connections/oauth/callback")]
+    public async Task Setup_authorization_and_token_exchange_use_the_same_redirect_uri(string publicBaseUrl, string expected)
     {
-        await using var host = await StartHostAsync();
+        using var server = new MockOAuthServer();
+        var pathBase = PathString.FromUriComponent(new Uri(publicBaseUrl).AbsolutePath.TrimEnd('/'));
+        await using var host = await StartHostAsync(server, publicBaseUrl: publicBaseUrl, pathBase: pathBase);
         using var client = host.GetTestClient();
         await CreateAuthorizationCodeConnectionAsync(client);
 
-        using var response = await client.SendAsync(Authed(HttpMethod.Post, "/connections/http-oauth/oauth/authorize"));
-        var errorBody = await response.Content.ReadAsStringAsync();
-        Assert.True(response.IsSuccessStatusCode, errorBody);
-        using var body = JsonDocument.Parse(errorBody);
-        var authorizationUrl = body.RootElement.GetProperty("authorizationUrl").GetString();
-        Assert.False(string.IsNullOrWhiteSpace(authorizationUrl));
+        using var setup = await client.SendAsync(Authed(HttpMethod.Get, "/connections/http-oauth/oauth-redirect-uri"));
+        setup.EnsureSuccessStatusCode();
+        using var body = JsonDocument.Parse(await setup.Content.ReadAsStringAsync());
+        var advertised = body.RootElement.GetProperty("redirectUri").GetString();
+        Assert.Equal(expected, advertised);
 
-        var query = HttpUtility.ParseQueryString(new Uri(authorizationUrl).Query);
-        Assert.Equal(
-            "https://app.example/_elsa/connections/oauth/callback",
-            query["redirect_uri"]);
-        Assert.Equal(ConnectionsApi.OAuthCallbackPath, new Uri(query["redirect_uri"]!).AbsolutePath);
-        Assert.False(string.IsNullOrWhiteSpace(query["state"]));
-        Assert.True(OAuth2TokenService.TryParseState(query["state"], out var tenantId, out var connectionName, out _));
+        var authorization = await BeginAsync(client);
+        var query = HttpUtility.ParseQueryString(authorization.Query);
+        var state = query["state"];
+        Assert.NotNull(state);
+        Assert.True(OAuth2TokenService.TryParseState(state, out var tenantId, out var connectionName, out _));
         Assert.Equal("tenant-a", tenantId);
         Assert.Equal("http-oauth", connectionName);
+
+        var code = server.ApproveAuthorization(authorization);
+        using var callback = await client.GetAsync(
+            $"{advertised}?code={Uri.EscapeDataString(code)}&state={Uri.EscapeDataString(state)}");
+        Assert.Equal(HttpStatusCode.OK, callback.StatusCode);
+        Assert.Equal(expected, query["redirect_uri"]);
+        Assert.Equal(expected, server.LastTokenForm["redirect_uri"]);
     }
 
     [Fact]
@@ -320,9 +343,13 @@ public sealed class AuthorizeBeginApiTests
         return request;
     }
 
-    private static async Task<WebApplication> StartHostAsync(MockOAuthServer? server = null, string? veto = null, TimeProvider? clock = null)
+    private static async Task<WebApplication> StartHostAsync(
+        MockOAuthServer? server = null,
+        string? veto = null,
+        TimeProvider? clock = null,
+        string publicBaseUrl = "https://app.example",
+        PathString pathBase = default)
     {
-        const string publicBaseUrl = "https://app.example";
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -345,8 +372,7 @@ public sealed class AuthorizeBeginApiTests
         builder.Services.AddHttpClient();
         builder.Services.AddSecrets(configuration);
         builder.Services.Configure<SecretsOptions>(options => options.EncryptionKey ??= "oauth2-authorize-api-tests-key");
-        builder.Services.AddConnections(configuration);
-        builder.Services.Configure<Elsa.Connections.ConnectionsOptions>(options => options.PublicBaseUrl = publicBaseUrl);
+        builder.Services.AddElsaConnections(configuration);
         builder.Services.AddOAuth2Connector();
         if (clock is not null)
             builder.Services.AddSingleton(clock);
@@ -357,6 +383,11 @@ public sealed class AuthorizeBeginApiTests
         new ConnectionsApiFeature().ConfigureServices(builder.Services);
 
         var app = builder.Build();
+        if (pathBase.HasValue)
+        {
+            app.UsePathBase(pathBase);
+            app.UseRouting();
+        }
         app.UseAuthentication();
         app.UseAuthorization();
         new ConnectionsApiFeature().MapEndpoints(app, app.Environment);

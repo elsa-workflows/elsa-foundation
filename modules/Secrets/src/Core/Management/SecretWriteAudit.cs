@@ -3,33 +3,54 @@ using Microsoft.Extensions.Logging;
 
 namespace Elsa.Secrets.Core.Management;
 
-internal static class SecretWriteAudit
+internal sealed class SecretWriteAudit(SecretAuditTrail audit, string tenantId, string operation, ILogger? logger)
 {
-    public static async Task<T> RecordFailureAsync<T>(
-        this SecretAuditTrail audit,
+    // One instance per attempt. A later name lookup could identify a different secret.
+    public string? SecretId { get; set; }
+
+    public static async Task<T> RunAsync<T>(
+        SecretAuditTrail audit,
         string tenantId,
         string operation,
         string secretName,
         ILogger? logger,
-        Func<Task<T>> action,
+        Func<SecretWriteAudit, Task<T>> action,
         CancellationToken cancellationToken)
     {
+        var attempt = new SecretWriteAudit(audit, tenantId, operation, logger);
         try
         {
-            return await action();
+            return await action(attempt);
         }
         catch (Exception exception)
         {
+            await attempt.RecordOutcomeAsync(secretName, "failed", exception.GetType().Name, requireDelivery: false, cancellationToken);
+            throw;
+        }
+    }
+
+    public Task RecordSuccessAsync(string name, bool requireDelivery, CancellationToken cancellationToken) =>
+        RecordOutcomeAsync(name, "succeeded", null, requireDelivery, cancellationToken);
+
+    private async Task RecordOutcomeAsync(string name, string outcome, string? reason, bool requireDelivery, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await audit.RecordAsync(tenantId, operation, name, SecretId, outcome, reason, cancellationToken);
+        }
+        catch (Exception auditFailure) when (!requireDelivery)
+        {
             try
             {
-                await audit.RecordAsync(tenantId, operation, secretName, "failed", exception.GetType().Name, cancellationToken);
+                // A sink may put secret material in its exception. Only report the type.
+                logger?.LogWarning("Audit delivery failed for secret {Operation} ({SecretId}, {Outcome}) with {FailureType}.",
+                    operation, SecretId, outcome, auditFailure.GetType().Name);
             }
-            catch (Exception auditFailure)
+            catch (Exception)
             {
-                // Preserve the original failure and keep sensitive exception messages out of the fallback log.
-                logger?.LogWarning("Failed to audit secret operation {Operation} with {FailureType}.", operation, auditFailure.GetType().Name);
+                // The default audit sink and this warning can share a failing logging provider.
+                // Neither failure can turn a committed write into a retry or hide the original error.
             }
-            throw;
         }
     }
 }

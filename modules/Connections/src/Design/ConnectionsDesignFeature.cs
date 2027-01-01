@@ -1,4 +1,5 @@
 using CShells.Features;
+using Elsa.Connections.Core;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,7 +19,7 @@ public class ConnectionsDesignFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddConnections();
+        services.AddElsaConnections();
         services.AddHttpContextAccessor();
         services.AddScoped<IConnectionPublishTenantAccessor, PersistenceScopeConnectionPublishTenantAccessor>();
         services.AddScoped<IDraftValidator, ConnectionDraftValidator>();

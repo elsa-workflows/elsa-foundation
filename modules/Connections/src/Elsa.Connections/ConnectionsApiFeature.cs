@@ -5,6 +5,7 @@ using CShells.AspNetCore.Features;
 using CShells.Features;
 using Elsa.Api.AspNetCore;
 using Elsa.Connections.Authorization;
+using Elsa.Connections.Core;
 using Elsa.Connections.Core.Authorization;
 using Elsa.Connections.Management.Update;
 using Elsa.Foundation.Identity.Extensions;
@@ -38,7 +39,7 @@ public class ConnectionsApiFeature : IWebShellFeature
             "elsa.api.connections", 1,
             [new("connections", "connections"), new("connection-picker", "connections/picker")],
             "ConnectionsApi"));
-        services.AddConnections();
+        services.AddElsaConnections();
         services.AddHttpContextAccessor();
         services.AddDynamicEndpointApiExplorerRefresh();
         services.AddPermissionContributor<ConnectionsPermissionContributor>();

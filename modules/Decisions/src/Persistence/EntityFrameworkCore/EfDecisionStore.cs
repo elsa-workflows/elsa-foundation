@@ -8,10 +8,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Decisions.Persistence.EntityFrameworkCore;
 
-internal sealed class EfDecisionStore<TContext>(IDbContextFactory<TContext> factory) : IDecisionReader, IDecisionWriter where TContext : DbContext
+internal sealed class EfDecisionStore<TContext>(
+    IDbContextFactory<TContext> factory,
+    TimeProvider? timeProvider = null) : IDecisionReader, IDecisionWriter where TContext : DbContext
 {
     private static readonly JsonSerializerOptions Json = new(Elsa.Serialization.Core.JsonBaseline.Options);
     private const int MaximumInventory = 1000;
+
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     public ValueTask<IReadOnlyList<DecisionAsset>> ListAssetsAsync(string tenantId, CancellationToken ct = default) => List<DecisionAsset>(tenantId, "asset", null, ct);
     public ValueTask<DecisionAsset?> FindAssetAsync(string tenantId, string assetId, CancellationToken ct = default) => Find<DecisionAsset>(tenantId, "asset", assetId, null, ct);
@@ -51,7 +55,8 @@ internal sealed class EfDecisionStore<TContext>(IDbContextFactory<TContext> fact
             if (existing is null && await Query(db, operation.TenantId, "asset").CountAsync(token) >= MaximumInventory) throw Invalid();
             var current = existing is null ? null : Read<DecisionAsset>(existing);
             if (current?.DeletedAt is not null) throw Conflict();
-            var now = DateTimeOffset.UtcNow; var revision = Revision();
+            var now = _timeProvider.GetUtcNow();
+            var revision = Revision();
             var asset = new DecisionAsset(id, command.Name.Trim(), command.Description, revision, command.Xml, command.SourceHash,
                 command.IsSensitive, current?.PublishedVersionId, current?.CreatedAt ?? now, now, current?.DeletedAt);
             Upsert(db, existing, operation.TenantId, "asset", id, id, revision, asset);
@@ -69,7 +74,8 @@ internal sealed class EfDecisionStore<TContext>(IDbContextFactory<TContext> fact
             var versions = await Query(db, operation.TenantId, "version").Where(x => x.OwnerId == command.AssetId).ToArrayAsync(token);
             if (versions.Length >= MaximumInventory) throw Invalid();
             var next = versions.Select(Read<DecisionVersion>).Select(v => v.Number).DefaultIfEmpty(0).Max() + 1;
-            var id = "version-" + Guid.NewGuid().ToString("N"); var now = DateTimeOffset.UtcNow;
+            var id = "version-" + Guid.NewGuid().ToString("N");
+            var now = _timeProvider.GetUtcNow();
             var version = new DecisionVersion(id, asset.Id, next, asset.Name, asset.Xml, asset.SourceHash, command.Artifact, asset.IsSensitive, now);
             Upsert(db, null, operation.TenantId, "version", id, asset.Id, "1", version);
             var revision = Revision();
@@ -86,7 +92,7 @@ internal sealed class EfDecisionStore<TContext>(IDbContextFactory<TContext> fact
             if (asset.DeletedAt is not null || asset.PublishedVersionId is null) throw Conflict();
             var revision = Revision();
             Upsert(db, row, operation.TenantId, "asset", asset.Id, asset.Id, revision,
-                asset with { Revision = revision, PublishedVersionId = null, UpdatedAt = DateTimeOffset.UtcNow });
+                asset with { Revision = revision, PublishedVersionId = null, UpdatedAt = _timeProvider.GetUtcNow() });
             return new(asset.Id, revision);
         }, ct);
 
@@ -97,7 +103,8 @@ internal sealed class EfDecisionStore<TContext>(IDbContextFactory<TContext> fact
             if (row.Revision != command.ExpectedRevision) throw Conflict();
             var asset = Read<DecisionAsset>(row);
             if (asset.DeletedAt is not null) throw Conflict();
-            var revision = Revision(); var now = DateTimeOffset.UtcNow;
+            var revision = Revision();
+            var now = _timeProvider.GetUtcNow();
             Upsert(db, row, operation.TenantId, "asset", asset.Id, asset.Id, revision,
                 asset with { Revision = revision, PublishedVersionId = null, DeletedAt = now, UpdatedAt = now });
             return new(asset.Id, revision);
@@ -110,7 +117,8 @@ internal sealed class EfDecisionStore<TContext>(IDbContextFactory<TContext> fact
             if (row.Revision != command.ExpectedRevision) throw Conflict();
             var asset = Read<DecisionAsset>(row);
             if (asset.DeletedAt is null) throw Conflict();
-            var revision = Revision(); var now = DateTimeOffset.UtcNow;
+            var revision = Revision();
+            var now = _timeProvider.GetUtcNow();
             Upsert(db, row, operation.TenantId, "asset", asset.Id, asset.Id, revision,
                 asset with { Revision = revision, PublishedVersionId = null, DeletedAt = null, UpdatedAt = now });
             return new(asset.Id, revision);
@@ -143,7 +151,9 @@ internal sealed class EfDecisionStore<TContext>(IDbContextFactory<TContext> fact
             var row = command.Id is null ? null : await Required(db, operation.TenantId, "case", id, command.AssetId, token);
             if (row is not null && row.Revision != command.ExpectedRevision || row is null && command.ExpectedRevision is not null) throw Conflict();
             if (row is null && await Query(db, operation.TenantId, "case").CountAsync(x => x.OwnerId == command.AssetId, token) >= MaximumInventory) throw Invalid();
-            var current = row is null ? null : Read<DecisionCase>(row); var revision = Revision(); var now = DateTimeOffset.UtcNow;
+            var current = row is null ? null : Read<DecisionCase>(row);
+            var revision = Revision();
+            var now = _timeProvider.GetUtcNow();
             var saved = new DecisionCase(id, command.AssetId, command.Name, revision, command.Inputs, command.ExpectedStatus,
                 command.ExpectedResult.Clone(), command.IsSensitive, current?.CreatedAt ?? now, now);
             Upsert(db, row, operation.TenantId, "case", id, command.AssetId, revision, saved);

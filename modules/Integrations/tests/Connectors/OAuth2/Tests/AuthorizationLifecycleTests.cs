@@ -154,7 +154,7 @@ public sealed class AuthorizationLifecycleTests
         var connectionStore = harness.Services.GetRequiredService<IConnectionStore>();
         var tokens = harness.Services.GetRequiredService<OAuth2TokenService>();
         await using var stale = await OAuth2TestSupport.ResolveAsync(harness);
-        Assert.True(await connectionStore.DeleteAsync(stale.TenantId, stale.Name, stale.Version));
+        Assert.True(await connectionStore.TryDeleteAsync(stale.TenantId, stale.Name, original.GetRevision()));
         original.Definition.IncarnationId = "new-creation";
         Assert.True(await connectionStore.TryAddAsync(original));
 

@@ -14,4 +14,13 @@ public sealed class ConnectionDefinition
     public string ManagedBy { get; set; } = ConnectionManagedBy.Studio;
     public string Owner { get; set; } = ConnectionOwners.Tenant;
     public ICollection<string> Tags { get; set; } = [];
+
+    internal ConnectionDefinition Copy()
+    {
+        var copy = (ConnectionDefinition)MemberwiseClone();
+        copy.Settings = new Dictionary<string, string>(Settings, StringComparer.OrdinalIgnoreCase);
+        copy.SecretFields = SecretFields.ToDictionary(pair => pair.Key, pair => pair.Value.Copy(), StringComparer.Ordinal);
+        copy.Tags = [.. Tags];
+        return copy;
+    }
 }

@@ -9,7 +9,7 @@ using Elsa.Activities.Http.Sending;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Hosting;
 using Elsa.Activities.Http;
-using Elsa.Connections;
+using Elsa.Connections.Core;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Management;
 using Elsa.Connections.Workflows;
@@ -108,7 +108,8 @@ public sealed class EngineShellHttpConnectionTests
             services.AddLogging();
             services.AddScoped<ISecretCaller, ConnectionSetupCaller>();
             services.AddSecrets(config);
-            services.AddConnections(config);
+            // Exercise the parameterless registration outside Elsa.Connections, where ASP.NET Core also offers AddConnections.
+            services.AddElsaConnections();
             new HttpConnectionsFeature().ConfigureServices(services);
             ShellHttp.Add(services, TimeSpan.FromSeconds(10));
             var runtime = new SqliteConnectionStringBuilder

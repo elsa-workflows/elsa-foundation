@@ -1,18 +1,14 @@
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore.Tooling;
-using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Persistence;
-using Elsa.Secrets.Core.Stores;
-using Elsa.Secrets.Core.Types;
-using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support;
-using Elsa.Secrets.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 using Xunit;
+using static Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support.StoredSecrets;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.PostgreSql.Tests;
 
@@ -47,21 +43,8 @@ public sealed class PostgreSqlEfSecretRecordStoreTests(PostgresContainerFixture 
         var recordStore = new EfSecretRecordStore(context);
         await EfDatabaseMigrator.ApplyAsync(context, SecretsPostgreSqlDbContext.ExpectedProviderName);
 
-        Assert.True(await recordStore.TryAddAsync(Secret("tenant-a", "payments.api", "alpha", "Payments API")));
-        Assert.False(await recordStore.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
-
-        var current = await recordStore.FindWithRevisionAsync("tenant-a", "payments.api");
-        current!.Secret.DisplayName = "updated";
-        var saved = await recordStore.SaveAsync(current.Secret, current.Revision);
-        Assert.Equal(SecretRevisionSaveStatus.Saved, saved.Status);
-        var stale = await recordStore.SaveAsync(current.Secret, current.Revision);
-        Assert.Equal(SecretRevisionSaveStatus.Conflict, stale.Status);
-
-        var page = await recordStore.ListPageAsync(
-            "tenant-a",
-            new SecretRecordStoreListRequest(search: "PAYMENTS", take: 10));
-        Assert.Equal("payments.api", Assert.Single(page.Items).Name);
-        Assert.Equal("updated", page.Items[0].DisplayName);
+        await SecretRecordScenarios.SaveAndRejectStaleRevisionAsync(recordStore);
+        await SecretRecordScenarios.FindByLongScopeAsync(recordStore);
 
         var plusTwo = new DateTimeOffset(2026, 8, 16, 14, 0, 0, TimeSpan.FromHours(2));
         Assert.True(await recordStore.TryAddAsync(Secret("tenant-a", "offset.future", "v", expiresAt: plusTwo)));
@@ -70,14 +53,6 @@ public sealed class PostgreSqlEfSecretRecordStoreTests(PostgresContainerFixture 
             "tenant-a",
             new SecretRecordStoreListRequest(activeOnly: true, now: now, take: 10));
         Assert.Contains(active.Items, secret => secret.Name == "offset.future");
-
-        var longScope = new string('s', 100) + "München";
-        await recordStore.TryAddAsync(Secret("tenant-a", "long.lookup", "long", scope: longScope));
-        Assert.Contains(
-            (await recordStore.ListPageAsync(
-                "tenant-a",
-                new SecretRecordStoreListRequest(scope: longScope.ToUpperInvariant()))).Items,
-            secret => secret.Name == "long.lookup");
     }
 
     [SkippableFact]
@@ -205,31 +180,4 @@ public sealed class PostgreSqlEfSecretRecordStoreTests(PostgresContainerFixture 
     private static bool ContainsSensitiveConnectionData(string text, string connectionString, string? password) =>
         text.Contains(connectionString, StringComparison.Ordinal) ||
         (!string.IsNullOrEmpty(password) && text.Contains(password, StringComparison.Ordinal));
-
-    private static Secret Secret(
-        string tenantId,
-        string name,
-        string value,
-        string? displayName = null,
-        DateTimeOffset? expiresAt = null,
-        string? scope = null) => new()
-    {
-        Id = SecretTestIds.Next(),
-        TenantId = tenantId,
-        Name = name,
-        DisplayName = displayName ?? name,
-        TypeName = SecretTypeNames.Text,
-        StoreName = SecretStoreNames.Encrypted,
-        Scope = scope,
-        Versions =
-        [
-            new SecretVersion
-            {
-                Version = 1,
-                Status = SecretStatus.Active,
-                ExpiresAt = expiresAt,
-                Payload = SecretPayload.FromValue(value)
-            }
-        ]
-    };
 }

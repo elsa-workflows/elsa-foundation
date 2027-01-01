@@ -2,7 +2,6 @@ using System.Security.Claims;
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Http.Sending;
-using Elsa.Connections;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Http;
@@ -107,7 +106,7 @@ internal static class OAuth2TestSupport
             options.NormalizedAuthenticationTypes = new HashSet<string>(StringComparer.Ordinal) { "test" });
         services.AddScoped(_ => principal?.Invoke() ?? Principal(PermissionKey.Wildcard));
         services.Configure<SecretsOptions>(options => options.EncryptionKey ??= EncryptionKey);
-        services.AddConnections(configuration);
+        services.AddElsaConnections(configuration);
         services.AddConnectionsWorkflows();
         services.AddScoped<WorkflowConnectionAdmission>();
         services.AddKeyedScoped<Func<WorkflowConnectionAdmission, string?>>(typeof(WorkflowConnectionAdmission), (provider, _) =>

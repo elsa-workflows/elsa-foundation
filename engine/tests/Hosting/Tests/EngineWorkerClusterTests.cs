@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Linq.Expressions;
 using System.Net;
 using System.Net.Http.Json;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Elsa.Integrations.Sdk.Delivery;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
@@ -59,6 +60,32 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         await cluster.WaitForFinishedAsync(1);
         await cluster.ReportAsync("finished");
         Assert.Equal(new[] { "a:one", "a:two", "b:one", "b:two", "downstream:two" },
+            cluster.Receiver.Calls.Select(call => $"{call.Branch}:{call.Node}").Order(StringComparer.Ordinal));
+    }
+
+    [Trait("Database", "Server")]
+    [SkippableFact]
+    public async Task A_running_host_finishes_work_in_a_new_class_when_its_only_owner_dies()
+    {
+        await using var cluster = await Cluster.CreateAsync(output, TimeSpan.FromSeconds(90), 1, PersistenceMode.Balanced, "a", "b");
+        await cluster.StartNodeAsync("ordinary");
+
+        // Only the ordinary host serves the default job pool. Hold both calls there while the batch host owns the workflow.
+        var batch = await cluster.StartNodeAsync(new EngineWorkerClusterNode.Settings("batch", cluster.Database, Pools: ["other"], BatchWorkflow: "jobs-0"));
+        await cluster.ExecuteAsync(batch, 0);
+        await cluster.Receiver.WaitForAsync(calls => calls.Length >= 2);
+
+        // Only the batch host has a worker for group 1. Check who owns the held jobs' partition before killing it.
+        await using var engine = cluster.OpenEngine();
+        var owner = await (from job in engine.WorkerAssignmentRows()
+            join partition in engine.PartitionRows() on job.Partition equals partition.Id
+            select partition.Owner).Distinct().SingleAsync(cluster.Token);
+        Assert.EndsWith("-group-1", owner, StringComparison.Ordinal);
+
+        batch.Kill();
+        cluster.Receiver.ReleaseAll();
+        await cluster.WaitForFinishedAsync(1);
+        Assert.Equal(["a:ordinary", "b:ordinary", "downstream:ordinary"],
             cluster.Receiver.Calls.Select(call => $"{call.Branch}:{call.Node}").Order(StringComparer.Ordinal));
     }
 
@@ -411,6 +438,9 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
 
     internal sealed class HostProcess(Process process, string name, ConcurrentQueue<string> log) : IDisposable
     {
+        private const int MacSigStop = 17;
+        private const int MacSigCont = 19;
+
         internal string Name => name;
         internal int ProcessId => process.Id;
         internal HttpClient Http { get; } = new();
@@ -449,8 +479,8 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
             process.WaitForExit();
         }
 
-        internal void Pause() => Signal("STOP");
-        internal void Resume() => Signal("CONT");
+        internal void Pause() => Signal("STOP", MacSigStop);
+        internal void Resume() => Signal("CONT", MacSigCont);
 
         internal async Task StopAsync(CancellationToken token)
         {
@@ -458,12 +488,23 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
             await process.WaitForExitAsync(token);
         }
 
-        private void Signal(string signal)
+        private void Signal(string signal, int macSignal)
         {
+            // On macOS, waiting for the kill command can block until the stopped host resumes.
+            if (OperatingSystem.IsMacOS())
+            {
+                if (SendMacSignal(process.Id, macSignal) != 0)
+                    Assert.Fail($"Could not send SIG{signal} to {name} (errno {Marshal.GetLastPInvokeError()}).");
+                return;
+            }
+
             using var kill = Process.Start("kill", [$"-{signal}", process.Id.ToString()]);
             kill.WaitForExit();
             Assert.Equal(0, kill.ExitCode);
         }
+
+        [DllImport("libc", EntryPoint = "kill", SetLastError = true)]
+        private static extern int SendMacSignal(int processId, int signal);
 
         public void Dispose()
         {

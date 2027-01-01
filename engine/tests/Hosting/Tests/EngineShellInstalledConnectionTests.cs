@@ -7,7 +7,6 @@ using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Hosting;
 using Elsa.Activities.Http.Connections;
-using Elsa.Connections;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Management;
@@ -353,7 +352,7 @@ public sealed class EngineShellInstalledConnectionTests
         services.AddLogging();
         services.AddScoped<ISecretCaller, ConnectionSetupCaller>();
         services.AddSecrets(config);
-        services.AddConnections(config);
+        services.AddElsaConnections(config);
         ShellHttp.Add(services, TimeSpan.FromSeconds(10));
         new HttpConnectionsFeature().ConfigureServices(services);
         var runtime = new SqliteConnectionStringBuilder

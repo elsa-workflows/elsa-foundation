@@ -191,16 +191,23 @@ function savedQuestionEditor() {
   });
   module.backend.http.putJson = put as typeof module.backend.http.putJson;
   const view = mount(<AnonymousAuthProvider><NamedDashboardsRoute api={module} kind="question" view="detail" navigate={vi.fn()} /></AnonymousAuthProvider>);
-  return { view, post, put, module };
+  async function saveQuestion() {
+    expect(view.textContent).toContain("Unsaved changes");
+    click(view, "Save question");
+    await vi.waitFor(() => expect(view.textContent).toContain("Saved question"));
+    expect(put).toHaveBeenCalledOnce();
+  }
+  return { view, post, saveQuestion, module };
 }
 
 describe("accepted definition result binding", () => {
   it.each(["metadata", "definition"] as const)("clears the old %s preview on save and enables current-revision refresh and drill", async change => {
-    const { view, post, put } = savedQuestionEditor(); await waitUntil(() => view.querySelector(".named-query-section-nav") !== null);
+    const { view, post, saveQuestion } = savedQuestionEditor();
+    await waitUntil(() => view.querySelector(".named-query-section-nav") !== null);
     if (change === "definition") editLimit(view, "7");
     click(view, change === "definition" ? "Preview question" : "Refresh results"); await waitUntil(() => view.querySelector(".named-result") !== null);
     if (change === "metadata") { openProperties(view); edit(view.querySelector("textarea")!, "Updated description"); }
-    click(view, "Save question"); await waitUntil(() => put.mock.calls.length === 1); expect(put).toHaveBeenCalledOnce();
+    await saveQuestion();
     expect(view.querySelector(".named-result")).toBeNull();
     expect(view.textContent).not.toContain("Save this question before investigating its changed definition.");
     expect(view.textContent).not.toContain("current data access could not be established");
@@ -213,10 +220,14 @@ describe("accepted definition result binding", () => {
   });
 
   it("aborts an old in-flight refresh when save accepts a new revision and rejects its late result", async () => {
-    const { view, module, put } = savedQuestionEditor(); let finish!: (value: QueryResult) => void; let signal!: AbortSignal;
+    const { view, module, saveQuestion } = savedQuestionEditor();
+    let finish!: (value: QueryResult) => void;
+    let signal!: AbortSignal;
     module.backend.http.postJson = vi.fn((_url: string, _body: unknown, init?: { signal?: AbortSignal }) => { signal = init!.signal!; return new Promise(resolve => { finish = resolve; }); }) as typeof module.backend.http.postJson;
     await waitUntil(() => view.querySelector(".named-question-view-toolbar") !== null); click(view, "Refresh results"); await waitUntil(() => typeof finish === "function");
-    openProperties(view); edit(view.querySelector("textarea")!, "Saved while refresh is pending"); click(view, "Save question"); await waitUntil(() => put.mock.calls.length === 1);
+    openProperties(view);
+    edit(view.querySelector("textarea")!, "Saved while refresh is pending");
+    await saveQuestion();
     expect(signal.aborted).toBe(true); finish(result("STALE-R1-COMPLETION"));
     await new Promise(resolve => setTimeout(resolve, 0)); expect(view.textContent).not.toContain("STALE-R1-COMPLETION"); expect(view.querySelector(".named-result")).toBeNull();
     expect(action(view, "Refresh results").disabled).toBe(false);

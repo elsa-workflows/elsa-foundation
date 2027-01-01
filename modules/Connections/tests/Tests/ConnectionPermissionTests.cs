@@ -8,7 +8,7 @@ using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Management;
-using Elsa.Connections.Management.Update;
+using Elsa.Connections.Core.Management.Update;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
 using Elsa.Foundation.Identity.Core.Authorization;
@@ -98,7 +98,7 @@ public sealed class ConnectionPermissionTests
             {
                 [HttpConnectionSecretFields.Token] = new() { ExistingSecretName = "existing-token" }
             }
-        }).AsTask());
+        }));
         Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
     }
 
@@ -122,7 +122,7 @@ public sealed class ConnectionPermissionTests
                     NamedCredentialName = "payments"
                 }
             }
-        }).AsTask());
+        }));
         Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
     }
 
@@ -140,105 +140,31 @@ public sealed class ConnectionPermissionTests
     }
 
     [Fact]
-    public async Task UpdatingHostsOnABoundExistingSecret_RequiresBindSecretPermission()
-    {
-        var gate = new RecordingGate();
-        await using var provider = CreateProvider(gate);
-        await using var scope = provider.CreateAsyncScope();
-        var secrets = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
-        var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
-        var operations = new ConnectionOperations(scope.ServiceProvider);
-
-        await secrets.CreateAsync(Tenant, new CreateSecretRequest
-        {
-            Name = "existing-token",
-            Value = "tok",
-            TypeName = SecretTypeNames.Text
-        });
-        await manager.CreateAsync(Tenant, new CreateConnectionRequest
-        {
-            Name = "retarget",
-            AuthScheme = HttpAuthSchemes.Bearer,
-            Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "api.example" },
-            SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
-            {
-                [HttpConnectionSecretFields.Token] = new() { ExistingSecretName = "existing-token" }
-            }
-        });
-
-        gate.DenyBindSecret = true;
-        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.UpdateAsync(Tenant, "retarget", new UpdateConnectionRequest
-        {
-            Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "other.example" }
-        }).AsTask());
-        Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
-    }
+    public Task Changing_allowed_hosts_requires_permission_to_bind_the_existing_secret() =>
+        AssertRetargetingRequiresBindPermissionAsync(
+            connectionName: "retarget",
+            secretName: "existing-token",
+            setting: HttpConnectionSettingKeys.AllowedHosts,
+            originalValue: "api.example",
+            newValue: "other.example");
 
     [Fact]
-    public async Task UpdatingHostsOnAnExistingSecretWithOwnedNamePrefix_RequiresBindSecretPermission()
-    {
-        var gate = new RecordingGate();
-        await using var provider = CreateProvider(gate);
-        await using var scope = provider.CreateAsyncScope();
-        var secrets = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
-        var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
-        var operations = new ConnectionOperations(scope.ServiceProvider);
-        const string secretName = "connection:prefix-retarget:token";
-
-        await secrets.CreateAsync(Tenant, new CreateSecretRequest { Name = secretName, Value = "tok" });
-        await manager.CreateAsync(Tenant, new CreateConnectionRequest
-        {
-            Name = "prefix-retarget",
-            AuthScheme = HttpAuthSchemes.Bearer,
-            Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "api.example" },
-            SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
-            {
-                [HttpConnectionSecretFields.Token] = new() { ExistingSecretName = secretName }
-            }
-        });
-
-        gate.DenyBindSecret = true;
-        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.UpdateAsync(Tenant, "prefix-retarget", new UpdateConnectionRequest
-        {
-            Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "other.example" }
-        }).AsTask());
-        Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
-    }
+    public Task Changing_hosts_requires_bind_permission_even_when_the_external_secret_name_looks_managed() =>
+        AssertRetargetingRequiresBindPermissionAsync(
+            connectionName: "prefix-retarget",
+            secretName: "connection:prefix-retarget:token",
+            setting: HttpConnectionSettingKeys.AllowedHosts,
+            originalValue: "api.example",
+            newValue: "other.example");
 
     [Fact]
-    public async Task UpdatingOnlyThePortOnABoundConnection_RequiresBindSecretPermission()
-    {
-        var gate = new RecordingGate();
-        await using var provider = CreateProvider(gate);
-        await using var scope = provider.CreateAsyncScope();
-        var secrets = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
-        var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
-        var operations = new ConnectionOperations(scope.ServiceProvider);
-
-        await secrets.CreateAsync(Tenant, new CreateSecretRequest
-        {
-            Name = "existing-token",
-            Value = "tok",
-            TypeName = SecretTypeNames.Text
-        });
-        await manager.CreateAsync(Tenant, new CreateConnectionRequest
-        {
-            Name = "port-retarget",
-            AuthScheme = HttpAuthSchemes.Bearer,
-            Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.BaseUrl] = "https://api.example/v1" },
-            SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
-            {
-                [HttpConnectionSecretFields.Token] = new() { ExistingSecretName = "existing-token" }
-            }
-        });
-
-        gate.DenyBindSecret = true;
-        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.UpdateAsync(Tenant, "port-retarget", new UpdateConnectionRequest
-        {
-            Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.BaseUrl] = "https://api.example:8443/v1" }
-        }).AsTask());
-        Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
-    }
+    public Task Changing_only_the_port_requires_permission_to_bind_the_existing_secret() =>
+        AssertRetargetingRequiresBindPermissionAsync(
+            connectionName: "port-retarget",
+            secretName: "existing-token",
+            setting: HttpConnectionSettingKeys.BaseUrl,
+            originalValue: "https://api.example/v1",
+            newValue: "https://api.example:8443/v1");
 
     [Theory]
     [InlineData(TokenEndpointScheme.TokenUrl, "http://evil.example/token")]
@@ -270,7 +196,7 @@ public sealed class ConnectionPermissionTests
         await operations.UpdateAsync(Tenant, "exchange", new UpdateConnectionRequest { Settings = settings });
         settings[setting] = value;
         var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() =>
-            operations.UpdateAsync(Tenant, "exchange", new UpdateConnectionRequest { Settings = settings }).AsTask());
+            operations.UpdateAsync(Tenant, "exchange", new UpdateConnectionRequest { Settings = settings }));
 
         Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
     }
@@ -285,7 +211,7 @@ public sealed class ConnectionPermissionTests
         var operations = new ConnectionOperations(scope.ServiceProvider);
 
         await manager.CreateAsync(Tenant, BearerRequest("needs-test"));
-        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.TestAsync(Tenant, "needs-test").AsTask());
+        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.TestAsync(Tenant, "needs-test"));
         Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
         Assert.Equal([ConnectionsPermissions.Test], gate.TestCalls);
     }
@@ -299,8 +225,8 @@ public sealed class ConnectionPermissionTests
         var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
         var operations = new ConnectionOperations(scope.ServiceProvider);
 
-        var delete = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => manager.DeleteAsync(Tenant, "any").AsTask());
-        var revoke = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.RevokeAsync(Tenant, "any").AsTask());
+        var delete = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => manager.DeleteAsync(Tenant, "any"));
+        var revoke = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.RevokeAsync(Tenant, "any"));
         Assert.Equal(ConnectionFaultCodes.Forbidden, delete.Code);
         Assert.Equal(ConnectionFaultCodes.Forbidden, revoke.Code);
     }
@@ -314,7 +240,7 @@ public sealed class ConnectionPermissionTests
         var request = BearerRequest("invalid-source");
         request.SecretFields = InvalidCredentialSources;
 
-        await Assert.ThrowsAsync<ArgumentException>(() => manager.CreateAsync(Tenant, request).AsTask());
+        await Assert.ThrowsAsync<ArgumentException>(() => manager.CreateAsync(Tenant, request));
     }
 
     [Theory]
@@ -334,7 +260,7 @@ public sealed class ConnectionPermissionTests
             ? new UpdateConnectionRequest { Settings = new Dictionary<string, string>() }
             : new UpdateConnectionRequest { SecretFields = InvalidCredentialSources };
 
-        await Assert.ThrowsAsync<ArgumentException>(() => operations.UpdateAsync(Tenant, "update-invalid", request).AsTask());
+        await Assert.ThrowsAsync<ArgumentException>(() => operations.UpdateAsync(Tenant, "update-invalid", request));
     }
 
     [Fact]
@@ -373,6 +299,41 @@ public sealed class ConnectionPermissionTests
         var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => gate.EnsureBindSecretAsync(Tenant).AsTask());
         Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
         Assert.Equal([ConnectionsPermissions.Manage, ConnectionsPermissions.BindSecret], authorization.Seen);
+    }
+
+    private static async Task AssertRetargetingRequiresBindPermissionAsync(
+        string connectionName, string secretName, string setting, string originalValue, string newValue)
+    {
+        var gate = new RecordingGate();
+        await using var provider = CreateProvider(gate);
+        await using var scope = provider.CreateAsyncScope();
+        var secrets = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
+        var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
+        var operations = new ConnectionOperations(scope.ServiceProvider);
+
+        await secrets.CreateAsync(Tenant, new CreateSecretRequest { Name = secretName, Value = "tok" });
+        await manager.CreateAsync(Tenant, new CreateConnectionRequest
+        {
+            Name = connectionName,
+            AuthScheme = HttpAuthSchemes.Bearer,
+            Settings = new Dictionary<string, string> { [setting] = originalValue },
+            SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
+            {
+                [HttpConnectionSecretFields.Token] = new() { ExistingSecretName = secretName }
+            }
+        });
+
+        gate.BindCalls.Clear();
+        gate.DenyBindSecret = true;
+        var update = new UpdateConnectionRequest
+        {
+            Settings = new Dictionary<string, string> { [setting] = newValue }
+        };
+        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() =>
+            operations.UpdateAsync(Tenant, connectionName, update));
+
+        Assert.Contains(Tenant, gate.BindCalls);
+        Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
     }
 
     private static CreateConnectionRequest BearerRequest(string name) => new()
