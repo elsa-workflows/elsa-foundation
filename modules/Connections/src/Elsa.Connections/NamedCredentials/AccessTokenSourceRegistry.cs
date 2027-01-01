@@ -2,22 +2,10 @@ using Elsa.Connections.Core.NamedCredentials;
 
 namespace Elsa.Connections.NamedCredentials;
 
-internal sealed class AccessTokenSourceRegistry : IAccessTokenSourceRegistry
+internal sealed class AccessTokenSourceRegistry(IEnumerable<IAccessTokenSource> sources) : IAccessTokenSourceRegistry
 {
-    private readonly IReadOnlyList<IAccessTokenSource> _sources;
-
-    public AccessTokenSourceRegistry(IEnumerable<IAccessTokenSource> sources)
-    {
-        var list = sources.ToArray();
-        var duplicates = list
-            .GroupBy(source => source.Kind, StringComparer.OrdinalIgnoreCase)
-            .Where(group => group.Count() > 1)
-            .Select(group => group.Key)
-            .ToArray();
-        if (duplicates.Length > 0)
-            throw new InvalidOperationException($"Duplicate access token source kinds: {string.Join(", ", duplicates)}.");
-        _sources = list;
-    }
+    private readonly IReadOnlyList<IAccessTokenSource> _sources =
+        ConnectionRegistrations.RequireUnique(sources, source => source.Kind, "access token source kinds");
 
     public IAccessTokenSource? Find(string kind) =>
         _sources.FirstOrDefault(source => string.Equals(source.Kind, kind, StringComparison.OrdinalIgnoreCase));
