@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Innovation.ActivityComposition</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../modules/Workflows/src/Design/Core/Elsa.Workflows.Design.Core.csproj" />
+  </ItemGroup>
+</Project>

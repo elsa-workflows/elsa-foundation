@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Innovation.ActivityComposition.Foundation</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Analysis/Analysis.csproj" />
+    <ProjectReference Include="../../../modules/Workflows/src/Design/Validations/Core/Elsa.Workflows.Design.Validations.Core.csproj" />
+  </ItemGroup>
+</Project>

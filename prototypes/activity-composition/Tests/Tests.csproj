@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Innovation.ActivityComposition.Tests</AssemblyName>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <ProjectReference Include="../Partner/Partner.csproj" />
+    <ProjectReference Include="../Foundation/Foundation.csproj" />
+    <ProjectReference Include="../../../modules/Activities/src/ControlFlow/Elsa.Activities.ControlFlow.csproj" />
+    <ProjectReference Include="../../../modules/Activities/src/Sequence/Elsa.Activities.Sequence.csproj" />
+    <ProjectReference Include="../../../modules/Activities/src/DispatchWorkflow/Runtime/Elsa.Activities.DispatchWorkflow.Runtime.csproj" />
+    <ProjectReference Include="../../../modules/Activities/src/Scheduling/Elsa.Activities.Scheduling.csproj" />
+    <ProjectReference Include="../../../modules/Activities/src/Primitives/Elsa.Activities.Primitives.csproj" />
+    <ProjectReference Include="../../../modules/Activities/src/Graph/Design/Elsa.Activities.Graph.Design.csproj" />
+    <ProjectReference Include="../../../modules/Activities/src/Graph/Runtime/Elsa.Activities.Graph.Runtime.csproj" />
+    <Compile Include="../../../modules/Activities/tests/Graph/Tests/TypeKeyActivityCatalog.cs" Link="TypeKeyActivityCatalog.cs" />
+  </ItemGroup>
+</Project>
