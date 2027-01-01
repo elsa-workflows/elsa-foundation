@@ -95,6 +95,7 @@ export interface SecretReference {
 
 export interface SecretPickerResponse {
   items: SecretMetadata[];
+  hasMore: boolean;
   canCreateInline: boolean;
 }
 

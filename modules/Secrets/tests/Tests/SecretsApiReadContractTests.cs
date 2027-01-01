@@ -45,6 +45,42 @@ public sealed class SecretsApiReadContractTests
     }
 
     [Fact]
+    public async Task The_picker_reports_more_only_when_another_matching_secret_exists()
+    {
+        await using var host = await SecretsCanaryHost.StartMigratedAsync();
+        for (var index = 0; index < 50; index++)
+            await CreateAsync($"picker-batch-{index}");
+
+        await CreateAsync("picker-batch-other-tenant", "write|tenant-beta");
+        await CreateAsync("picker-extra");
+        await AssertPageAsync("picker-batch-", hasMore: false);
+        await AssertPageAsync("picker-", hasMore: true);
+
+        using var deleted = await host.SendAsync(HttpMethod.Delete, "/secrets/picker-extra", "delete");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        await AssertPageAsync("picker-", hasMore: false);
+
+        async Task CreateAsync(string name, string permission = "write")
+        {
+            using var created = await host.SendAsync(HttpMethod.Post, "/secrets", permission,
+                JsonContent.Create(new { name, value = "test-value" }));
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        }
+
+        async Task AssertPageAsync(string search, bool hasMore)
+        {
+            using var response = await host.SendAsync(HttpMethod.Post, "/secrets/picker", "read",
+                JsonContent.Create(new { search, activeOnly = true }));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var page = document.RootElement;
+            Assert.Equal(50, page.GetProperty("items").GetArrayLength());
+            Assert.Equal(hasMore, page.GetProperty("hasMore").GetBoolean());
+            Assert.False(page.TryGetProperty("totalCount", out _));
+        }
+    }
+
+    [Fact]
     public async Task Get_and_picker_are_tenant_scoped_and_deleted_records_are_not_discoverable()
     {
         await using var host = await SecretsCanaryHost.StartMigratedAsync();
