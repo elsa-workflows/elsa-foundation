@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Elsa.Secrets.Core;
 
-[JsonConverter(typeof(JsonStringEnumConverter))]
+[JsonConverter(typeof(JsonStringEnumConverter<SecretStatus>))]
 public enum SecretStatus
 {
     Active,
