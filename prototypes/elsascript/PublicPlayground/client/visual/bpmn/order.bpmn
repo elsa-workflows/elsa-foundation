@@ -1,0 +1,66 @@
+<?xml version="1.0" ?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:elsa="urn:elsa:playground:simulation:1" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="Definitions" targetNamespace="urn:elsa:playground">
+  <process id="Order" isExecutable="true">
+    <startEvent id="Start" name="Start"/>
+    <parallelGateway id="Fork" name="Check order"/>
+    <serviceTask id="Stock" elsa:activity="Plant.stockOnHand" name="Check stock"/>
+    <intermediateCatchEvent id="Timer" name="Wait">
+      <timerEventDefinition>
+        <timeDuration>PT2H</timeDuration>
+      </timerEventDefinition>
+    </intermediateCatchEvent>
+    <parallelGateway id="Join" name="Both ready"/>
+    <userTask id="Review" name="Review order"/>
+    <exclusiveGateway id="Decision" name="Approved?" default="No"/>
+    <serviceTask id="Ship" name="Ship order" elsa:activity="Shipping.shipOrder"/>
+    <serviceTask id="Decline" name="Send email" elsa:inputs="{&quot;email.to&quot;:&quot;team@example.org&quot;,&quot;email.subject&quot;:&quot;Order declined&quot;}" elsa:activity="Messages.sendEmail"/>
+    <endEvent id="End" name="End"/>
+    <sequenceFlow id="a" sourceRef="Start" targetRef="Fork"/>
+    <sequenceFlow id="b" sourceRef="Fork" targetRef="Stock"/>
+    <sequenceFlow id="c" sourceRef="Fork" targetRef="Timer"/>
+    <sequenceFlow id="d" sourceRef="Stock" targetRef="Join"/>
+    <sequenceFlow id="e" sourceRef="Timer" targetRef="Join"/>
+    <sequenceFlow id="f" sourceRef="Join" targetRef="Review"/>
+    <sequenceFlow id="g" sourceRef="Review" targetRef="Decision"/>
+    <sequenceFlow id="Yes" sourceRef="Decision" targetRef="Ship">
+      <conditionExpression xsi:type="bpmn:tFormalExpression">approved</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="No" sourceRef="Decision" targetRef="Decline"/>
+    <sequenceFlow id="h" sourceRef="Ship" targetRef="End"/>
+    <sequenceFlow id="i" sourceRef="Decline" targetRef="End"/>
+  </process>
+  <bpmndi:BPMNDiagram>
+    <bpmndi:BPMNPlane bpmnElement="Order">
+      <bpmndi:BPMNShape bpmnElement="Start">
+        <dc:Bounds x="0" y="53" width="100" height="60"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Fork">
+        <dc:Bounds x="120" y="50" width="100" height="60"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Stock">
+        <dc:Bounds x="273" y="0" width="100" height="60"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Timer">
+        <dc:Bounds x="299" y="110" width="100" height="60"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Join">
+        <dc:Bounds x="485" y="50" width="100" height="60"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Review">
+        <dc:Bounds x="460" y="220" width="100" height="60"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Decision">
+        <dc:Bounds x="300" y="215" width="100" height="60"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Ship">
+        <dc:Bounds x="104" y="168" width="100" height="60"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Decline">
+        <dc:Bounds x="104" y="287" width="100" height="60"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="End">
+        <dc:Bounds x="-40" y="222" width="100" height="60"/>
+      </bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

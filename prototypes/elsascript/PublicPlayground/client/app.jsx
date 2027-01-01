@@ -68,7 +68,10 @@ function App() {
   const [visual, setVisual] = useState(false)
   const [draft, setDraft] = useState()
   const [flowDraft, setFlowDraft] = useState()
-  const [flow, setFlow] = useState(false)
+  const [bpmnDraft, setBpmnDraft] = useState()
+  const [design, setDesign] = useState("Sequence")
+  const flow = design === "Flowchart",
+    bpmn = design === "BPMN"
   const [pane, setPane] = useState("script")
   const nav = useRef(null)
   const engine = useMemo(() => runtime(setStatus, setEvent), [])
@@ -259,14 +262,15 @@ function App() {
             library={library}
             exports={valid ? check.exports : empty}
             source={source}
-            key={String(flow)}
+            key={design}
             flow={flow}
-            toggleFlow={() => {
+            bpmn={bpmn}
+            switchDesign={(next) => {
               clear()
-              setFlow(!flow)
+              setDesign(next)
             }}
-            draft={flow ? flowDraft : draft}
-            setDraft={flow ? setFlowDraft : setDraft}
+            draft={bpmn ? bpmnDraft : flow ? flowDraft : draft}
+            setDraft={bpmn ? setBpmnDraft : flow ? setFlowDraft : setDraft}
             execute={execute}
             busy={busy}
             event={event}
@@ -337,7 +341,14 @@ function App() {
           )}
         </div>
         {valid && check.exports?.length > 0 && (
-          <button className="export-banner" disabled={busy} onClick={() => switchMode(true)}>
+          <button
+            className="export-banner"
+            disabled={busy}
+            onClick={() => {
+              if (bpmn) setDesign("Sequence")
+              switchMode(true)
+            }}
+          >
             <Workflow />
             Use {check.exports.map((x) => x.name).join(", ")} in the designer
           </button>

@@ -48,6 +48,7 @@ public static partial class Playground
     {
         try
         {
+            if (kind == "runBpmn") return Encode(await BpmnSimulation.RunAsync(source, data));
             if (source.Length > 12000 || data.Length > 4096) throw new InvalidDataException("Shorten the script or inputs.");
             if (kind == "library") return Encode(Catalog.Exports.Select(item => new {
                 item.Module, item.Name, item.Help.Documentation, simulated = item.Activity != null,

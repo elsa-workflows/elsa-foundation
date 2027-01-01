@@ -4,7 +4,7 @@ This is a local compiler, Studio and execution experiment for Elsa 4. The protot
 
 ## Try ElsaScript in the browser
 
-The [standalone playground](PublicPlayground/README.md) runs the compiler, the Native model and a guided tour with simulated activities. Choose **Designer** to build an executable sequence or flowchart with Studio's visual editors. It needs no local Studio backend.
+The [standalone playground](PublicPlayground/README.md) runs the compiler, the Native model and a guided tour with simulated activities. Choose **Designer** to build and run a sequence or flowchart, or simulate a BPMN process with Studio's visual editors. It needs no local Studio backend.
 
 ## Local activities and named sequences
 

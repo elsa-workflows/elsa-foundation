@@ -45,7 +45,7 @@ export function runtime(status, notify) {
   }
   function ask(kind, source = "", argument = "") {
     if (!worker || running) return Promise.resolve({ error: "Engine busy" })
-    const execute = kind === "run" || kind === "runVisual"
+    const execute = kind === "run" || kind === "runVisual" || kind === "runBpmn"
     if (!queue.size || execute) watchdog(execute ? 15000 : 6000)
     if (execute) running = true
     const id = ++sequence

@@ -2,7 +2,7 @@ import React from "react"
 import { Braces, ChevronRight, SlidersHorizontal } from "lucide-react"
 import { inputOf, literal, optionsFor, titleFor } from "./definition"
 
-function Field({ field, binding, options, change }) {
+export function Field({ field, binding, options, change }) {
   const { name, type } = field,
     label = titleFor(name)
   const linked = binding?.expressionType === "PlaygroundResult"

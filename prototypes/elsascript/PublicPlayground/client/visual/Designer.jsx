@@ -1,5 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from "react"
-import { ChevronDown, Network, ListOrdered, Download, Play, Save, Square, Workflow, X } from "lucide-react"
+import {
+  ChevronDown,
+  Diamond,
+  Network,
+  ListOrdered,
+  Download,
+  Play,
+  Save,
+  Square,
+  Workflow,
+  X,
+} from "lucide-react"
 import { SequenceDesigner } from "@workflows/canvas/SequenceDesigner"
 import { buildCanvas, resolveScope } from "@workflows/workflow-model/workflowAdapter"
 import { Output } from "../log"
@@ -21,7 +32,13 @@ import { Palette } from "./Palette"
 import { Inspector } from "./Inspector"
 import { FlowCanvas, Routing } from "./FlowCanvas"
 import { isFlow, providers } from "./flowchart"
+import * as processModel from "./bpmn/model"
+import { readXml, writeXml } from "./bpmn/xml"
+import { planBpmn } from "./bpmn/validate"
+import { Properties } from "./bpmn/Properties"
+import sample from "./bpmn/order.bpmn?raw"
 import "./designer.css"
+import "./bpmn/bpmn.css"
 
 const modes = ["Activities", "Canvas", "Properties"]
 function summary(node) {
@@ -39,7 +56,8 @@ function attempt(fn) {
 
 export default function Designer({
   flow,
-  toggleFlow,
+  bpmn,
+  switchDesign,
   library,
   source,
   exports,
@@ -57,16 +75,24 @@ export default function Designer({
   showExample,
   restoreScript,
 }) {
-  const catalog = useMemo(() => catalogFor(library, exports, flow), [library, exports, flow])
+  const catalog = useMemo(
+    () => (bpmn ? processModel.palette(library) : catalogFor(library, exports, flow)),
+    [library, exports, flow, bpmn],
+  )
   const items = useMemo(() => new Map(catalog.map((x) => [x.activityVersionId, x])), [catalog])
-  const noun = flow ? "Flowchart" : "Sequence"
+  const noun = bpmn ? "BPMN" : flow ? "Flowchart" : "Sequence"
   const other = flow ? "Sequence" : "Flowchart"
-  const storageKey = flow ? "elsa.playground.flowchart.v1" : "elsa.playground.visual.v1"
-  const example = () => (flow ? approvalFlow(catalog) : starter(catalog))
+  const storageKey = bpmn
+    ? "elsa.playground.bpmn.v1"
+    : flow
+      ? "elsa.playground.flowchart.v1"
+      : "elsa.playground.visual.v1"
+  const example = () => (bpmn ? readXml(sample, items) : flow ? approvalFlow(catalog) : starter(catalog))
   const [initial] = useState(example)
   const root = draft?.root ?? initial,
     steps = stepsOf(root)
-  const selected = draft?.selected === undefined ? steps[0]?.nodeId : draft.selected
+  const first = (doc) => (bpmn ? processModel.elements(doc)[0]?.elementId : stepsOf(doc)[0]?.nodeId)
+  const selected = draft?.selected === undefined ? first(root) : draft.selected
   const index = steps.findIndex((s) => s.nodeId === selected),
     step = steps[index]
   const [pane, show] = useState("Canvas"),
@@ -76,9 +102,15 @@ export default function Designer({
     [notice, report] = useState(""),
     [error, fail] = useState("")
   const canvas = useRef(null)
-  const plan = useMemo(() => attempt(() => compile(root, items, source)), [root, items, source])
-  const { nodes, edges } = buildCanvas(resolveScope(root, []), catalog, root.layout ?? [], summary)
-  const data = useMemo(() => snapshot(root, source), [root, source])
+  const data = useMemo(() => (bpmn ? writeXml(root) : snapshot(root, source)), [root, source, bpmn])
+  const plan = useMemo(
+    () => attempt(() => (bpmn ? planBpmn(root, items, data) : compile(root, items, source))),
+    [root, items, source, bpmn, data],
+  )
+  const { nodes, edges } = bpmn
+    ? processModel.canvasFor(root, catalog)
+    : buildCanvas(resolveScope(root, []), catalog, root.layout ?? [], summary)
+
   const dirty = draft?.baseline !== undefined && draft.baseline !== data
   const ready = status === "Ready"
   const attached = usesScript(root)
@@ -89,7 +121,7 @@ export default function Designer({
     setDraft({ ...draft, root, selected: id })
     place(null)
     show(focus ? "Canvas" : id ? "Properties" : "Canvas")
-    if (focus && flow) requestAnimationFrame(() => canvas.current?.focusStep(id))
+    if (focus && (flow || bpmn)) requestAnimationFrame(() => canvas.current?.focusStep(id))
     else if (focus)
       requestAnimationFrame(() =>
         canvas.current
@@ -110,6 +142,12 @@ export default function Designer({
   function insert(id, at = insertAt ?? steps.length) {
     const item = items.get(id)
     if (!item?.supported || busy) return
+    if (bpmn) {
+      if (nodes.length >= stepLimit) return fail("Use up to 40 elements in a BPMN process.")
+      change(...processModel.add(root, item, at))
+      show("Canvas")
+      return
+    }
     addNode(newStep(item), at)
   }
   function addNode(node, at) {
@@ -148,7 +186,11 @@ export default function Designer({
     if (dirty && !confirm("Replace your unsaved visual changes? Save or download them first to keep a copy."))
       return
     if (script && script !== source && !restoreScript(script)) return
-    setDraft({ root: next, selected: stepsOf(next)[0]?.nodeId ?? null, baseline: snapshot(next, script) })
+    setDraft({
+      root: next,
+      selected: first(next) ?? null,
+      baseline: bpmn ? writeXml(next) : snapshot(next, script),
+    })
     report("")
     fail("")
     clear()
@@ -157,7 +199,7 @@ export default function Designer({
     show("Canvas")
   }
   function save() {
-    if (data.length > 100000) {
+    if (data.length > (bpmn ? 200000 : 100000)) {
       fail("Shorten the draft to save it.")
       return
     }
@@ -181,6 +223,7 @@ export default function Designer({
   function load(text) {
     try {
       if (!text) throw Error("No saved draft in this browser.")
+      if (bpmn) return reset(readXml(text, items))
       const doc = readSnapshot(text)
       if (isFlow(doc.root) !== flow) throw Error("Switch to " + other + " to open this file.")
       reset(doc.root, doc.script)
@@ -193,7 +236,7 @@ export default function Designer({
     if (!ready || busy || plan.error) return
     fail("")
     report("")
-    await execute("runVisual", plan.source, {}, plan.finish)
+    await execute(bpmn ? "runBpmn" : "runVisual", plan.source, plan.inputs ?? {}, plan.finish)
   }
   useEffect(() => {
     function keydown(e) {
@@ -206,22 +249,30 @@ export default function Designer({
     return () => window.removeEventListener("keydown", keydown)
   })
   function jump(call) {
-    const id = plan.nodeFor?.(call.line)
+    const id = bpmn ? result?.workIds?.[call.line - 1] : plan.nodeFor?.(call.line)
     if (id) select(id, true)
     else if (usesScript(root)) editScript(plan.scriptLine(call.line))
   }
-  const action = event?.call && plan.nodeFor?.(event.call.line)
+  const action = bpmn ? event?.active : event?.call && plan.nodeFor?.(event.call.line)
   const statuses = new Map()
   for (const { call, fault } of result?.steps ?? []) {
-    const id = plan.nodeFor?.(call.line)
+    const id = bpmn ? result?.workIds?.[call.line - 1] : plan.nodeFor?.(call.line)
     if (id) statuses.set(id, fault ? "Faulted" : "Completed")
   }
   for (const node of nodes) {
     const mark =
-      node.id === action
+      node.id === action || event?.waiting?.includes(node.id)
         ? "Waiting"
         : (statuses.get(node.id) ??
-          ((flow ? result?.route?.includes(node.id) : result?.passed) ? "Completed" : null))
+          ((
+            bpmn
+              ? (event ?? result)?.route?.includes(node.id)
+              : flow
+                ? result?.route?.includes(node.id)
+                : result?.passed
+          )
+            ? "Completed"
+            : null))
     if (mark)
       node.data.runtime = {
         status: mark,
@@ -241,19 +292,27 @@ export default function Designer({
         >
           <Workflow />
           {noun}
-          {dirty ? " *" : ""}
+          {dirty ? "*" : ""}
           <ChevronDown />
         </button>
-        <button
-          className="switch-design"
-          disabled={busy}
-          onClick={toggleFlow}
-          aria-label={other}
-          title={"Switch to " + other}
-        >
-          {flow ? <ListOrdered /> : <Network />}
-          <span>{other}</span>
-        </button>
+        {["Sequence", "Flowchart", "BPMN"]
+          .filter((mode) => mode !== noun)
+          .map((mode) => {
+            const Icon = mode === "Sequence" ? ListOrdered : mode === "Flowchart" ? Network : Diamond
+            return (
+              <button
+                key={mode}
+                className="switch-design"
+                disabled={busy}
+                onClick={() => switchDesign(mode)}
+                aria-label={mode}
+                title={"Switch to " + mode}
+              >
+                <Icon />
+                <span>{mode}</span>
+              </button>
+            )
+          })}
         <div className="fill" />
         <small role="status">{notice}</small>
         <button
@@ -267,14 +326,19 @@ export default function Designer({
         </button>
         <a
           className="visual-download"
-          aria-label="Download definition"
-          title="Download playground JSON"
+          aria-label={bpmn ? "Export BPMN XML" : "Download definition"}
+          title={bpmn ? "Export BPMN XML" : "Download playground JSON"}
           aria-disabled={missingExport}
-          href={missingExport ? undefined : "data:application/json;charset=utf-8," + encodeURIComponent(data)}
-          download={noun + ".playground.json"}
+          href={
+            missingExport
+              ? undefined
+              : (bpmn ? "data:application/xml;charset=utf-8," : "data:application/json;charset=utf-8,") +
+                encodeURIComponent(data)
+          }
+          download={bpmn ? root.processId + ".bpmn" : noun + ".playground.json"}
         >
           <Download />
-          <span>Download</span>
+          <span>{bpmn ? "Export XML" : "Download"}</span>
         </a>
         {busy ? (
           <button className="outline" onClick={stop}>
@@ -296,12 +360,18 @@ export default function Designer({
         <div className="guide">
           <Workflow className="guideIcon" />
           <div className="fill">
-            <div className="guideTitle">Build a {noun.toLowerCase()}</div>
-            {flow
-              ? "Run and approve or reject the order. Drag from an outcome to another step, or edit connections in Properties."
-              : exports.length
-                ? "Add an ElsaScript activity from the list. Its inputs and output come from your script."
-                : "Drag an activity between steps or select it to append. Run this example and approve the order to see its decision in a message."}
+            <div className="guideTitle">
+              {bpmn ? "Follow the BPMN process" : "Build a " + noun.toLowerCase()}
+            </div>
+            {bpmn
+              ? root.processId === "Order"
+                ? "Run the order. The + gateway waits for stock and the timer. Your approval chooses the path at ×."
+                : "Choose a start event, add tasks and connect them to an end event. Use Properties to change each path."
+              : flow
+                ? "Run and approve or reject the order. Drag from an outcome to another step, or edit connections in Properties."
+                : exports.length
+                  ? "Add an ElsaScript activity from the list. Its inputs and output come from your script."
+                  : "Drag an activity between steps or select it to append. Run this example and approve the order to see its decision in a message."}
           </div>
           <button aria-label="Dismiss designer tip" onClick={() => guideVisible(false)}>
             <X />
@@ -320,7 +390,7 @@ export default function Designer({
           catalog={catalog}
           insert={insert}
           showExample={showExample}
-          hasExports={exports.length > 0}
+          hasExports={bpmn || exports.length > 0}
         />
         <section className="visual-surface panel">
           {insertAt !== null && (
@@ -331,10 +401,11 @@ export default function Designer({
               </button>
             </div>
           )}
-          {flow ? (
+          {flow || bpmn ? (
             <FlowCanvas
+              bpmn={bpmn}
               {...{ root, nodes, edges, selected, select, change, insert, canvas }}
-              taken={result?.taken}
+              taken={bpmn ? processModel.takenFlows(root, event ?? result) : result?.taken}
             />
           ) : (
             <SequenceDesigner
@@ -359,16 +430,25 @@ export default function Designer({
             />
           )}
         </section>
-        <Inspector
-          step={step}
-          item={items.get(step?.activityVersionId)}
-          earlier={providers(root, steps, index)}
-          items={items}
-          update={(node) => replace(steps.with(index, node), node.nodeId)}
-          editScript={editScript}
-        >
-          {flow && step && <Routing {...{ root, step, steps, items, edges, change }} />}
-        </Inspector>
+        {bpmn ? (
+          <Properties
+            root={root}
+            element={processModel.elements(root).find((e) => e.elementId === selected)}
+            items={items}
+            change={change}
+          />
+        ) : (
+          <Inspector
+            step={step}
+            item={items.get(step?.activityVersionId)}
+            earlier={providers(root, steps, index)}
+            items={items}
+            update={(node) => replace(steps.with(index, node), node.nodeId)}
+            editScript={editScript}
+          >
+            {flow && step && <Routing {...{ root, step, steps, items, edges, change }} />}
+          </Inspector>
+        )}
       </div>
       <Output
         event={event}
@@ -380,14 +460,22 @@ export default function Designer({
       />
       <footer>
         <span className={"dot " + (ready ? "ready" : "")} />{" "}
-        {ready ? "Runs in your browser" : status === "Loading" ? "Starting engine…" : "Engine offline"} ·
-        Simulated services {usesScript(root) ? "· Saves include your script" : ""}
+        {ready
+          ? bpmn
+            ? "BPMN preview"
+            : "Runs in your browser"
+          : status === "Loading"
+            ? "Starting engine…"
+            : "Engine offline"}{" "}
+        ·{bpmn ? "Simulated in your browser" : "Simulated services"}{" "}
+        {usesScript(root) ? "· Saves include your script" : ""}
       </footer>
       {files && (
         <DefinitionFiles
           close={() => manage(false)}
           reset={reset}
           flow={flow}
+          bpmn={bpmn}
           storageKey={storageKey}
           example={() => reset(example())}
           fail={fail}

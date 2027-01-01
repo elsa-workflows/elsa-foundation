@@ -262,3 +262,59 @@
     display: none;
   }
 }
+.designer .tools .switch-design {
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .designer .tools .example {
+    width: auto;
+  }
+  .designer .tools .switch-design {
+    padding: 5px;
+  }
+  .designer .tools .switch-design svg {
+    display: none;
+  }
+  .designer .tools button.switch-design span {
+    display: inline;
+    font-size: 12px;
+  }
+  .designer .tools .primary {
+    font-size: 12px;
+  }
+}
+@media (max-width: 480px) {
+  .designer .tools {
+    flex-wrap: wrap;
+  }
+  .designer .tools .fill {
+    display: none;
+  }
+  .designer .tools .primary {
+    margin-left: auto;
+  }
+
+  .designer .tools .example {
+    white-space: nowrap;
+    flex: 0 0 auto;
+    font-size: 12px;
+  }
+  .designer .tools .switch-design {
+    flex: 1;
+    padding-inline: 3px;
+  }
+  .designer .tools button.switch-design span {
+    font-size: 11px;
+  }
+  .designer .tools .visual-download {
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 375px) {
+  .designer .tools button.switch-design span {
+    display: none;
+  }
+  .designer .tools button.switch-design svg {
+    display: block;
+  }
+}

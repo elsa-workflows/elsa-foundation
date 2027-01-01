@@ -1,21 +1,32 @@
-import React, { useEffect, useState, useImperativeHandle } from "react"
+import React, { useEffect, useState, useImperativeHandle, useRef } from "react"
 import { MarkerType, applyNodeChanges } from "@xyflow/react"
 import { GraphAuthoringCanvas } from "@workflows/canvas/GraphAuthoringCanvas"
 import { activityDragDataType } from "@workflows/editor/constants"
 import { setFlowchartStartNode } from "@workflows/workflow-model/flowchartStartNode"
 import { arrange, connect, removeNode, portsFor, startOf } from "./flowchart"
+import * as processModel from "./bpmn/model"
 import "./flow.css"
 
 const fit = { padding: 0.22, maxZoom: 1.05 }
-export function FlowCanvas({ root, nodes, edges, selected, select, change, insert, canvas, taken }) {
+export function FlowCanvas({ root, nodes, edges, selected, select, change, insert, canvas, taken, bpmn }) {
   const [instance, init] = useState(null)
+  const surface = useRef(null)
   const nodeIds = nodes.map((n) => n.id).join(",")
   const [geometry, measure] = useState([])
   const [layoutVersion, refresh] = useState(0)
   useEffect(() => {
     if (!instance || !nodes.length) return
-    const frame = requestAnimationFrame(() => instance.fitView(fit))
-    return () => cancelAnimationFrame(frame)
+    let frame
+    const resize = new ResizeObserver(([entry]) => {
+      if (!entry.contentRect.width || !entry.contentRect.height) return
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => instance.fitView(fit))
+    })
+    resize.observe(surface.current)
+    return () => {
+      resize.disconnect()
+      cancelAnimationFrame(frame)
+    }
   }, [instance, nodes.length, layoutVersion, nodeIds])
   useImperativeHandle(
     canvas,
@@ -32,6 +43,7 @@ export function FlowCanvas({ root, nodes, edges, selected, select, change, inser
     return {
       ...node,
       selected: node.id === selected,
+      className: bpmn ? node.data.runtime?.status : node.className,
       measured: local?.measured,
       dragging: local?.dragging,
       position: local?.dragging ? local.position : node.position,
@@ -45,6 +57,7 @@ export function FlowCanvas({ root, nodes, edges, selected, select, change, inser
   }
   return (
     <GraphAuthoringCanvas
+      canvasRef={surface}
       canvasProps={{
         onDragOver: (e) => {
           e.preventDefault()
@@ -53,14 +66,20 @@ export function FlowCanvas({ root, nodes, edges, selected, select, change, inser
         onDrop: drop,
       }}
       onAutoLayout={() => {
-        change(arrange(root), selected)
+        change(bpmn ? processModel.arrange(root) : arrange(root), selected)
         refresh((n) => n + 1)
       }}
-      overlays={!nodes.length && <p className="empty-chart">Choose an activity to start your flowchart.</p>}
+      overlays={
+        !nodes.length && (
+          <p className="empty-chart">
+            {bpmn ? "Add a start event to begin." : "Choose an activity to start your flowchart."}
+          </p>
+        )
+      }
       reactFlowProps={{
         nodes: rendered,
         edges: edges.map((edge) => {
-          const active = taken?.includes(edge.source + "." + edge.sourceHandle)
+          const active = bpmn ? taken?.has(edge.id) : taken?.includes(edge.source + "." + edge.sourceHandle)
           const color = active ? "#0c956a" : "#6682a7"
           return {
             ...edge,
@@ -92,11 +111,22 @@ export function FlowCanvas({ root, nodes, edges, selected, select, change, inser
           ),
         onNodeClick: (_, node) => select(node.id),
         onPaneClick: () => select(null),
-        isValidConnection: ({ source, target }) => !!source && !!target && source !== target,
+        isValidConnection: ({ source, target }) =>
+          bpmn ? processModel.canLink(root, source, target) : !!source && !!target && source !== target,
         onConnect: ({ source, sourceHandle, target }) =>
-          change(connect(root, source, sourceHandle ?? "Done", target), source),
+          change(
+            bpmn
+              ? processModel.connect(root, source, target)
+              : connect(root, source, sourceHandle ?? "Done", target),
+            source,
+          ),
         onEdgeDoubleClick: (_, edge) =>
-          change(connect(root, edge.source, edge.sourceHandle, null), edge.source),
+          change(
+            bpmn
+              ? processModel.connect(root, edge.source, null, edge.id)
+              : connect(root, edge.source, edge.sourceHandle, null),
+            edge.source,
+          ),
       }}
     />
   )

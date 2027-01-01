@@ -3,15 +3,19 @@ import { FilePlus2, FolderOpen, Save, Workflow } from "lucide-react"
 import { Modal } from "../dialogs"
 import { emptyRoot } from "./definition"
 
+import { emptyProcess } from "./bpmn/model"
 import { emptyFlow } from "./flowchart"
 
-export function DefinitionFiles({ close, reset, example, fail, load, flow, storageKey }) {
+export function DefinitionFiles({ close, reset, example, fail, load, flow, bpmn, storageKey }) {
   const file = useRef(null)
   return (
     <Modal title="Visual workflows" close={() => close()}>
-      <button className="choice" onClick={() => reset(flow ? emptyFlow() : emptyRoot())}>
+      <button
+        className="choice"
+        onClick={() => reset(bpmn ? emptyProcess() : flow ? emptyFlow() : emptyRoot())}
+      >
         <FilePlus2 />
-        New {flow ? "flowchart" : "sequence"}
+        New {bpmn ? "BPMN process" : flow ? "flowchart" : "sequence"}
       </button>
       <button className="choice" onClick={() => example()}>
         <Workflow />
@@ -33,13 +37,13 @@ export function DefinitionFiles({ close, reset, example, fail, load, flow, stora
       </button>
       <button className="choice" onClick={() => file.current.click()}>
         <FolderOpen />
-        Open playground JSON
+        {bpmn ? "Import BPMN XML" : "Open playground JSON"}
       </button>
       <input
         hidden
         ref={file}
         type="file"
-        accept=".json"
+        accept={bpmn ? ".bpmn,.xml" : ".json"}
         onChange={async (e) => {
           const f = e.target.files[0]
           if (!f) return
@@ -53,8 +57,9 @@ export function DefinitionFiles({ close, reset, example, fail, load, flow, stora
         }}
       />
       <p>
-        Save keeps one draft per designer in this browser. Download a copy to keep more. Scripted steps
-        include the attached source. Review imported scripts before running.
+        {bpmn
+          ? "One process per file. Use start and end events, tasks, duration timers, parallel and approval gateways. Imported tasks run only with browser simulations."
+          : "Save keeps one draft per designer in this browser. Download a copy to keep more. Scripted steps include the attached source. Review imported scripts before running."}
       </p>
     </Modal>
   )

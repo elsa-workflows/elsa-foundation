@@ -64,12 +64,6 @@
   .designer .tools {
     gap: 3px;
   }
-  .designer .tools .switch-design {
-    padding: 6px;
-  }
-  .designer .switch-design span {
-    display: none;
-  }
 }
 @media (max-width: 430px) {
   .designer .tools .primary svg {
@@ -99,13 +93,4 @@
 .visual-surface .studio-status-chip[data-tone="danger"] {
   background: #fce5ea;
   color: #a8203a;
-}
-@media (min-width: 380px) and (max-width: 720px) {
-  .designer .tools button.switch-design span {
-    display: inline;
-    font-size: 12px;
-  }
-  .designer .tools button.switch-design svg {
-    display: none;
-  }
 }

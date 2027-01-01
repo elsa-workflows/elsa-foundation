@@ -7,7 +7,11 @@ host.setModuleImports("bridge", {
     new Promise((resolve) => {
       const event = JSON.parse(message)
       if (event.kind === "approval") resume = resolve
-      else setTimeout(() => resolve(""), event.to - event.from > 999 ? 650 : 30)
+      else
+        setTimeout(
+          () => resolve(""),
+          event.kind === "progress" ? 280 : event.to - event.from > 999 ? 650 : 30,
+        )
       postMessage({ event })
     }),
 })
