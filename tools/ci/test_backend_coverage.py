@@ -102,6 +102,26 @@ class InventoryTests(unittest.TestCase):
         self.assertIn(source, report["changed"])
         self.assertIn(other, report["selected"])
 
+    def test_the_inventory_tracks_shared_files_in_root_and_host_tests_when_a_link_is_removed(self):
+        source = "tests/Support/Clock.cs"
+        fixture = "hosts/tests/Cli/Process.cs"
+        host = "hosts/tests/Cli/Tests/Cli.Tests.csproj"
+        root = "tests/Architecture/Architecture.Tests.csproj"
+        base = self.commit({
+            source: "class Clock {}", fixture: "class Process {}",
+            root: '<Project><ItemGroup><Compile Include="../Support/Clock.cs" /></ItemGroup></Project>',
+            host: '<Project><ItemGroup><Compile Include="../Process.cs" />'
+                  '<Compile Include="../../../../tests/Support/Clock.cs" /></ItemGroup></Project>',
+        })
+        head = self.commit({host: '<Project><ItemGroup><Compile Include="../Process.cs" /></ItemGroup></Project>'})
+
+        self.assertEqual([host, root], coverage.inventory(base)["files"][source]["projects"])
+        report = coverage.inventory(head, base)
+        self.assertEqual([root], report["files"][source]["projects"])
+        self.assertEqual([host], report["files"][fixture]["projects"])
+        self.assertIn(source, report["changed"])
+        self.assertNotIn(fixture, report["changed"])
+
     def test_an_external_link_cannot_claim_a_production_source_or_replace_a_physical_owner(self):
         source = "engine/tests/Local/Clock.cs"
         project = "engine/tests/Local/Local.Tests.csproj"
