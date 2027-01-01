@@ -6,8 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "test": "vitest run --passWithNoTests"
+    "preview": "vite preview"
   },
   "dependencies": {
     "@elsa-workflows/studio-code-editor": "workspace:*",
@@ -20,7 +19,6 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.0.0",
     "typescript": "^5.6.3",
-    "vite": "^7.1.0",
-    "vitest": "^2.1.8"
+    "vite": "^7.1.0"
   }
 }
