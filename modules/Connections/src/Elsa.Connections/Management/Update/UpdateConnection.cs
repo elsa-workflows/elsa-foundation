@@ -43,7 +43,7 @@ internal sealed class UpdateConnection(
     TimeProvider timeProvider,
     ILogger<UpdateConnection> logger)
 {
-    public async ValueTask<ConnectionMetadata?> HandleAsync(string tenantId, string name, UpdateConnectionRequest request, CancellationToken cancellationToken)
+    public async Task<ConnectionMetadata?> HandleAsync(string tenantId, string name, UpdateConnectionRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         try
@@ -64,7 +64,7 @@ internal sealed class UpdateConnection(
         }
     }
 
-    private async ValueTask<ConnectionMetadata?> UpdateCoreAsync(string tenantId, string name, UpdateConnectionRequest request, CancellationToken cancellationToken)
+    private async Task<ConnectionMetadata?> UpdateCoreAsync(string tenantId, string name, UpdateConnectionRequest request, CancellationToken cancellationToken)
     {
         var document = await store.FindAsync(tenantId, ConnectionName.Normalize(name), cancellationToken);
         if (document is null)
@@ -153,7 +153,7 @@ internal sealed class UpdateConnection(
         return document.ToMetadata();
     }
 
-    private async ValueTask<IDictionary<string, ConnectionSecretField>> MergeSecretFieldsAsync(
+    private async Task<IDictionary<string, ConnectionSecretField>> MergeSecretFieldsAsync(
         ConnectionDefinition definition,
         IReadOnlyDictionary<string, ManagedSecretState?> replacements,
         IReadOnlySet<string> retained,

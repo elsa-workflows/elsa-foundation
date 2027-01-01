@@ -1,5 +1,6 @@
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Credentials;
+using Elsa.Connections.Management;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Resolution;
 
@@ -29,9 +30,17 @@ internal sealed class SecretConnectionCredentialSource(ISecretValueResolver secr
                 $"Connection '{request.ConnectionName}' field '{request.FieldName}' refers to the tokens of a connection, which cannot be used as a credential.");
         }
 
-        var resolved = request.ExpectedSecretOwnerId is { } expectedOwnerId
-            ? await secretValueResolver.ResolveOwnedAsync(request.TenantId, request.SecretName, expectedOwnerId, cancellationToken)
-            : await secretValueResolver.ResolveAsync(request.TenantId, new SecretReference(request.SecretName), cancellationToken);
+        ResolvedSecret resolved;
+        try
+        {
+            resolved = request.ExpectedSecretOwnerId is { } expectedOwnerId
+                ? await secretValueResolver.ResolveOwnedAsync(request.TenantId, request.SecretName, expectedOwnerId, cancellationToken)
+                : await secretValueResolver.ResolveAsync(request.TenantId, new SecretReference(request.SecretName), cancellationToken);
+        }
+        catch (Exception exception) when (StoreFaults.IsStoreFault(exception))
+        {
+            throw StoreFaults.Failed(request.ConnectionName, exception);
+        }
 
         if (!resolved.Succeeded || resolved.Value is null ||
             request.ExpectedSecretOwnerId is { } ownerId && resolved.Metadata?.OwnerId != ownerId)

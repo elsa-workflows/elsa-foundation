@@ -3,26 +3,30 @@ using Microsoft.Extensions.Logging;
 
 namespace Elsa.Secrets.Core.Management;
 
-internal static class SecretWriteAudit
+internal sealed class SecretWriteAudit
 {
-    public static async Task<T> RecordFailureAsync<T>(
-        this SecretAuditTrail audit,
+    // One instance per attempt. A later name lookup could identify a different secret.
+    public string? SecretId { get; set; }
+
+    public static async Task<T> RunAsync<T>(
+        SecretAuditTrail audit,
         string tenantId,
         string operation,
         string secretName,
         ILogger? logger,
-        Func<Task<T>> action,
+        Func<SecretWriteAudit, Task<T>> action,
         CancellationToken cancellationToken)
     {
+        var attempt = new SecretWriteAudit();
         try
         {
-            return await action();
+            return await action(attempt);
         }
         catch (Exception exception)
         {
             try
             {
-                await audit.RecordAsync(tenantId, operation, secretName, "failed", exception.GetType().Name, cancellationToken);
+                await audit.RecordAsync(tenantId, operation, secretName, attempt.SecretId, "failed", exception.GetType().Name, cancellationToken);
             }
             catch (Exception auditFailure)
             {

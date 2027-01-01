@@ -1,5 +1,7 @@
+using Elsa.Connections.AuthenticationSchemes;
 using Elsa.Connections.AzureIdentity;
 using Elsa.Connections.Core;
+using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.NamedCredentials;
 using Elsa.Connections.Core.Types;
@@ -23,7 +25,7 @@ public sealed class ConnectionConfigurationTests
         var services = CreateServices();
         if (workflowsFirst)
             services.AddConnectionsWorkflows();
-        services.AddConnections(configuration);
+        services.AddElsaConnections(configuration);
         if (!workflowsFirst)
             services.AddConnectionsWorkflows();
 
@@ -43,7 +45,7 @@ public sealed class ConnectionConfigurationTests
         using var settings = Settings("other-token");
         var services = CreateServices();
         services.AddSingleton<IConfiguration>(host);
-        services.AddConnections(settings);
+        services.AddElsaConnections(settings);
 
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -57,7 +59,7 @@ public sealed class ConnectionConfigurationTests
     public async Task An_unconfigured_host_refuses_named_credentials_without_installing_a_global_configuration()
     {
         var services = CreateServices();
-        services.AddConnections();
+        services.AddElsaConnections();
         services.AddAzureNamedCredentials();
 
         await using var provider = services.BuildServiceProvider();
@@ -81,7 +83,7 @@ public sealed class ConnectionConfigurationTests
         using var settings = new ConfigurationManager { ["Elsa:Connections:PublicBaseUrl"] = "https://default.example" };
         var services = new ServiceCollection();
         services.Configure<ConnectionsOptions>(options => options.PublicBaseUrl = "https://app.example");
-        services.AddConnections(settings);
+        services.AddElsaConnections(settings);
 
         using var provider = services.BuildServiceProvider();
         Assert.Equal("https://app.example", provider.GetRequiredService<IOptions<ConnectionsOptions>>().Value.PublicBaseUrl);
@@ -93,10 +95,36 @@ public sealed class ConnectionConfigurationTests
         using var settings = Settings("first");
         using var other = Settings("second");
         var services = new ServiceCollection();
-        services.AddConnections(settings);
-        services.AddConnections(settings);
+        services.AddElsaConnections(settings);
+        services.AddElsaConnections(settings);
 
-        Assert.Throws<InvalidOperationException>(() => services.AddConnections(other));
+        Assert.Throws<InvalidOperationException>(() => services.AddElsaConnections(other));
+    }
+
+    [Fact]
+    public void The_registry_reports_all_duplicate_scheme_names_ignoring_case()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => new AuthenticationSchemeRegistry(
+            [new Scheme("Token"), new Scheme("Key"), new Scheme("KEY"), new Scheme("token")]));
+
+        Assert.Contains("Token, Key", exception.Message);
+    }
+
+    [Fact]
+    public void Scheme_lookup_ignores_case_and_keeps_registration_order()
+    {
+        var token = new Scheme("Token");
+        var key = new Scheme("Key");
+        var registry = new AuthenticationSchemeRegistry([token, key]);
+
+        Assert.Same(key, registry.Find("KEY"));
+        Assert.Null(registry.Find("unknown"));
+        Assert.Equal([token, key], registry.List());
+    }
+
+    private sealed class Scheme(string name) : IAuthenticationSchemeProvider
+    {
+        public AuthSchemeDescriptor Descriptor { get; } = new(name, name, [], false, false, false, false);
     }
 
     private static ServiceCollection CreateServices()

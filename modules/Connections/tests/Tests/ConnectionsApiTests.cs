@@ -114,13 +114,44 @@ public sealed class ConnectionsApiTests
         Assert.DoesNotContain("db-host-1", body);
     }
 
+    [Fact]
+    public async Task A_failed_list_preserves_the_cause_without_naming_a_single_connection()
+    {
+        var outage = new IOException("private-db-host");
+        await using var host = await StartWithFailingStoreAsync(_ => outage);
+        await using var scope = host.Services.CreateAsyncScope();
+        var operations = new ConnectionOperations(scope.ServiceProvider);
+
+        var failure = await Assert.ThrowsAsync<ConnectionStoreException>(() => operations.ListAsync("tenant-a"));
+
+        Assert.Same(outage, failure.InnerException);
+        Assert.Null(failure.ConnectionName);
+    }
+
+    [Theory]
+    [InlineData("GET", "/connections/any")]
+    [InlineData("GET", "/connections")]
+    [InlineData("POST", "/connections/picker")]
+    [InlineData("POST", "/connections/any/revoke")]
+    [InlineData("POST", "/connections/any/test")]
+    [InlineData("DELETE", "/connections/any")]
+    public async Task Store_outages_return_a_safe_problem_without_provider_details(string method, string path)
+    {
+        await using var host = await StartWithFailingStoreAsync(_ => new IOException("Cannot contact private-db-host"));
+        using var client = host.GetTestClient();
+        using var request = Authed(new HttpMethod(method), path, path == "/connections/picker" ? new { } : null);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("store could not complete the operation", body);
+        Assert.DoesNotContain("private-db-host", body);
+    }
+
     private async Task<string> UpdateFailingWithAsync(Func<string, Exception> failure)
     {
-        await using var host = await StartHostAsync(configure: services =>
-        {
-            services.RemoveAll<IConnectionStore>();
-            services.AddSingleton<IConnectionStore>(_ => new FailingConnectionStore(failure));
-        });
+        await using var host = await StartWithFailingStoreAsync(failure);
         using var client = host.GetTestClient();
 
         using var response = await client.SendAsync(Authed(HttpMethod.Put, "/connections/any", new { displayName = "Renamed" }));
@@ -128,6 +159,13 @@ public sealed class ConnectionsApiTests
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
         return await response.Content.ReadAsStringAsync();
     }
+
+    private static Task<WebApplication> StartWithFailingStoreAsync(Func<string, Exception> failure) =>
+        StartHostAsync(configure: services =>
+        {
+            services.RemoveAll<IConnectionStore>();
+            services.AddSingleton<IConnectionStore>(new FailingConnectionStore(failure));
+        });
 
     [Fact]
     public async Task An_update_that_leaves_out_the_tags_keeps_them_and_an_empty_list_clears_them()
@@ -633,7 +671,7 @@ public sealed class ConnectionsApiTests
             });
         builder.Services.AddSecrets(configuration);
         builder.Services.Configure<SecretsOptions>(options => options.EncryptionKey ??= "connections-api-tests-encryption-key");
-        builder.Services.AddConnections(configuration);
+        builder.Services.AddElsaConnections(configuration);
         builder.Services.Configure<Elsa.Connections.ConnectionsOptions>(options => options.PublicBaseUrl = publicBaseUrl);
         new ConnectionsApiFeature().ConfigureServices(builder.Services);
         configure?.Invoke(builder.Services);
@@ -647,14 +685,13 @@ public sealed class ConnectionsApiTests
         return app;
     }
 
-    /// <summary>Fails every read, so an update fails with the given exception.</summary>
     private sealed class FailingConnectionStore(Func<string, Exception> failure) : IConnectionStore
     {
         public ValueTask<ConnectionDocument?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default) => throw failure(name);
 
         public ValueTask<bool> IsSecretReferencedAsync(string tenantId, string secretName, string? excludedConnectionName = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public ValueTask<IReadOnlyList<ConnectionDocument>> ListAsync(string tenantId, ConnectionQuery? query = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask<IReadOnlyList<ConnectionDocument>> ListAsync(string tenantId, ConnectionQuery? query = null, CancellationToken cancellationToken = default) => throw failure("list");
 
         public ValueTask<bool> TryAddAsync(ConnectionDocument document, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 

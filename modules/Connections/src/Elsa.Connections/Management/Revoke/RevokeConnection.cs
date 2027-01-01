@@ -6,16 +6,16 @@ namespace Elsa.Connections.Management.Revoke;
 
 internal sealed class RevokeConnection(IConnectionStore store, IConnectionPermissionGate permissionGate, TimeProvider timeProvider)
 {
-    public async ValueTask<ConnectionMetadata?> HandleAsync(string tenantId, string name, CancellationToken cancellationToken)
+    public async Task<ConnectionMetadata?> HandleAsync(string tenantId, string name, CancellationToken cancellationToken)
     {
         await permissionGate.EnsureManageAsync(tenantId, cancellationToken);
-        var document = await store.FindAsync(tenantId, ConnectionName.Normalize(name), cancellationToken);
+        var document = await store.FindByNameAsync(tenantId, ConnectionName.Normalize(name), cancellationToken);
         if (document is null)
             return null;
 
         document.State.Status = ConnectionStatuses.Revoked;
         document.State.UpdatedAt = timeProvider.GetUtcNow();
-        await store.SaveAndAdvanceAsync(document, cancellationToken);
+        await store.SaveStateAsync(document, cancellationToken);
         return document.ToMetadata();
     }
 }

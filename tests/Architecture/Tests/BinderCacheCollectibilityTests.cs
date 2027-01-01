@@ -24,7 +24,7 @@ namespace Elsa.Architecture.Tests;
 /// <c>MapEndpointGroup(...).MapEndpointsFrom(...)</c>, serves one request so
 /// <c>BindAsync&lt;T&gt;</c> executes and populates the binder cache, and then requires the context
 /// to collect. The endpoint shape is deliberately a bodyless GET with no Accepts: it passes the
-/// OpenAPI lifetime validator cleanly, so a failure here points squarely at framework internals.
+/// OpenAPI lifetime validator cleanly. A failure means a reference survived unload, possibly in another test.
 /// No test in this project may use <c>Assert.Equivalent</c>: its first call in a process keeps every assembly loaded at
 /// that moment for good, and so roots a module that a test running beside it has loaded.
 /// </remarks>
@@ -41,7 +41,7 @@ public sealed class BinderCacheCollectibilityTests
             GC.WaitForPendingFinalizers();
         }
 
-        Assert.False(contractType.IsAlive, "The bound contract type is still reachable; the binder cache is rooting it.");
+        Assert.False(contractType.IsAlive, "The bound contract type is still reachable after unload.");
         Assert.False(assembly.IsAlive, "The collectible module assembly is still reachable after unload.");
         Assert.False(loadContext.IsAlive, "The collectible load context is still reachable after unload.");
     }

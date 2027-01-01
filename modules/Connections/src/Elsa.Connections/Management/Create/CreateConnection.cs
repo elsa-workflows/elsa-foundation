@@ -31,7 +31,7 @@ internal sealed class CreateConnection(
     TimeProvider timeProvider,
     ILogger<CreateConnection> logger)
 {
-    public async ValueTask<ConnectionMetadata> HandleAsync(string tenantId, CreateConnectionRequest request, CancellationToken cancellationToken)
+    public async Task<ConnectionMetadata> HandleAsync(string tenantId, CreateConnectionRequest request, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
         ArgumentNullException.ThrowIfNull(request);
@@ -46,7 +46,7 @@ internal sealed class CreateConnection(
         }
     }
 
-    private async ValueTask<ConnectionMetadata> CreateCoreAsync(string tenantId, CreateConnectionRequest request, CancellationToken cancellationToken)
+    private async Task<ConnectionMetadata> CreateCoreAsync(string tenantId, CreateConnectionRequest request, CancellationToken cancellationToken)
     {
         ValidateOwner(request.Owner);
 
@@ -116,7 +116,7 @@ internal sealed class CreateConnection(
         return document.ToMetadata();
     }
 
-    private async ValueTask WriteSecretFieldsAsync(
+    private async Task WriteSecretFieldsAsync(
         ConnectionDefinition definition,
         IDictionary<string, ConnectionSecretFieldInput> inputs,
         ICollection<PendingCredential> createdOwnedSecrets,
@@ -135,7 +135,7 @@ internal sealed class CreateConnection(
     /// and version still match, then the owned secrets it created. Every step is attempted whatever the earlier ones
     /// did, each failure is logged, and none escapes, so the create's original failure is the one the caller sees.
     /// </summary>
-    private async ValueTask RollBackAsync(string tenantId, string name, ConnectionRevision addedRevision, IReadOnlyCollection<PendingCredential> createdOwnedSecrets)
+    private async Task RollBackAsync(string tenantId, string name, ConnectionRevision addedRevision, IReadOnlyCollection<PendingCredential> createdOwnedSecrets)
     {
         try
         {

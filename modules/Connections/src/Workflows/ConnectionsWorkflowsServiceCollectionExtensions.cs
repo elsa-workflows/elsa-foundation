@@ -12,7 +12,7 @@ public static class ConnectionsWorkflowsServiceCollectionExtensions
     public static IServiceCollection AddConnectionsWorkflows(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.AddConnections();
+        services.AddElsaConnections();
         services.Replace(ServiceDescriptor.Scoped<IHttpConnectionApplicator, HttpConnectionApplicator>());
         services.AddTransient(sp =>
         {

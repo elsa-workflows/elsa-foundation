@@ -108,7 +108,8 @@ public sealed class EngineShellHttpConnectionTests
             services.AddLogging();
             services.AddScoped<ISecretCaller, ConnectionSetupCaller>();
             services.AddSecrets(config);
-            services.AddConnections(config);
+            // Exercise the parameterless registration outside Elsa.Connections, where ASP.NET Core also offers AddConnections.
+            services.AddElsaConnections();
             new HttpConnectionsFeature().ConfigureServices(services);
             ShellHttp.Add(services, TimeSpan.FromSeconds(10));
             var runtime = new SqliteConnectionStringBuilder

@@ -23,7 +23,7 @@ public class ConnectionsFeature : IShellFeature
 
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddConnections();
+        services.AddElsaConnections();
         services.Configure<ConnectionsOptions>(options =>
         {
             if (!string.IsNullOrWhiteSpace(PublicBaseUrl))

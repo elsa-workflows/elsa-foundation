@@ -267,7 +267,7 @@ public sealed class ConnectionDraftValidatorTests
 
     private sealed class RecordingManager(IConnectionStore store) : IConnectionManager
     {
-        public async ValueTask<ConnectionMetadata?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default)
+        public async Task<ConnectionMetadata?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default)
         {
             var document = await store.FindAsync(tenantId, name, cancellationToken);
             return document is null
@@ -281,10 +281,10 @@ public sealed class ConnectionDraftValidatorTests
                 };
         }
 
-        public ValueTask<ConnectionMetadata> CreateAsync(string tenantId, CreateConnectionRequest request, CancellationToken cancellationToken = default) =>
+        public Task<ConnectionMetadata> CreateAsync(string tenantId, CreateConnectionRequest request, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public ValueTask<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default) =>
+        public Task<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }
 }

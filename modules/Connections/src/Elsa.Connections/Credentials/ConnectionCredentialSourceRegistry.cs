@@ -2,22 +2,11 @@ using Elsa.Connections.Core.Credentials;
 
 namespace Elsa.Connections.Credentials;
 
-internal sealed class ConnectionCredentialSourceRegistry : IConnectionCredentialSourceRegistry
+internal sealed class ConnectionCredentialSourceRegistry(IEnumerable<IConnectionCredentialSource> sources) : IConnectionCredentialSourceRegistry
 {
-    private readonly IReadOnlyDictionary<string, IConnectionCredentialSource> _sources;
-
-    public ConnectionCredentialSourceRegistry(IEnumerable<IConnectionCredentialSource> sources)
-    {
-        var list = sources.ToArray();
-        var duplicates = list
-            .GroupBy(source => source.Kind, StringComparer.OrdinalIgnoreCase)
-            .Where(group => group.Count() > 1)
-            .Select(group => group.Key)
-            .ToArray();
-        if (duplicates.Length > 0)
-            throw new InvalidOperationException($"Duplicate connection credential source kinds: {string.Join(", ", duplicates)}.");
-        _sources = list.ToDictionary(source => source.Kind, StringComparer.OrdinalIgnoreCase);
-    }
+    private readonly IReadOnlyDictionary<string, IConnectionCredentialSource> _sources =
+        ConnectionRegistrations.RequireUnique(sources, source => source.Kind, "connection credential source kinds")
+            .ToDictionary(source => source.Kind, StringComparer.OrdinalIgnoreCase);
 
     public IConnectionCredentialSource Get(string kind)
     {

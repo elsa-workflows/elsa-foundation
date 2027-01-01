@@ -5,10 +5,23 @@ namespace Elsa.Connections.Management.Delete;
 
 internal sealed class DeleteConnection(IConnectionStore store, OwnedSecrets ownedSecrets, IConnectionPermissionGate permissionGate)
 {
-    public async ValueTask<bool> HandleAsync(string tenantId, string name, CancellationToken cancellationToken)
+    public async Task<bool> HandleAsync(string tenantId, string name, CancellationToken cancellationToken)
     {
         await permissionGate.EnsureManageAsync(tenantId, cancellationToken);
-        var document = await store.FindAsync(tenantId, ConnectionName.Normalize(name), cancellationToken);
+        var normalizedName = ConnectionName.Normalize(name);
+        try
+        {
+            return await DeleteAsync(tenantId, normalizedName, cancellationToken);
+        }
+        catch (Exception exception) when (StoreFaults.IsStoreFault(exception))
+        {
+            throw StoreFaults.Failed(normalizedName, exception);
+        }
+    }
+
+    private async Task<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken)
+    {
+        var document = await store.FindAsync(tenantId, name, cancellationToken);
         if (document is null)
             return false;
 

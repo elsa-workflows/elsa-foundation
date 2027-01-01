@@ -18,7 +18,7 @@ public class ConnectionsDesignFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddConnections();
+        services.AddElsaConnections();
         services.AddHttpContextAccessor();
         services.AddScoped<IConnectionPublishTenantAccessor, PersistenceScopeConnectionPublishTenantAccessor>();
         services.AddScoped<IDraftValidator, ConnectionDraftValidator>();

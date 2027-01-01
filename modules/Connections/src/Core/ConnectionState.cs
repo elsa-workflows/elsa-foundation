@@ -9,4 +9,6 @@ public sealed class ConnectionState
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
     public int Version { get; set; }
+
+    internal ConnectionState Copy() => (ConnectionState)MemberwiseClone();
 }

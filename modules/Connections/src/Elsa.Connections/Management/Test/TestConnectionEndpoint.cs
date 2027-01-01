@@ -16,6 +16,6 @@ internal sealed class TestConnectionEndpoint(TestConnection test) : ApiEndpoint<
         options.BodyMode = EndpointBodyMode.None;
     }
 
-    public override async Task<ConnectionTestResult> HandleAsync(ConnectionByName request, CancellationToken cancellationToken) =>
-        await test.HandleAsync(HttpContext.User.RequireTenantId(), request.Name, cancellationToken);
+    public override Task<ConnectionTestResult> HandleAsync(ConnectionByName request, CancellationToken cancellationToken) =>
+        test.HandleAsync(HttpContext.User.RequireTenantId(), request.Name, cancellationToken);
 }

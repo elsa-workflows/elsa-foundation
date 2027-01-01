@@ -36,7 +36,7 @@ public sealed class ConnectionManagerRollbackTests
             services.AddLogging();
             SecretTestIdentity.Register(services);
             services.AddSecrets(configuration);
-            services.AddConnections(configuration);
+            services.AddElsaConnections(configuration);
             services.AddConnectionsEntityFrameworkCore(new() { ConnectionString = "Data Source=" + path + ";Pooling=False" });
             services.RemoveAll<IConnectionStore>();
             services.AddScoped<IConnectionStore>(provider => new FailedSave(

@@ -13,11 +13,11 @@ internal sealed class TestConnection(
     IConnectionPermissionGate permissionGate,
     TimeProvider timeProvider)
 {
-    public async ValueTask<ConnectionTestResult> HandleAsync(string tenantId, string name, CancellationToken cancellationToken)
+    public async Task<ConnectionTestResult> HandleAsync(string tenantId, string name, CancellationToken cancellationToken)
     {
         await permissionGate.EnsureTestAsync(tenantId, cancellationToken);
 
-        var document = await store.FindAsync(tenantId, ConnectionName.Normalize(name), cancellationToken);
+        var document = await store.FindByNameAsync(tenantId, ConnectionName.Normalize(name), cancellationToken);
         if (document is null)
             return new ConnectionTestResult { Succeeded = false, Message = "Connection not found." };
 
@@ -36,7 +36,7 @@ internal sealed class TestConnection(
 
             var result = await type.TestAsync(resolved, cancellationToken);
             document.State.LastTestedAt = timeProvider.GetUtcNow();
-            await store.SaveAndAdvanceAsync(document, cancellationToken);
+            await store.SaveStateAsync(document, cancellationToken);
             return result;
         }
         catch (ConnectionUnavailableException exception)

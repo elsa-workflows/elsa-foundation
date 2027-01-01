@@ -4,6 +4,7 @@ using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
+using Elsa.Connections.Management;
 
 namespace Elsa.Connections.Resolution;
 
@@ -28,7 +29,7 @@ internal sealed class DefaultConnectionResolver(
         }
 
         var name = ConnectionName.Normalize(request.Name);
-        var document = await store.FindAsync(request.TenantId, name, cancellationToken);
+        var document = await store.FindByNameAsync(request.TenantId, name, cancellationToken);
         if (document is null)
         {
             throw new ConnectionUnavailableException(

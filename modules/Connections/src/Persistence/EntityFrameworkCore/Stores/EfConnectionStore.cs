@@ -123,13 +123,13 @@ internal sealed class EfConnectionStore(DbContext context) : IConnectionStore
 
     public async ValueTask<bool> TryAddAsync(ConnectionDocument document, CancellationToken cancellationToken = default)
     {
-        var (row, _) = Prepare(document, increment: false);
+        var (row, _, references) = Prepare(document, increment: false);
         try
         {
             await using var transaction = await EfSharedTransaction.BeginAsync([context], cancellationToken);
             var owned = transaction.Context<DbContext>();
             owned.Set<ConnectionRecord>().Add(row);
-            owned.Set<ConnectionSecretReferenceRecord>().AddRange(References(row));
+            owned.Set<ConnectionSecretReferenceRecord>().AddRange(references);
             await owned.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return true;
@@ -141,7 +141,7 @@ internal sealed class EfConnectionStore(DbContext context) : IConnectionStore
 
     public async ValueTask SaveAsync(ConnectionDocument document, CancellationToken cancellationToken = default)
     {
-        var (row, expected) = Prepare(document, increment: true);
+        var (row, expected, references) = Prepare(document, increment: true);
         try
         {
             await using var transaction = await EfSharedTransaction.BeginAsync([context], cancellationToken);
@@ -159,7 +159,7 @@ internal sealed class EfConnectionStore(DbContext context) : IConnectionStore
             if (changed != 1)
                 throw new ConnectionConflictException(document.Definition.Name, "The connection changed before its metadata could be saved.");
             await DeleteReferencesAsync(owned, row.TenantLookupKey, row.NormalizedName, cancellationToken);
-            owned.Set<ConnectionSecretReferenceRecord>().AddRange(References(row));
+            owned.Set<ConnectionSecretReferenceRecord>().AddRange(references);
             await owned.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
@@ -235,16 +235,16 @@ internal sealed class EfConnectionStore(DbContext context) : IConnectionStore
         return Read(locked).GetRevision() == expected;
     }
 
-    private static (ConnectionRecord Row, ConnectionRevision OriginalRevision) Prepare(ConnectionDocument document, bool increment)
+    private static (ConnectionRecord Row, ConnectionRevision OriginalRevision, ConnectionSecretReferenceRecord[] References) Prepare(
+        ConnectionDocument document,
+        bool increment)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(document.Definition);
         ArgumentNullException.ThrowIfNull(document.State);
-        // Validate identity before JSON can replace malformed UTF-16 with U+FFFD.
-        ConnectionKeys.Tenant(document.Definition.TenantId);
-        ConnectionKeys.Name(document.Definition.Name);
         ValidateLookupValues(document);
-        var snapshot = Clone(document);
+        var snapshot = document.Copy();
+        // Validate identity before JSON can replace malformed UTF-16 with U+FFFD.
         var tenantKey = ConnectionKeys.Tenant(snapshot.Definition.TenantId);
         var key = ConnectionKeys.Name(snapshot.Definition.Name);
         var originalRevision = snapshot.GetRevision();
@@ -258,7 +258,7 @@ internal sealed class EfConnectionStore(DbContext context) : IConnectionStore
             NameSearchKey = ConnectionKeys.Fold(snapshot.Definition.Name), DisplayNameSearchKey = ConnectionKeys.Fold(snapshot.Definition.DisplayName),
             TypeLookupKey = ConnectionKeys.Lookup(snapshot.Definition.TypeName), SchemeLookupKey = ConnectionKeys.Lookup(snapshot.Definition.AuthScheme)
         };
-        return (row, originalRevision);
+        return (row, originalRevision, References(row, snapshot.Definition));
     }
 
     private static ConnectionDocument Read(ConnectionRecord row)
@@ -269,7 +269,11 @@ internal sealed class EfConnectionStore(DbContext context) : IConnectionStore
             var document = JsonSerializer.Deserialize<ConnectionDocument>(row.Payload, Json) ?? throw new InvalidDataException();
             if (document.Definition.TenantId != row.TenantId || ConnectionKeys.Tenant(document.Definition.TenantId) != row.TenantLookupKey || ConnectionKeys.Name(document.Definition.Name) != row.NormalizedName || document.State.Version != row.Version)
                 throw new InvalidDataException("The connection payload does not match its persisted identity and version.");
-            return Clone(document);
+            // JSON creates fresh dictionaries with case-sensitive keys. Only settings ignore case.
+            var definition = document.Definition;
+            definition.Settings = new Dictionary<string, string>(definition.Settings, StringComparer.OrdinalIgnoreCase);
+            ArgumentNullException.ThrowIfNull(definition.SecretFields);
+            return document;
         }
         catch (Exception exception) { throw Failure(string.IsNullOrWhiteSpace(row.NormalizedName) ? "connection" : row.NormalizedName, exception); }
     }
@@ -297,16 +301,20 @@ internal sealed class EfConnectionStore(DbContext context) : IConnectionStore
         if (document.State.GrantSecretName is { } grant) ConnectionKeys.Fold(grant);
     }
 
-    private static ConnectionDocument Clone(ConnectionDocument document)
-    {
-        var copy = JsonSerializer.Deserialize<ConnectionDocument>(JsonSerializer.Serialize(document, Json), Json)!;
-        copy.Definition.Settings = new Dictionary<string, string>(copy.Definition.Settings, StringComparer.OrdinalIgnoreCase);
-        copy.Definition.SecretFields = new Dictionary<string, ConnectionSecretField>(copy.Definition.SecretFields, StringComparer.Ordinal);
-        return copy;
-    }
+    private static ConnectionSecretReferenceRecord[] References(ConnectionRecord row, ConnectionDefinition definition) =>
+        definition.SecretFields.Values
+            .Select(field => field.SecretName)
+            .OfType<string>()
+            .Select(ConnectionKeys.Secret)
+            .Distinct(StringComparer.Ordinal)
+            .Select(key => new ConnectionSecretReferenceRecord
+            {
+                TenantLookupKey = row.TenantLookupKey,
+                NormalizedName = row.NormalizedName,
+                SecretLookupHash = key,
+                SchemaVersion = row.SchemaVersion
+            })
+            .ToArray();
 
-    private static IEnumerable<ConnectionSecretReferenceRecord> References(ConnectionRecord row) =>
-        JsonSerializer.Deserialize<ConnectionDocument>(row.Payload, Json)!.Definition.SecretFields.Values.Where(x => x.SecretName is not null).Select(x => ConnectionKeys.Secret(x.SecretName!)).Distinct(StringComparer.Ordinal)
-            .Select(key => new ConnectionSecretReferenceRecord { TenantLookupKey = row.TenantLookupKey, NormalizedName = row.NormalizedName, SecretLookupHash = key, SchemaVersion = row.SchemaVersion });
     private static ConnectionStoreException Failure(string name, Exception cause) => new(name, "The connection metadata store could not complete the operation.", cause);
 }
