@@ -241,13 +241,17 @@ class LinkedTests(unittest.TestCase):
 
     def test_a_link_base_cannot_place_two_files_at_the_same_logical_path(self):
         other = "engine/tests/Model/Migration/Other/Helper.cs"
-        item = '<Compile Include="../Helper.cs;../Other/Helper.cs" LinkBase="Shared" />'
         sources = {self.helper: "class Helper {}", other: "class OtherHelper {}"}
-        ambiguous = Layout(sources | {self.checks: self.project(item)})
-        self.assertEqual({}, ambiguous.linked_owners)
+        for items in ('<Compile Include="../Helper.cs;../Other/Helper.cs" LinkBase="Shared" />',
+                      '<Compile Include="../Helper.cs" LinkBase="Shared" />'
+                      '<Compile Include="../Other/Helper.cs" LinkBase="Shared" />'):
+            with self.subTest(items=items):
+                ambiguous = Layout(sources | {self.checks: self.project(items)})
+                self.assertEqual({}, ambiguous.linked_owners)
 
-        remaining = self.project(item + '<Compile Remove=" ../Other/Helper.cs " />')
-        self.assertEqual({self.helper: [self.checks]}, Layout(sources | {self.checks: remaining}).linked_owners)
+                remaining = self.project(items + '<Compile Remove=" ../Other/Helper.cs " />')
+                layout = Layout(sources | {self.checks: remaining})
+                self.assertEqual({self.helper: [self.checks]}, layout.linked_owners)
 
     def test_a_conditional_or_unproven_link_does_not_establish_ownership(self):
         for item in (self.include.replace("Compile ", "None "),

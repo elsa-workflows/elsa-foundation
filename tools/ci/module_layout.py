@@ -59,6 +59,7 @@ def explicit_test_links(folder: PurePosixPath, xml: ElementTree.Element) -> Iter
             if indirect.search(target):
                 return  # The effective Compile list requires MSBuild evaluation.
             overrides.add(posixpath.normpath(target.strip().replace("\\", "/")))
+    sources_by_link = defaultdict(list)
     for group in xml.findall("./{*}ItemGroup"):
         if "Condition" in group.attrib:
             continue
@@ -69,17 +70,17 @@ def explicit_test_links(folder: PurePosixPath, xml: ElementTree.Element) -> Iter
             includes = [part.strip() for part in parts if part.strip()]
             if any(not path.endswith(".cs") or path.startswith("/") or indirect.search(path) for path in includes):
                 continue
-            links = []
             for include in includes:
                 if posixpath.normpath(include) in overrides:
                     continue
                 link = logical_path(item, include)
                 if not link or link.startswith("/") or indirect.search(link) or ".." in PurePosixPath(link).parts:
                     continue
-                links.append((posixpath.normpath(str(folder / include)), posixpath.normpath(link)))
-            # Link and LinkBase can place different sources at the same logical path.
-            if len({link for _, link in links}) == len(links):
-                yield from links
+                sources_by_link[posixpath.normpath(link)].append(posixpath.normpath(str(folder / include)))
+    # Separate Compile items can also place different files at the same logical path.
+    for link, sources in sources_by_link.items():
+        if len(sources) == 1:
+            yield sources[0], link
 
 
 @dataclass(frozen=True)
