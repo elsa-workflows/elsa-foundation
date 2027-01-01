@@ -1,5 +1,6 @@
-"""Central baseline ownership and release updates, independent of the live checkout."""
+"""Exercise central API baselines in isolated projects without changing the repository's baselines."""
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,12 +8,14 @@ from unittest.mock import patch
 
 import public_api as api
 
+REPOSITORY = api.ROOT
+
 
 class PublicApiTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        root = Path(temp.name)
+        root = Path(temp.name).resolve()
         paths = patch.multiple(api, ROOT=root, BASELINES=root / "eng/public-api")
         paths.start()
         self.addCleanup(paths.stop)
@@ -48,6 +51,28 @@ class PublicApiTests(unittest.TestCase):
                 inventory([item, other])
             with self.assertRaisesRegex(SystemExit, "must include"):
                 inventory([dict(item, Baselines=pair.replace(self.project.stem, "Other"))])
+
+    def test_update_includes_public_types_in_generated_code(self):
+        for name in (".editorconfig", "Directory.Packages.props", "NuGet.config", "global.json"):
+            shutil.copy(REPOSITORY / name, api.ROOT)
+        self.project.write_text("""\
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="../../eng/public-api/$(MSBuildProjectName)/PublicAPI.*.txt" />
+  </ItemGroup>
+</Project>
+""", encoding="utf-8")
+        generated = self.project.parent / "Endpoints.g.cs"
+        generated.write_text("namespace Sample;\n\npublic static class Endpoints { }\n", encoding="utf-8")
+
+        api.build([self.project])
+        api.update(self.project)
+
+        self.assertEqual({"Sample.Endpoints"}, api.read_entries(self.folder / api.UNSHIPPED))
 
     def test_local_diagnostics_update_the_central_pair_and_ship_removals(self):
         shipped = self.folder / api.SHIPPED
