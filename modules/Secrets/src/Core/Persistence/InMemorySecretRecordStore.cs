@@ -17,6 +17,7 @@ internal sealed class InMemorySecretRecordStore : ISecretRecordStore
     {
         ValidateTenantId(tenantId);
         SecretNameConstraints.Validate(normalizedName);
+        cancellationToken.ThrowIfCancellationRequested();
         var key = Key(tenantId, normalizedName);
         lock (_gate)
         {
@@ -86,6 +87,7 @@ internal sealed class InMemorySecretRecordStore : ISecretRecordStore
     public ValueTask<bool> TryAddAsync(Secret secret, CancellationToken cancellationToken = default)
     {
         ValidateIdentity(secret);
+        cancellationToken.ThrowIfCancellationRequested();
         var added = NewRecord(secret);
         lock (_gate)
             return new(TryAdd(added));
@@ -94,6 +96,7 @@ internal sealed class InMemorySecretRecordStore : ISecretRecordStore
     public ValueTask<SecretRevisionSaveResult> SaveAsync(Secret secret, string? expectedRevision, CancellationToken cancellationToken = default)
     {
         ValidateIdentity(secret);
+        cancellationToken.ThrowIfCancellationRequested();
         var key = Key(secret.TenantId, secret.Name);
         var saved = NewRecord(secret);
         lock (_gate)
