@@ -119,13 +119,12 @@ public abstract class ConnectionStoreContractTests(IConnectionStore store)
     public async Task A_stale_delete_preserves_a_newer_version_of_the_same_connection()
     {
         var loaded = await AddAndLoadAsync();
-        var addedRevision = loaded.GetRevision();
+        var secret = $"{_name}-secret";
+        loaded.Definition.SecretFields["token"] = new() { SecretName = secret };
         loaded.Definition.DisplayName = "Saved since";
         await store.SaveAsync(loaded);
 
-        Assert.False(await store.TryDeleteAsync(Tenant, _name, addedRevision));
-
-        Assert.Equal("Saved since", (await store.FindAsync(Tenant, _name))!.Definition.DisplayName);
+        await ConnectionStoreScenarios.VerifyVersionedDeleteAsync(store, store, Tenant, _name, secret, "Saved since");
     }
 
     [Fact]

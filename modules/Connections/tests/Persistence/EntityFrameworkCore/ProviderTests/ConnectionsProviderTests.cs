@@ -97,11 +97,9 @@ internal static class ConnectionsProviderContract
         Assert.Single(await second.ListAsync(tenant, new() { TypeName = "HTTP", AuthScheme = "BEARER", Search = "MAIL" }));
         Assert.Empty(await second.ListAsync(tenant, new() { TypeName = "HTTP " }));
         Assert.Empty(await second.ListAsync(tenant, new() { AuthScheme = "BEARER " }));
-        Assert.False(await first.TryDeleteAsync(tenant, "mail", new ConnectionRevision("", 0)));
-        Assert.True(await first.TryDeleteAsync(tenant, "mail", new ConnectionRevision("", 1)));
-        Assert.False(await second.IsSecretReferencedAsync(tenant, "winner"));
+        await ConnectionStoreScenarios.VerifyVersionedDeleteAsync(
+            first, second, tenant, "mail", expectedSecret: "winner", expectedDisplayName: "Mail");
         Assert.True(await second.IsSecretReferencedAsync(tenant.ToLowerInvariant(), "foreign"));
-        await Assert.ThrowsAsync<ConnectionConflictException>(async () => await second.SaveAsync(restored));
         Assert.True(await second.DeleteAsync(tenant.ToLowerInvariant(), "mail"));
         Assert.True(await second.DeleteAsync(tenant + " ", "mail"));
 
