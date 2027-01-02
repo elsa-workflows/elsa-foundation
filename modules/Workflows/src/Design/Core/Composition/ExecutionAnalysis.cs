@@ -15,7 +15,11 @@ public sealed record Assessment(
 /// <summary>Portable results for the participating subtree. Never serialize the authored inputs or delegates.</summary>
 public sealed record Inspection(
     string Path, ActivityVersionKey? Activity, IReadOnlyDictionary<string, Assessment> Results,
-    IReadOnlyList<Inspection> Children);
+    IReadOnlyList<Inspection> Children)
+{
+    public string? Slot { get; init; }
+    public string? NodeId { get; init; }
+}
 
 /// <summary>Null means the execution relationship is unknown. An empty list means no child participates.</summary>
 public delegate IReadOnlyList<Occurrence>? ParticipatingChildren(Occurrence parent);
@@ -51,7 +55,7 @@ public sealed class ExecutionAnalysis
         var nested = participants?.Select(child => Inspect(child, resultsByOccurrence)).ToArray();
         var results = Definitions.ToDictionary(rule => rule.Key, rule => Combine(root, rule, nested), StringComparer.Ordinal);
         return resultsByOccurrence[root] = new(root.Path, root.Contract, new ReadOnlyDictionary<string, Assessment>(results),
-            Array.AsReadOnly(nested ?? []));
+            Array.AsReadOnly(nested ?? [])) { NodeId = root.Node.NodeId, Slot = root.Slot };
     }
 
     private Resolution Resolve(Occurrence node, string key)

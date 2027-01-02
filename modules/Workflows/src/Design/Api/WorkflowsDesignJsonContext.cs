@@ -110,6 +110,8 @@ internal static class WorkflowsDesignJsonOptions
 [JsonSerializable(typeof(GetVersion))]
 [JsonSerializable(typeof(DeleteVersion))]
 [JsonSerializable(typeof(RestoreVersion))]
+[JsonSerializable(typeof(InspectActivityRequest))]
+[JsonSerializable(typeof(InspectActivityResponse))]
 [JsonSerializable(typeof(AnalyzeScopedVariablesRequest))]
 [JsonSerializable(typeof(PlanVariableRenameRequest))]
 [JsonSerializable(typeof(Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan))]

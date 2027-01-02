@@ -1,7 +1,6 @@
 using Elsa.Activities;
 using Elsa.Activities.Composition;
 using Elsa.Workflows.Design.Core.Composition;
-using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
@@ -9,14 +8,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Elsa.Workflows.Design.Composition;
-
-/// <summary>Scoped authoring service. An inspection never activates activities or evaluates user expressions.</summary>
-public interface IActivityComposition
-{
-    IReadOnlyList<BooleanCharacteristic> Definitions { get; }
-    IReadOnlyList<RejectedDeclaration> Rejected { get; }
-    Task<Inspection> InspectAsync(ActivityNode root, CancellationToken cancellationToken = default);
-}
 
 /// <summary>Configures external declarations and hard slot requirements for the current host scope.</summary>
 public sealed class ActivityCompositionOptions

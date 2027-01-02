@@ -58,4 +58,8 @@ A state entry, exit or transition action may use ordinary activities subject to 
 
 The [opt-in design host](../../modules/Workflows/src/Design/Composition/README.md) connects registered CLR declarations, structure handlers and draft validation. The tests use real reconciliation descriptors and version factories, in-memory catalog storage and a separate partner assembly. The registered Complete validator uses the shared placement check when available and retains its previous traversal as a fallback.
 
-Runtime guarantees, state machine execution, publication enforcement, Studio and ElsaScript integration remain future work.
+Studio consumes the design-time report through the optional workflow-design capability. Runtime guarantees, state machine execution, publication enforcement and ElsaScript integration remain future work.
+
+## Studio acceptance
+
+An author selects an activity in the workflow or reusable activity designer and opens Execution alongside its existing properties. Show the effective answer first, then let the author follow a contributing branch and inspect its source. Use the existing inspector tabs and [Studio controls](../../studio/docs/module-ui.md). Preserve edits, selection and read-only state. Recheck a changed condition without saving or executing. Never show a previous selection's report while loading. Hide the tab without the host capability. Explain missing evidence and provider conflicts separately and offer a retry after a transient failure. Check keyboard navigation, narrow layouts and both themes. This surface explains execution characteristics only. Placement errors remain in draft validation.

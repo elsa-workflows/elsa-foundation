@@ -2298,6 +2298,7 @@
           "Elsa.Workflows.Dashboard.Queries": "[4.0.0-dev, )",
           "Elsa.Workflows.Dashboard.Retained": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Api": "[4.0.0-dev, )",
+          "Elsa.Workflows.Design.Composition": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.JavaScript": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Reconciliation": "[4.0.0-dev, )",
@@ -2402,6 +2403,16 @@
           "Elsa.Workflows.Design.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Validations.Core": "[4.0.0-dev, )",
           "ValenceWorks.MinimalEndpoints": "[1.0.0, )"
+        }
+      },
+      "elsa.workflows.design.composition": {
+        "type": "Project",
+        "dependencies": {
+          "CShells.Abstractions": "[0.0.36, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
+          "Elsa.Activities.Design.Reconciliation.Clr": "[4.0.0-dev, )",
+          "Elsa.Workflows.Design.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Design.Validations.Core": "[4.0.0-dev, )"
         }
       },
       "elsa.workflows.design.core": {

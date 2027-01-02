@@ -103,6 +103,8 @@ import { getDialogs } from "../../shared/dialogs";
 import { getNotifications } from "../../shared/notifications";
 import { useMayEditActivities } from "../../shared/useMayManageActivities";
 import { ActivityInspectorNotice, ActivityInspectorSections, activityInspectorTabs, type ActivityInspectorTabId } from "../../activity-properties/activityInspectorTabs";
+import { resolveWorkflowActivityCanvasTarget } from "../../editor/workflowActivityCanvasTarget";
+import { executionTabs, useActivityInspection } from "../../activity-properties/ActivityExecution";
 import { supportsScopedVariables, WORKFLOW_SCOPE_ID } from "../../variables/scopedVariables";
 import { getActivityGraphOutcomeMappingOptions, type ActivityGraphOutcomeChoice } from "./activityGraphOutcomeMappingOptions";
 import { SequenceDesigner } from "../../canvas/SequenceDesigner";
@@ -309,6 +311,7 @@ export function ActivityGraphImplementationEditor({
 }: StudioActivityDefinitionImplementationEditorProps) {
   const mayEdit = useMayEditActivities();
   const blockAuthority = useNativeBlockAuthority();
+  const inspectionAvailable = useActivityInspection(context);
   const promotionCapabilities = useActivityAuthoringCapabilities(context);
   const promotionExpressionSupport = useMemo(() => composePromotionExpressionSupport(expressionEditors), [expressionEditors]);
   const catalogQuery = useWorkflowActivities(context);
@@ -1007,6 +1010,19 @@ export function ActivityGraphImplementationEditor({
     } },
     ...(mayEdit ? [{ id: "delete", label: "Delete", icon: <Trash2 size={15} />, destructive: true, disabled: readOnly, onSelect: deleteSelected }] : [])
   ];
+  const revealContribution = (nodeId: string) => {
+    const target = resolveWorkflowActivityCanvasTarget(root, nodeId, activity => nodeLabel(activity, catalogByVersion), catalogByVersion);
+    if (!target) return;
+    setScopePath(target.frames);
+    setSelectedNodeId(target.canvasNodeId);
+    setActiveInspectorTabId("inputs");
+    setActiveRightPanelId("inspector");
+    interactions.queueCanvasNodeFocus(target.canvasNodeId);
+  };
+  const execution = inspectedNode ? executionTabs(inspectionAvailable,
+    selected ? activeInspectorTabId === "execution" : activeRightPanelId === "execution",
+    { context, activity: inspectedNode, label: inspectedLabel, names: value.activityPresentation, reveal: revealContribution }) : [];
+  const selectedTabs = [...activityTabs, ...execution];
   const inspector: StudioEditorTabbedPanel = selected || bpmnElement ? {
     title: "Inspector",
     subject: bpmnElement ? bpmnElement.name?.trim() || bpmnElementTypeLabel(bpmnElement) : inspectedLabel,
@@ -1017,8 +1033,8 @@ export function ActivityGraphImplementationEditor({
     </> : undefined,
     tabs: bpmnInspectorProps && bpmnElement
       ? [{ id: "settings", label: "Settings", content: <BpmnElementConfiguration key={bpmnElement.elementId} {...bpmnInspectorProps} /> }]
-      : activityTabs,
-    activeTab: bpmnElement ? "settings" : activityTabs.some(tab => tab.id === activeInspectorTabId) ? activeInspectorTabId : "inputs",
+      : selectedTabs,
+    activeTab: bpmnElement ? "settings" : selectedTabs.some(tab => tab.id === activeInspectorTabId) ? activeInspectorTabId : "inputs",
     onSelectTab: id => setActiveInspectorTabId(id as ActivityInspectorTabId)
   } : {
     title: "Inspector",
@@ -1029,11 +1045,12 @@ export function ActivityGraphImplementationEditor({
           : <p role="note">You can't change what is inside this activity here. It stays as it is.</p>}
         <ActivityInspectorSections tabs={activityTabs} />
       </> },
+      ...execution,
       ...supportedPanels.sort((left, right) => (left.order ?? 500) - (right.order ?? 500)).map(({ id, title, component: ContributedPanel }) => ({
         id, label: title, content: <ContributedPanel context={panelContext} />
       }))
     ],
-    activeTab: supportedPanels.some(panel => panel.id === activeRightPanelId) ? activeRightPanelId : "inspector",
+    activeTab: execution.some(tab => tab.id === activeRightPanelId) || supportedPanels.some(panel => panel.id === activeRightPanelId) ? activeRightPanelId : "inspector",
     onSelectTab: setActiveRightPanelId
   };
   const select = (nodeId: string | null) => {

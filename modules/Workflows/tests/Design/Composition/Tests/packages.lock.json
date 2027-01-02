@@ -284,6 +284,7 @@
       "elsa.workflows.design.composition": {
         "type": "Project",
         "dependencies": {
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Activities.Design.Reconciliation.Clr": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Core": "[4.0.0-dev, )",

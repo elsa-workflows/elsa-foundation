@@ -5,12 +5,25 @@ using Elsa.Workflows.Design.Api.Capabilities;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Services;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Elsa.Workflows.Design.Api.Tests.Unit;
 
 public sealed class WorkflowDesignOperationalCapabilitySourceTests
 {
+    [Fact]
+    public async Task Inspection_link_requires_registration_without_activating_the_inspector()
+    {
+        using var provider = new ServiceCollection()
+            .AddScoped<Composition.IActivityComposition>(_ => throw new InvalidOperationException())
+            .BuildServiceProvider(validateScopes: true);
+        var source = new WorkflowDesignOperationalCapabilitySource(services: provider.GetRequiredService<IServiceProviderIsService>());
+        var link = Assert.Single(Assert.Single(await source.GetCapabilitiesAsync()).Links);
+        Assert.Equal("activity-inspection", link.Rel);
+        Assert.Equal("design/workflows/activities/inspect", link.Href);
+    }
+
     [Fact]
     public async Task Contributes_only_composed_authoring_links()
     {

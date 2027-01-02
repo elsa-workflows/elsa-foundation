@@ -107,7 +107,7 @@ public sealed class WorkflowsDesignApiContractTests
     }
 
     [Fact]
-    public void Mapper_retains_the_59_owned_operations_and_two_additive_candidate_validation_routes()
+    public void Mapper_retains_the_owned_operations_and_two_candidate_validation_routes()
     {
         using var services = new ServiceCollection().AddRouting().AddElsaEndpoints().BuildServiceProvider();
         var routes = new TestEndpointRouteBuilder(services);
@@ -115,10 +115,10 @@ public sealed class WorkflowsDesignApiContractTests
         Elsa.Workflows.Design.Api.WorkflowsDesignApi.MapWorkflowsDesignApi(routes);
 
         var endpoints = routes.DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().ToArray();
-        Assert.Equal(61, endpoints.Length);
-        Assert.Equal(59, endpoints.Count(endpoint => !endpoint.RoutePattern.RawText!.EndsWith("/candidate-validation", StringComparison.Ordinal)));
+        Assert.Equal(62, endpoints.Length);
+        Assert.Equal(60, endpoints.Count(endpoint => !endpoint.RoutePattern.RawText!.EndsWith("/candidate-validation", StringComparison.Ordinal)));
         Assert.Equal(2, endpoints.Count(endpoint => endpoint.RoutePattern.RawText!.EndsWith("/candidate-validation", StringComparison.Ordinal)));
-        Assert.Equal(61, endpoints.Select(endpoint => endpoint.Metadata.GetMetadata<EndpointOwnershipMetadata>()?.OwnerId).Distinct().Count() == 1 ? endpoints.Length : 0);
+        Assert.Equal(62, endpoints.Select(endpoint => endpoint.Metadata.GetMetadata<EndpointOwnershipMetadata>()?.OwnerId).Distinct().Count() == 1 ? endpoints.Length : 0);
 
         foreach (var endpoint in endpoints)
         {
@@ -191,7 +191,7 @@ public sealed class WorkflowsDesignApiContractTests
             ["PUT design/workflows/tags/{tagId}"] = WorkflowDesignPermissions.ManageTags
         };
         var endpoints = routes.DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().ToArray();
-        Assert.Equal(61, endpoints.Length);
+        Assert.Equal(62, endpoints.Length);
         foreach (var endpoint in endpoints)
         {
             var method = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Single();
@@ -605,6 +605,46 @@ public sealed class WorkflowsDesignApiContractTests
         Assert.Equal("promote-op", host.Domain.LastPromoteOperationKey);
         Assert.Equal("route-draft", host.Domain.LastPromoteDraftId);
         Assert.Equal("1.2.0", host.Domain.LastPromoteRequestedVersion);
+    }
+
+    [Theory]
+    [InlineData(false, HttpStatusCode.NotImplemented)]
+    [InlineData(true, HttpStatusCode.OK)]
+    public async Task Inspection_is_optional_and_returns_only_execution_evidence(bool enabled, HttpStatusCode expected)
+    {
+        await using var host = await AuthorizationHost.StartAsync(services =>
+        {
+            if (enabled) services.AddScoped<Composition.IActivityComposition, InspectionFixture>();
+        });
+        using var request = LifecycleRequest(HttpMethod.Post, "/design/workflows/activities/inspect", """
+            {"activity":{"nodeId":"timer","activityVersionId":"timer-v1","inputs":[{"referenceKey":"text",
+              "value":{"expressionType":"Literal","value":"private input"}}],"outputs":[]}}
+            """);
+        using var response = await host.Client.SendAsync(request);
+        Assert.Equal(expected, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("private input", body);
+        if (!enabled) return;
+        using var document = JsonDocument.Parse(body);
+        var characteristic = Assert.Single(document.RootElement.GetProperty("characteristics").EnumerateArray());
+        Assert.Equal("Yes", characteristic.GetProperty("answer").GetString());
+        var step = Assert.Single(characteristic.GetProperty("steps").EnumerateArray());
+        Assert.Equal("timer", step.GetProperty("nodeId").GetString());
+        Assert.Equal("Example", step.GetProperty("claims")[0].GetProperty("provider").GetString());
+    }
+
+    [Fact]
+    public async Task Inspection_refuses_missing_argument_lists_before_analysis()
+    {
+        await using var host = await AuthorizationHost.StartAsync(services =>
+            services.AddScoped<Composition.IActivityComposition, InspectionFixture>());
+        using var request = LifecycleRequest(HttpMethod.Post, "/design/workflows/activities/inspect", """
+            {"activity":{"nodeId":"timer","activityVersionId":"timer-v1","outputs":[]}}
+            """);
+        using var response = await host.Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("MalformedArgumentList", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]

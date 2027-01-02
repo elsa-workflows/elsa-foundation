@@ -9,6 +9,10 @@ Elsa.Workflows.ActivityResultSource<T>
 Elsa.Workflows.ActivityResultSource<T>.ProducerNodeId.get -> string!
 Elsa.Workflows.ActivityResultSource<T>.ProducerScopeId.get -> string!
 Elsa.Workflows.ActivityResultSource<T>.ProjectionKey.get -> string!
+Elsa.Workflows.Design.Composition.IActivityComposition
+Elsa.Workflows.Design.Composition.IActivityComposition.Definitions.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Composition.BooleanCharacteristic!>!
+Elsa.Workflows.Design.Composition.IActivityComposition.InspectAsync(Elsa.Workflows.Design.Core.Models.ActivityNode! root, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Core.Composition.Inspection!>!
+Elsa.Workflows.Design.Composition.IActivityComposition.Rejected.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.RejectedDeclaration!>!
 Elsa.Workflows.Design.Core.Composition.ActivityProjection
 Elsa.Workflows.Design.Core.Composition.ActivityProjection.ActivityProjection(Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! structures, Elsa.Activities.Design.Core.Contracts.IActivityDefinitionLookup! catalog) -> void
 Elsa.Workflows.Design.Core.Composition.ActivityProjection.ReadAsync(Elsa.Workflows.Design.Core.Models.ActivityNode! root, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Core.Composition.Occurrence!>!
@@ -95,10 +99,14 @@ Elsa.Workflows.Design.Core.Composition.Inspection.Children.init -> void
 Elsa.Workflows.Design.Core.Composition.Inspection.Deconstruct(out string! Path, out Elsa.Workflows.Design.Core.Composition.ActivityVersionKey? Activity, out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Design.Core.Composition.Assessment!>! Results, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Inspection!>! Children) -> void
 Elsa.Workflows.Design.Core.Composition.Inspection.Equals(Elsa.Workflows.Design.Core.Composition.Inspection? other) -> bool
 Elsa.Workflows.Design.Core.Composition.Inspection.Inspection(string! Path, Elsa.Workflows.Design.Core.Composition.ActivityVersionKey? Activity, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Design.Core.Composition.Assessment!>! Results, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Inspection!>! Children) -> void
+Elsa.Workflows.Design.Core.Composition.Inspection.NodeId.get -> string?
+Elsa.Workflows.Design.Core.Composition.Inspection.NodeId.init -> void
 Elsa.Workflows.Design.Core.Composition.Inspection.Path.get -> string!
 Elsa.Workflows.Design.Core.Composition.Inspection.Path.init -> void
 Elsa.Workflows.Design.Core.Composition.Inspection.Results.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Design.Core.Composition.Assessment!>!
 Elsa.Workflows.Design.Core.Composition.Inspection.Results.init -> void
+Elsa.Workflows.Design.Core.Composition.Inspection.Slot.get -> string?
+Elsa.Workflows.Design.Core.Composition.Inspection.Slot.init -> void
 Elsa.Workflows.Design.Core.Composition.Occurrence
 Elsa.Workflows.Design.Core.Composition.Occurrence.<Clone>$() -> Elsa.Workflows.Design.Core.Composition.Occurrence!
 Elsa.Workflows.Design.Core.Composition.Occurrence.Boolean(string! key, bool? whenMissing = null) -> bool?

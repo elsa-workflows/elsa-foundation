@@ -12,9 +12,19 @@ Consider a Sequence containing an If. Its Then branch delays for three days and 
 
 A misplaced Complete in the Then branch is still a placement error in a workflow draft, even with a literal false condition. The shared projection preserves all authored children. Each structure handler can separately identify which children could execute.
 
+## Try it in Studio
+
+Run Workbench in Development on this branch and open a workflow definition or a reusable activity graph in Studio. In Designer, choose **Execution** in the inspector. With no step selected the report describes the open container. Select an activity to inspect it independently, including a branch that cannot run under the current condition.
+
+The first answer includes participating children. The list underneath explains each activity’s own contribution. Expand **Source** to see who supplied a fact. Use the crosshair beside a child to open it on the canvas. Try changing the If condition in **Inputs**, then return to **Execution**. A read-only test snapshot is inspected using its captured values.
+
+Studio posts only the selected activity subtree in the same format as a draft. The endpoint requires `workflows/design:read` and returns a non-cacheable explanation. Inspection performs no save, publication or execution. Normal editor autosave still applies to edits. Missing contracts or unsupported structures can give Unknown. A Conflict means trusted declarations disagree. The inspector cannot change the host's provider selection.
+
 ## Enable inspection
 
-Reference this project in a design host with the CLR activity registry, reconciliation, serialization, activity catalog lookup and hashing, structure handlers and draft validation services. The [test host](../../../tests/Design/Composition/Tests/RegisteredHost.cs) shows a minimal setup with in-memory catalog storage.
+The Workbench Development profile enables the optional `ActivityComposition` shell feature. Other hosts can omit it. Studio discovers the `activity-inspection` link on `elsa.api.workflow-design` and hides the tab without that link or read permission.
+
+For manual registration, reference this project in a design host with the CLR activity registry, reconciliation, serialization, activity catalog lookup and hashing, structure handlers and draft validation services. The [test host](../../../tests/Design/Composition/Tests/RegisteredHost.cs) shows a minimal setup with in-memory catalog storage.
 
 ```csharp
 using Elsa.Activities.Composition;

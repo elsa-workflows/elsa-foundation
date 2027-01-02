@@ -161,6 +161,7 @@ import {
 import { GraphAuthoringCanvas } from "../canvas/GraphAuthoringCanvas";
 import { filterGraphAuthoringContributions } from "../canvas/graphAuthoringContributions";
 import { ActivityInspectorNotice, ActivityInspectorSections, activityInspectorTabs, type ActivityInspectorTabId } from "../activity-properties/activityInspectorTabs";
+import { executionTabs, useActivityInspection } from "../activity-properties/ActivityExecution";
 import { BpmnElementConfiguration, BpmnElementNameField } from "../bpmn/BpmnElementInspector";
 import { bpmnPaletteElements } from "../bpmn/bpmnPaletteElements";
 import { BpmnNotRunnableNotice } from "../bpmn/BpmnNotRunnableNotice";
@@ -390,6 +391,7 @@ export function WorkflowEditor({
     canAddActivitiesToCanvas: scopeAllowsAuthoring
   } = useWorkflowScope({ context, draft, frames, selectedNodeId, catalog, activityDescriptors, availabilityDiagnostics });
   const canAddActivitiesToCanvas = scopeAllowsAuthoring && !editorDoc.readOnly;
+  const inspectionAvailable = useActivityInspection(context);
   const promotionCapabilities = useActivityAuthoringCapabilities(context);
   const promotionExpressionSupport = useMemo(() => composePromotionExpressionSupport(expressionEditors), [expressionEditors]);
   const elements = isBpmnDesigner ? bpmnPaletteElements : emptyGraphElements;
@@ -1575,6 +1577,10 @@ export function WorkflowEditor({
     </>}</div>
   };
   const testRunPanels = documentAdapter || !mayManagePublications ? [] : [testRunPanel];
+  const execution = inspectedNode ? executionTabs(inspectionAvailable,
+    selectedNode ? activeInspectorTabId === "execution" : activeRightPanelId === "execution",
+    { context, activity: inspectedNode, label: inspectedLabel, names: draft.activityPresentation, reveal: goToValidationNode }) : [];
+  const selectedTabs = [...activityTabs, ...execution];
   const inspector: StudioEditorTabbedPanel = selectedNode || bpmnElement ? {
     title: "Inspector",
     subject: bpmnElement ? bpmnElement.name?.trim() || bpmnElementTypeLabel(bpmnElement) : inspectedLabel,
@@ -1588,12 +1594,12 @@ export function WorkflowEditor({
     ],
     notice: selectedNode && (inspectedNodeAvailability || placementNotice) ? <ActivityInspectorNotice availability={inspectedNodeAvailability} placement={placementNotice} /> : undefined,
     tabs: [
-      ...(bpmnInspectorProps && bpmnElement ? [{ id: "settings", label: "Settings", content: <BpmnElementConfiguration key={bpmnElement.elementId} {...bpmnInspectorProps} /> }] : activityTabs),
+      ...(bpmnInspectorProps && bpmnElement ? [{ id: "settings", label: "Settings", content: <BpmnElementConfiguration key={bpmnElement.elementId} {...bpmnInspectorProps} /> }] : selectedTabs),
       // The run belongs to the workflow, but its values belong to the selected activity.
       ...(testRun || activeRightPanelId === "test-run" ? testRunPanels : [])
     ],
     activeTab: activeRightPanelId === "test-run" && !documentAdapter ? "test-run"
-      : !bpmnElement && activityTabs.some(tab => tab.id === activeInspectorTabId) ? activeInspectorTabId : bpmnElement ? "settings" : "inputs",
+      : !bpmnElement && selectedTabs.some(tab => tab.id === activeInspectorTabId) ? activeInspectorTabId : bpmnElement ? "settings" : "inputs",
     onSelectTab: id => {
       if (id !== "test-run") setActiveInspectorTabId(id as ActivityInspectorTabId);
       setActiveRightPanelId(id === "test-run" ? id : "inspector");
@@ -1606,12 +1612,13 @@ export function WorkflowEditor({
         <p className="wf-muted">Select an activity to see its settings.</p>
         <ActivityInspectorSections tabs={activityTabs} />
       </> },
+      ...execution,
       ...testRunPanels,
       ...availableDesignerPanels.sort((left, right) => (left.order ?? 500) - (right.order ?? 500)).map(({ id, title, component: ContributedPanel }) => ({
         id, label: title, content: panelContext && whileOpen(id, <ContributedPanel context={panelContext} />)
       }))
     ],
-    activeTab: activeRightPanelId === "test-run" && !documentAdapter || availableDesignerPanels.some(panel => panel.id === activeRightPanelId) ? activeRightPanelId : "inspector",
+    activeTab: activeRightPanelId === "test-run" && !documentAdapter || execution.some(tab => tab.id === activeRightPanelId) || availableDesignerPanels.some(panel => panel.id === activeRightPanelId) ? activeRightPanelId : "inspector",
     onSelectTab: setActiveRightPanelId
   };
 

@@ -13,6 +13,7 @@ namespace Elsa.Workflows.Design.Api.Tests.Unit;
 public sealed class AuthoringEndpointContractTests
 {
     [Theory]
+    [InlineData("design/workflows/activities/inspect", "POST")]
     [InlineData("design/workflows/scoped-variables/analyze", "POST")]
     [InlineData("design/workflows/activities/{activityVersionId}/inputs/{inputName}/options", "POST")]
     public void Workflow_design_owns_the_canonical_authoring_route(string route, string method)
