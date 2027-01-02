@@ -1,6 +1,7 @@
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Executables;
+using Elsa.Workflows.Runtime.Tests.Fixtures;
 using Xunit;
 
 namespace Elsa.Workflows.Runtime.Tests;
@@ -129,20 +130,7 @@ public sealed class InMemoryWorkflowExecutableSourceReferenceStoreTests
     public async Task Pages_one_definition_and_binds_the_cursor_to_it()
     {
         var store = new InMemoryWorkflowExecutableSourceReferenceStore();
-        foreach (var index in Enumerable.Range(0, 3))
-        {
-            await store.SaveAsync(Reference($"ref-{index:D2}", "artifact-1", "version-1", WorkflowExecutableReferenceScope.Published) with { DefinitionId = "acme-orders" });
-            await store.SaveAsync(Reference($"other-{index:D2}", "artifact-2", "version-2", WorkflowExecutableReferenceScope.Published) with { DefinitionId = "acme-invoices" });
-        }
-
-        var first = await store.ListPageAsync(new WorkflowExecutableSourceReferencePageQuery(limit: 2) { DefinitionId = "acme-orders" });
-        Assert.Equal(new[] { "ref-00", "ref-01" }, first.Items.Select(reference => reference.SourceReferenceId));
-        var second = await store.ListPageAsync(
-            new WorkflowExecutableSourceReferencePageQuery(limit: 2, continuationToken: first.NextContinuationToken) { DefinitionId = "acme-orders" });
-        Assert.Equal("ref-02", Assert.Single(second.Items).SourceReferenceId);
-        Assert.Null(second.NextContinuationToken);
-        await Assert.ThrowsAnyAsync<ArgumentException>(async () => await store.ListPageAsync(
-            new WorkflowExecutableSourceReferencePageQuery(limit: 2, continuationToken: first.NextContinuationToken) { DefinitionId = "acme-invoices" }));
+        await DefinitionReferencePages.VerifyAsync(store);
     }
 
     [Fact]

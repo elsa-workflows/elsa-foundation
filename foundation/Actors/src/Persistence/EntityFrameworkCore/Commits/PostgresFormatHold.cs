@@ -29,7 +29,7 @@ internal static class PostgresFormatHold
     /// <summary>
     /// The same, and finds the workflows with these <paramref name="actors"/> or <paramref name="references"/>.
     /// </summary>
-    internal static Task<IReadOnlyList<EfStore.WorkerRoot>> HoldAndFindAsync(ActorDb db,
+    internal static Task<IReadOnlyList<WorkerRoot>> HoldAndFindAsync(ActorDb db,
         string[] actors, string[] references, CancellationToken token)
     {
         var bindings = new NpgsqlBatchCommand("""
@@ -38,9 +38,9 @@ internal static class PostgresFormatHold
             """);
         bindings.Parameters.Add(new NpgsqlParameter<string[]> { TypedValue = actors });
         bindings.Parameters.Add(new NpgsqlParameter<string[]> { TypedValue = references });
-        return HoldAsync<IReadOnlyList<EfStore.WorkerRoot>>(db, [bindings], async (reader, _, ct) =>
+        return HoldAsync<IReadOnlyList<WorkerRoot>>(db, [bindings], async (reader, _, ct) =>
         {
-            var roots = new List<EfStore.WorkerRoot>();
+            var roots = new List<WorkerRoot>();
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 roots.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetInt32(3), reader.GetString(4)));

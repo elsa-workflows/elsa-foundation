@@ -45,6 +45,22 @@ internal static class SecretRecordScenarios
         return winner;
     }
 
+    public static async Task CheckExpiryAcrossOffsetsAsync(ISecretRecordStore store)
+    {
+        const string tenant = "expiry";
+        var now = new DateTimeOffset(2026, 8, 16, 11, 0, 0, TimeSpan.FromHours(-1));
+        // The later instant has the earlier local time. At exactly noon UTC the first secret has expired.
+        var atCutoff = now.ToOffset(TimeSpan.FromHours(2));
+        var stillActive = now.AddMinutes(1).ToOffset(TimeSpan.FromHours(-2));
+        Assert.True(await store.TryAddAsync(Secret(tenant, "offset.now", "at-cutoff", expiresAt: atCutoff)));
+        Assert.True(await store.TryAddAsync(Secret(tenant, "offset.future", "future", expiresAt: stillActive)));
+
+        var page = await store.ListPageAsync(tenant, new SecretRecordStoreListRequest(activeOnly: true, now: now));
+
+        Assert.Equal("offset.future", Assert.Single(page.Items).Name);
+        Assert.Equal(1, page.TotalCount);
+    }
+
     public static async Task FindByLongScopeAsync(ISecretRecordStore store)
     {
         var scope = new string('s', 100) + "München";

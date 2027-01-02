@@ -7,6 +7,7 @@ using Elsa.Connections.Core.Management.Update;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
+using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Primitives.Persistence;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;
@@ -1729,33 +1730,60 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         Assert.Same(outage, failure.InnerException);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Testing_a_credential_distinguishes_a_secret_outage_from_a_connection_test_failure(bool failSecretRead)
+    [Fact]
+    public async Task Testing_a_credential_reports_a_secret_store_outage_without_exposing_provider_details()
     {
         var outage = new IOException("private-db-host");
+
+        var failure = Assert.IsType<ConnectionStoreException>(await CaptureCredentialTestFailureAsync(secretFailure: outage));
+
+        Assert.Same(outage, failure.InnerException);
+        Assert.DoesNotContain(outage.Message, failure.Message);
+    }
+
+    [Fact]
+    public async Task A_connection_test_failure_passes_through_unchanged()
+    {
+        var outage = new IOException("connection-test-host");
+        Assert.Same(outage, await CaptureCredentialTestFailureAsync(testFailure: outage));
+    }
+
+    [Fact]
+    public async Task Reading_a_credential_preserves_the_authentication_challenge()
+    {
+        var challenge = new AuthenticationRequiredException();
+        Assert.Same(challenge, await CaptureCredentialTestFailureAsync(secretFailure: challenge));
+    }
+
+    [Fact]
+    public async Task Reading_a_credential_preserves_the_permission_denial()
+    {
+        var denial = new PermissionDeniedException();
+        Assert.Same(denial, await CaptureCredentialTestFailureAsync(secretFailure: denial));
+    }
+
+    [Fact]
+    public async Task Cancellation_while_reading_a_credential_passes_through()
+    {
+        var cancellation = new OperationCanceledException();
+        Assert.Same(cancellation, await CaptureCredentialTestFailureAsync(secretFailure: cancellation));
+    }
+
+    private static async Task<Exception?> CaptureCredentialTestFailureAsync(Exception? secretFailure = null, Exception? testFailure = null)
+    {
         await using var provider = ConnectionsTestComposition.CreateProvider(configure: services =>
         {
             services.RemoveAll<IConnectionTypeProvider>();
-            services.AddSingleton<IConnectionTypeProvider>(new CredentialTest(failSecretRead ? null : outage));
-            services.Replace(ServiceDescriptor.Singleton<ISecretValueResolver>(new UnavailableSecrets(outage)));
+            services.AddSingleton<IConnectionTypeProvider>(new CredentialTest(testFailure));
+            if (secretFailure is not null)
+                services.Replace(ServiceDescriptor.Singleton<ISecretValueResolver>(new UnavailableSecrets(secretFailure)));
         });
         await using var scope = provider.CreateAsyncScope();
         var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
         await manager.CreateAsync(Tenant, BearerConnection("sales", TokenValue("owned")));
         var operations = new ConnectionOperations(scope.ServiceProvider);
 
-        var error = await Record.ExceptionAsync(() => operations.TestAsync(Tenant, "sales"));
-
-        if (failSecretRead)
-        {
-            var failure = Assert.IsType<ConnectionStoreException>(error);
-            Assert.Same(outage, failure.InnerException);
-            Assert.DoesNotContain(outage.Message, failure.Message);
-        }
-        else
-            Assert.Same(outage, error);
+        return await Record.ExceptionAsync(() => operations.TestAsync(Tenant, "sales"));
     }
 
     [Theory]

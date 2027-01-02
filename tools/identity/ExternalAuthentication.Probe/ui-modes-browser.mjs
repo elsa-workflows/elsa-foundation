@@ -33,11 +33,43 @@ try {
   const page = await context.newPage(); const errors = []; const writes = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("request", request => { if (request.url().startsWith(backend + "/_elsa/identity/external-connections") && request.method() !== "GET") writes.push(request.method()); });
-  await page.goto(backend + "/_elsa/identity/login?returnUrl=/backend/resource");
-  await page.getByLabel("Username", { exact: true }).fill("admin"); await page.getByLabel("Password", { exact: true }).fill("Password123!");
-  await Promise.all([page.waitForURL(backend + "/resource"), page.getByRole("button", { name: "Sign in", exact: true }).click()]);
-  await page.goto(settings.studioUrl + "/security/external-sign-in?backend=owned");
   const profile = settings.uiProfile;
+  const studioPage = settings.studioUrl + "/security/external-sign-in?backend=owned";
+  const loginPage = backend + "/_elsa/identity/login";
+  async function signInLocally(password) {
+    await page.getByLabel("Username", { exact: true }).fill("admin");
+    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  }
+
+  const signInPosts = [];
+  if (profile === "configuration") {
+    page.on("request", request => {
+      if (request.method() !== "POST") return;
+      const { origin, pathname } = new URL(request.url());
+      if (pathname.endsWith("/_elsa/identity/login") || pathname.includes("/_elsa/identity/external/signin/"))
+        signInPosts.push(origin + pathname);
+    });
+    const challenge = page.waitForRequest(request =>
+      request.method() === "GET" && request.url().startsWith(backend + "/_elsa/identity/challenge/external%3Acompany?"));
+    await Promise.all([challenge, page.goto(studioPage)]);
+    await expect(page).toHaveURL(url => url.origin + url.pathname === loginPage);
+    await expect(page.getByRole("button", { name: /^Continue with Company/ })).toBeVisible();
+    expect(signInPosts).toEqual([]);
+
+    await signInLocally("incorrect-fixture-password");
+    await expect(page.getByRole("alert")).toContainText("Please try again");
+  } else {
+    await page.goto(loginPage + "?returnUrl=/backend/resource");
+  }
+  await signInLocally("Password123!");
+  if (profile === "configuration") {
+    expect(signInPosts).toEqual([loginPage, loginPage]);
+    await expect(page).toHaveURL(url => url.origin === settings.studioUrl && url.pathname === "/security/external-sign-in" && url.searchParams.get("backend") === "owned");
+  } else {
+    await page.waitForURL(backend + "/resource");
+    await page.goto(studioPage);
+  }
   if (profile === "empty") {
     await expect(page.getByText("No external sign-in connections yet. Add one to prepare a disabled draft.", { exact: true })).toBeVisible();
     await uiEvidence.capture(page, "empty-managed-catalog", { action: "inspect-empty-connection-list" });

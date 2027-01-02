@@ -60,6 +60,7 @@
     <Compile Include="..\..\..\..\..\..\foundation\Persistence\tests\EntityFrameworkCore\Tests\EfSchemaVersionSkewTestSupport.cs" Link="EfSchemaVersionSkewTestSupport.cs" />
     <!-- Stages a finalization by a newer build. -->
     <Compile Include="..\..\..\..\..\..\foundation\Persistence\tests\EntityFrameworkCore\Tests\EfSchemaFinalizationTestSupport.cs" Link="EfSchemaFinalizationTestSupport.cs" />
+    <Compile Include="..\..\..\Tests\Fixtures\DefinitionReferencePages.cs" Link="Fixtures\DefinitionReferencePages.cs" />
     <!-- #2230: the base of every activation-switch double, shared rather than copied. -->
     <Compile Include="..\..\..\Tests\Fixtures\ForwardingActivationSwitch.cs" Link="ForwardingActivationSwitch.cs" />
     <!-- The base of a trigger-binding store double: here the one that holds or fails a projection preparation. -->
