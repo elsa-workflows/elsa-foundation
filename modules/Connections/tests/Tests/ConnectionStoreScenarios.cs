@@ -50,6 +50,35 @@ internal static class ConnectionStoreScenarios
         Assert.True(await reader.IsSecretReferencedAsync(otherTenant, "shared"));
     }
 
+    internal static async Task VerifyStaleSaveAsync(IConnectionStore writer, IConnectionStore contender, ConnectionDocument winner)
+    {
+        var tenant = winner.Definition.TenantId;
+        var name = winner.Definition.Name;
+        Assert.Equal("shared", winner.Definition.SecretFields["token"].SecretName);
+        var expectedRevision = new ConnectionRevision(winner.Definition.IncarnationId, 1);
+        var stale = await contender.FindAsync(tenant, name.ToUpperInvariant());
+        Assert.NotNull(stale);
+
+        winner.Definition.DisplayName = "Winner";
+        winner.State.Status = ConnectionStatuses.Revoked;
+        winner.Definition.SecretFields["token"] = new() { SecretName = "winner" };
+        await writer.SaveAsync(winner);
+
+        stale.Definition.DisplayName = "Loser";
+        stale.Definition.SecretFields["token"] = new() { SecretName = "loser" };
+        await Assert.ThrowsAsync<ConnectionConflictException>(() => contender.SaveAsync(stale).AsTask());
+
+        var stored = await contender.FindAsync(tenant, name);
+        Assert.NotNull(stored);
+        Assert.Equal(expectedRevision, stored.GetRevision());
+        Assert.Equal("Winner", stored.Definition.DisplayName);
+        Assert.Equal(ConnectionStatuses.Revoked, stored.State.Status);
+        Assert.True(await contender.IsSecretReferencedAsync(tenant, "winner"));
+        Assert.Equal("winner", stored.Definition.SecretFields["token"].SecretName);
+        Assert.False(await contender.IsSecretReferencedAsync(tenant, "shared"));
+        Assert.False(await contender.IsSecretReferencedAsync(tenant, "loser"));
+    }
+
     internal static async Task VerifyVersionedDeleteAsync(
         IConnectionStore writer, IConnectionStore reader, string tenant, string name, string expectedSecret, string expectedDisplayName)
     {

@@ -108,20 +108,15 @@ public abstract class ConnectionStoreContractTests(IConnectionStore store)
     }
 
     [Fact]
-    public async Task SaveAsync_RejectsAStaleDocumentAndWritesNothing()
+    public async Task A_stale_save_preserves_the_winning_connection_and_its_secret_reference()
     {
-        var first = await AddAndLoadAsync();
-        var stale = await store.FindAsync(Tenant, _name);
-        first.Definition.DisplayName = "Winner";
-        await store.SaveAsync(first);
-        var winnerVersion = (await store.FindAsync(Tenant, _name))!.State.Version;
-        stale!.Definition.DisplayName = "Loser";
+        var original = NewDocument();
+        original.Definition.SecretFields["token"] = new() { SecretName = "shared" };
+        Assert.True(await store.TryAddAsync(original));
 
-        await Assert.ThrowsAsync<ConnectionConflictException>(() => store.SaveAsync(stale).AsTask());
-
-        var stored = await store.FindAsync(Tenant, _name);
-        Assert.Equal(winnerVersion, stored!.State.Version);
-        Assert.Equal("Winner", stored.Definition.DisplayName);
+        var winner = await store.FindAsync(Tenant, _name);
+        Assert.NotNull(winner);
+        await ConnectionStoreScenarios.VerifyStaleSaveAsync(store, store, winner);
     }
 
     [Fact]
