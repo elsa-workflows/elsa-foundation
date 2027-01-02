@@ -148,6 +148,10 @@ public abstract class ConnectionStoreContractTests(IConnectionStore store)
     public Task A_delete_at_the_version_limit_checks_identity_and_removes_the_secret_reference() =>
         ConnectionStoreScenarios.VerifyDeleteAtVersionLimitAsync(store, store, Tenant);
 
+    [Fact]
+    public Task Excluding_a_connection_counts_only_other_references_in_the_same_tenant() =>
+        ConnectionStoreScenarios.VerifyReferenceExclusionAsync(store, store);
+
     private async Task<ConnectionDocument> AddAndLoadAsync()
     {
         Assert.True(await store.TryAddAsync(NewDocument()));

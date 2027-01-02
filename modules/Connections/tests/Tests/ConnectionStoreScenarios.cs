@@ -30,6 +30,26 @@ internal static class ConnectionStoreScenarios
         State = new ConnectionState { CreatedAt = DateTimeOffset.UnixEpoch }
     };
 
+    internal static async Task VerifyReferenceExclusionAsync(IConnectionStore writer, IConnectionStore reader)
+    {
+        var tenant = $"references-{Guid.NewGuid():N}";
+        var otherTenant = tenant.ToUpperInvariant();
+        foreach (var (tenantId, name) in new[] { (tenant, "primary"), (tenant, "sibling"), (otherTenant, "sibling") })
+        {
+            var document = NewDocument(tenantId, name);
+            document.Definition.SecretFields["token"] = new() { SecretName = "shared" };
+            Assert.True(await writer.TryAddAsync(document));
+        }
+
+        Assert.True(await reader.IsSecretReferencedAsync(tenant, "SHARED", "PRIMARY"));
+        Assert.False(await reader.IsSecretReferencedAsync(tenant, "unrelated", "PRIMARY"));
+
+        Assert.True(await writer.DeleteAsync(tenant, "sibling"));
+        Assert.False(await reader.IsSecretReferencedAsync(tenant, "shared", "PRIMARY"));
+        Assert.True(await reader.IsSecretReferencedAsync(tenant, "shared"));
+        Assert.True(await reader.IsSecretReferencedAsync(otherTenant, "shared"));
+    }
+
     internal static async Task VerifyDeleteAtVersionLimitAsync(IConnectionStore owner, IConnectionStore contender, string tenant)
     {
         var name = $"last-version-{Guid.NewGuid():N}";
