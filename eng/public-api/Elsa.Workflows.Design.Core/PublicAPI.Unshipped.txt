@@ -9,63 +9,63 @@ Elsa.Workflows.ActivityResultSource<T>
 Elsa.Workflows.ActivityResultSource<T>.ProducerNodeId.get -> string!
 Elsa.Workflows.ActivityResultSource<T>.ProducerScopeId.get -> string!
 Elsa.Workflows.ActivityResultSource<T>.ProjectionKey.get -> string!
-Elsa.Workflows.Design.Composition.IActivityComposition
-Elsa.Workflows.Design.Composition.IActivityComposition.Definitions.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Composition.BooleanCharacteristic!>!
-Elsa.Workflows.Design.Composition.IActivityComposition.InspectAsync(Elsa.Workflows.Design.Core.Models.ActivityNode! root, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Core.Composition.Inspection!>!
-Elsa.Workflows.Design.Composition.IActivityComposition.Rejected.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.RejectedDeclaration!>!
-Elsa.Workflows.Design.Composition.IActivityPlacement
-Elsa.Workflows.Design.Composition.IActivityPlacement.EvaluateAsync(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Composition.PlacementScope!>! path, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ActivityNode!>! candidates, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Composition.PlacementReport!>!
-Elsa.Workflows.Design.Composition.PlacementAnswer
-Elsa.Workflows.Design.Composition.PlacementAnswer.<Clone>$() -> Elsa.Workflows.Design.Composition.PlacementAnswer!
-Elsa.Workflows.Design.Composition.PlacementAnswer.Answer.get -> string!
-Elsa.Workflows.Design.Composition.PlacementAnswer.Answer.init -> void
-Elsa.Workflows.Design.Composition.PlacementAnswer.Deconstruct(out string! Key, out string! Answer) -> void
-Elsa.Workflows.Design.Composition.PlacementAnswer.Equals(Elsa.Workflows.Design.Composition.PlacementAnswer? other) -> bool
-Elsa.Workflows.Design.Composition.PlacementAnswer.Key.get -> string!
-Elsa.Workflows.Design.Composition.PlacementAnswer.Key.init -> void
-Elsa.Workflows.Design.Composition.PlacementAnswer.PlacementAnswer(string! Key, string! Answer) -> void
-Elsa.Workflows.Design.Composition.PlacementDecision
-Elsa.Workflows.Design.Composition.PlacementDecision.<Clone>$() -> Elsa.Workflows.Design.Composition.PlacementDecision!
-Elsa.Workflows.Design.Composition.PlacementDecision.Answers.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Composition.PlacementAnswer!>!
-Elsa.Workflows.Design.Composition.PlacementDecision.Answers.init -> void
-Elsa.Workflows.Design.Composition.PlacementDecision.Deconstruct(out string! NodeId, out string! Status, out string? Reason, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Composition.PlacementAnswer!>! Answers) -> void
-Elsa.Workflows.Design.Composition.PlacementDecision.Equals(Elsa.Workflows.Design.Composition.PlacementDecision? other) -> bool
-Elsa.Workflows.Design.Composition.PlacementDecision.NodeId.get -> string!
-Elsa.Workflows.Design.Composition.PlacementDecision.NodeId.init -> void
-Elsa.Workflows.Design.Composition.PlacementDecision.PlacementDecision(string! NodeId, string! Status, string? Reason, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Composition.PlacementAnswer!>! Answers) -> void
-Elsa.Workflows.Design.Composition.PlacementDecision.Reason.get -> string?
-Elsa.Workflows.Design.Composition.PlacementDecision.Reason.init -> void
-Elsa.Workflows.Design.Composition.PlacementDecision.Status.get -> string!
-Elsa.Workflows.Design.Composition.PlacementDecision.Status.init -> void
-Elsa.Workflows.Design.Composition.PlacementFilter
-Elsa.Workflows.Design.Composition.PlacementFilter.<Clone>$() -> Elsa.Workflows.Design.Composition.PlacementFilter!
-Elsa.Workflows.Design.Composition.PlacementFilter.Deconstruct(out string! Key, out string! Name) -> void
-Elsa.Workflows.Design.Composition.PlacementFilter.Equals(Elsa.Workflows.Design.Composition.PlacementFilter? other) -> bool
-Elsa.Workflows.Design.Composition.PlacementFilter.Key.get -> string!
-Elsa.Workflows.Design.Composition.PlacementFilter.Key.init -> void
-Elsa.Workflows.Design.Composition.PlacementFilter.Name.get -> string!
-Elsa.Workflows.Design.Composition.PlacementFilter.Name.init -> void
-Elsa.Workflows.Design.Composition.PlacementFilter.PlacementFilter(string! Key, string! Name) -> void
-Elsa.Workflows.Design.Composition.PlacementReport
-Elsa.Workflows.Design.Composition.PlacementReport.<Clone>$() -> Elsa.Workflows.Design.Composition.PlacementReport!
-Elsa.Workflows.Design.Composition.PlacementReport.Decisions.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Composition.PlacementDecision!>!
-Elsa.Workflows.Design.Composition.PlacementReport.Decisions.init -> void
-Elsa.Workflows.Design.Composition.PlacementReport.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Composition.PlacementFilter!>! Filters, out System.Collections.Generic.IReadOnlyList<string!>! Requirements, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Composition.PlacementDecision!>! Decisions) -> void
-Elsa.Workflows.Design.Composition.PlacementReport.Equals(Elsa.Workflows.Design.Composition.PlacementReport? other) -> bool
-Elsa.Workflows.Design.Composition.PlacementReport.Filters.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Composition.PlacementFilter!>!
-Elsa.Workflows.Design.Composition.PlacementReport.Filters.init -> void
-Elsa.Workflows.Design.Composition.PlacementReport.PlacementReport(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Composition.PlacementFilter!>! Filters, System.Collections.Generic.IReadOnlyList<string!>! Requirements, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Composition.PlacementDecision!>! Decisions) -> void
-Elsa.Workflows.Design.Composition.PlacementReport.Requirements.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Workflows.Design.Composition.PlacementReport.Requirements.init -> void
-Elsa.Workflows.Design.Composition.PlacementScope
-Elsa.Workflows.Design.Composition.PlacementScope.<Clone>$() -> Elsa.Workflows.Design.Composition.PlacementScope!
-Elsa.Workflows.Design.Composition.PlacementScope.Deconstruct(out Elsa.Workflows.Design.Core.Models.ActivityNode! Owner, out string! Property) -> void
-Elsa.Workflows.Design.Composition.PlacementScope.Equals(Elsa.Workflows.Design.Composition.PlacementScope? other) -> bool
-Elsa.Workflows.Design.Composition.PlacementScope.Owner.get -> Elsa.Workflows.Design.Core.Models.ActivityNode!
-Elsa.Workflows.Design.Composition.PlacementScope.Owner.init -> void
-Elsa.Workflows.Design.Composition.PlacementScope.PlacementScope(Elsa.Workflows.Design.Core.Models.ActivityNode! Owner, string! Property) -> void
-Elsa.Workflows.Design.Composition.PlacementScope.Property.get -> string!
-Elsa.Workflows.Design.Composition.PlacementScope.Property.init -> void
+Elsa.Workflows.Design.Core.Composition.IActivityComposition
+Elsa.Workflows.Design.Core.Composition.IActivityComposition.Definitions.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Composition.BooleanCharacteristic!>!
+Elsa.Workflows.Design.Core.Composition.IActivityComposition.InspectAsync(Elsa.Workflows.Design.Core.Models.ActivityNode! root, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Core.Composition.Inspection!>!
+Elsa.Workflows.Design.Core.Composition.IActivityComposition.Rejected.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.RejectedDeclaration!>!
+Elsa.Workflows.Design.Core.Composition.IActivityPlacement
+Elsa.Workflows.Design.Core.Composition.IActivityPlacement.EvaluateAsync(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.PlacementScope!>! path, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ActivityNode!>! candidates, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Core.Composition.PlacementReport!>!
+Elsa.Workflows.Design.Core.Composition.PlacementAnswer
+Elsa.Workflows.Design.Core.Composition.PlacementAnswer.<Clone>$() -> Elsa.Workflows.Design.Core.Composition.PlacementAnswer!
+Elsa.Workflows.Design.Core.Composition.PlacementAnswer.Answer.get -> string!
+Elsa.Workflows.Design.Core.Composition.PlacementAnswer.Answer.init -> void
+Elsa.Workflows.Design.Core.Composition.PlacementAnswer.Deconstruct(out string! Key, out string! Answer) -> void
+Elsa.Workflows.Design.Core.Composition.PlacementAnswer.Equals(Elsa.Workflows.Design.Core.Composition.PlacementAnswer? other) -> bool
+Elsa.Workflows.Design.Core.Composition.PlacementAnswer.Key.get -> string!
+Elsa.Workflows.Design.Core.Composition.PlacementAnswer.Key.init -> void
+Elsa.Workflows.Design.Core.Composition.PlacementAnswer.PlacementAnswer(string! Key, string! Answer) -> void
+Elsa.Workflows.Design.Core.Composition.PlacementDecision
+Elsa.Workflows.Design.Core.Composition.PlacementDecision.<Clone>$() -> Elsa.Workflows.Design.Core.Composition.PlacementDecision!
+Elsa.Workflows.Design.Core.Composition.PlacementDecision.Answers.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.PlacementAnswer!>!
+Elsa.Workflows.Design.Core.Composition.PlacementDecision.Answers.init -> void
+Elsa.Workflows.Design.Core.Composition.PlacementDecision.Deconstruct(out string! NodeId, out string! Status, out string? Reason, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.PlacementAnswer!>! Answers) -> void
+Elsa.Workflows.Design.Core.Composition.PlacementDecision.Equals(Elsa.Workflows.Design.Core.Composition.PlacementDecision? other) -> bool
+Elsa.Workflows.Design.Core.Composition.PlacementDecision.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Composition.PlacementDecision.NodeId.init -> void
+Elsa.Workflows.Design.Core.Composition.PlacementDecision.PlacementDecision(string! NodeId, string! Status, string? Reason, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.PlacementAnswer!>! Answers) -> void
+Elsa.Workflows.Design.Core.Composition.PlacementDecision.Reason.get -> string?
+Elsa.Workflows.Design.Core.Composition.PlacementDecision.Reason.init -> void
+Elsa.Workflows.Design.Core.Composition.PlacementDecision.Status.get -> string!
+Elsa.Workflows.Design.Core.Composition.PlacementDecision.Status.init -> void
+Elsa.Workflows.Design.Core.Composition.PlacementFilter
+Elsa.Workflows.Design.Core.Composition.PlacementFilter.<Clone>$() -> Elsa.Workflows.Design.Core.Composition.PlacementFilter!
+Elsa.Workflows.Design.Core.Composition.PlacementFilter.Deconstruct(out string! Key, out string! Name) -> void
+Elsa.Workflows.Design.Core.Composition.PlacementFilter.Equals(Elsa.Workflows.Design.Core.Composition.PlacementFilter? other) -> bool
+Elsa.Workflows.Design.Core.Composition.PlacementFilter.Key.get -> string!
+Elsa.Workflows.Design.Core.Composition.PlacementFilter.Key.init -> void
+Elsa.Workflows.Design.Core.Composition.PlacementFilter.Name.get -> string!
+Elsa.Workflows.Design.Core.Composition.PlacementFilter.Name.init -> void
+Elsa.Workflows.Design.Core.Composition.PlacementFilter.PlacementFilter(string! Key, string! Name) -> void
+Elsa.Workflows.Design.Core.Composition.PlacementReport
+Elsa.Workflows.Design.Core.Composition.PlacementReport.<Clone>$() -> Elsa.Workflows.Design.Core.Composition.PlacementReport!
+Elsa.Workflows.Design.Core.Composition.PlacementReport.Decisions.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.PlacementDecision!>!
+Elsa.Workflows.Design.Core.Composition.PlacementReport.Decisions.init -> void
+Elsa.Workflows.Design.Core.Composition.PlacementReport.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.PlacementFilter!>! Filters, out System.Collections.Generic.IReadOnlyList<string!>! Requirements, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.PlacementDecision!>! Decisions) -> void
+Elsa.Workflows.Design.Core.Composition.PlacementReport.Equals(Elsa.Workflows.Design.Core.Composition.PlacementReport? other) -> bool
+Elsa.Workflows.Design.Core.Composition.PlacementReport.Filters.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.PlacementFilter!>!
+Elsa.Workflows.Design.Core.Composition.PlacementReport.Filters.init -> void
+Elsa.Workflows.Design.Core.Composition.PlacementReport.PlacementReport(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.PlacementFilter!>! Filters, System.Collections.Generic.IReadOnlyList<string!>! Requirements, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.PlacementDecision!>! Decisions) -> void
+Elsa.Workflows.Design.Core.Composition.PlacementReport.Requirements.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Design.Core.Composition.PlacementReport.Requirements.init -> void
+Elsa.Workflows.Design.Core.Composition.PlacementScope
+Elsa.Workflows.Design.Core.Composition.PlacementScope.<Clone>$() -> Elsa.Workflows.Design.Core.Composition.PlacementScope!
+Elsa.Workflows.Design.Core.Composition.PlacementScope.Deconstruct(out Elsa.Workflows.Design.Core.Models.ActivityNode! Owner, out string! Property) -> void
+Elsa.Workflows.Design.Core.Composition.PlacementScope.Equals(Elsa.Workflows.Design.Core.Composition.PlacementScope? other) -> bool
+Elsa.Workflows.Design.Core.Composition.PlacementScope.Owner.get -> Elsa.Workflows.Design.Core.Models.ActivityNode!
+Elsa.Workflows.Design.Core.Composition.PlacementScope.Owner.init -> void
+Elsa.Workflows.Design.Core.Composition.PlacementScope.PlacementScope(Elsa.Workflows.Design.Core.Models.ActivityNode! Owner, string! Property) -> void
+Elsa.Workflows.Design.Core.Composition.PlacementScope.Property.get -> string!
+Elsa.Workflows.Design.Core.Composition.PlacementScope.Property.init -> void
 Elsa.Workflows.Design.Core.Composition.ActivityProjection
 Elsa.Workflows.Design.Core.Composition.ActivityProjection.ActivityProjection(Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! structures, Elsa.Activities.Design.Core.Contracts.IActivityDefinitionLookup! catalog) -> void
 Elsa.Workflows.Design.Core.Composition.ActivityProjection.ReadAsync(Elsa.Workflows.Design.Core.Models.ActivityNode! root, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Core.Composition.Occurrence!>!
@@ -1253,21 +1253,21 @@ const Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics.ShadowCh
 const Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics.UndeclaredLiteralWrite = "VF-WRITE-002" -> string!
 const Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics.UnresolvedLiteralRead = "VF-READ-002" -> string!
 const Elsa.Workflows.ICodeFirstWorkflow.ResultOutputName = "result" -> string!
-override Elsa.Workflows.Design.Composition.PlacementAnswer.Equals(object? obj) -> bool
-override Elsa.Workflows.Design.Composition.PlacementAnswer.GetHashCode() -> int
-override Elsa.Workflows.Design.Composition.PlacementAnswer.ToString() -> string!
-override Elsa.Workflows.Design.Composition.PlacementDecision.Equals(object? obj) -> bool
-override Elsa.Workflows.Design.Composition.PlacementDecision.GetHashCode() -> int
-override Elsa.Workflows.Design.Composition.PlacementDecision.ToString() -> string!
-override Elsa.Workflows.Design.Composition.PlacementFilter.Equals(object? obj) -> bool
-override Elsa.Workflows.Design.Composition.PlacementFilter.GetHashCode() -> int
-override Elsa.Workflows.Design.Composition.PlacementFilter.ToString() -> string!
-override Elsa.Workflows.Design.Composition.PlacementReport.Equals(object? obj) -> bool
-override Elsa.Workflows.Design.Composition.PlacementReport.GetHashCode() -> int
-override Elsa.Workflows.Design.Composition.PlacementReport.ToString() -> string!
-override Elsa.Workflows.Design.Composition.PlacementScope.Equals(object? obj) -> bool
-override Elsa.Workflows.Design.Composition.PlacementScope.GetHashCode() -> int
-override Elsa.Workflows.Design.Composition.PlacementScope.ToString() -> string!
+override Elsa.Workflows.Design.Core.Composition.PlacementAnswer.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Composition.PlacementAnswer.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Composition.PlacementAnswer.ToString() -> string!
+override Elsa.Workflows.Design.Core.Composition.PlacementDecision.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Composition.PlacementDecision.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Composition.PlacementDecision.ToString() -> string!
+override Elsa.Workflows.Design.Core.Composition.PlacementFilter.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Composition.PlacementFilter.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Composition.PlacementFilter.ToString() -> string!
+override Elsa.Workflows.Design.Core.Composition.PlacementReport.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Composition.PlacementReport.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Composition.PlacementReport.ToString() -> string!
+override Elsa.Workflows.Design.Core.Composition.PlacementScope.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Composition.PlacementScope.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Composition.PlacementScope.ToString() -> string!
 override Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.Equals(object? obj) -> bool
 override Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.GetHashCode() -> int
 override Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.ToString() -> string!
@@ -1464,16 +1464,16 @@ static Elsa.Workflows.ActivityArgument<T>.Null() -> Elsa.Workflows.ActivityArgum
 static Elsa.Workflows.ActivityArgument<T>.Value(T? value) -> Elsa.Workflows.ActivityArgument<T>
 static Elsa.Workflows.ActivityArgument<T>.implicit operator Elsa.Workflows.ActivityArgument<T>(Elsa.Workflows.WorkflowValue<T>! source) -> Elsa.Workflows.ActivityArgument<T>
 static Elsa.Workflows.ActivityArgument<T>.implicit operator Elsa.Workflows.ActivityArgument<T>(T? value) -> Elsa.Workflows.ActivityArgument<T>
-static Elsa.Workflows.Design.Composition.PlacementAnswer.operator !=(Elsa.Workflows.Design.Composition.PlacementAnswer? left, Elsa.Workflows.Design.Composition.PlacementAnswer? right) -> bool
-static Elsa.Workflows.Design.Composition.PlacementAnswer.operator ==(Elsa.Workflows.Design.Composition.PlacementAnswer? left, Elsa.Workflows.Design.Composition.PlacementAnswer? right) -> bool
-static Elsa.Workflows.Design.Composition.PlacementDecision.operator !=(Elsa.Workflows.Design.Composition.PlacementDecision? left, Elsa.Workflows.Design.Composition.PlacementDecision? right) -> bool
-static Elsa.Workflows.Design.Composition.PlacementDecision.operator ==(Elsa.Workflows.Design.Composition.PlacementDecision? left, Elsa.Workflows.Design.Composition.PlacementDecision? right) -> bool
-static Elsa.Workflows.Design.Composition.PlacementFilter.operator !=(Elsa.Workflows.Design.Composition.PlacementFilter? left, Elsa.Workflows.Design.Composition.PlacementFilter? right) -> bool
-static Elsa.Workflows.Design.Composition.PlacementFilter.operator ==(Elsa.Workflows.Design.Composition.PlacementFilter? left, Elsa.Workflows.Design.Composition.PlacementFilter? right) -> bool
-static Elsa.Workflows.Design.Composition.PlacementReport.operator !=(Elsa.Workflows.Design.Composition.PlacementReport? left, Elsa.Workflows.Design.Composition.PlacementReport? right) -> bool
-static Elsa.Workflows.Design.Composition.PlacementReport.operator ==(Elsa.Workflows.Design.Composition.PlacementReport? left, Elsa.Workflows.Design.Composition.PlacementReport? right) -> bool
-static Elsa.Workflows.Design.Composition.PlacementScope.operator !=(Elsa.Workflows.Design.Composition.PlacementScope? left, Elsa.Workflows.Design.Composition.PlacementScope? right) -> bool
-static Elsa.Workflows.Design.Composition.PlacementScope.operator ==(Elsa.Workflows.Design.Composition.PlacementScope? left, Elsa.Workflows.Design.Composition.PlacementScope? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.PlacementAnswer.operator !=(Elsa.Workflows.Design.Core.Composition.PlacementAnswer? left, Elsa.Workflows.Design.Core.Composition.PlacementAnswer? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.PlacementAnswer.operator ==(Elsa.Workflows.Design.Core.Composition.PlacementAnswer? left, Elsa.Workflows.Design.Core.Composition.PlacementAnswer? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.PlacementDecision.operator !=(Elsa.Workflows.Design.Core.Composition.PlacementDecision? left, Elsa.Workflows.Design.Core.Composition.PlacementDecision? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.PlacementDecision.operator ==(Elsa.Workflows.Design.Core.Composition.PlacementDecision? left, Elsa.Workflows.Design.Core.Composition.PlacementDecision? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.PlacementFilter.operator !=(Elsa.Workflows.Design.Core.Composition.PlacementFilter? left, Elsa.Workflows.Design.Core.Composition.PlacementFilter? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.PlacementFilter.operator ==(Elsa.Workflows.Design.Core.Composition.PlacementFilter? left, Elsa.Workflows.Design.Core.Composition.PlacementFilter? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.PlacementReport.operator !=(Elsa.Workflows.Design.Core.Composition.PlacementReport? left, Elsa.Workflows.Design.Core.Composition.PlacementReport? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.PlacementReport.operator ==(Elsa.Workflows.Design.Core.Composition.PlacementReport? left, Elsa.Workflows.Design.Core.Composition.PlacementReport? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.PlacementScope.operator !=(Elsa.Workflows.Design.Core.Composition.PlacementScope? left, Elsa.Workflows.Design.Core.Composition.PlacementScope? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.PlacementScope.operator ==(Elsa.Workflows.Design.Core.Composition.PlacementScope? left, Elsa.Workflows.Design.Core.Composition.PlacementScope? right) -> bool
 static Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.For<TActivity>() -> Elsa.Workflows.Design.Core.Composition.ActivityVersionKey!
 static Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.operator !=(Elsa.Workflows.Design.Core.Composition.ActivityVersionKey? left, Elsa.Workflows.Design.Core.Composition.ActivityVersionKey? right) -> bool
 static Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.operator ==(Elsa.Workflows.Design.Core.Composition.ActivityVersionKey? left, Elsa.Workflows.Design.Core.Composition.ActivityVersionKey? right) -> bool

@@ -16,7 +16,7 @@ public sealed class WorkflowDesignOperationalCapabilitySourceTests
     public async Task Inspection_link_requires_registration_without_activating_the_inspector()
     {
         using var provider = new ServiceCollection()
-            .AddScoped<Composition.IActivityComposition>(_ => throw new InvalidOperationException())
+            .AddScoped<Core.Composition.IActivityComposition>(_ => throw new InvalidOperationException())
             .BuildServiceProvider(validateScopes: true);
         var source = new WorkflowDesignOperationalCapabilitySource(services: provider.GetRequiredService<IServiceProviderIsService>());
         var link = Assert.Single(Assert.Single(await source.GetCapabilitiesAsync()).Links);

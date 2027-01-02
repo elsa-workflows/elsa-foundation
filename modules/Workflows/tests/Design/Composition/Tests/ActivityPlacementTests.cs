@@ -3,7 +3,7 @@ using Elsa.Activities.Primitives.Activities;
 using Elsa.Activities.Scheduling.Activities;
 using Elsa.Workflows.Design.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
-using Partner.Composition;
+using Elsa.Workflows.Design.Composition.Partner;
 using Xunit;
 using static Elsa.Workflows.Design.Composition.Tests.Example;
 using If = Elsa.Activities.If.Activities.If;

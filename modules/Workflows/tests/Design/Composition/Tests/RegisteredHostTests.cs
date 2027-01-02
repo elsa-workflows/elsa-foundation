@@ -1,4 +1,4 @@
-using Partner.Composition;
+using Elsa.Workflows.Design.Composition.Partner;
 using Elsa.Activities;
 using Elsa.Activities.DispatchWorkflow.Runtime.Activities;
 using Elsa.Activities.Primitives.Activities;

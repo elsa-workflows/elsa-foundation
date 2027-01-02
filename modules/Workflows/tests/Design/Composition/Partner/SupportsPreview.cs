@@ -1,4 +1,4 @@
-namespace Partner.Composition;
+namespace Elsa.Workflows.Design.Composition.Partner;
 
 /// <summary>Example only. The partner models which activities its own preview host can simulate.</summary>
 public sealed record SupportsPreview() : BooleanCharacteristic(

@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Partner.Composition;
+using Elsa.Workflows.Design.Composition.Partner;
 using Xunit;
 using Xunit.Abstractions;
 using static Elsa.Workflows.Design.Composition.Tests.Example;

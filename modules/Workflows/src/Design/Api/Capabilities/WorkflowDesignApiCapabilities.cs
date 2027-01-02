@@ -1,7 +1,7 @@
 using Elsa.Api.Capabilities.Contracts;
 using Elsa.Api.Capabilities.Models;
 using Elsa.Expressions.Core.Contracts;
-using Elsa.Workflows.Design.Composition;
+using Elsa.Workflows.Design.Core.Composition;
 using Elsa.Workflows.Design.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Elsa.Workflows.Design.Core.Services;

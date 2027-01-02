@@ -1,14 +1,14 @@
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Workflows.Design.Api.Authorization;
-using Elsa.Workflows.Design.Composition;
+using Elsa.Workflows.Design.Core.Composition;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Validations.Core;
 using Microsoft.AspNetCore.Http;
 using MinimalEndpoints;
 
-namespace Elsa.Workflows.Design.Api.Endpoints.Authoring.EvaluatePlacement;
+namespace Elsa.Workflows.Design.Api.ActivityComposition.Endpoints.EvaluatePlacement;
 
 internal sealed record Request(IReadOnlyList<PlacementScope> Path, IReadOnlyList<ActivityNode> Candidates);
 

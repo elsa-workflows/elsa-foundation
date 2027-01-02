@@ -1,6 +1,6 @@
 using Elsa.Workflows.Design.Core.Models;
 
-namespace Elsa.Workflows.Design.Composition;
+namespace Elsa.Workflows.Design.Core.Composition;
 
 /// <summary>One enclosing authoring scope, from the root to the insertion slot. Omit siblings and layout.</summary>
 public sealed record PlacementScope(ActivityNode Owner, string Property);

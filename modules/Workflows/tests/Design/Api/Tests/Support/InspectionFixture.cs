@@ -1,5 +1,4 @@
 using Elsa.Activities.Composition;
-using Elsa.Workflows.Design.Composition;
 using Elsa.Workflows.Design.Core.Composition;
 using Elsa.Workflows.Design.Core.Models;
 

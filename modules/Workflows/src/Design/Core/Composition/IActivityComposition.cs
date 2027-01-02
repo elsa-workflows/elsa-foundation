@@ -1,8 +1,7 @@
 using Elsa.Activities.Composition;
-using Elsa.Workflows.Design.Core.Composition;
 using Elsa.Workflows.Design.Core.Models;
 
-namespace Elsa.Workflows.Design.Composition;
+namespace Elsa.Workflows.Design.Core.Composition;
 
 /// <summary>Scoped authoring service. An inspection never activates activities or evaluates user expressions.</summary>
 public interface IActivityComposition

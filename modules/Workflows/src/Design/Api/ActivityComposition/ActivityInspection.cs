@@ -2,7 +2,7 @@ using Elsa.Activities.Composition;
 using Elsa.Workflows.Design.Core.Composition;
 using Elsa.Workflows.Design.Core.Models;
 
-namespace Elsa.Workflows.Design.Api.Models;
+namespace Elsa.Workflows.Design.Api.ActivityComposition;
 
 internal sealed record InspectActivityRequest(ActivityNode? Activity);
 internal sealed record InspectionClaim(string Provider, string Answer, string Reason);

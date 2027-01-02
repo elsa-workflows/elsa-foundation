@@ -1,6 +1,6 @@
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
-using Partner.Composition;
+using Elsa.Workflows.Design.Composition.Partner;
 using Xunit;
 using static Elsa.Workflows.Design.Composition.Tests.Example;
 

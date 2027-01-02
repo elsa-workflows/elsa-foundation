@@ -55,6 +55,7 @@ For manual registration, reference this project in a design host with the CLR ac
 ```csharp
 using Elsa.Activities.Composition;
 using Elsa.Workflows.Design.Composition;
+using Elsa.Workflows.Design.Core.Composition;
 using Microsoft.Extensions.DependencyInjection;
 
 services.AddActivityComposition();

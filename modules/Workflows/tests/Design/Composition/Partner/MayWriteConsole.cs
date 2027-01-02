@@ -1,4 +1,4 @@
-namespace Partner.Composition;
+namespace Elsa.Workflows.Design.Composition.Partner;
 
 public sealed record MayWriteConsole() : BooleanCharacteristic(
     "partner.may-write-console", "Console output", "May write to the host console.", Aggregation.Any);

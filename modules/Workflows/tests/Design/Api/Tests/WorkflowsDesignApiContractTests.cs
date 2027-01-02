@@ -614,7 +614,7 @@ public sealed class WorkflowsDesignApiContractTests
     {
         await using var host = await AuthorizationHost.StartAsync(services =>
         {
-            if (enabled) services.AddScoped<Composition.IActivityComposition, InspectionFixture>();
+            if (enabled) services.AddScoped<Core.Composition.IActivityComposition, InspectionFixture>();
         });
         using var request = LifecycleRequest(HttpMethod.Post, "/design/workflows/activities/inspect", """
             {"activity":{"nodeId":"timer","activityVersionId":"timer-v1","inputs":[{"referenceKey":"text",
@@ -642,7 +642,7 @@ public sealed class WorkflowsDesignApiContractTests
     {
         await using var host = await AuthorizationHost.StartAsync(services =>
         {
-            if (enabled) services.AddScoped<Composition.IActivityPlacement, InspectionFixture>();
+            if (enabled) services.AddScoped<Core.Composition.IActivityPlacement, InspectionFixture>();
         });
         var node = new { nodeId = "candidate", activityVersionId = "v1", inputs = Array.Empty<object>(), outputs = Array.Empty<object>() };
         var body = JsonSerializer.Serialize(new { path = Array.Empty<object>(), candidates = duplicate ? new[] { node, node } : new[] { node } });
@@ -660,7 +660,7 @@ public sealed class WorkflowsDesignApiContractTests
     public async Task Inspection_refuses_missing_argument_lists_before_analysis()
     {
         await using var host = await AuthorizationHost.StartAsync(services =>
-            services.AddScoped<Composition.IActivityComposition, InspectionFixture>());
+            services.AddScoped<Core.Composition.IActivityComposition, InspectionFixture>());
         using var request = LifecycleRequest(HttpMethod.Post, "/design/workflows/activities/inspect", """
             {"activity":{"nodeId":"timer","activityVersionId":"timer-v1","outputs":[]}}
             """);
