@@ -68,6 +68,15 @@ describe("the list of declarations", () => {
     expect(row("title").querySelector("[data-muted]")?.textContent).toBe("—");
   });
 
+  it("returns focus on close before the author moves to another row", () => {
+    render([count, title]);
+    open("count");
+    clickOn(container, "Close");
+    expect(document.activeElement).toBe(row("count"));
+    open("title");
+    expect(document.activeElement).toBe(field(container, "Name"));
+  });
+
   it("names a storage only when it isn't the default", () => {
     render([{ ...count, storageDriverType: "elsa.memory" }, { ...title, storageDriverType: "elsa.json" }]);
     expect(row("count").textContent).toContain("Memory only");
@@ -274,6 +283,7 @@ describe("what uses a variable", () => {
     await vi.waitFor(() => expect(panel()!.textContent).toContain("Used inTextScript"));
     clickOn(container, "Delete variable");
     expect(names()).toEqual(["Title"]);
+    expect(document.activeElement).toBe(row("title"));
     await vi.waitFor(() => expect(container.querySelector("[role='status']")!.textContent).toContain("Deleted Count. Still used in: Text, Script."));
     clickOn(container, "Undo");
     expect(latest).toEqual([count, title]);

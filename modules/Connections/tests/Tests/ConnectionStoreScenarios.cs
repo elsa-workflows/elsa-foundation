@@ -50,6 +50,27 @@ internal static class ConnectionStoreScenarios
         Assert.True(await reader.IsSecretReferencedAsync(otherTenant, "shared"));
     }
 
+    internal static async Task VerifyVersionedDeleteAsync(
+        IConnectionStore writer, IConnectionStore reader, string tenant, string name, string expectedSecret, string expectedDisplayName)
+    {
+        Assert.False(await writer.TryDeleteAsync(tenant, name, new ConnectionRevision("", 0)));
+
+        var retained = await reader.FindAsync(tenant, name);
+        Assert.NotNull(retained);
+        Assert.Equal(new ConnectionRevision("", 1), retained.GetRevision());
+        Assert.Equal(expectedDisplayName, retained.Definition.DisplayName);
+        Assert.True(await reader.IsSecretReferencedAsync(tenant, expectedSecret));
+        Assert.Equal(expectedSecret, retained.Definition.SecretFields["token"].SecretName);
+
+        Assert.True(await writer.TryDeleteAsync(tenant, name, retained.GetRevision()));
+        Assert.Null(await reader.FindAsync(tenant, name));
+        Assert.False(await reader.IsSecretReferencedAsync(tenant, expectedSecret));
+
+        await Assert.ThrowsAsync<ConnectionConflictException>(() => reader.SaveAsync(retained).AsTask());
+        Assert.Null(await writer.FindAsync(tenant, name));
+        Assert.False(await writer.IsSecretReferencedAsync(tenant, expectedSecret));
+    }
+
     internal static async Task VerifyDeleteAtVersionLimitAsync(IConnectionStore owner, IConnectionStore contender, string tenant)
     {
         var name = $"last-version-{Guid.NewGuid():N}";

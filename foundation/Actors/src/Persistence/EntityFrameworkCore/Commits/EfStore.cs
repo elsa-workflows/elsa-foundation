@@ -68,6 +68,25 @@ internal sealed partial class EfStore(Func<ActorDb> create, JournalProjection? p
     ValueTask<IReadOnlyList<DueBacklogSample>> IDueBacklogStore.SampleDueBacklogAsync(IReadOnlyList<DueBacklogRead> reads, int cap,
         CancellationToken cancellationToken) => DueBacklogReads.SampleDueBacklogAsync(reads, cap, cancellationToken);
 
+    // Made at each use: the issuer is set when an owner is prepared, after the constructor has run.
+    private EfWorkerReads WorkerReads => new(create, RootSelfIssuer);
+
+    public ValueTask<Polled> PollAsync(int partition, long epoch, TimeSpan horizon, int limit, CancellationToken cancellationToken = default) =>
+        PollAsync([new(partition, epoch, 0)], horizon, limit, cancellationToken);
+
+    public ValueTask<Polled> PollAsync(IReadOnlyCollection<PartitionFence> owned, TimeSpan horizon, int limit, CancellationToken cancellationToken = default) =>
+        WorkerReads.PollAsync(owned, horizon, limit, cancellationToken);
+
+    bool IOwnerPollLookups.CanPollLookups => _owner is not null;
+
+    ValueTask<(Polled Poll, IReadOnlyList<InstanceRow>? Rows)> IOwnerPollLookups.PollLookupsAsync(
+        IReadOnlyCollection<PartitionFence> fences, TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups,
+        CancellationToken token) =>
+        WorkerReads.PollLookupsAsync(fences, horizon, limit, selectLookups, token);
+
+    public ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) =>
+        WorkerReads.LoadAsync(ids, cancellationToken);
+
     public ValueTask<Lease?> TakeAsync(int partition, string node, TimeSpan lease, CancellationToken cancellationToken = default) =>
         Ownership.TakeAsync(partition, node, lease, cancellationToken);
 
@@ -221,13 +240,6 @@ internal sealed partial class EfStore(Func<ActorDb> create, JournalProjection? p
         var ids = fenced.Select(f => f.Partition).ToList();
         var rows = await db.Partitions.AsNoTracking().Where(p => ids.Contains(p.Id)).Select(p => new PartitionFence(p.Id, p.Epoch, p.Position)).ToListAsync(cancellationToken);
         return fenced.All(rows.Contains);
-    }
-
-    public async ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default)
-    {
-        if (ids.Count == 0) return [];
-        await using var snapshot = await StoreSnapshot.OpenAsync(create, cancellationToken, keepPlans: true);
-        return await LoadWorkerRootsAsync(snapshot.Engine, ids, cancellationToken);
     }
 
     /// <summary>

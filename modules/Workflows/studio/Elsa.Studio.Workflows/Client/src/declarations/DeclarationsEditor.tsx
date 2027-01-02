@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { StudioActionNotice, StatusPill, studioRowInteraction, StudioButton, StudioTableContainer } from "@elsa-workflows/studio-ui";
 import { storageDriverLabel, workflowStateStorage } from "../activity-definitions/contract/activityContractAuthoring";
@@ -73,15 +73,23 @@ export function DeclarationsEditor({ noun, items, options, description, readOnly
   const isGone = open !== null && open !== "new" && !selected;
   useEffect(() => { if (isGone) setOpen(null); }, [isGone]);
 
-  const newDraft = () => createDeclaration(noun, options.types?.find(type => type.value === "String")?.value ?? options.types?.[0]?.value);
-  const focusList = (key: string | null) => requestAnimationFrame(() => {
-    const row = [...list.current?.querySelectorAll<HTMLElement>("[data-declaration-key]") ?? []].find(element => element.dataset.declarationKey === key);
-    (row ?? list.current?.querySelector<HTMLElement>("[data-add-declaration]"))?.focus();
-  });
-  const close = () => {
+  const returnFocus = useRef<{ key: string | null } | null>(null);
+  const closeAndFocus = (key: string | null) => {
+    returnFocus.current = { key };
     setOpen(null);
-    focusList(open);
   };
+  const close = () => closeAndFocus(open);
+
+  // The list is visible again after the panel closes. Waiting a frame can steal the next keystroke.
+  useLayoutEffect(() => {
+    const target = returnFocus.current;
+    returnFocus.current = null;
+    if (!target || open !== null) return;
+    const row = [...list.current?.querySelectorAll<HTMLElement>("[data-declaration-key]") ?? []].find(element => element.dataset.declarationKey === target.key);
+    (row ?? list.current?.querySelector<HTMLElement>("[data-add-declaration]"))?.focus();
+  }, [open]);
+
+  const newDraft = () => createDeclaration(noun, options.types?.find(type => type.value === "String")?.value ?? options.types?.[0]?.value);
   const validateName = (name: string, own?: Declaration) => !name ? "Enter a name."
     : items.some(item => item !== own && readName(item).toLowerCase() === name.toLowerCase()) ? `There is already ${nounText[noun].a} with this name.` : undefined;
 
@@ -116,8 +124,7 @@ export function DeclarationsEditor({ noun, items, options, description, readOnly
     setReversible(removal);
     onChange(items.filter(current => current !== item));
     const neighbour = items[index + 1] ?? items[index - 1];
-    setOpen(null);
-    focusList(neighbour ? readKey(neighbour) : null);
+    closeAndFocus(neighbour ? readKey(neighbour) : null);
   };
   const undo = (change: Reversible) => {
     if (change.kind === "removed") {
