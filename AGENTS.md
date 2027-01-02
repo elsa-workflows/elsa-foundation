@@ -10,6 +10,8 @@ This file is the AI-provider-neutral front door for AI agents and engineers work
 
 The exception grants no other permissions. Verified identities, scope limits, holds, freeze windows, required CI, UX acceptance, architecture approvals and release authority remain unchanged. The org rules apply outside this exception.
 
+Use the [Elsa 4 crew registry](https://github.com/elsa-workflows/elsa-foundation/issues/6713) to locate role and binding evidence and the [GA milestone decision](https://github.com/elsa-workflows/elsa-foundation/issues/2085#issuecomment-7519309953) for the recorded milestone 4.0 coordinator and its scope. Verify applicable owner approval, effective scope and authenticated worker binding before acting on an entry. Initiative merge authority follows the [initiative branch and pre-merge rules](docs/contributing/initiatives.md#the-initiative-branch) and any separately recorded owner exception for the affected scope. Preserve the `worker:cursor` lane. The `worker:grokbot`, `worker:rakazo` and `worker:copilot` label definitions are available for approved mappings after their binding and rollout checks pass.
+
 ## Repository intent
 
 Serialization work follows the [pre-stable regeneration and first-stable freeze rule](docs/serialization.md#json-rules): regenerate changed fixtures now; change frozen formats and hashes only through an explicit decision after Elsa 4's first stable release.
