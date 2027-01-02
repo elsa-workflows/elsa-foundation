@@ -19,7 +19,7 @@ A Boolean declaration cannot implement cancellation. An activity being replay-sa
 
 Use a typed `Characteristic<TValue>` definition with a stable key, author-facing name, description and aggregation rule. Register definitions independently of the packages that contribute facts. Define one meaning for each key. Reject duplicate definitions. Use a new identity for an incompatible meaning and keep presentation text outside semantic identity.
 
-The prototype supports Boolean definitions. Simple declarations use attributes. A fluent declaration can inspect a configured occurrence, including known literals, without activating the activity or evaluating user expressions. Both forms produce the same rules. A provider with a configurable fact owns the whole decision for that activity version and characteristic. Duplicate declarations from that provider are errors. An expression that can legally evaluate to true is enough to establish a possible wait. Missing knowledge of the activity itself is a different case.
+The first implementation supports Boolean definitions. Simple declarations use attributes. A fluent declaration can inspect a configured occurrence, including known literals, without activating the activity or evaluating user expressions. Both forms produce the same rules. A provider with a configurable fact owns the whole decision for that activity version and characteristic. Duplicate declarations from that provider are errors. An expression that can legally evaluate to true is enough to establish a possible wait. Missing knowledge of the activity itself is a different case.
 
 Consider non-Boolean types only with a real consumer at hand. A set of required permissions might use union. A useful duration estimate needs assumptions about sequential, parallel and exclusive execution, retries and loops. No general expression language for aggregation is needed for this proof.
 
@@ -27,7 +27,7 @@ Consider non-Boolean types only with a real consumer at hand. A set of required 
 
 Resolve claims **for one configured occurrence** before combining answers **across different occurrences**. Two providers disagreeing about the same Review is a conflict. A timer that can suspend and a log step that cannot are simply different steps.
 
-1. The host binds an owner to an exact activity contract. The prototype uses activity type key and semantic version. A production binding should also verify the catalog identity and contract hash.
+1. The host binds an owner to an exact activity contract. The CLR host checks the activity type key, semantic version, source, stable catalog identities and canonical contract hash. A compatible runtime version alone cannot establish a design-time guarantee.
 2. An owner declaration is authoritative even when its answer is Unknown. Reject external replacements, retain the rejection for inspection and skip their callbacks. The host may impose stricter policy.
 3. For an undeclared characteristic, admit explicitly trusted extensions. An explicit selection must match a trusted provider, activity version and characteristic. A stale selection or an attempt to replace an owner is a configuration error.
 4. Retain all admitted claims. A provider returning Unknown abstains. If no provider knows, report Unknown. Matching known claims agree. Opposite known claims produce a conflict with both providers and reasons. Registration order never selects the answer.
@@ -40,7 +40,7 @@ A host selection creates a new analysis configuration. A trusted provider is a s
 
 Project authored children once through the existing structure handlers. Preserve version, occurrence path and containing slot. Placement visits every authored node. Execution analysis follows participating children. For a literal false condition, the Then branch cannot establish a timer for that run, but a misplaced Complete inside it still violates the workflow draft rule.
 
-Context flows down from the nearest provider. Ordinary slots inherit. A child scope may add or shadow a provider, suppress a capability or start with a fresh context. Siblings retain their original scope. Independent runs start isolated. Mandatory host restrictions remain in force across boundaries. The prototype exercises inheritance, shadowing and suppression. It supplies the reusable boundary explicitly.
+Context flows down from the nearest provider. Ordinary slots inherit. A child scope may add or shadow a provider, suppress a capability or start with a fresh context. Siblings retain their original scope. Independent runs start isolated. Mandatory host restrictions remain in force across boundaries. The placement tests exercise inheritance, shadowing and suppression. The graph fixture supplies the reusable boundary explicitly.
 
 An ephemeral transaction cannot survive a three-day durable wait. Refuse such a placement when uninterrupted execution is required. A restorable resource needs a durable description and explicit reacquisition on resume. A durable logical context retains its state between visits. Recovery must preserve the identity of the current visit and avoid repeating entry side effects. These lifetime rules remain runtime design requirements.
 
@@ -56,4 +56,6 @@ A state entry, exit or transition action may use ordinary activities subject to 
 
 ## Evidence boundary
 
-The prototype proves Boolean analysis, provider resolution, read-only inspection and selected placement diagnostics. It uses real Sequence and If structure handlers, an in-memory catalog and a separate partner assembly. The six draft comparisons exercise the registered Complete validator. No production validator is replaced. Runtime guarantees, state machine execution, publication enforcement, Studio and ElsaScript integration remain outside this experiment.
+The [opt-in design host](../../modules/Workflows/src/Design/Composition/README.md) connects registered CLR declarations, structure handlers and draft validation. The tests use real reconciliation descriptors and version factories, in-memory catalog storage and a separate partner assembly. The registered Complete validator uses the shared placement check when available and retains its previous traversal as a fallback.
+
+Runtime guarantees, state machine execution, publication enforcement, Studio and ElsaScript integration remain future work.

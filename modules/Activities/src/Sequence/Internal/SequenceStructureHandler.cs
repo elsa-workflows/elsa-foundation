@@ -1,3 +1,4 @@
+using Elsa.Workflows.Design.Core.Composition;
 using System.Text.Json;
 using Elsa.Activities.Sequence.Models;
 using Elsa.Expressions.Core.Models;
@@ -7,8 +8,10 @@ using SequenceActivity = Elsa.Activities.Sequence.Activities.Sequence;
 
 namespace Elsa.Activities.Sequence.Internal;
 
-internal sealed class SequenceStructureHandler : IActivityStructureHandler
+internal sealed class SequenceStructureHandler : IActivityStructureHandler, IActivityExecutionProjection
 {
+    public IReadOnlyList<Occurrence> ParticipatingChildren(Occurrence parent) => parent.Children;
+
     private static readonly JsonSerializerOptions SerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options)
     {
         // Authored ArgumentState.Conversion enums (AuthoredValueConversionMode) arrive as camelCase

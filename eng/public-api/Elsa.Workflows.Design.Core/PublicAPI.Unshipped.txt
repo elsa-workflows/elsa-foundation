@@ -9,6 +9,151 @@ Elsa.Workflows.ActivityResultSource<T>
 Elsa.Workflows.ActivityResultSource<T>.ProducerNodeId.get -> string!
 Elsa.Workflows.ActivityResultSource<T>.ProducerScopeId.get -> string!
 Elsa.Workflows.ActivityResultSource<T>.ProjectionKey.get -> string!
+Elsa.Workflows.Design.Core.Composition.ActivityProjection
+Elsa.Workflows.Design.Core.Composition.ActivityProjection.ActivityProjection(Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! structures, Elsa.Activities.Design.Core.Contracts.IActivityDefinitionLookup! catalog) -> void
+Elsa.Workflows.Design.Core.Composition.ActivityProjection.ReadAsync(Elsa.Workflows.Design.Core.Models.ActivityNode! root, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Core.Composition.Occurrence!>!
+Elsa.Workflows.Design.Core.Composition.ActivityProjection.ReadBoundAsync(Elsa.Workflows.Design.Core.Models.ActivityNode! root, System.Func<Elsa.Activities.Design.Core.Contracts.IActivityDefinitionVersion!, Elsa.Workflows.Design.Core.Composition.ActivityVersionKey?>! bind, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Core.Composition.Occurrence!>!
+Elsa.Workflows.Design.Core.Composition.ActivityVersionKey
+Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.<Clone>$() -> Elsa.Workflows.Design.Core.Composition.ActivityVersionKey!
+Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.ActivityVersionKey(string! TypeKey, string! Version) -> void
+Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.Deconstruct(out string! TypeKey, out string! Version) -> void
+Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.Equals(Elsa.Workflows.Design.Core.Composition.ActivityVersionKey? other) -> bool
+Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.TypeKey.get -> string!
+Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.TypeKey.init -> void
+Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.Version.get -> string!
+Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.Version.init -> void
+Elsa.Workflows.Design.Core.Composition.Assessment
+Elsa.Workflows.Design.Core.Composition.Assessment.<Clone>$() -> Elsa.Workflows.Design.Core.Composition.Assessment!
+Elsa.Workflows.Design.Core.Composition.Assessment.Assessment(string! Key, Elsa.Activities.Composition.Fact! Intrinsic, Elsa.Activities.Composition.Answer Effective, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Evidence!>! Evidence, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Claim!>! Claims) -> void
+Elsa.Workflows.Design.Core.Composition.Assessment.Claims.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Claim!>!
+Elsa.Workflows.Design.Core.Composition.Assessment.Claims.init -> void
+Elsa.Workflows.Design.Core.Composition.Assessment.Deconstruct(out string! Key, out Elsa.Activities.Composition.Fact! Intrinsic, out Elsa.Activities.Composition.Answer Effective, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Evidence!>! Evidence, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Claim!>! Claims) -> void
+Elsa.Workflows.Design.Core.Composition.Assessment.Effective.get -> Elsa.Activities.Composition.Answer
+Elsa.Workflows.Design.Core.Composition.Assessment.Effective.init -> void
+Elsa.Workflows.Design.Core.Composition.Assessment.Equals(Elsa.Workflows.Design.Core.Composition.Assessment? other) -> bool
+Elsa.Workflows.Design.Core.Composition.Assessment.Evidence.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Evidence!>!
+Elsa.Workflows.Design.Core.Composition.Assessment.Evidence.init -> void
+Elsa.Workflows.Design.Core.Composition.Assessment.HasConflict.get -> bool
+Elsa.Workflows.Design.Core.Composition.Assessment.Intrinsic.get -> Elsa.Activities.Composition.Fact!
+Elsa.Workflows.Design.Core.Composition.Assessment.Intrinsic.init -> void
+Elsa.Workflows.Design.Core.Composition.Assessment.Key.get -> string!
+Elsa.Workflows.Design.Core.Composition.Assessment.Key.init -> void
+Elsa.Workflows.Design.Core.Composition.Claim
+Elsa.Workflows.Design.Core.Composition.Claim.<Clone>$() -> Elsa.Workflows.Design.Core.Composition.Claim!
+Elsa.Workflows.Design.Core.Composition.Claim.Claim(string! Provider, Elsa.Activities.Composition.Fact! Fact) -> void
+Elsa.Workflows.Design.Core.Composition.Claim.Deconstruct(out string! Provider, out Elsa.Activities.Composition.Fact! Fact) -> void
+Elsa.Workflows.Design.Core.Composition.Claim.Equals(Elsa.Workflows.Design.Core.Composition.Claim? other) -> bool
+Elsa.Workflows.Design.Core.Composition.Claim.Fact.get -> Elsa.Activities.Composition.Fact!
+Elsa.Workflows.Design.Core.Composition.Claim.Fact.init -> void
+Elsa.Workflows.Design.Core.Composition.Claim.Provider.get -> string!
+Elsa.Workflows.Design.Core.Composition.Claim.Provider.init -> void
+Elsa.Workflows.Design.Core.Composition.CompositionCatalog
+Elsa.Workflows.Design.Core.Composition.CompositionCatalog.Add(string! provider, Elsa.Workflows.Design.Core.Composition.Declarations! declarations) -> Elsa.Workflows.Design.Core.Composition.CompositionCatalog!
+Elsa.Workflows.Design.Core.Composition.CompositionCatalog.Build(Elsa.Workflows.Design.Core.Composition.ParticipatingChildren! children) -> Elsa.Workflows.Design.Core.Composition.ExecutionAnalysis!
+Elsa.Workflows.Design.Core.Composition.CompositionCatalog.CompositionCatalog() -> void
+Elsa.Workflows.Design.Core.Composition.CompositionCatalog.Define<T>() -> Elsa.Workflows.Design.Core.Composition.CompositionCatalog!
+Elsa.Workflows.Design.Core.Composition.CompositionCatalog.Owner(Elsa.Workflows.Design.Core.Composition.ActivityVersionKey! activity, string! provider) -> Elsa.Workflows.Design.Core.Composition.CompositionCatalog!
+Elsa.Workflows.Design.Core.Composition.CompositionCatalog.Register(Elsa.Workflows.Design.Core.Composition.ActivityVersionKey! activity, System.Type! implementation) -> Elsa.Workflows.Design.Core.Composition.CompositionCatalog!
+Elsa.Workflows.Design.Core.Composition.CompositionCatalog.Select<T>(Elsa.Workflows.Design.Core.Composition.ActivityVersionKey! activity, string! provider) -> Elsa.Workflows.Design.Core.Composition.CompositionCatalog!
+Elsa.Workflows.Design.Core.Composition.CompositionCatalog.Trust(string! provider) -> Elsa.Workflows.Design.Core.Composition.CompositionCatalog!
+Elsa.Workflows.Design.Core.Composition.Context
+Elsa.Workflows.Design.Core.Composition.Context.<Clone>$() -> Elsa.Workflows.Design.Core.Composition.Context!
+Elsa.Workflows.Design.Core.Composition.Context.Context() -> void
+Elsa.Workflows.Design.Core.Composition.Context.Equals(Elsa.Workflows.Design.Core.Composition.Context? other) -> bool
+Elsa.Workflows.Design.Core.Composition.Context.Provide(string! key, string! provider) -> Elsa.Workflows.Design.Core.Composition.Context!
+Elsa.Workflows.Design.Core.Composition.Context.Resolve(string! key) -> string?
+Elsa.Workflows.Design.Core.Composition.Context.Suppress(string! key) -> Elsa.Workflows.Design.Core.Composition.Context!
+Elsa.Workflows.Design.Core.Composition.Declarations
+Elsa.Workflows.Design.Core.Composition.Declarations.Declarations() -> void
+Elsa.Workflows.Design.Core.Composition.Declarations.For<T>(Elsa.Workflows.Design.Core.Composition.ActivityVersionKey! activity, System.Func<Elsa.Workflows.Design.Core.Composition.Occurrence!, Elsa.Activities.Composition.Fact!>! inspect) -> Elsa.Workflows.Design.Core.Composition.Declarations!
+Elsa.Workflows.Design.Core.Composition.Declarations.For<T>(Elsa.Workflows.Design.Core.Composition.ActivityVersionKey! activity, bool value, string! reason) -> Elsa.Workflows.Design.Core.Composition.Declarations!
+Elsa.Workflows.Design.Core.Composition.Declarations.FromAttributes<TActivity>(Elsa.Workflows.Design.Core.Composition.ActivityVersionKey! activity) -> Elsa.Workflows.Design.Core.Composition.Declarations!
+Elsa.Workflows.Design.Core.Composition.Evidence
+Elsa.Workflows.Design.Core.Composition.Evidence.<Clone>$() -> Elsa.Workflows.Design.Core.Composition.Evidence!
+Elsa.Workflows.Design.Core.Composition.Evidence.Conflict.get -> bool
+Elsa.Workflows.Design.Core.Composition.Evidence.Conflict.init -> void
+Elsa.Workflows.Design.Core.Composition.Evidence.Deconstruct(out string! Path, out Elsa.Activities.Composition.Fact! Fact, out bool Conflict) -> void
+Elsa.Workflows.Design.Core.Composition.Evidence.Equals(Elsa.Workflows.Design.Core.Composition.Evidence? other) -> bool
+Elsa.Workflows.Design.Core.Composition.Evidence.Evidence(string! Path, Elsa.Activities.Composition.Fact! Fact, bool Conflict = false) -> void
+Elsa.Workflows.Design.Core.Composition.Evidence.Fact.get -> Elsa.Activities.Composition.Fact!
+Elsa.Workflows.Design.Core.Composition.Evidence.Fact.init -> void
+Elsa.Workflows.Design.Core.Composition.Evidence.Path.get -> string!
+Elsa.Workflows.Design.Core.Composition.Evidence.Path.init -> void
+Elsa.Workflows.Design.Core.Composition.ExecutionAnalysis
+Elsa.Workflows.Design.Core.Composition.ExecutionAnalysis.Analyze(Elsa.Workflows.Design.Core.Composition.Occurrence! root) -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Design.Core.Composition.Assessment!>!
+Elsa.Workflows.Design.Core.Composition.ExecutionAnalysis.Definitions.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Composition.BooleanCharacteristic!>!
+Elsa.Workflows.Design.Core.Composition.ExecutionAnalysis.Inspect(Elsa.Workflows.Design.Core.Composition.Occurrence! root) -> Elsa.Workflows.Design.Core.Composition.Inspection!
+Elsa.Workflows.Design.Core.Composition.ExecutionAnalysis.Rejected.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.RejectedDeclaration!>!
+Elsa.Workflows.Design.Core.Composition.IActivityExecutionProjection
+Elsa.Workflows.Design.Core.Composition.IActivityExecutionProjection.ParticipatingChildren(Elsa.Workflows.Design.Core.Composition.Occurrence! parent) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Occurrence!>?
+Elsa.Workflows.Design.Core.Composition.Inspection
+Elsa.Workflows.Design.Core.Composition.Inspection.<Clone>$() -> Elsa.Workflows.Design.Core.Composition.Inspection!
+Elsa.Workflows.Design.Core.Composition.Inspection.Activity.get -> Elsa.Workflows.Design.Core.Composition.ActivityVersionKey?
+Elsa.Workflows.Design.Core.Composition.Inspection.Activity.init -> void
+Elsa.Workflows.Design.Core.Composition.Inspection.Children.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Inspection!>!
+Elsa.Workflows.Design.Core.Composition.Inspection.Children.init -> void
+Elsa.Workflows.Design.Core.Composition.Inspection.Deconstruct(out string! Path, out Elsa.Workflows.Design.Core.Composition.ActivityVersionKey? Activity, out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Design.Core.Composition.Assessment!>! Results, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Inspection!>! Children) -> void
+Elsa.Workflows.Design.Core.Composition.Inspection.Equals(Elsa.Workflows.Design.Core.Composition.Inspection? other) -> bool
+Elsa.Workflows.Design.Core.Composition.Inspection.Inspection(string! Path, Elsa.Workflows.Design.Core.Composition.ActivityVersionKey? Activity, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Design.Core.Composition.Assessment!>! Results, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Inspection!>! Children) -> void
+Elsa.Workflows.Design.Core.Composition.Inspection.Path.get -> string!
+Elsa.Workflows.Design.Core.Composition.Inspection.Path.init -> void
+Elsa.Workflows.Design.Core.Composition.Inspection.Results.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Design.Core.Composition.Assessment!>!
+Elsa.Workflows.Design.Core.Composition.Inspection.Results.init -> void
+Elsa.Workflows.Design.Core.Composition.Occurrence
+Elsa.Workflows.Design.Core.Composition.Occurrence.<Clone>$() -> Elsa.Workflows.Design.Core.Composition.Occurrence!
+Elsa.Workflows.Design.Core.Composition.Occurrence.Boolean(string! key, bool? whenMissing = null) -> bool?
+Elsa.Workflows.Design.Core.Composition.Occurrence.Children.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Occurrence!>!
+Elsa.Workflows.Design.Core.Composition.Occurrence.Children.init -> void
+Elsa.Workflows.Design.Core.Composition.Occurrence.Contract.get -> Elsa.Workflows.Design.Core.Composition.ActivityVersionKey?
+Elsa.Workflows.Design.Core.Composition.Occurrence.Contract.init -> void
+Elsa.Workflows.Design.Core.Composition.Occurrence.Deconstruct(out Elsa.Workflows.Design.Core.Models.ActivityNode! Node, out Elsa.Workflows.Design.Core.Composition.ActivityVersionKey? Contract, out string? DefinitionId, out string! Path, out string? Slot, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Occurrence!>! Children, out string? IncompleteReason) -> void
+Elsa.Workflows.Design.Core.Composition.Occurrence.DefinitionId.get -> string?
+Elsa.Workflows.Design.Core.Composition.Occurrence.DefinitionId.init -> void
+Elsa.Workflows.Design.Core.Composition.Occurrence.Equals(Elsa.Workflows.Design.Core.Composition.Occurrence? other) -> bool
+Elsa.Workflows.Design.Core.Composition.Occurrence.IncompleteReason.get -> string?
+Elsa.Workflows.Design.Core.Composition.Occurrence.IncompleteReason.init -> void
+Elsa.Workflows.Design.Core.Composition.Occurrence.Node.get -> Elsa.Workflows.Design.Core.Models.ActivityNode!
+Elsa.Workflows.Design.Core.Composition.Occurrence.Node.init -> void
+Elsa.Workflows.Design.Core.Composition.Occurrence.Occurrence(Elsa.Workflows.Design.Core.Models.ActivityNode! Node, Elsa.Workflows.Design.Core.Composition.ActivityVersionKey? Contract, string? DefinitionId, string! Path, string? Slot, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Occurrence!>! Children, string? IncompleteReason) -> void
+Elsa.Workflows.Design.Core.Composition.Occurrence.Path.get -> string!
+Elsa.Workflows.Design.Core.Composition.Occurrence.Path.init -> void
+Elsa.Workflows.Design.Core.Composition.Occurrence.Slot.get -> string?
+Elsa.Workflows.Design.Core.Composition.Occurrence.Slot.init -> void
+Elsa.Workflows.Design.Core.Composition.Occurrence.TypeKey.get -> string?
+Elsa.Workflows.Design.Core.Composition.ParticipatingChildren
+Elsa.Workflows.Design.Core.Composition.Placement
+Elsa.Workflows.Design.Core.Composition.Placement.<Clone>$() -> Elsa.Workflows.Design.Core.Composition.Placement!
+Elsa.Workflows.Design.Core.Composition.Placement.Activity.get -> Elsa.Workflows.Design.Core.Composition.Occurrence!
+Elsa.Workflows.Design.Core.Composition.Placement.Activity.init -> void
+Elsa.Workflows.Design.Core.Composition.Placement.Check(string! definitionId, string! requirement, System.Func<Elsa.Workflows.Design.Core.Composition.Placement!, Elsa.Workflows.Design.Core.Composition.Occurrence!, Elsa.Workflows.Design.Core.Composition.Context!>? forChild = null) -> Elsa.Workflows.Design.Core.Composition.RequirementCheck!
+Elsa.Workflows.Design.Core.Composition.Placement.Context.get -> Elsa.Workflows.Design.Core.Composition.Context!
+Elsa.Workflows.Design.Core.Composition.Placement.Context.init -> void
+Elsa.Workflows.Design.Core.Composition.Placement.Deconstruct(out Elsa.Workflows.Design.Core.Composition.Occurrence! Activity, out Elsa.Workflows.Design.Core.Composition.Context! Context) -> void
+Elsa.Workflows.Design.Core.Composition.Placement.Equals(Elsa.Workflows.Design.Core.Composition.Placement? other) -> bool
+Elsa.Workflows.Design.Core.Composition.Placement.Placement(Elsa.Workflows.Design.Core.Composition.Occurrence! Activity, Elsa.Workflows.Design.Core.Composition.Context! Context) -> void
+Elsa.Workflows.Design.Core.Composition.Placement.Walk(System.Func<Elsa.Workflows.Design.Core.Composition.Placement!, Elsa.Workflows.Design.Core.Composition.Occurrence!, Elsa.Workflows.Design.Core.Composition.Context!>? forChild = null) -> System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Composition.Placement!>!
+Elsa.Workflows.Design.Core.Composition.RejectedDeclaration
+Elsa.Workflows.Design.Core.Composition.RejectedDeclaration.<Clone>$() -> Elsa.Workflows.Design.Core.Composition.RejectedDeclaration!
+Elsa.Workflows.Design.Core.Composition.RejectedDeclaration.Activity.get -> Elsa.Workflows.Design.Core.Composition.ActivityVersionKey!
+Elsa.Workflows.Design.Core.Composition.RejectedDeclaration.Activity.init -> void
+Elsa.Workflows.Design.Core.Composition.RejectedDeclaration.Deconstruct(out Elsa.Workflows.Design.Core.Composition.ActivityVersionKey! Activity, out string! Key, out string! Provider, out string! Reason) -> void
+Elsa.Workflows.Design.Core.Composition.RejectedDeclaration.Equals(Elsa.Workflows.Design.Core.Composition.RejectedDeclaration? other) -> bool
+Elsa.Workflows.Design.Core.Composition.RejectedDeclaration.Key.get -> string!
+Elsa.Workflows.Design.Core.Composition.RejectedDeclaration.Key.init -> void
+Elsa.Workflows.Design.Core.Composition.RejectedDeclaration.Provider.get -> string!
+Elsa.Workflows.Design.Core.Composition.RejectedDeclaration.Provider.init -> void
+Elsa.Workflows.Design.Core.Composition.RejectedDeclaration.Reason.get -> string!
+Elsa.Workflows.Design.Core.Composition.RejectedDeclaration.Reason.init -> void
+Elsa.Workflows.Design.Core.Composition.RejectedDeclaration.RejectedDeclaration(Elsa.Workflows.Design.Core.Composition.ActivityVersionKey! Activity, string! Key, string! Provider, string! Reason) -> void
+Elsa.Workflows.Design.Core.Composition.RequirementCheck
+Elsa.Workflows.Design.Core.Composition.RequirementCheck.<Clone>$() -> Elsa.Workflows.Design.Core.Composition.RequirementCheck!
+Elsa.Workflows.Design.Core.Composition.RequirementCheck.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Occurrence!>! Missing, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Occurrence!>! Incomplete) -> void
+Elsa.Workflows.Design.Core.Composition.RequirementCheck.Equals(Elsa.Workflows.Design.Core.Composition.RequirementCheck? other) -> bool
+Elsa.Workflows.Design.Core.Composition.RequirementCheck.Incomplete.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Occurrence!>!
+Elsa.Workflows.Design.Core.Composition.RequirementCheck.Incomplete.init -> void
+Elsa.Workflows.Design.Core.Composition.RequirementCheck.Missing.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Occurrence!>!
+Elsa.Workflows.Design.Core.Composition.RequirementCheck.Missing.init -> void
+Elsa.Workflows.Design.Core.Composition.RequirementCheck.RequirementCheck(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Occurrence!>! Missing, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Occurrence!>! Incomplete) -> void
 Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization
 Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.<Clone>$() -> Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization!
 Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.Deconstruct(out bool IsAuthorized, out string? SubjectId, out string? PermissionRevision, out string? PolicyFingerprint) -> void
@@ -1047,6 +1192,36 @@ const Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics.ShadowCh
 const Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics.UndeclaredLiteralWrite = "VF-WRITE-002" -> string!
 const Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics.UnresolvedLiteralRead = "VF-READ-002" -> string!
 const Elsa.Workflows.ICodeFirstWorkflow.ResultOutputName = "result" -> string!
+override Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.ToString() -> string!
+override Elsa.Workflows.Design.Core.Composition.Assessment.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Composition.Assessment.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Composition.Assessment.ToString() -> string!
+override Elsa.Workflows.Design.Core.Composition.Claim.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Composition.Claim.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Composition.Claim.ToString() -> string!
+override Elsa.Workflows.Design.Core.Composition.Context.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Composition.Context.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Composition.Context.ToString() -> string!
+override Elsa.Workflows.Design.Core.Composition.Evidence.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Composition.Evidence.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Composition.Evidence.ToString() -> string!
+override Elsa.Workflows.Design.Core.Composition.Inspection.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Composition.Inspection.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Composition.Inspection.ToString() -> string!
+override Elsa.Workflows.Design.Core.Composition.Occurrence.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Composition.Occurrence.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Composition.Occurrence.ToString() -> string!
+override Elsa.Workflows.Design.Core.Composition.Placement.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Composition.Placement.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Composition.Placement.ToString() -> string!
+override Elsa.Workflows.Design.Core.Composition.RejectedDeclaration.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Composition.RejectedDeclaration.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Composition.RejectedDeclaration.ToString() -> string!
+override Elsa.Workflows.Design.Core.Composition.RequirementCheck.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Composition.RequirementCheck.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Composition.RequirementCheck.ToString() -> string!
 override Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.Equals(object? obj) -> bool
 override Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.GetHashCode() -> int
 override Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.ToString() -> string!
@@ -1213,6 +1388,27 @@ static Elsa.Workflows.ActivityArgument<T>.Null() -> Elsa.Workflows.ActivityArgum
 static Elsa.Workflows.ActivityArgument<T>.Value(T? value) -> Elsa.Workflows.ActivityArgument<T>
 static Elsa.Workflows.ActivityArgument<T>.implicit operator Elsa.Workflows.ActivityArgument<T>(Elsa.Workflows.WorkflowValue<T>! source) -> Elsa.Workflows.ActivityArgument<T>
 static Elsa.Workflows.ActivityArgument<T>.implicit operator Elsa.Workflows.ActivityArgument<T>(T? value) -> Elsa.Workflows.ActivityArgument<T>
+static Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.For<TActivity>() -> Elsa.Workflows.Design.Core.Composition.ActivityVersionKey!
+static Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.operator !=(Elsa.Workflows.Design.Core.Composition.ActivityVersionKey? left, Elsa.Workflows.Design.Core.Composition.ActivityVersionKey? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.ActivityVersionKey.operator ==(Elsa.Workflows.Design.Core.Composition.ActivityVersionKey? left, Elsa.Workflows.Design.Core.Composition.ActivityVersionKey? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.Assessment.operator !=(Elsa.Workflows.Design.Core.Composition.Assessment? left, Elsa.Workflows.Design.Core.Composition.Assessment? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.Assessment.operator ==(Elsa.Workflows.Design.Core.Composition.Assessment? left, Elsa.Workflows.Design.Core.Composition.Assessment? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.Claim.operator !=(Elsa.Workflows.Design.Core.Composition.Claim? left, Elsa.Workflows.Design.Core.Composition.Claim? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.Claim.operator ==(Elsa.Workflows.Design.Core.Composition.Claim? left, Elsa.Workflows.Design.Core.Composition.Claim? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.Context.operator !=(Elsa.Workflows.Design.Core.Composition.Context? left, Elsa.Workflows.Design.Core.Composition.Context? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.Context.operator ==(Elsa.Workflows.Design.Core.Composition.Context? left, Elsa.Workflows.Design.Core.Composition.Context? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.Evidence.operator !=(Elsa.Workflows.Design.Core.Composition.Evidence? left, Elsa.Workflows.Design.Core.Composition.Evidence? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.Evidence.operator ==(Elsa.Workflows.Design.Core.Composition.Evidence? left, Elsa.Workflows.Design.Core.Composition.Evidence? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.Inspection.operator !=(Elsa.Workflows.Design.Core.Composition.Inspection? left, Elsa.Workflows.Design.Core.Composition.Inspection? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.Inspection.operator ==(Elsa.Workflows.Design.Core.Composition.Inspection? left, Elsa.Workflows.Design.Core.Composition.Inspection? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.Occurrence.operator !=(Elsa.Workflows.Design.Core.Composition.Occurrence? left, Elsa.Workflows.Design.Core.Composition.Occurrence? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.Occurrence.operator ==(Elsa.Workflows.Design.Core.Composition.Occurrence? left, Elsa.Workflows.Design.Core.Composition.Occurrence? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.Placement.operator !=(Elsa.Workflows.Design.Core.Composition.Placement? left, Elsa.Workflows.Design.Core.Composition.Placement? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.Placement.operator ==(Elsa.Workflows.Design.Core.Composition.Placement? left, Elsa.Workflows.Design.Core.Composition.Placement? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.RejectedDeclaration.operator !=(Elsa.Workflows.Design.Core.Composition.RejectedDeclaration? left, Elsa.Workflows.Design.Core.Composition.RejectedDeclaration? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.RejectedDeclaration.operator ==(Elsa.Workflows.Design.Core.Composition.RejectedDeclaration? left, Elsa.Workflows.Design.Core.Composition.RejectedDeclaration? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.RequirementCheck.operator !=(Elsa.Workflows.Design.Core.Composition.RequirementCheck? left, Elsa.Workflows.Design.Core.Composition.RequirementCheck? right) -> bool
+static Elsa.Workflows.Design.Core.Composition.RequirementCheck.operator ==(Elsa.Workflows.Design.Core.Composition.RequirementCheck? left, Elsa.Workflows.Design.Core.Composition.RequirementCheck? right) -> bool
 static Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.operator !=(Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization? left, Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization? right) -> bool
 static Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.operator ==(Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization? left, Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization? right) -> bool
 static Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.operator !=(Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest? left, Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest? right) -> bool
@@ -1337,3 +1533,4 @@ static Elsa.Workflows.Design.Core.Services.VisibleVariableScope.operator !=(Elsa
 static Elsa.Workflows.Design.Core.Services.VisibleVariableScope.operator ==(Elsa.Workflows.Design.Core.Services.VisibleVariableScope? left, Elsa.Workflows.Design.Core.Services.VisibleVariableScope? right) -> bool
 static Elsa.Workflows.WorkflowRequestInputs.Read<TRequest>(TRequest request) -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
 static Elsa.Workflows.WorkflowRequestInputs.ValueTypes(System.Type! requestType) -> System.Collections.Generic.IEnumerable<System.Type!>!
+virtual Elsa.Workflows.Design.Core.Composition.ParticipatingChildren.Invoke(Elsa.Workflows.Design.Core.Composition.Occurrence! parent) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Composition.Occurrence!>?

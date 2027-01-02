@@ -1,3 +1,4 @@
+using Elsa.Activities.Composition;
 using System.Text.Json;
 
 namespace Elsa.Activities.Primitives.Activities;
@@ -11,6 +12,7 @@ namespace Elsa.Activities.Primitives.Activities;
 [RefusesSecretBinding("text", SecretBindingRefusalReason.EchoedToOutput)]
 [Activity(TypeKey, Icon = "Terminal")]
 [ActivityOutcome("Done")]
+[Characteristic<MaySuspend>(false, "Writes a line and completes inline.")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class WriteLine : Activity<ActivityUnit>
 {

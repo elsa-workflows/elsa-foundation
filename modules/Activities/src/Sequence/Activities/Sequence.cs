@@ -1,3 +1,4 @@
+using Elsa.Activities.Composition;
 using System.Text.Json;
 using Elsa.Activities.Sequence.Exceptions;
 using Elsa.Workflows.Runtime.Core.Constants;
@@ -9,6 +10,7 @@ namespace Elsa.Activities.Sequence.Activities;
 [ActivityChildSlot("Sequence.Activities", "activities", "Activities", ActivityChildSlotCardinalities.Many)]
 [ActivityOutcome(ActivityOutcomes.Done)]
 [ActivityOutcome(ActivityOutcomes.Break)]
+[Characteristic<MaySuspend>(false, "The sequence only schedules child work.")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class Sequence : CompositeActivity, ICompositePublicationValidation
 {

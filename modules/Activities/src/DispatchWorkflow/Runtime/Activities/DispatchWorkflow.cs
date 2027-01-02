@@ -1,3 +1,4 @@
+using Elsa.Activities.Composition;
 using System.Text.Json;
 using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 using Elsa.Activities.DispatchWorkflow.Runtime.Models;
@@ -20,6 +21,7 @@ namespace Elsa.Activities.DispatchWorkflow.Runtime.Activities;
 [RefusesSecretBinding(nameof(WorkflowDefinitionId), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(Inputs), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(CorrelationId), SecretBindingRefusalReason.PersistedByActivity)]
+[DispatchSuspension]
 [Activity(DispatchWorkflowConstants.ActivityType, Icon = "SendToBack")]
 public sealed class DispatchWorkflow : StatefulActivity<DispatchWorkflowActivityResult, ActivityUnit, RunEnded>
 {
@@ -71,4 +73,17 @@ public sealed class DispatchWorkflow : StatefulActivity<DispatchWorkflowActivity
         var output = outcome == DispatchWorkflowOutcomes.Completed ? child.Output ?? NoOutput : NoOutput;
         return ValueTask.FromResult(Complete(new(child.RunId, outcome, output, child.Terminal), outcome));
     }
+}
+
+internal sealed class DispatchSuspensionAttribute : CharacteristicDeclarationAttribute
+{
+    public override BooleanCharacteristic Definition { get; } = new MaySuspend();
+
+    public override Fact Inspect(ICharacteristicInputs inputs) =>
+        inputs.Boolean(nameof(DispatchWorkflow.WaitForCompletion), whenMissing: false) switch
+        {
+            false => new(Answer.No, "Dispatch returns without waiting for the child run."),
+            true => new(Answer.Yes, "WaitForCompletion is true. Dispatch waits for the child run."),
+            null => new(Answer.Yes, "WaitForCompletion could be true at runtime.")
+        };
 }

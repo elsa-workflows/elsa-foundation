@@ -641,6 +641,48 @@ Elsa.Activities.CompositeActivity<TResult>
 Elsa.Activities.CompositeActivity<TResult>.CompositeActivity() -> void
 Elsa.Activities.CompositeContext
 Elsa.Activities.CompositeContext.CompositeContext() -> void
+Elsa.Activities.Composition.Aggregation
+Elsa.Activities.Composition.Aggregation.All = 1 -> Elsa.Activities.Composition.Aggregation
+Elsa.Activities.Composition.Aggregation.Any = 0 -> Elsa.Activities.Composition.Aggregation
+Elsa.Activities.Composition.Answer
+Elsa.Activities.Composition.Answer.No = 1 -> Elsa.Activities.Composition.Answer
+Elsa.Activities.Composition.Answer.Unknown = 0 -> Elsa.Activities.Composition.Answer
+Elsa.Activities.Composition.Answer.Yes = 2 -> Elsa.Activities.Composition.Answer
+Elsa.Activities.Composition.BooleanCharacteristic
+Elsa.Activities.Composition.BooleanCharacteristic.Aggregation.get -> Elsa.Activities.Composition.Aggregation
+Elsa.Activities.Composition.BooleanCharacteristic.Aggregation.init -> void
+Elsa.Activities.Composition.BooleanCharacteristic.BooleanCharacteristic(Elsa.Activities.Composition.BooleanCharacteristic! original) -> void
+Elsa.Activities.Composition.BooleanCharacteristic.BooleanCharacteristic(string! Key, string! DisplayName, string! Description, Elsa.Activities.Composition.Aggregation Aggregation) -> void
+Elsa.Activities.Composition.BooleanCharacteristic.Combine(System.Collections.Generic.IEnumerable<Elsa.Activities.Composition.Answer>! values) -> Elsa.Activities.Composition.Answer
+Elsa.Activities.Composition.BooleanCharacteristic.Decisive.get -> Elsa.Activities.Composition.Answer
+Elsa.Activities.Composition.BooleanCharacteristic.Deconstruct(out string! Key, out string! DisplayName, out string! Description, out Elsa.Activities.Composition.Aggregation Aggregation) -> void
+Elsa.Activities.Composition.Characteristic<TValue>
+Elsa.Activities.Composition.Characteristic<TValue>.Characteristic(Elsa.Activities.Composition.Characteristic<TValue>! original) -> void
+Elsa.Activities.Composition.Characteristic<TValue>.Characteristic(string! Key, string! DisplayName, string! Description) -> void
+Elsa.Activities.Composition.Characteristic<TValue>.Deconstruct(out string! Key, out string! DisplayName, out string! Description) -> void
+Elsa.Activities.Composition.Characteristic<TValue>.Description.get -> string!
+Elsa.Activities.Composition.Characteristic<TValue>.Description.init -> void
+Elsa.Activities.Composition.Characteristic<TValue>.DisplayName.get -> string!
+Elsa.Activities.Composition.Characteristic<TValue>.DisplayName.init -> void
+Elsa.Activities.Composition.Characteristic<TValue>.Key.get -> string!
+Elsa.Activities.Composition.Characteristic<TValue>.Key.init -> void
+Elsa.Activities.Composition.CharacteristicAttribute<T>
+Elsa.Activities.Composition.CharacteristicAttribute<T>.CharacteristicAttribute(bool value, string! reason) -> void
+Elsa.Activities.Composition.CharacteristicDeclarationAttribute
+Elsa.Activities.Composition.CharacteristicDeclarationAttribute.CharacteristicDeclarationAttribute() -> void
+Elsa.Activities.Composition.Fact
+Elsa.Activities.Composition.Fact.<Clone>$() -> Elsa.Activities.Composition.Fact!
+Elsa.Activities.Composition.Fact.Deconstruct(out Elsa.Activities.Composition.Answer Value, out string! Reason) -> void
+Elsa.Activities.Composition.Fact.Equals(Elsa.Activities.Composition.Fact? other) -> bool
+Elsa.Activities.Composition.Fact.Fact(Elsa.Activities.Composition.Answer Value, string! Reason) -> void
+Elsa.Activities.Composition.Fact.Reason.get -> string!
+Elsa.Activities.Composition.Fact.Reason.init -> void
+Elsa.Activities.Composition.Fact.Value.get -> Elsa.Activities.Composition.Answer
+Elsa.Activities.Composition.ICharacteristicInputs
+Elsa.Activities.Composition.ICharacteristicInputs.Boolean(string! key, bool? whenMissing = null) -> bool?
+Elsa.Activities.Composition.MaySuspend
+Elsa.Activities.Composition.MaySuspend.Equals(Elsa.Activities.Composition.MaySuspend? other) -> bool
+Elsa.Activities.Composition.MaySuspend.MaySuspend() -> void
 Elsa.Activities.ConnectionReference
 Elsa.Activities.ConnectionReference.<Clone>$() -> Elsa.Activities.ConnectionReference!
 Elsa.Activities.ConnectionReference.ConnectionReference() -> void
@@ -1077,6 +1119,9 @@ abstract Elsa.Activities.CompositeContext.Schedule(string! child, string? tag = 
 abstract Elsa.Activities.CompositeContext.SetState<T>(T state) -> void
 abstract Elsa.Activities.CompositeContext.StartAt.get -> string?
 abstract Elsa.Activities.CompositeContext.Structure<T>() -> T?
+abstract Elsa.Activities.Composition.Characteristic<TValue>.<Clone>$() -> Elsa.Activities.Composition.Characteristic<TValue>!
+abstract Elsa.Activities.Composition.CharacteristicDeclarationAttribute.Definition.get -> Elsa.Activities.Composition.BooleanCharacteristic!
+abstract Elsa.Activities.Composition.CharacteristicDeclarationAttribute.Inspect(Elsa.Activities.Composition.ICharacteristicInputs! inputs) -> Elsa.Activities.Composition.Fact!
 abstract Elsa.Activities.Effect.<Clone>$() -> Elsa.Activities.Effect!
 abstract Elsa.Activities.Recurrence.<Clone>$() -> Elsa.Activities.Recurrence!
 abstract Elsa.Activities.StatefulActivity<TResult, TState, TEvent>.ExecuteAsync(Elsa.Activities.ActivityExecutionContext! context, TEvent? start) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>
@@ -1092,6 +1137,7 @@ const Elsa.Activities.ActivityInputUIHints.Dropdown = "dropdown" -> string!
 const Elsa.Activities.ActivityInputUIHints.MultiLine = "multiline" -> string!
 const Elsa.Activities.ActivityKeyRegistry.MaxKeyBytes = 256 -> int
 const Elsa.Activities.ActivityRegistry.CatalogConsumer = "elsa.activity-registry" -> string!
+const Elsa.Activities.Composition.MaySuspend.Id = "elsa.may-suspend" -> string!
 override Elsa.Activities.ActivityCaseOutcomeDescriptor.Equals(object? obj) -> bool
 override Elsa.Activities.ActivityCaseOutcomeDescriptor.GetHashCode() -> int
 override Elsa.Activities.ActivityCaseOutcomeDescriptor.ToString() -> string!
@@ -1166,6 +1212,23 @@ override Elsa.Activities.ChildCompleted.ToString() -> string!
 override Elsa.Activities.ChildFaulted.Equals(object? obj) -> bool
 override Elsa.Activities.ChildFaulted.GetHashCode() -> int
 override Elsa.Activities.ChildFaulted.ToString() -> string!
+override Elsa.Activities.Composition.BooleanCharacteristic.EqualityContract.get -> System.Type!
+override Elsa.Activities.Composition.BooleanCharacteristic.Equals(object? obj) -> bool
+override Elsa.Activities.Composition.BooleanCharacteristic.GetHashCode() -> int
+override Elsa.Activities.Composition.BooleanCharacteristic.PrintMembers(System.Text.StringBuilder! builder) -> bool
+override Elsa.Activities.Composition.BooleanCharacteristic.ToString() -> string!
+override Elsa.Activities.Composition.Characteristic<TValue>.Equals(object? obj) -> bool
+override Elsa.Activities.Composition.Characteristic<TValue>.GetHashCode() -> int
+override Elsa.Activities.Composition.Characteristic<TValue>.ToString() -> string!
+override Elsa.Activities.Composition.CharacteristicAttribute<T>.Definition.get -> Elsa.Activities.Composition.BooleanCharacteristic!
+override Elsa.Activities.Composition.CharacteristicAttribute<T>.Inspect(Elsa.Activities.Composition.ICharacteristicInputs! inputs) -> Elsa.Activities.Composition.Fact!
+override Elsa.Activities.Composition.Fact.Equals(object? obj) -> bool
+override Elsa.Activities.Composition.Fact.GetHashCode() -> int
+override Elsa.Activities.Composition.Fact.ToString() -> string!
+override Elsa.Activities.Composition.MaySuspend.<Clone>$() -> Elsa.Activities.Composition.MaySuspend!
+override Elsa.Activities.Composition.MaySuspend.Equals(object? obj) -> bool
+override Elsa.Activities.Composition.MaySuspend.GetHashCode() -> int
+override Elsa.Activities.Composition.MaySuspend.ToString() -> string!
 override Elsa.Activities.ConnectionReference.Equals(object? obj) -> bool
 override Elsa.Activities.ConnectionReference.GetHashCode() -> int
 override Elsa.Activities.ConnectionReference.ToString() -> string!
@@ -1265,6 +1328,9 @@ override Elsa.Activities.Wait.ToString() -> string!
 override Elsa.Activities.WaitStatus.Equals(object? obj) -> bool
 override Elsa.Activities.WaitStatus.GetHashCode() -> int
 override Elsa.Activities.WaitStatus.ToString() -> string!
+override abstract Elsa.Activities.Composition.BooleanCharacteristic.<Clone>$() -> Elsa.Activities.Composition.BooleanCharacteristic!
+override sealed Elsa.Activities.Composition.BooleanCharacteristic.Equals(Elsa.Activities.Composition.Characteristic<bool>? other) -> bool
+override sealed Elsa.Activities.Composition.MaySuspend.Equals(Elsa.Activities.Composition.BooleanCharacteristic? other) -> bool
 override sealed Elsa.Activities.Effect.BodyExit.Equals(Elsa.Activities.Effect? other) -> bool
 override sealed Elsa.Activities.Effect.DetachedRun.Equals(Elsa.Activities.Effect? other) -> bool
 override sealed Elsa.Activities.Effect.Job.Equals(Elsa.Activities.Effect? other) -> bool
@@ -1340,6 +1406,14 @@ static Elsa.Activities.ChildCompleted.operator !=(Elsa.Activities.ChildCompleted
 static Elsa.Activities.ChildCompleted.operator ==(Elsa.Activities.ChildCompleted? left, Elsa.Activities.ChildCompleted? right) -> bool
 static Elsa.Activities.ChildFaulted.operator !=(Elsa.Activities.ChildFaulted? left, Elsa.Activities.ChildFaulted? right) -> bool
 static Elsa.Activities.ChildFaulted.operator ==(Elsa.Activities.ChildFaulted? left, Elsa.Activities.ChildFaulted? right) -> bool
+static Elsa.Activities.Composition.BooleanCharacteristic.operator !=(Elsa.Activities.Composition.BooleanCharacteristic? left, Elsa.Activities.Composition.BooleanCharacteristic? right) -> bool
+static Elsa.Activities.Composition.BooleanCharacteristic.operator ==(Elsa.Activities.Composition.BooleanCharacteristic? left, Elsa.Activities.Composition.BooleanCharacteristic? right) -> bool
+static Elsa.Activities.Composition.Characteristic<TValue>.operator !=(Elsa.Activities.Composition.Characteristic<TValue>? left, Elsa.Activities.Composition.Characteristic<TValue>? right) -> bool
+static Elsa.Activities.Composition.Characteristic<TValue>.operator ==(Elsa.Activities.Composition.Characteristic<TValue>? left, Elsa.Activities.Composition.Characteristic<TValue>? right) -> bool
+static Elsa.Activities.Composition.Fact.operator !=(Elsa.Activities.Composition.Fact? left, Elsa.Activities.Composition.Fact? right) -> bool
+static Elsa.Activities.Composition.Fact.operator ==(Elsa.Activities.Composition.Fact? left, Elsa.Activities.Composition.Fact? right) -> bool
+static Elsa.Activities.Composition.MaySuspend.operator !=(Elsa.Activities.Composition.MaySuspend? left, Elsa.Activities.Composition.MaySuspend? right) -> bool
+static Elsa.Activities.Composition.MaySuspend.operator ==(Elsa.Activities.Composition.MaySuspend? left, Elsa.Activities.Composition.MaySuspend? right) -> bool
 static Elsa.Activities.ConnectionReference.operator !=(Elsa.Activities.ConnectionReference? left, Elsa.Activities.ConnectionReference? right) -> bool
 static Elsa.Activities.ConnectionReference.operator ==(Elsa.Activities.ConnectionReference? left, Elsa.Activities.ConnectionReference? right) -> bool
 static Elsa.Activities.Effect.BodyExit.operator !=(Elsa.Activities.Effect.BodyExit? left, Elsa.Activities.Effect.BodyExit? right) -> bool
@@ -1426,6 +1500,10 @@ virtual Elsa.Activities.CompositeContext.CompleteIfDescendantFaulted() -> bool
 virtual Elsa.Activities.CompositeContext.CompleteWithOutcomes(System.Collections.Generic.IReadOnlyList<string!>! outcomes, System.Text.Json.JsonElement? result = null) -> void
 virtual Elsa.Activities.CompositeContext.PropagateChildFault(Elsa.Activities.ChildFaulted! child) -> void
 virtual Elsa.Activities.CompositeContext.ScheduleForRetry(string! child, string? tag = null, System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>? variables = null) -> void
+virtual Elsa.Activities.Composition.BooleanCharacteristic.Equals(Elsa.Activities.Composition.BooleanCharacteristic? other) -> bool
+virtual Elsa.Activities.Composition.Characteristic<TValue>.EqualityContract.get -> System.Type!
+virtual Elsa.Activities.Composition.Characteristic<TValue>.Equals(Elsa.Activities.Composition.Characteristic<TValue>? other) -> bool
+virtual Elsa.Activities.Composition.Characteristic<TValue>.PrintMembers(System.Text.StringBuilder! builder) -> bool
 virtual Elsa.Activities.Effect.EqualityContract.get -> System.Type!
 virtual Elsa.Activities.Effect.Equals(Elsa.Activities.Effect? other) -> bool
 virtual Elsa.Activities.Effect.PrintMembers(System.Text.StringBuilder! builder) -> bool

@@ -1,3 +1,4 @@
+using Elsa.Activities.Composition;
 using System.Text.Json;
 using Elsa.Primitives.Models;
 
@@ -9,6 +10,7 @@ namespace Elsa.Activities.Scheduling.Activities;
 [RefusesSecretBinding(nameof(Duration), SecretBindingRefusalReason.PersistedByActivity)]
 [Activity("Elsa.Delay", Icon = "Hourglass")]
 [ActivityOutcome("Done")]
+[Characteristic<MaySuspend>(true, "Delay establishes a durable timer.")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class Delay : StatefulActivity<ActivityUnit, bool, JsonElement?>
 {

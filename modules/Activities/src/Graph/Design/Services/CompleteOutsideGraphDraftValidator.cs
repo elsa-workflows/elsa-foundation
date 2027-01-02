@@ -1,3 +1,4 @@
+using Elsa.Workflows.Design.Core.Composition;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
@@ -15,12 +16,23 @@ namespace Elsa.Activities.Graph.Design.Services;
 /// </summary>
 internal sealed class CompleteOutsideGraphDraftValidator(
     IActivityStructureService activityStructureService,
-    IActivityDefinitionLookup activityDefinitionLookup) : IDraftValidator
+    IActivityDefinitionLookup activityDefinitionLookup,
+    ActivityProjection? projection = null) : IDraftValidator
 {
     public const string ErrorType = "Graph/CompleteOutsideGraph";
 
     public async ValueTask<IEnumerable<ValidationError>> Validate(IWorkflowDefinitionDraft draft, CancellationToken cancellationToken)
     {
+        if (projection != null && draft.State.RootActivity is { } root)
+        {
+            var tree = await projection.ReadAsync(root, cancellationToken);
+            var check = new Placement(tree, new Context()).Check(
+                GraphActivityProvider.CompleteDefinitionId, "elsa.reusable-activity-boundary");
+            // Keep the unbounded legacy walk for trees the shared projection could not fully inspect.
+            if (check.Incomplete.Count == 0)
+                return check.Missing.Select(item => OutsideGraph(item.Node)).ToArray();
+        }
+
         var errors = new List<ValidationError>();
         foreach (var node in WalkTree(draft.State.RootActivity))
         {
@@ -31,14 +43,17 @@ internal sealed class CompleteOutsideGraphDraftValidator(
             if (version is null || !StringComparer.Ordinal.Equals(version.DefinitionId, GraphActivityProvider.CompleteDefinitionId))
                 continue;
 
-            errors.Add(new ValidationError(
-                Path: node.NodeId,
-                Type: ErrorType,
-                Message: $"Complete node '{node.NodeId}' ends the reusable activity it sits in, so it can only be placed inside a reusable activity's body."));
+            errors.Add(OutsideGraph(node));
         }
 
         return errors;
     }
+
+    private static ValidationError OutsideGraph(ActivityNode node) =>
+        new(
+            Path: node.NodeId,
+            Type: ErrorType,
+            Message: $"Complete node '{node.NodeId}' ends the reusable activity it sits in, so it can only be placed inside a reusable activity's body.");
 
     // Iterative depth-first walk over the activity tree, as SwitchDuplicateCaseValidator walks it.
     private IEnumerable<ActivityNode> WalkTree(ActivityNode? root)

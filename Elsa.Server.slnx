@@ -871,6 +871,7 @@
   <Folder Name="/modules/Workflows/src/Design/">
     <Project Path="modules/Workflows/src/Design/Api/Elsa.Workflows.Design.Api.csproj" />
     <Project Path="modules/Workflows/src/Design/CodeGeneration/Elsa.Workflows.Design.CodeGeneration.csproj" />
+    <Project Path="modules/Workflows/src/Design/Composition/Elsa.Workflows.Design.Composition.csproj" />
     <Project Path="modules/Workflows/src/Design/Core/Elsa.Workflows.Design.Core.csproj" />
     <Project Path="modules/Workflows/src/Design/JavaScript/Elsa.Workflows.Design.JavaScript.csproj" />
   </Folder>
@@ -911,6 +912,10 @@
   </Folder>
   <Folder Name="/modules/Workflows/tests/Design/CodeGeneration/">
     <Project Path="modules/Workflows/tests/Design/CodeGeneration/Tests/Elsa.Workflows.Design.CodeGeneration.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows/tests/Design/Composition/">
+    <Project Path="modules/Workflows/tests/Design/Composition/Partner/Elsa.Workflows.Design.Composition.Partner.csproj" />
+    <Project Path="modules/Workflows/tests/Design/Composition/Tests/Elsa.Workflows.Design.Composition.Tests.csproj" />
   </Folder>
   <Folder Name="/modules/Workflows/tests/Design/Persistence/" />
   <Folder Name="/modules/Workflows/tests/Design/Persistence/EntityFrameworkCore/">
