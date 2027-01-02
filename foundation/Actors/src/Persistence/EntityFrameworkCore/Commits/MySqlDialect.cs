@@ -26,12 +26,14 @@ internal sealed class MySqlDialect : EngineDialect
 
     internal override async Task RequireSafeConnectionAsync(ActorDb database, CancellationToken cancellationToken)
     {
-        // Leave framing room for a 16 MiB checkpoint. A pooled session can predate a server setting change.
-        const int minimumPacketMiB = 17;
+        // SQL escaping can double a 16 MiB checkpoint. Reserve another MiB for the command.
+        const int minimumPacketMiB = 33;
+
+        // A pooled session can predate a server setting change.
         const string query = "SELECT CAST(LEAST(@@SESSION.max_allowed_packet, @@GLOBAL.max_allowed_packet) AS SIGNED) AS `Value`";
         var limit = await database.Database.SqlQueryRaw<long>(query).SingleAsync(cancellationToken);
         if (limit < minimumPacketMiB * 1024 * 1024)
-            throw new StoreFormatException($"MySQL max_allowed_packet is {limit} bytes. The engine requires at least {minimumPacketMiB} MiB. Increase the server setting and reconnect.");
+            throw new StoreFormatException($"MySQL max_allowed_packet is {limit} bytes. The engine requires at least {minimumPacketMiB} MiB for both the server and session. Check the server setting (64 MiB recommended) and reconnect.");
     }
 
     internal override Failure? Classify(Exception error) => (error as MySqlException)?.Number switch
