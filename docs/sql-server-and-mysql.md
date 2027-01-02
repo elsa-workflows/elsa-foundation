@@ -38,7 +38,7 @@ On Azure SQL, a host can [sign in without a password](azure-database-identity.md
 ## MySQL
 
 - Create the database yourself with `CREATE DATABASE elsa;`. Elsa needs no special settings in it.
-- Keep `max_allowed_packet` at its default of 64 MB or higher. The state of one workflow run can be 16 MB.
+- Keep `max_allowed_packet` at its default of 64 MiB or higher. The engine refuses to start if either the server or session limit is below 17 MiB. This leaves room for a 16 MiB checkpoint and statement framing. After raising the server limit, reconnect so sessions pick up the change.
 - A schema of its own is refused, because a schema is a database on MySQL.
 - The [token store of Elsa's own sign-in](reference/identity-configuration.md#where-the-token-store-lives) does not support MySQL. Give it a SQL Server or PostgreSQL database, or sign in with an external identity provider. Migrate that database with a run of its own, `--modules Identity.OpenIddict`. On the Foundation image, `Nuplane:Capabilities:ef-provider` then has to name both engines, such as `MySql,PostgreSql`.
 - Run each host under something that restarts it, such as Docker or Kubernetes. When MySQL accepts a connection and then stops answering during the TLS handshake for longer than the `Connection Timeout`, MySQL's own .NET driver ends the process ([MySQL bug 115572](https://bugs.mysql.com/bug.php?id=115572)). Another host then takes over its workflows. On a network that you trust, `SslMode=Disabled;AllowPublicKeyRetrieval=True` in the connection string avoids this.
