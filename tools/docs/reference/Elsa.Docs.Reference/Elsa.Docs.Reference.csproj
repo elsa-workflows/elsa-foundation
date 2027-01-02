@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Generates website/docs/reference/ from the built activity assemblies. See tools/docs/reference/README.md.
+    Every project that declares an [Activity] class is referenced here, so its assembly lands in this tool's output
+    folder. The generator runs the features that register them, and fails when a project that declares one is missing.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Elsa.Docs.Reference</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- What fills Studio's activity catalog: the source over the installed activities, and the engine's own steps (Set Variable and others). -->
+    <ProjectReference Include="..\..\..\..\modules\Activities\src\Design\Reconciliation\Clr\Elsa.Activities.Design.Reconciliation.Clr.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\Activities\src\Design\Api\Elsa.Activities.Design.Api.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The projects that declare or register activities. -->
+    <ProjectReference Include="..\..\..\..\modules\Activities\src\Compensation\Elsa.Activities.Compensation.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\Activities\src\ControlFlow\Elsa.Activities.ControlFlow.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\Activities\src\DispatchWorkflow\Design\Elsa.Activities.DispatchWorkflow.Design.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\Activities\src\DispatchWorkflow\Runtime\Elsa.Activities.DispatchWorkflow.Runtime.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\Activities\src\Flowchart\Elsa.Activities.Flowchart.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\Activities\src\Graph\Runtime\Elsa.Activities.Graph.Runtime.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\Activities\src\Primitives\Elsa.Activities.Primitives.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\Activities\src\Scheduling\Elsa.Activities.Scheduling.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\Activities\src\Scripting\Elsa.Activities.Scripting.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\Activities\src\Sequence\Elsa.Activities.Sequence.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\Bpmn\src\Composite\Elsa.Activities.Bpmn.Composite.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\Decisions\src\Workflows\Elsa.Decisions.Workflows.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\Http\src\Elsa.Activities.Http\Elsa.Activities.Http.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\Integrations\src\Connectors\Microsoft365\Elsa.Integrations.Connectors.Microsoft365.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\Integrations\src\Connectors\Slack\Elsa.Integrations.Connectors.Slack.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\PacedCalls\src\Elsa.PacedCalls\Elsa.PacedCalls.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\UserTasks\src\Elsa.UserTasks\Elsa.UserTasks.csproj" />
+  </ItemGroup>
+
+</Project>
