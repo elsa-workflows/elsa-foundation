@@ -13,8 +13,7 @@ internal readonly record struct JournalAppend(int Partition, long Position, Acto
 /// of one kind in a packet share a statement over a row set (<see cref="CommitDialect.Set"/>). When the statement
 /// returns a count it must match the number of rows in that set.
 /// </summary>
-internal sealed class RowGroups(CommitDialect dialect, IModel model,
-    Action<OwnedCommand, CommitDialect, IEnumerable<JournalAppend>> projectJournal)
+internal sealed class RowGroups(CommitDialect dialect, IModel model, JournalProjection? projection)
 {
     /// <summary>The order statements are written in.</summary>
     public enum Kind { InstanceDelete, InstanceUpdate, InstanceInsert, MessageConsume, MessageDone, MessageHeld, MessageSeen, MessageTrial, MessageInsert, JournalInsert, Subscribe, Unsubscribe, UnsubscribeAll, JournalDelete }
@@ -63,7 +62,7 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model,
         $"""{stored}"Retired" <> {dialect.True} AND {stored}"Reference" IS NULL AND ({retired} = {dialect.True} AND {stored}"Status" <> {(int)InstanceStatus.Running} AND {stored}"Status" = {status} OR {retired} <> {dialect.True} AND ({stored}"NextJobGeneration" IS NULL OR {stored}"NextJobGeneration" <= {counter}))""";
 
     /// <summary>Split in flush order, including send order. Return null when the original groups fit one command.</summary>
-    public List<RowGroups>? SplitMySqlPackets()
+    internal List<Action<OwnedCommand>>? SplitMySqlPackets(Func<string> bound, Func<string> epoch)
     {
         long bytes = 0;
         foreach (var group in _rows.Values)
@@ -74,27 +73,29 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model,
             }
         return null;
 
-        List<RowGroups> Split()
+        List<Action<OwnedCommand>> Split()
         {
-            var packet = new RowGroups(dialect, model, projectJournal);
-            List<RowGroups> packets = [packet];
-            long used = 0;
-            foreach (var ((kind, matched), group) in _rows)
-            foreach (var row in group)
+            List<Action<OwnedCommand>> packets = [];
+            var ordered = from entry in _rows
+                          from row in entry.Value
+                          select (entry.Key.Kind, entry.Key.Matched, Row: row);
+            foreach (var batch in MySqlCommitDialect.Batches(ordered, item => item.Row))
             {
-                var size = MySqlCommitDialect.EstimateRowBytes(row);
-                if (used != 0 && used + size > MySqlCommitDialect.PacketBudget)
-                {
-                    packet = new(dialect, model, projectJournal);
-                    packets.Add(packet);
-                    used = 0;
-                }
-                packet.Of(kind, matched).Add(row);
-                used += size;
+                var first = batch[0];
+                // A large append travels alone. Its projections can repeat most of its payload.
+                var separateProjection = first.Kind == Kind.JournalInsert &&
+                    MySqlCommitDialect.EstimateRowBytes(first.Row) > MySqlCommitDialect.PacketBudget;
+                var packet = new RowGroups(dialect, model, separateProjection ? null : projection);
+                foreach (var (kind, matched, row) in batch) packet.Of(kind, matched).Add(row);
+                packets.Add(command => packet.Flush(command, bound, epoch));
+                if (separateProjection) projection?.AddPackets(packets, dialect, Append(first.Row));
             }
             return packets;
         }
     }
+
+    private static JournalAppend Append(object?[] row) =>
+        new((int)row[0]!, (long)row[1]!, new((string)row[2]!, (long)row[3]!, (string)row[4]!, (long)row[5]!));
 
     /// <summary>Writes everything gathered to <paramref name="c"/>; <paramref name="bound"/> and <paramref name="epoch"/> are an owned set's bound and a mark's epoch.</summary>
     public void Flush(OwnedCommand c, Func<string> bound, Func<string> epoch)
@@ -139,8 +140,7 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model,
                     SetColumn[] columns = [.. Of<JournalEntity>("Partition", "Position", "Actor", "Revision", "Entries"),
                         C<JournalEntity>("Revision", "Count"), C<JournalEntity>("Revision", "Bytes")];
                     dialect.Checked(c, SequencedJournal.InsertStatement(dialect, dialect.Set(c, "r", columns, rows)), rows.Count);
-                    projectJournal(c, dialect, rows.Select(row => new JournalAppend(
-                        (int)row[0]!, (long)row[1]!, new((string)row[2]!, (long)row[3]!, (string)row[4]!, (long)row[5]!))));
+                    projection?.Write(c, dialect, rows.Select(Append));
                     break;
                 }
                 case Kind.Subscribe:

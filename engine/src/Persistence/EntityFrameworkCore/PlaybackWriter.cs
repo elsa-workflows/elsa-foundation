@@ -21,17 +21,34 @@ internal static class PlaybackWriter
     /// <paramref name="candidates"/> is a derived table <c>f</c> with "vPartition", "vPosition", "vSlot", "vActivity",
     /// "vObservation" and "vParent".
     /// </summary>
-    internal static string PlaybackRows(IJournalSql dialect, string candidates) => $"""
+    internal static string PlaybackRows(IJournalSql dialect, string candidates) =>
+        PlaybackRows(candidates, "\"elsa_engine_journal\"", LastOrdinal(dialect, " AND prior.\"Sequence\" < j.\"FirstSequence\""));
+
+    // One position per batch. Materialize the previous ordinal once, including rows inserted by
+    // earlier batches under the same partition fence. A lookup per activity can outlive the lease.
+    internal static string PlaybackBatch(IJournalSql dialect, string candidates, string position)
+    {
+        var journal = dialect.Last($"""
+            j."Partition", j."Position", j."Actor", j."Revision", j."FirstSequence", j."RecordedAt",
+                {LastOrdinal(dialect, "")} AS "LastOrdinal"
+            FROM {position} JOIN "elsa_engine_journal" j ON j."Partition" = f."vPartition" AND j."Position" = f."vPosition"
+            """, "j.\"Position\"");
+        return PlaybackRows(candidates, journal, "j.\"LastOrdinal\"");
+    }
+
+    private static string LastOrdinal(IJournalSql dialect, string filter) => dialect.Last($"""
+        prior."Ordinal" FROM "{PlaybackName}" prior
+        WHERE prior."Partition" = j."Partition" AND prior."Actor" = j."Actor"{filter}
+        """, "prior.\"Sequence\"");
+
+    private static string PlaybackRows(string candidates, string journal, string lastOrdinal) => $"""
         INSERT INTO "{PlaybackName}" ("Partition", "Actor", "Activity", "Ordinal",
             "Sequence", "Revision", "CommitOrdinal", "Observation", "RecordedAt", "Parent")
         SELECT j."Partition", j."Actor", f."vActivity",
-            COALESCE({dialect.Last($"""
-                prior."Ordinal" FROM "{PlaybackName}" prior
-                WHERE prior."Partition" = j."Partition" AND prior."Actor" = j."Actor" AND prior."Sequence" < j."FirstSequence"
-                """, "prior.\"Sequence\"")}, -1)
+            COALESCE({lastOrdinal}, -1)
                 + ROW_NUMBER() OVER (PARTITION BY j."Partition", j."Actor" ORDER BY f."vSlot"),
             j."FirstSequence" + f."vSlot", j."Revision", f."vSlot", f."vObservation", j."RecordedAt", f."vParent"
-        FROM {candidates} JOIN "elsa_engine_journal" j ON j."Partition" = f."vPartition" AND j."Position" = f."vPosition"
+        FROM {candidates} JOIN {journal} j ON j."Partition" = f."vPartition" AND j."Position" = f."vPosition"
         WHERE NOT EXISTS (SELECT 1 FROM "{PlaybackName}" existing WHERE existing."Partition" = j."Partition"
             AND existing."Actor" = j."Actor" AND existing."Activity" = f."vActivity" AND existing."Sequence" < j."FirstSequence")
         """;
