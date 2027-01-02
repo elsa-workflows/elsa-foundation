@@ -93,12 +93,25 @@ test.describe("customizable Home", () => {
   test("keeps a widget's title, link and menu on one line at the narrowest two-column width", async ({ page }) => {
     await page.setViewportSize({ width: 1056, height: 800 });
     await page.goto("/?mode=home");
+    await expect(page.getByRole("heading", { name: "1 run needs attention" })).toBeVisible();
     const recent = page.getByRole("article", { name: "Recent workflows" });
-    const link = await recent.getByRole("link", { name: "All workflows" }).boundingBox();
-    const menu = await recent.getByRole("button", { name: "Recent workflows actions" }).boundingBox();
-    expect(menu!.x).toBeGreaterThan(link!.x);
-    expect(menu!.y).toBeLessThan(link!.y + link!.height);
-    expect(await recent.getByRole("heading").evaluate(heading => heading.scrollWidth - heading.clientWidth)).toBe(0);
+    await expect(recent.getByRole("list", { name: "Recent workflows" })).toBeVisible();
+
+    // Measure one frame. Loading the widget above can move the entire row between reads.
+    const header = await Promise.all([
+      recent.getByRole("heading", { name: "Recent workflows" }).elementHandle(),
+      recent.getByRole("link", { name: "All workflows" }).elementHandle(),
+      recent.getByRole("button", { name: "Recent workflows actions" }).elementHandle()
+    ]);
+    const [title, link, menu] = await page.evaluate(elements => elements.map(element => {
+      if (!element?.isConnected) throw new Error("A Recent workflows header control is missing.");
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return { left, right, top, bottom, overflow: element.scrollWidth - element.clientWidth };
+    }), header);
+    expect(title.overflow).toBe(0);
+    expect(title.right).toBeLessThanOrEqual(link.left);
+    expect(link.right).toBeLessThanOrEqual(menu.left);
+    expect(Math.max(title.top, link.top, menu.top)).toBeLessThan(Math.min(title.bottom, link.bottom, menu.bottom));
   });
 
   test("stays within a phone's width while viewing and editing", async ({ page }) => {
