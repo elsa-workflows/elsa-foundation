@@ -109,6 +109,7 @@ internal static class ConnectionsProviderContract
             await ConnectionStoreScenarios.VerifyReplacementAsync(first, second, tenant, oldIdentity, newIdentity);
 
         await ConnectionStoreScenarios.VerifyDeleteAtVersionLimitAsync(first, second, tenant);
+        await ConnectionStoreScenarios.VerifyReferenceExclusionAsync(first, second);
 
         // Exercise the complete declared key sizes, including the reference PK on SQL Server.
         var longestTenant = new string('T', 256);
