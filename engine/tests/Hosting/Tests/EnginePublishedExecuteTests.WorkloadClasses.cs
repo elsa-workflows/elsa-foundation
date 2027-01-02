@@ -26,7 +26,7 @@ public sealed partial class EnginePublishedExecuteTests
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
-        using var outcomes = new ClassOutcomes();
+        using var outcomes = new ClassOutcomes("batch");
         await using var host = await OneNodeHost.StartAsync(atomicAdmission ? "classes_atomic" : "classes_leased", atomicAdmission,
             [Delayed("interactive"), Delayed("nightly")], token, owners,
             configureHosting: hosting => hosting.WorkloadClasses = new Dictionary<string, WorkloadClasses.WorkloadClassSettings>
@@ -35,12 +35,14 @@ public sealed partial class EnginePublishedExecuteTests
             });
 
         var ordinary = await ExecuteAsync(host, "interactive", token);
-        var nightly = await ExecuteAsync(host, "nightly", token);
+        var nightly = await ExecuteAsync(host, "nightly", token, idempotencyKey: "nightly-request");
 
         await AssertPartitionAsync(host, ordinary, OrdinaryWork, token);
         await AssertPartitionAsync(host, nightly, SecondClass, token);
+        var duplicate = await ExecuteAsync(host, "nightly", token, idempotencyKey: "nightly-request");
+        Assert.Equal(nightly, duplicate);
         await host.WaitForEndAsync(nightly, token);
-        Assert.Equal(1, outcomes.Finished("batch"));
+        Assert.Equal((Started: 1L, Finished: 1L), outcomes.SinceStart());
 
         var left = await ExecuteAsync(host, "nightly", token);
         await AssertPartitionAsync(host, left, SecondClass, token);
@@ -101,9 +103,10 @@ public sealed partial class EnginePublishedExecuteTests
         Assert.Contains(new WorkloadStart("large", TriggerType: null), classifier.Asked);
     }
 
-    private static async Task<string> ExecuteAsync(OneNodeHost host, string executable, CancellationToken token)
+    private static async Task<string> ExecuteAsync(OneNodeHost host, string executable, CancellationToken token, string? idempotencyKey = null)
     {
-        using var response = await host.SendAsync(HttpMethod.Post, $"/runtime/workflows/executables/{executable}/execute", token);
+        using var response = await host.SendAsync(HttpMethod.Post, $"/runtime/workflows/executables/{executable}/execute", token,
+            idempotencyKey is null ? null : new { idempotencyKey });
         Assert.True(response.StatusCode == HttpStatusCode.OK, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync(token)}");
         return Assert.IsType<string>((await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token))!.WorkflowExecutionId);
     }
@@ -127,35 +130,37 @@ public sealed partial class EnginePublishedExecuteTests
         }
     }
 
-    /// <summary>Reads how many workflows of a class this process finished since it was made.</summary>
+    /// <summary>Reads the change in process-wide counts for one workload class during the test.</summary>
     private sealed class ClassOutcomes : IDisposable
     {
         private readonly MeterListener _listener = new();
-        private readonly Dictionary<string, long> _finished = [];
+        private readonly (long Started, long Finished) _before;
+        private long _started;
+        private long _finished;
 
-        internal ClassOutcomes()
+        internal ClassOutcomes(string workloadClass)
         {
             _listener.InstrumentPublished = (instrument, listener) =>
             {
-                if (instrument.Name == "elsa.engine.instance.outcomes") listener.EnableMeasurementEvents(instrument);
+                if (instrument.Name is "elsa.engine.instance.starts" or "elsa.engine.instance.outcomes")
+                    listener.EnableMeasurementEvents(instrument);
             };
-            _listener.SetMeasurementEventCallback<long>((_, value, tags, _) =>
+            _listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
             {
                 var named = tags.ToArray().ToDictionary(tag => tag.Key, tag => tag.Value as string);
-                if (named["outcome"] == "finished" && named.GetValueOrDefault("workload_class") is { } name) _finished[name] = value;
+                if (named.GetValueOrDefault("workload_class") != workloadClass) return;
+                if (instrument.Name == "elsa.engine.instance.starts") _started = value;
+                else if (named["outcome"] == "finished") _finished = value;
             });
             _listener.Start();
-            _before = Read();
+            _listener.RecordObservableInstruments();
+            _before = (_started, _finished);
         }
 
-        private readonly Dictionary<string, long> _before;
-
-        internal long Finished(string name) => Read().GetValueOrDefault(name) - _before.GetValueOrDefault(name);
-
-        private Dictionary<string, long> Read()
+        internal (long Started, long Finished) SinceStart()
         {
             _listener.RecordObservableInstruments();
-            return new(_finished);
+            return (_started - _before.Started, _finished - _before.Finished);
         }
 
         public void Dispose() => _listener.Dispose();

@@ -80,8 +80,9 @@ the class is gone. Hosts from releases without workload classes still refuse to 
 
 ## Watch it
 
-The metrics `elsa.engine.starts.waiting`, `elsa.engine.starts.wait`, `elsa.engine.starts.braked` and `elsa.engine.instance.outcomes` have the
-tag `workload_class` with the name of the class. Ordinary work has no such tag. See [Monitor an Elsa host](monitoring.md).
+The metrics `elsa.engine.starts.waiting`, `elsa.engine.starts.wait`, `elsa.engine.starts.braked`,
+`elsa.engine.instance.starts` and `elsa.engine.instance.outcomes` have the tag `workload_class` with the name of the class.
+Ordinary work has no such tag. See [Monitor an Elsa host](monitoring.md).
 
 ## Decide in code
 

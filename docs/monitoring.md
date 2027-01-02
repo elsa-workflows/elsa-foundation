@@ -70,6 +70,7 @@ The host sends all metrics of Elsa, the HTTP requests of ASP.NET Core, and memor
 | | `elsa.engine.starts.braked` | Starts that Elsa refused because the host that had to run them was behind. |
 | | `elsa.engine.inbox.oldest_age` | How long ago the host read the oldest message that it still has to handle. Messages that are still in the database don't count. |
 | What does a host do? | `elsa.engine.turns.active`, `elsa.engine.jobs.active` | Steps of workflows and background jobs in progress. |
+| | `elsa.engine.instance.starts` | Workflows whose first turn took effect here. A workflow that finishes on its first turn counts as both started and finished. Resuming it does not count as another start. |
 | | `elsa.engine.instance.outcomes` | Workflows that ended here, by `outcome`: `finished`, `faulted`, `cancelled`, or `parked` when the engine itself can't go on with one. Its rate is the throughput, or nearly so: a result whose confirmation got lost is saved but not counted. The schedules of the engine count too when they end. |
 | | `elsa.engine.turn.duration`, `elsa.engine.job.duration` | How long a step took without saving it, and how long a background job took. |
 | | `elsa.engine.commit.duration` | How long the database takes to save a step. |
