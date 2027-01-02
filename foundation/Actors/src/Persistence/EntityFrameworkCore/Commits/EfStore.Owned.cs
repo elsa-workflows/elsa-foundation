@@ -8,8 +8,8 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// <summary>
 /// The commit: the store's own statements in one command per round trip, through EF's connection and transaction. The fence
 /// comes first, then every row of the batch with its count checked, then the set-based deletes. Subscriptions are idempotent
-/// statements, so there is nothing to retry. Rows of one kind are written as one statement, so a batch of n workflows is a
-/// handful of statements, not 3n.
+/// statements, so there is nothing to retry. Rows of one kind share a statement within each command.
+/// Large MySQL batches can span several commands in the same transaction.
 /// </summary>
 internal sealed partial class EfStore
 {
@@ -63,7 +63,6 @@ internal sealed partial class EfStore
         if (root is RootPublicationCheckpoint eventCheckpoint)
             await eventCheckpoint.PrepareAsync(db, cancellationToken);
         // The fence is the first write (the partition rows are locked first, k of them in ascending partition id).
-        // The other writes are sent with it.
         var c = new OwnedCommand(dialect, db.Model);
         var fences = Fenced(batch);
         dialect.Fence(c, fences, Unfenced, FenceIgnoresCount);
@@ -81,8 +80,7 @@ internal sealed partial class EfStore
 
         var rows = new RowGroups(dialect, db.Model, (command, sql, appends) => projection?.Write(command, sql, appends));
 
-        // Every row goes to its group (RowGroups: the order, and one statement over one row set per group), written to the
-        // command when the batch is gathered.
+        // Gather the batch by kind before writing the groups in their fixed order.
         // A key with an event match is in a set of its own.
         var marked = false;
         void Keyed(RowGroups.Kind kind, InboxKey id, bool inSet = true)
@@ -130,9 +128,19 @@ internal sealed partial class EfStore
                 owned ? StoreBatchRules.AddressPartition(instance) ?? batch.Partition : batch.Partition);
         foreach (var key in batch.Seen) Keyed(RowGroups.Kind.MessageSeen, key);
         foreach (var key in batch.Trial) Keyed(RowGroups.Kind.MessageTrial, key);
-        rows.Flush(c, Bound, MarkEpoch);
 
+        // Only the first command takes the fence. All packets share its transaction and timestamp.
+        var packets = dialect is MySqlCommitDialect ? rows.SplitMySqlPackets() : null;
+        (packets?[0] ?? rows).Flush(c, Bound, MarkEpoch);
         var (landed, fenceHeld, now, seqs) = await RunAsync(db, dialect, c, FenceIgnoresCount, cancellationToken);
+        for (var index = 1; landed && packets is not null && index < packets.Count; index++)
+        {
+            c = new(dialect, db.Model);
+            packets[index].Flush(c, Bound, MarkEpoch);
+            var part = await RunAsync(db, dialect, c, FenceIgnoresCount, cancellationToken);
+            landed = part.Landed;
+            seqs.AddRange(part.Seqs);
+        }
         if (!landed)
         {
             // A count that did not match while every fence held, in an owned batch with bound keys: a key outside the

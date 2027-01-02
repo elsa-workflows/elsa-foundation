@@ -10,6 +10,27 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// </summary>
 internal sealed class MySqlCommitDialect : CommitDialect
 {
+    // Connector/NET sends the complete command as text, including escaped parameter values.
+    // Budget all row groups together. One large row travels alone, without the JSON_TABLE wrapper.
+    internal const int PacketBudget = 4 * 1024 * 1024;
+
+    internal static long EstimateRowBytes(object?[] row)
+    {
+        long bytes = 0;
+        foreach (var value in row)
+        {
+            // A UTF-16 unit can become a six-character JSON escape with the backslash escaped again
+            // by the driver. Binary columns use hex. Include delimiters, ordinals and scalar literals.
+            bytes += value switch
+            {
+                string text => 7L * text.Length + 16,
+                byte[] data => 2L * data.Length + 16,
+                _ => 32
+            };
+        }
+        return bytes;
+    }
+
     public override int ValuesRows => 8;
 
     public override string Now => "CAST(UNIX_TIMESTAMP(SYSDATE(3)) * 1000 AS SIGNED)";
