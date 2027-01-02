@@ -801,9 +801,6 @@ importers:
       vite:
         specifier: ^7.1.0
         version: 7.3.5
-      vitest:
-        specifier: ^2.1.8
-        version: 2.1.9(jsdom@25.0.1)
 
   src/essentials/Elsa.Studio.Backends/Client:
     dependencies:

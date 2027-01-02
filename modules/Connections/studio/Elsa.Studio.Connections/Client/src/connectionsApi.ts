@@ -18,7 +18,7 @@ export const connectionListLimit = 100;
 
 export interface ConnectionSecretPickerResult {
   items: ConnectionSecretPickerMetadata[];
-  capped: boolean;
+  hasMore: boolean;
 }
 
 export async function listConnections(context: StudioEndpointContext, search = "") {
@@ -40,7 +40,7 @@ export async function createConnection(context: StudioEndpointContext, request: 
  * runtime allowlist local to Connections instead of importing the Secrets UI.
  */
 export async function pickConnectionSecrets(context: StudioEndpointContext, search = ""): Promise<ConnectionSecretPickerResult> {
-  const response = await context.http.postJson<{ items?: unknown }>(secretPickerPath, {
+  const response = await context.http.postJson<{ items?: unknown; hasMore?: boolean }>(secretPickerPath, {
     search: search.trim(),
     typeNames: ["text"],
     storeNames: [],
@@ -49,7 +49,7 @@ export async function pickConnectionSecrets(context: StudioEndpointContext, sear
   const rawItems = Array.isArray(response?.items) ? response.items : [];
   return {
     items: allowlistConnectionSecretMetadata(rawItems),
-    capped: rawItems.length >= 50
+    hasMore: response?.hasMore === true
   };
 }
 
