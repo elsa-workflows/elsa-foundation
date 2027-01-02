@@ -334,7 +334,9 @@ internal static class ServerRootParkOpeningChecks
             {
                 recoverControlsRan = true;
                 await RecoverControlsAsync(ownerStore, batch, recovering, token);
-                recoverAsOf = HostClock.Now;
+                // Recovery sets KeepUntil from the database clock at the ownership fence.
+                await using var db = Open();
+                recoverAsOf = await db.TimeAsync(token);
             }
             var committed = await ownerStore.CommitAsync(batch, token);
             staleRecoverSettled |= committed.Landed && staleRecover is not null &&
