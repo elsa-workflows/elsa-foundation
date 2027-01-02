@@ -392,7 +392,7 @@ internal sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, ISc
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await _node!.LoseAsync(scopes, cancellationToken);
+            await _node!.LoseAsync(scopes, rebalancing: !_stopping, cancellationToken);
         }
         finally { _turn.Release(); }
     }

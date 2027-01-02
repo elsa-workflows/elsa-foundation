@@ -1040,7 +1040,10 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     /// </summary>
     /// <remarks>Hand-overs do not overlap: the host's release and a pass (an answer's stand-down) take the host's turn
     /// (<see cref="DurableHost"/>), and the stop's drain rounds start only once the node has joined its passes.</remarks>
-    internal async Task LoseAsync(IReadOnlyCollection<int> partitions, CancellationToken cancellationToken = default)
+    internal Task LoseAsync(IReadOnlyCollection<int> partitions, CancellationToken cancellationToken = default) =>
+        LoseAsync(partitions, rebalancing: false, cancellationToken);
+
+    internal async Task LoseAsync(IReadOnlyCollection<int> partitions, bool rebalancing, CancellationToken cancellationToken)
     {
         // A guard expiry during the hand-over leaves these partitions pending and given up: their retake releases them.
         lock (_turnSync)
@@ -1051,7 +1054,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         try
         {
             LeaseUsable();      // an idle worker may have expired since the host planned its hand-over
-            await HandOverAsync(partitions, cancellationToken);
+            await HandOverAsync(partitions, rebalancing, cancellationToken);
         }
         finally
         {
@@ -1064,7 +1067,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         }
     }
 
-    private async Task HandOverAsync(IReadOnlyCollection<int> partitions, CancellationToken cancellationToken)
+    private async Task HandOverAsync(IReadOnlyCollection<int> partitions, bool rebalancing, CancellationToken cancellationToken)
     {
         bool HandedOver(string id) => StoreBatchRules.AddressPartition(id) is { } p && partitions.Contains(p);
         lock (_turnSync)
@@ -1099,7 +1102,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             leaving = [.. held.Where(f => partitions.Contains(f.Partition))];
             if (leaving.Count > 0 && leaving.Count < held.Count && Quiet(HandedOver))
             {
-                Drop(HandedOver, leaving);
+                Drop(HandedOver, leaving, rebalancing);
                 quiet = true;
             }
         }
@@ -1150,11 +1153,22 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
 
     // The memory of the partitions handed over goes, as Reset drops all of it: their callers are told, their messages
     // and instances forgotten. Under _turnSync.
-    private void Drop(Func<string, bool> handedOver, List<PartitionFence> leaving)
+    private void Drop(Func<string, bool> handedOver, List<PartitionFence> leaving, bool rebalancing)
     {
         var items = _memory.Deliveries.All.Where(i => handedOver(i.Message.Target.Id)).ToList();
         var slots = _memory.Instances.ById.Where(s => handedOver(s.Key)).ToList();
         var gone = leaving.Select(f => f.Partition).ToHashSet();
+        if (rebalancing && _memory.QueuedInlineRoots.Count > 0)
+        {
+            // Only a queued one-way start is known never to have run. Refuse it so durable admission
+            // can use the same operation, unless a heartbeat already reported that partition lost.
+            var lost = _heartbeatAnswers.ReportedLosses(_generation, _memory.Held);
+            foreach (var queued in _memory.QueuedInlineRoots)
+                if (gone.Contains(queued.Partition) && lost?.Contains(queued.Partition) != true &&
+                    queued.Creator is { ReplyTo: null, Start.RequiresInlineCommit: true })
+                    CompleteInlineRoot(queued.Creator.Target.Id, new(InlineRootDisposition.Refused), queued.Receipt);
+        }
+
         // A run that ended Faulted still has its end to tell, so its receipt goes before its caller hears that it was lost.
         foreach (var pending in _memory.PendingInlineRoots.Where(entry => gone.Contains(entry.Value.Partition)).ToArray())
             CompleteInlineRoot(pending.Key, new(InlineRootDisposition.OwnershipLost));

@@ -41,6 +41,13 @@ internal sealed class HeartbeatAnswers
     public long? WaitingSentAt => _waiting?.Sent.At;
 
     /// <summary>
+    /// Losses reported for the current generation and epochs. A pass can be canceled after taking the
+    /// answer but before giving up a lost partition. A newer waiting answer takes precedence.
+    /// </summary>
+    public IReadOnlySet<int>? ReportedLosses(long generation, IReadOnlyDictionary<int, HeldPartition> held) =>
+        (_waiting ?? _taken) is { } answer && answer.Sent.Generation == generation ? answer.Lost(held) : null;
+
+    /// <summary>
     /// An answer arrived. It waits when it may ask something of the worker (<see cref="HeartbeatAnswer.MayAsk"/>).
     /// Otherwise nothing waits any more, because this answer judged what an older one asked about. An answer sent
     /// before the waiting one, or before one that was already taken, changes nothing.
