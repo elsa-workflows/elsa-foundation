@@ -513,7 +513,7 @@ jobs:
           case $DATABASE in
             PostgreSql) checks+=("watchdog held-fence" "watchdog owner-exit" "watchdog owner-exit-unnoticed") ;;
             SqlServer) checks+=(lock-timeout) ;;
-            MySql) checks+=(lock-timeout lease-cancellation pooled-session stalled-take) ;;
+            MySql) checks+=(lock-timeout lease-cancellation pooled-session stalled-take packet-batches) ;;
           esac
           log="$RUNNER_TEMP/check.log"
           failed=()

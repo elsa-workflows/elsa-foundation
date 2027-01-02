@@ -23,6 +23,7 @@ var command = rest.Except(flags).ToArray();
 switch (command)
 {
     case ["commit-texts", .. var options]: return await CommitTextChecks.RunAsync(provider, options);
+    case ["packet-batches"] when provider.Engine == "mysql": await MySqlPacketChecks.RunAsync(provider); return 0;
     case ["pooled-session"]: await provider.CheckPooledSessionAsync(); return 0;
     case ["stalled-take"]: await provider.CheckStalledTakeAsync(); return 0;
     case ["lease-cancellation"]: await provider.CheckLeaseCancellationAsync(); return 0;

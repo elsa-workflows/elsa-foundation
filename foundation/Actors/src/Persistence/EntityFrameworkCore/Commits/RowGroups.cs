@@ -10,9 +10,8 @@ internal readonly record struct JournalAppend(int Partition, long Position, Acto
 /// <summary>
 /// The rows a commit has gathered, written when flushed in a fixed order (<see cref="Kind"/>: per table deletes, then
 /// updates, then inserts, as EF's SaveChanges ordered them; Instances, then Messages, Journal and Subscriptions). The rows
-/// of one kind are one statement over one row set (<see cref="CommitDialect.Set"/>), checked to affect as many rows as the
-/// set has where the statement has a count. So a flush of n new instances is three statements, not 3n, and the order of
-/// turns in the batch does not change the statements.
+/// of one kind in a packet share a statement over a row set (<see cref="CommitDialect.Set"/>). When the statement
+/// returns a count it must match the number of rows in that set.
 /// </summary>
 internal sealed class RowGroups(CommitDialect dialect, IModel model,
     Action<OwnedCommand, CommitDialect, IEnumerable<JournalAppend>> projectJournal)
@@ -62,6 +61,40 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model,
     /// </summary>
     private string Allowed(string stored, string retired, string status, string counter) =>
         $"""{stored}"Retired" <> {dialect.True} AND {stored}"Reference" IS NULL AND ({retired} = {dialect.True} AND {stored}"Status" <> {(int)InstanceStatus.Running} AND {stored}"Status" = {status} OR {retired} <> {dialect.True} AND ({stored}"NextJobGeneration" IS NULL OR {stored}"NextJobGeneration" <= {counter}))""";
+
+    /// <summary>Split in flush order, including send order. Return null when the original groups fit one command.</summary>
+    public List<RowGroups>? SplitMySqlPackets()
+    {
+        long bytes = 0;
+        foreach (var group in _rows.Values)
+            foreach (var row in group)
+            {
+                bytes += MySqlCommitDialect.EstimateRowBytes(row);
+                if (bytes > MySqlCommitDialect.PacketBudget) return Split();
+            }
+        return null;
+
+        List<RowGroups> Split()
+        {
+            var packet = new RowGroups(dialect, model, projectJournal);
+            List<RowGroups> packets = [packet];
+            long used = 0;
+            foreach (var ((kind, matched), group) in _rows)
+            foreach (var row in group)
+            {
+                var size = MySqlCommitDialect.EstimateRowBytes(row);
+                if (used != 0 && used + size > MySqlCommitDialect.PacketBudget)
+                {
+                    packet = new(dialect, model, projectJournal);
+                    packets.Add(packet);
+                    used = 0;
+                }
+                packet.Of(kind, matched).Add(row);
+                used += size;
+            }
+            return packets;
+        }
+    }
 
     /// <summary>Writes everything gathered to <paramref name="c"/>; <paramref name="bound"/> and <paramref name="epoch"/> are an owned set's bound and a mark's epoch.</summary>
     public void Flush(OwnedCommand c, Func<string> bound, Func<string> epoch)
