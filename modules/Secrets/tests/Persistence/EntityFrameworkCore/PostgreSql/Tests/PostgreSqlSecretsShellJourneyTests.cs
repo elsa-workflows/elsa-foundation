@@ -11,6 +11,7 @@ using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
+using Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support;
 using Elsa.Secrets.Tests.Support;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -101,15 +102,7 @@ public sealed class PostgreSqlSecretsShellJourneyTests(PostgresContainerFixture 
             SecretRevisionSaveStatus.Conflict,
             (await recordStore.SaveAsync(current.Secret, current.Revision)).Status);
 
-        var identity = LongNonAsciiIdentity();
-        await recordStore.TryAddAsync(Secret(identity));
-        var page = await recordStore.ListPageAsync(
-            TenantId,
-            new SecretRecordStoreListRequest(
-                typeName: identity.TypeName.ToLowerInvariant(),
-                storeName: identity.StoreName.ToLowerInvariant(),
-                scope: identity.Scope.ToLowerInvariant()));
-        Assert.Equal("identity.postgresql", Assert.Single(page.Items).Name);
+        await SecretRecordScenarios.SaveAndFindLongIdentityAsync(recordStore, TenantId);
     }
 
     private static async Task AssertRestartAsync(IServiceProvider services)
@@ -118,7 +111,8 @@ public sealed class PostgreSqlSecretsShellJourneyTests(PostgresContainerFixture 
         Assert.Equal(EfProviderNames.PostgreSql, context.Database.ProviderName);
         Assert.Empty(await context.Database.GetPendingMigrationsAsync());
 
-        var persisted = await services.GetRequiredService<ISecretRecordStore>().FindAsync(TenantId, SecretName);
+        var recordStore = services.GetRequiredService<ISecretRecordStore>();
+        var persisted = await recordStore.FindAsync(TenantId, SecretName);
         Assert.NotNull(persisted);
         Assert.Equal("OCC winner", persisted.Description);
 
@@ -127,14 +121,7 @@ public sealed class PostgreSqlSecretsShellJourneyTests(PostgresContainerFixture 
         Assert.True(resolved.Succeeded);
         Assert.Equal(SecretValue, resolved.Value);
 
-        var identity = LongNonAsciiIdentity();
-        var page = await services.GetRequiredService<ISecretRecordStore>().ListPageAsync(
-            TenantId,
-            new SecretRecordStoreListRequest(
-                typeName: identity.TypeName.ToLowerInvariant(),
-                storeName: identity.StoreName.ToLowerInvariant(),
-                scope: identity.Scope.ToLowerInvariant()));
-        Assert.Equal("identity.postgresql", Assert.Single(page.Items).Name);
+        await SecretRecordScenarios.CheckLongIdentityAsync(recordStore, TenantId);
     }
 
     private static async Task<WebApplication> StartAsync(string connectionString, EfMigratePolicy migratePolicy)
@@ -191,27 +178,4 @@ public sealed class PostgreSqlSecretsShellJourneyTests(PostgresContainerFixture 
             File.Delete(configurationPath);
         }
     }
-
-    private static (string TypeName, string StoreName, string Scope) LongNonAsciiIdentity() =>
-        ($"Typé-{new string('Ä', 96)}", $"Storé-{new string('Ö', 96)}", $"Scopé-{new string('Ü', 96)}");
-
-    private static Secret Secret((string TypeName, string StoreName, string Scope) identity) => new()
-    {
-        Id = SecretTestIds.Next(),
-        TenantId = TenantId,
-        Name = "identity.postgresql",
-        DisplayName = "München PostgreSQL identity",
-        TypeName = identity.TypeName,
-        StoreName = identity.StoreName,
-        Scope = identity.Scope,
-        Versions =
-        [
-            new SecretVersion
-            {
-                Version = 1,
-                Status = SecretStatus.Active,
-                Payload = SecretPayload.FromValue("identity-value")
-            }
-        ]
-    };
 }

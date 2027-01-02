@@ -60,6 +60,8 @@ public sealed class MySqlEfSecretRecordStoreTests(MySqlContainerFixture fixture)
 
         var recordStore = new EfSecretRecordStore(context);
         await SecretRecordScenarios.SaveAndRejectStaleRevisionAsync(recordStore);
+        await SecretRecordScenarios.CheckLongLookupFiltersAsync(recordStore);
+
         var page = await recordStore.ListPageAsync("tenant-a", new SecretRecordStoreListRequest(search: "payments", scope: "FINANCE"));
         Assert.Equal("payments.api", Assert.Single(page.Items).Name);
         Assert.Equal("Payments API", page.Items[0].DisplayName);

@@ -354,28 +354,12 @@ public sealed class SqliteEfSecretRecordStoreTests
     public async Task Lookup_facets_support_long_non_ascii_values_with_ordinal_ignore_case()
     {
         await using var fixture = await SqliteFixture.CreateAsync();
-        var typeName = new string('t', 100) + "é";
-        var storeName = new string('s', 100) + "München";
-        var scope = new string('p', 100) + "straße";
-        var secret = Secret("tenant-a", "long.lookup", "value");
-        secret.TypeName = typeName;
-        secret.StoreName = storeName;
-        secret.Scope = scope;
+        var secret = await SecretRecordScenarios.CheckLongLookupFiltersAsync(fixture.RecordStore);
 
-        await fixture.RecordStore.TryAddAsync(secret);
-
-        var page = await fixture.RecordStore.ListPageAsync(
-            "tenant-a",
-            new SecretRecordStoreListRequest(
-                typeName: typeName.ToUpperInvariant(),
-                storeName: storeName.ToUpperInvariant(),
-                scope: scope.ToUpperInvariant()));
-
-        Assert.Equal(secret.Name, Assert.Single(page.Items).Name);
         var record = await fixture.Context.Secrets.AsNoTracking().SingleAsync();
-        Assert.Equal(SecretsSearchKeys.LookupKey(typeName), record.TypeNameLookupKey);
-        Assert.Equal(SecretsSearchKeys.LookupKey(storeName), record.StoreNameLookupKey);
-        Assert.Equal(SecretsSearchKeys.LookupKey(scope), record.ScopeLookupKey);
+        Assert.Equal(SecretsSearchKeys.LookupKey(secret.TypeName), record.TypeNameLookupKey);
+        Assert.Equal(SecretsSearchKeys.LookupKey(secret.StoreName), record.StoreNameLookupKey);
+        Assert.Equal(SecretsSearchKeys.LookupKey(secret.Scope!), record.ScopeLookupKey);
         Assert.All(
             new[] { record.TypeNameLookupKey, record.StoreNameLookupKey, record.ScopeLookupKey },
             key => Assert.True(key!.Length > 64));
