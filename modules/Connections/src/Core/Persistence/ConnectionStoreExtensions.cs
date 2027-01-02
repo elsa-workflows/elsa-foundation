@@ -1,6 +1,4 @@
-using Elsa.Connections.Core.Persistence;
-
-namespace Elsa.Connections.Core.Management;
+namespace Elsa.Connections.Core.Persistence;
 
 internal static class ConnectionStoreExtensions
 {
