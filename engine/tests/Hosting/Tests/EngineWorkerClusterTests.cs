@@ -276,7 +276,12 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         await using var cluster = await Cluster.CreateAsync(output, TimeSpan.FromSeconds(90), workflows, PersistenceMode.Balanced, "a", "b");
         var one = await cluster.StartNodeAsync("one");
         var two = await cluster.StartNodeAsync("two");
-        for (var i = 0; i < first; i++) await cluster.ExecuteAsync(i % 2 == 0 ? one : two, i);
+        // With only one host running jobs, eight waiting jobs can already trigger the full queue warning.
+        await cluster.ExecuteAsync(one, 0);
+        await cluster.ExecuteAsync(two, 1);
+        await cluster.Receiver.WaitForAsync(calls => calls.Length == 4);
+
+        for (var i = 2; i < first; i++) await cluster.ExecuteAsync(i % 2 == 0 ? one : two, i);
         // Four jobs run and sixteen wait, four for each that runs.
         while (!new[] { one, two }.All(host => host.Log.Any(line => line.Contains("queue of worker pool default is full")))) await Task.Delay(50, cluster.Token);
         await cluster.ReportAsync("full");

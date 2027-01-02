@@ -55,7 +55,7 @@ public sealed class SqlServerEfSecretRecordStoreTests(SqlServerContainerFixture 
         await EfDatabaseMigrator.ApplyAsync(context, SecretsSqlServerDbContext.ExpectedProviderName);
 
         await SecretRecordScenarios.SaveAndRejectStaleRevisionAsync(recordStore);
-        await SecretRecordScenarios.FindByLongScopeAsync(recordStore);
+        await SecretRecordScenarios.CheckLongLookupFiltersAsync(recordStore);
     }
 
     [SkippableFact]

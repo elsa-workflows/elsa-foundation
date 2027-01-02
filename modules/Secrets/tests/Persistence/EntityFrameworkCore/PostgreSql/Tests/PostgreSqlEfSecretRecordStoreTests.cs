@@ -1,6 +1,5 @@
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore.Tooling;
-using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support;
 using Microsoft.EntityFrameworkCore;
@@ -44,15 +43,8 @@ public sealed class PostgreSqlEfSecretRecordStoreTests(PostgresContainerFixture 
         await EfDatabaseMigrator.ApplyAsync(context, SecretsPostgreSqlDbContext.ExpectedProviderName);
 
         await SecretRecordScenarios.SaveAndRejectStaleRevisionAsync(recordStore);
-        await SecretRecordScenarios.FindByLongScopeAsync(recordStore);
-
-        var plusTwo = new DateTimeOffset(2026, 8, 16, 14, 0, 0, TimeSpan.FromHours(2));
-        Assert.True(await recordStore.TryAddAsync(Secret("tenant-a", "offset.future", "v", expiresAt: plusTwo)));
-        var now = new DateTimeOffset(2026, 8, 16, 10, 30, 0, TimeSpan.FromHours(-1));
-        var active = await recordStore.ListPageAsync(
-            "tenant-a",
-            new SecretRecordStoreListRequest(activeOnly: true, now: now, take: 10));
-        Assert.Contains(active.Items, secret => secret.Name == "offset.future");
+        await SecretRecordScenarios.CheckLongLookupFiltersAsync(recordStore);
+        await SecretRecordScenarios.CheckExpiryAcrossOffsetsAsync(recordStore);
     }
 
     [SkippableFact]

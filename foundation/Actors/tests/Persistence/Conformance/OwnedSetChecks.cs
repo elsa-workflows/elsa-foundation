@@ -9,8 +9,10 @@ namespace Elsa.Actors.Persistence.Conformance;
 internal static class OwnedSetChecks
 {
     private const int Partitions = 8;
-    private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(300);
-    private static readonly TimeSpan PastShort = TimeSpan.FromMilliseconds(700);
+
+    // A take has one third of the lease to read and renew. Allow 500 ms for setup before testing expiry.
+    private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(1500);
+    private static readonly TimeSpan PastShort = Short + TimeSpan.FromMilliseconds(400);
 
     internal static IReadOnlyList<Case> Cases { get; } =
     [
