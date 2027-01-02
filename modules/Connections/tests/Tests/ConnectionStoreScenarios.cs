@@ -30,6 +30,28 @@ internal static class ConnectionStoreScenarios
         State = new ConnectionState { CreatedAt = DateTimeOffset.UnixEpoch }
     };
 
+    internal static async Task VerifyDeleteAtVersionLimitAsync(IConnectionStore owner, IConnectionStore contender, string tenant)
+    {
+        var name = $"last-version-{Guid.NewGuid():N}";
+        var secret = $"{name}-secret";
+        var document = NewDocument(tenant, name);
+        document.Definition.IncarnationId = "at-limit";
+        document.Definition.SecretFields["token"] = new() { SecretName = secret };
+        document.State.Version = int.MaxValue;
+        Assert.True(await owner.TryAddAsync(document));
+
+        Assert.False(await contender.TryDeleteAsync(tenant, name, new ConnectionRevision("AT-LIMIT", int.MaxValue)));
+        var retained = await owner.FindAsync(tenant, name);
+        Assert.NotNull(retained);
+        Assert.Equal(new ConnectionRevision("at-limit", int.MaxValue), retained.GetRevision());
+        Assert.Equal(secret, retained.Definition.SecretFields["token"].SecretName);
+        Assert.True(await owner.IsSecretReferencedAsync(tenant, secret));
+
+        Assert.True(await contender.TryDeleteAsync(tenant, name, retained.GetRevision()));
+        Assert.Null(await owner.FindAsync(tenant, name));
+        Assert.False(await owner.IsSecretReferencedAsync(tenant, secret));
+    }
+
     internal static async Task VerifyReplacementAsync(
         IConnectionStore owner, IConnectionStore contender, string tenant, string oldIdentity, string newIdentity)
     {
