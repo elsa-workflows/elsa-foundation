@@ -12,8 +12,48 @@ namespace Elsa.Connections.Tests;
 public abstract class ConnectionStoreContractTests(IConnectionStore store)
 {
     private const string Tenant = "tenant-a";
+    private static readonly CancellationToken CancelledToken = new(canceled: true);
+
     // A durable store may share one database across tests, so each test gets its own name.
     private readonly string _name = $"contract-{Guid.NewGuid():N}";
+
+    [Fact]
+    public async Task A_cancelled_add_leaves_the_connection_name_available()
+    {
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            store.TryAddAsync(NewDocument(), CancelledToken).AsTask());
+
+        Assert.True(await store.TryAddAsync(NewDocument()));
+    }
+
+    [Fact]
+    public async Task A_cancelled_save_preserves_the_connection_and_its_revision()
+    {
+        var document = await AddAndLoadAsync();
+        var originalDisplayName = document.Definition.DisplayName;
+        var revision = document.GetRevision();
+        document.Definition.DisplayName = "Cancelled edit";
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.SaveAsync(document, CancelledToken).AsTask());
+
+        var stored = (await store.FindAsync(Tenant, _name))!;
+        Assert.Equal(revision, stored.GetRevision());
+        Assert.Equal(originalDisplayName, stored.Definition.DisplayName);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_cancelled_delete_keeps_the_connection(bool checkRevision)
+    {
+        var revision = (await AddAndLoadAsync()).GetRevision();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => checkRevision
+            ? store.TryDeleteAsync(Tenant, _name, revision, CancelledToken)
+            : store.DeleteAsync(Tenant, _name, CancelledToken));
+
+        Assert.Equal(revision, (await store.FindAsync(Tenant, _name))!.GetRevision());
+    }
 
     [Fact]
     public async Task Changes_to_nested_values_stay_private_until_saved()

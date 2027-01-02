@@ -13,8 +13,48 @@ public abstract class SecretRecordStoreContractTests
 {
     protected const string TenantId = "tenant-a";
     private static readonly DateTimeOffset Now = new(2026, 7, 18, 12, 0, 0, TimeSpan.Zero);
+    private static readonly CancellationToken CancelledToken = new(canceled: true);
 
     protected abstract ISecretRecordStore RecordStore { get; }
+
+    [Fact]
+    public async Task A_cancelled_lookup_does_not_return_the_secret()
+    {
+        var secret = ActiveSecret("payments.api");
+        Assert.True(await RecordStore.TryAddAsync(secret));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            RecordStore.FindWithRevisionAsync(TenantId, secret.Name, CancelledToken).AsTask());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            RecordStore.FindAsync(TenantId, secret.Name, CancelledToken).AsTask());
+    }
+
+    [Fact]
+    public async Task A_cancelled_add_leaves_the_secret_name_available()
+    {
+        var secret = ActiveSecret("payments.api");
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            RecordStore.TryAddAsync(secret, CancelledToken).AsTask());
+
+        Assert.True(await RecordStore.TryAddAsync(secret));
+    }
+
+    [Fact]
+    public async Task A_cancelled_save_keeps_the_active_secret_and_its_revision()
+    {
+        var secret = ActiveSecret("payments.api");
+        Assert.True(await RecordStore.TryAddAsync(secret));
+        var loaded = (await RecordStore.FindWithRevisionAsync(TenantId, secret.Name))!;
+        loaded.Secret.Status = SecretStatus.Deleted;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            RecordStore.SaveAsync(loaded.Secret, loaded.Revision, CancelledToken).AsTask());
+
+        var stored = (await RecordStore.FindWithRevisionAsync(TenantId, secret.Name))!;
+        Assert.Equal(loaded.Revision, stored.Revision);
+        Assert.Equal(SecretStatus.Active, stored.Secret.Status);
+    }
 
     [Theory]
     [InlineData(SecretStatus.Active)]
