@@ -43,7 +43,7 @@ public sealed class PostgreSqlEfSecretRecordStoreTests(PostgresContainerFixture 
         await EfDatabaseMigrator.ApplyAsync(context, SecretsPostgreSqlDbContext.ExpectedProviderName);
 
         await SecretRecordScenarios.SaveAndRejectStaleRevisionAsync(recordStore);
-        await SecretRecordScenarios.FindByLongScopeAsync(recordStore);
+        await SecretRecordScenarios.CheckLongLookupFiltersAsync(recordStore);
         await SecretRecordScenarios.CheckExpiryAcrossOffsetsAsync(recordStore);
     }
 

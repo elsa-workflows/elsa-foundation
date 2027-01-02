@@ -1,4 +1,3 @@
-using Elsa.Secrets.Tests.Support;
 using CShells;
 using CShells.AspNetCore.Configuration;
 using CShells.DependencyInjection;
@@ -10,6 +9,8 @@ using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
+using Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support;
+using Elsa.Secrets.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -25,7 +26,6 @@ public sealed class SecretsPersistenceHostJourneyTests
     private const string EntityFrameworkBackend = "entity-framework";
     private const string SecretName = "Payments.Journey";
     private const string SecretValue = "phase-3-secret";
-    private const string IdentitySecretName = "identity.projection";
 
     [Fact]
     public void Host_catalog_discovers_workbench_shaped_secrets_features()
@@ -99,7 +99,8 @@ public sealed class SecretsPersistenceHostJourneyTests
                 Assert.Equal("Journey secret updated", updated.DisplayName);
 
                 await AssertRevisionConflictAsync(scope.ServiceProvider);
-                await SaveAndQueryLongNonAsciiIdentityAsync(scope.ServiceProvider);
+                await SecretRecordScenarios.SaveAndFindLongIdentityAsync(
+                    scope.ServiceProvider.GetRequiredService<ISecretRecordStore>(), SecretsHostCatalog.TenantId);
             }
 
             await host.StopAsync();
@@ -125,7 +126,8 @@ public sealed class SecretsPersistenceHostJourneyTests
             Assert.True(resolved.Succeeded);
             Assert.Equal(SecretValue, resolved.Value);
 
-            await AssertLongNonAsciiIdentityPersistedAsync(scope.ServiceProvider);
+            await SecretRecordScenarios.CheckLongIdentityAsync(
+                scope.ServiceProvider.GetRequiredService<ISecretRecordStore>(), SecretsHostCatalog.TenantId);
         }
     }
 
@@ -147,58 +149,6 @@ public sealed class SecretsPersistenceHostJourneyTests
         Assert.NotNull(persisted);
         Assert.Equal("OCC winner", persisted.Description);
     }
-
-    private static async Task SaveAndQueryLongNonAsciiIdentityAsync(IServiceProvider services)
-    {
-        var recordStore = services.GetRequiredService<ISecretRecordStore>();
-        var identity = LongNonAsciiIdentity();
-        await recordStore.TryAddAsync(new Secret
-        {
-            Id = "journey-id",
-            TenantId = SecretsHostCatalog.TenantId,
-            Name = IdentitySecretName,
-            DisplayName = "München identity projection",
-            TypeName = identity.TypeName,
-            StoreName = identity.StoreName,
-            Scope = identity.Scope,
-            Versions =
-            [
-                new SecretVersion
-                {
-                    Version = 1,
-                    Status = SecretStatus.Active,
-                    Payload = SecretPayload.FromValue("identity-value")
-                }
-            ]
-        });
-
-        var page = await recordStore.ListPageAsync(
-            SecretsHostCatalog.TenantId,
-            new SecretRecordStoreListRequest(
-                typeName: identity.TypeName.ToLowerInvariant(),
-                storeName: identity.StoreName.ToLowerInvariant(),
-                scope: identity.Scope.ToLowerInvariant()));
-        Assert.Equal(IdentitySecretName, Assert.Single(page.Items).Name);
-    }
-
-    private static async Task AssertLongNonAsciiIdentityPersistedAsync(IServiceProvider services)
-    {
-        var identity = LongNonAsciiIdentity();
-        var page = await services.GetRequiredService<ISecretRecordStore>().ListPageAsync(
-            SecretsHostCatalog.TenantId,
-            new SecretRecordStoreListRequest(
-                typeName: identity.TypeName.ToLowerInvariant(),
-                storeName: identity.StoreName.ToLowerInvariant(),
-                scope: identity.Scope.ToLowerInvariant()));
-        var secret = Assert.Single(page.Items);
-        Assert.Equal(IdentitySecretName, secret.Name);
-        Assert.Equal(identity.TypeName, secret.TypeName);
-        Assert.Equal(identity.StoreName, secret.StoreName);
-        Assert.Equal(identity.Scope, secret.Scope);
-    }
-
-    private static (string TypeName, string StoreName, string Scope) LongNonAsciiIdentity() =>
-        ($"Typé-{new string('Ä', 96)}", $"Storé-{new string('Ö', 96)}", $"Scopé-{new string('Ü', 96)}");
 
     private static void AssertSelectedBackend(IServiceProvider services, Type recordStoreType, string backend)
     {
