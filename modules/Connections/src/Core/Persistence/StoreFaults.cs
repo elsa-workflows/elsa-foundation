@@ -1,9 +1,9 @@
-using Elsa.Connections.Core.Persistence;
+using Elsa.Connections.Core.Management;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Secrets.Core.Stores;
 using Microsoft.Extensions.Logging;
 
-namespace Elsa.Connections.Core.Management;
+namespace Elsa.Connections.Core.Persistence;
 
 /// <summary>Translates provider failures at the connection boundary.</summary>
 internal static class StoreFaults

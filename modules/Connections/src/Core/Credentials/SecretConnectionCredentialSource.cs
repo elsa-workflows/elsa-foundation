@@ -1,4 +1,4 @@
-using Elsa.Connections.Core.Management;
+using Elsa.Connections.Core.Persistence;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Resolution;
 
