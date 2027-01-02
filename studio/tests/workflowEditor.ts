@@ -18,7 +18,10 @@ function activitiesCloser(page: Page) {
 }
 
 export async function openInspector(page: Page) {
-  if (await inspectorOpener(page).isVisible()) await inspectorOpener(page).click();
+  // Switching back to Designer can leave both controls absent until the canvas mounts.
+  const opener = inspectorOpener(page);
+  await expect(opener.or(inspectorCloser(page))).toBeVisible();
+  if (await opener.isVisible()) await opener.click();
 }
 
 export async function closeSidePanels(page: Page) {
