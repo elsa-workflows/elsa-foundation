@@ -108,14 +108,9 @@ internal static class ConnectionsProviderContract
         foreach (var (oldIdentity, newIdentity) in ConnectionStoreScenarios.IdentityChanges)
             await ConnectionStoreScenarios.VerifyReplacementAsync(first, second, tenant, oldIdentity, newIdentity);
 
-        var final = Document(tenant, "last-version", "final-reference");
-        final.State.Version = int.MaxValue;
-        final.Definition.IncarnationId = "at-limit";
-        Assert.True(await first.TryAddAsync(final));
-        Assert.False(await second.TryDeleteAsync(tenant, "last-version", new ConnectionRevision("AT-LIMIT", int.MaxValue)));
-        Assert.True(await first.IsSecretReferencedAsync(tenant, "final-reference"));
-        Assert.True(await second.TryDeleteAsync(tenant, "last-version", final.GetRevision()));
-        Assert.False(await first.IsSecretReferencedAsync(tenant, "final-reference"));
+        await ConnectionStoreScenarios.VerifyDeleteAtVersionLimitAsync(first, second, tenant);
+        await ConnectionStoreScenarios.VerifyReferenceExclusionAsync(first, second);
+
         // Exercise the complete declared key sizes, including the reference PK on SQL Server.
         var longestTenant = new string('T', 256);
         var longestName = new string('n', 128);

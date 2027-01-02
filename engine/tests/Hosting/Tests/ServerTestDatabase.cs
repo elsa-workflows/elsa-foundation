@@ -218,8 +218,9 @@ internal sealed class ServerTestDatabase : IAsyncDisposable
         return Convert.ToInt64(await command.ExecuteScalarAsync(token)) > 0;
     }
 
-    /// <summary>Lets <paramref name="user"/> read and write the tables that exist now, but not change the schema.</summary>
+    /// <summary>Lets <paramref name="user"/> read and write existing tables without creating permanent or temporary tables.</summary>
     public Task GrantDataAccessAsync(string user, CancellationToken token) => ExecuteAsync(ConnectionString, $"""
+        REVOKE TEMPORARY ON DATABASE "{_name}" FROM PUBLIC;
         REVOKE CREATE ON SCHEMA public FROM PUBLIC;
         GRANT USAGE ON SCHEMA public TO {user};
         GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {user};
