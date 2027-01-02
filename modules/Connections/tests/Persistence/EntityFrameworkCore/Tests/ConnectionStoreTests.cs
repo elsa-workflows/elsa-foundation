@@ -1,4 +1,3 @@
-using Elsa.Connections.Core;
 using Elsa.Connections.Core.Management;
 using Elsa.Connections.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Connections.Tests;
@@ -55,15 +54,15 @@ public sealed class ConnectionStoreTests
         Assert.Single(results, x => x);
         await using var verify = database.Context();
         var store = new EfConnectionStore(verify);
-        var document = (await store.FindAsync("tenant", "mail"))!;
+        var (winner, loser) = results[0] ? ("first", "second") : ("second", "first");
+        var document = await store.FindAsync("tenant", "mail");
+        Assert.NotNull(document);
         Assert.Equal(1, document.State.Version);
-        var winner = document.Definition.SecretFields["token"].SecretName!;
+        Assert.Equal(winner, document.Definition.SecretFields["token"].SecretName);
         Assert.True(await store.IsSecretReferencedAsync("tenant", winner));
-        Assert.False(await store.IsSecretReferencedAsync("tenant", winner == "first" ? "second" : "first"));
-        Assert.False(await store.TryDeleteAsync("tenant", "mail", new ConnectionRevision("", 0)));
-        Assert.True(await store.TryDeleteAsync("tenant", "mail", new ConnectionRevision("", 1)));
-        Assert.False(await store.IsSecretReferencedAsync("tenant", winner));
-        await Assert.ThrowsAsync<ConnectionConflictException>(async () => await store.SaveAsync(document));
+        Assert.False(await store.IsSecretReferencedAsync("tenant", loser));
+
+        await ConnectionStoreScenarios.VerifyVersionedDeleteAsync(store, store, "tenant", "mail", winner, expectedDisplayName: "mail");
     }
 
     [Theory]
