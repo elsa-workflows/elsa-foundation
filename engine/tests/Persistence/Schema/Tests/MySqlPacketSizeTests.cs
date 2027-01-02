@@ -12,19 +12,20 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.Tests;
 public sealed class MySqlPacketSizeTests(TestServers servers) : IClassFixture<TestServers>
 {
     [SkippableFact]
-    public async Task The_engine_requires_room_for_one_full_checkpoint_on_first_start_and_reopen()
+    public async Task The_engine_requires_room_for_an_escaped_checkpoint_on_first_start_and_reopen()
     {
         var database = await servers.CreateAsync("MySql");
         await EngineMigrations.ApplyAsync(database.Provider, database.ConnectionString, new());
 
         // MySQL rounds to whole KiB. An open session keeps the limit it acquired on connection.
-        const int minimum = 17 * 1024 * 1024;
+        const int minimum = 33 * 1024 * 1024;
         await database.ExecuteAsync($"SET GLOBAL max_allowed_packet = {minimum - 1024}");
         await using var belowMinimum = new MySqlConnection(database.ConnectionString);
         await belowMinimum.OpenAsync();
         var refusal = await Assert.ThrowsAsync<StoreFormatException>(() => PrepareAsync(belowMinimum));
         Assert.Contains("max_allowed_packet", refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("17 MiB", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("33 MiB", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("reconnect", refusal.Message, StringComparison.Ordinal);
         Assert.Empty(await database.RowsAsync("SELECT Id FROM elsa_engine_partition LIMIT 1"));
 
         await database.ExecuteAsync($"SET GLOBAL max_allowed_packet = {minimum}");
