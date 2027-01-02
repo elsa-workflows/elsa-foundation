@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- Keep the host's transitive connector on a patched version. -->
+    <PackageReference Include="MySqlConnector" VersionOverride="2.6.2" />
+    <ProjectReference Include="../../../hosts/src/Hosting/Elsa.Hosting/Elsa.Hosting.csproj" />
+    <ProjectReference Include="../../../modules/Workflows/src/Design/CodeGeneration/Elsa.Workflows.Design.CodeGeneration.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

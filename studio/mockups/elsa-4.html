@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Elsa 4 — Ten website directions</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; background:white; color:#151518; font:16px/1.45 'Helvetica Neue',Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased }
+button,a { font:inherit; color:inherit; cursor:pointer; background:none; border:0; padding:0; text-decoration:none; touch-action:manipulation }
+button:hover,a:hover { opacity:.67 }
+button:focus-visible,a:focus-visible { outline:3px solid #588bff; outline-offset:4px }
+svg { display:block; width:100%; overflow:visible }
+h1,h2,p,figure { margin:0 }
+h1,h2 { text-wrap:balance }
+::selection { color:#111; background:#ffdd76 }
+[hidden] { display:none!important }
+.sheet { container-type:inline-size; --ink:#151518; --paper:white; --accent:#295aff; --serif:'Baskerville','Times New Roman',serif; color:var(--ink); background:var(--paper) }
+.page { min-height:100svh; display:flex; flex-direction:column; overflow:hidden; padding:0 5.6cqw 86px; font-size:clamp(15px,1.25cqw,21px) }
+.mast,.brand,.links,.actions,.between,.row { display:flex; align-items:center }
+.mast,.between { justify-content:space-between }
+.mast { min-height:clamp(74px,7.3cqw,114px); font-size:max(14px,.84em); position:relative; z-index:2 }
+.brand { font-size:1.85em; font-weight:640; letter-spacing:-.065em; gap:.28em; line-height:1 }
+.brand svg { width:1.14em; color:var(--accent) }
+.links { gap:2.7em; letter-spacing:-.02em }
+.links button,.links a { padding:.6em 0 }
+.links .start { padding:.6em 1.1em; border:1px solid; border-radius:3em }
+main { margin:auto 0; position:relative; padding:2.4cqw 0 }
+h1 { font-weight:540; letter-spacing:-.058em; font-size:7.8cqw; line-height:.99 }
+.lead { line-height:1.47; font-size:1.18em; letter-spacing:-.024em; margin:1.05em 0; max-width:32em; text-wrap:pretty }
+.eyebrow,.caption { font:500 max(11px,.7em)/1.45 'SFMono-Regular',Consolas,monospace; letter-spacing:.1em; text-transform:uppercase }
+.eyebrow { margin-bottom:1.8em }
+.actions { gap:1.7em; margin-top:1.8em; flex-wrap:wrap; font-size:.94em }
+.solid,.outline { display:inline-flex; align-items:center; justify-content:center; gap:.8em; padding:.86em 1.5em; color:var(--paper); background:var(--ink); font-weight:500; border:1px solid var(--ink); border-radius:3em; transition:transform .2s }
+.solid:hover,.outline:hover { opacity:1; transform:translateY(-3px) }
+.outline { background:transparent; color:var(--ink) }
+.textlink { border-bottom:1px solid; padding:.28em 0 }
+.center { text-align:center }
+.center .lead { margin-inline:auto }
+.center .actions { justify-content:center }
+.split { display:grid; grid-template-columns:1fr 1fr; align-items:center; gap:3cqw }
+.split .lead { max-width:25em }
+.wide { margin-inline:-5.6cqw }
+.reveal { animation:appear .44s ease-out both }
+@keyframes appear { from { opacity:0; transform:translateY(6px) } }
+.d1 h1 { font-size:9.2cqw }
+.d1 .lead { color:#54545d; font-size:1.42em; margin:.8em auto 0 }
+.d1 figure { width:min(80cqw,1340px); margin:1.25cqw auto 0 }
+.d1 .actions { margin-top:.6em }
+.d1 .signal { animation:trace 5s ease-in-out infinite; stroke-dasharray:2 98; stroke-dashoffset:2 }
+@keyframes trace { 80%,100% { stroke-dashoffset:-100 } }
+.d2 { --accent:#006c57; --ink:#103730; --paper:#fafffb }
+.d2 main { position:relative; min-height:42cqw; display:flex; flex-direction:column; justify-content:center }
+.d2 h1 { font-size:7.1cqw; max-width:7em; letter-spacing:-.067em; font-family:'Avenir Next',Arial,sans-serif; font-weight:550 }
+.d2 main>section { position:relative; z-index:1; width:46%; pointer-events:none }
+.d2 button { pointer-events:auto }
+.d2 figure { position:absolute; inset:0 -5.6cqw; display:grid; align-items:center }
+.d2 .lead { max-width:21em; min-height:3em }
+.d2 .eyebrow { color:var(--accent) }
+.d2 .actions { margin-bottom:4cqw }
+.d2 .solid { background:var(--accent); border-color:transparent }
+.d3 { --ink:#101010; --accent:#ff4718 }
+.d3 .mast,.d9 .mast { border-bottom:1px solid }
+.d3 .brand { font-size:2.25em }
+.d3 .brand svg { display:none }
+.d3 .start,.d3 .solid { border-radius:0 }
+.d3 main { display:grid; grid-template-columns:42% 58%; padding:0; border-bottom:1px solid }
+.d3 main section { padding:3cqw 0; display:flex; flex-direction:column; align-items:flex-start }
+.d3 h1 { font-size:6.1cqw; font-weight:650; margin:.52em 0; line-height:.94 }
+.d3 .caption { margin-top:auto }
+.d3 figure { align-self:center; width:94%; justify-self:end }
+.indexrow { gap:1.4em; font-size:.92em; margin-top:1em }
+.indexrow button { border-top:2px solid #bbb; padding:.55em 0; flex:1; text-align:left }
+.indexrow [aria-pressed=true] { border-color:var(--accent); color:#c02e00 }
+.d4 { --paper:#faf7ef; --ink:#39332a; --accent:#b54b2a }
+.d4 h1,.d5 h1,.d9 h1,.d4 .brand,.d5 .brand,.d9 .brand { font-family:var(--serif); font-weight:400; letter-spacing:-.055em }
+.d4 .brand,.d5 .brand,.d9 .brand { font-size:2.15em }
+.d4 .split { grid-template-columns:43% 57%; gap:0 }
+.d4 .solid { background:var(--accent); border:0; border-radius:.35em }
+.d4 em,.d5 em { color:var(--accent) }
+.fold { transform-box:fill-box; transform-origin:center; animation:fold .65s ease-out both }
+@keyframes fold { from { opacity:0; transform:translate(-18px,-24px) rotate(-11deg) } }
+.d5 { --paper:#f9f6ec; --ink:#302b27; --accent:#ad4220 }
+.d5 .mast { border-bottom:1px solid #c9c0ae }
+.d5 .brand svg { display:none }
+.d5 main { padding:2cqw 0 0 }
+.d5 h1 { font-size:7cqw; letter-spacing:-.05em; line-height:1.01 }
+.d5 .lead { font-family:Georgia,serif; letter-spacing:-.025em; max-width:28em; font-size:1.26em }
+.d5 figure { margin:-2cqw -6cqw 0; pointer-events:none }
+.d5 .textlink { color:var(--accent); position:relative; z-index:2 }
+.d6 { --accent:#5145dc; --ink:#191827 }
+.d6 h1 { font-size:5.45cqw; font-weight:560; letter-spacing:-.061em }
+.d6 main { padding:1.5cqw 0 3cqw }
+.studio { margin:3cqw auto 0; width:min(84cqw,1300px); border:1px solid #e0e0eb; border-radius:1.05em; text-align:left; font-size:max(.82em,13px); overflow:hidden; box-shadow:0 2cqw 5cqw #17164512,0 .3cqw 1cqw #17164509,0 0 0 .55em #f7f7fb }
+.studio header,.studio footer { padding:1em 1.4em; border-bottom:1px solid #e6e6ee; gap:.8em }
+.studio footer { border:0; border-top:1px solid #e6e6ee; color:#565368 }
+.studio .solid { background:var(--accent); border:0; border-radius:.5em; padding:.65em 1em }
+.workspace { display:grid; grid-template-columns:1fr 25% }
+.canvas { display:flex; align-items:center; justify-content:center; gap:2.5cqw; background:radial-gradient(#d8d8e3 1px,transparent 1px) 50% 50% / 17px 17px,#fbfbfe; min-height:21cqw; padding:3cqw 1cqw }
+.node { padding:1em; border-radius:.7em; background:white; border:1px solid #dedee8; width:26%; text-align:left; position:relative; box-shadow:0 3px 6px #2424500a; font-weight:550 }
+.node i { display:grid; place-items:center; color:var(--tint); background:color-mix(in srgb,var(--tint) 10%,white); width:2.2em; height:2.2em; font-style:normal; margin-bottom:.75em; border-radius:.5em }
+.node[aria-pressed=true] { outline:2px solid var(--accent) }
+.node:not(:last-child):after { content:''; position:absolute; top:50%; left:100%; width:2.5cqw; height:2px; background:#a4a4bd }
+.studio aside { padding:1.5em; border-left:1px solid #e6e6ee }
+.studio small { color:#6a677d; display:block; margin:1.35em 0 .5em }
+.field { border:1px solid #dedee8; border-radius:.4em; padding:.6em; overflow-wrap:anywhere }
+.d7 { --ink:#1b1e22; --accent:#2147c6 }
+.d7 .split { grid-template-columns:43% 57%; gap:0; padding:1.5cqw 0 }
+.d7 h1 { font-weight:400; font-size:5.9cqw; letter-spacing:-.06em }
+.d7 .caption { text-align:center; color:#666 }
+.d7 .brand svg { color:var(--ink) }
+.d7 .swing { transform-origin:325px 100px; animation:swing 6s ease-in-out infinite alternate }
+@keyframes swing { from { transform:rotate(-4deg) } to { transform:rotate(5deg) } }
+.d8 { --ink:#12171d; --accent:#124edb }
+.d8 h1 { font-weight:580; font-size:6.5cqw }
+.d8 h1 span { color:var(--accent) }
+.d8 figure { width:76cqw; margin:1em auto .5em }
+.vertical { display:none }
+.d8 .caption { letter-spacing:0; text-transform:none; font-size:.9em }
+.d8 .actions { gap:.8em; margin:1.25em auto 0; min-height:3.5em }
+.d8 .solid { background:var(--accent); border-color:transparent }
+.d9 { --paper:#f8f6ef; --ink:#1e2c25; --accent:#13664c }
+.d9 .split { grid-template-columns:1fr 1fr; gap:6cqw }
+.d9 main { padding-block:3cqw }
+.d9 h1 { font-size:5.75cqw }
+.d9 figure { width:88%; margin:1.4cqw auto 0 }
+.d9 .contents { border-left:1px solid #b6b8ad; padding:1em 0 1em 5cqw }
+.chapter { font-family:var(--serif); font-size:1.55em; letter-spacing:-.03em; display:flex; gap:.8em; align-items:baseline; width:100%; padding:.6em 0; text-align:left; border-top:1px solid #c4c6ba }
+.chapter span { font:normal .48em monospace; color:var(--accent) }
+.chapter:after { content:'↗'; font:normal .6em Arial; margin-left:auto }
+.chapter:hover { opacity:1; color:var(--accent) }
+.d10 { --accent:#fa512c }
+.d10 .brand svg { color:var(--ink) }
+.d10 main { padding:2cqw 0 0 }
+.d10 h1 { font-size:8.65cqw; font-weight:560; letter-spacing:-.057em }
+.d10 figure { margin-block:1.2cqw; overflow:hidden }
+.d10 .between { gap:1.5em }
+.d10 .lead { margin:0; font-size:1em }
+.d10 .actions { margin:0; flex-shrink:0 }
+.reader { max-width:41em; margin:auto; padding:3em 0 4em; width:100% }
+.reader h1 { font:normal 3.35em/1.05 var(--serif); letter-spacing:-.05em; margin:.45em 0 }
+.reader p { font:normal 1.18em/1.65 Georgia,serif; margin:1em 0 }
+.reader .between { margin-top:2em; border-top:1px solid; padding-top:1em; gap:1em }
+.reader .caption { color:var(--accent) }
+/* The presentation controls live outside the website mockups. */
+#dock { position:fixed; z-index:6; left:50%; transform:translateX(-50%); bottom:max(14px,env(safe-area-inset-bottom)); display:flex; align-items:center; padding:5px; background:#202024; color:white; box-shadow:0 6px 26px #15151c24; border-radius:15px; font-size:13px; max-width:calc(100% - 18px); white-space:nowrap }
+#dock button { min-height:38px; min-width:36px; padding:0 10px; display:flex; align-items:center; justify-content:center; gap:9px; border-radius:10px }
+#dock button:hover,#dock button:focus-visible { opacity:1; background:#3a3a40 }
+#dock svg,#gallery header svg { width:17px; height:17px }
+#dock .rule { height:18px; border-left:1px solid #525257; margin:0 4px }
+#dock output { text-align:center; min-width:208px; display:flex; gap:10px; align-items:center; justify-content:center; font-weight:500 }
+#dock small { color:#b5b5be; font-size:12px; font-variant-numeric:tabular-nums }
+.heart[aria-pressed=true] svg { fill:#ff715c; stroke:#ff715c }
+#dock.clean>:not(.hide) { display:none }
+#dock.clean { opacity:.3; left:auto; right:14px; transform:none }
+#dock.clean:hover,#dock.clean:focus-within { opacity:1 }
+#gallery { background:#f1f1f3; min-height:100svh; padding:36px 4vw 80px }
+#gallery header { margin-bottom:30px; gap:20px; flex-wrap:wrap }
+#gallery h2 { font-size:clamp(24px,3vw,44px); letter-spacing:-.055em; font-weight:500 }
+#gallery header button { font-size:14px; padding:9px 15px; border:1px solid #b3b3bb; border-radius:24px }
+#gallery header button[aria-pressed=true] { color:white; background:#202024; border-color:transparent }
+#gallery header .row { gap:10px }
+#tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(410px,100%),1fr)); gap:34px 2.5vw }
+.tile { min-width:0; position:relative }
+.mini { aspect-ratio:1440/900; overflow:hidden; border-radius:8px; box-shadow:0 1px 4px #25253012; pointer-events:none }
+.mini .sheet { width:1440px; height:900px; transform-origin:top left; overflow:hidden }
+.mini .page { min-height:900px; padding-bottom:42px }
+.mini * { animation:none!important }
+.tile .pick { padding-top:12px; text-align:left; letter-spacing:-.02em; font-size:17px }
+.tile .pick:before { content:''; position:absolute; inset:0 }
+.tile .pick:hover { opacity:1; text-decoration:underline }
+.pick small { color:#71717d; margin-right:10px; font-size:13px }
+.tile .heart { position:relative; width:34px; padding:8px; margin-top:8px }
+@media (min-aspect-ratio: 8/5) and (min-width: 900px) {
+  #view .mast { min-height:max(68px,6cqw) }
+  #view main { padding-block:1cqw }
+  #view .d3 main { padding:0 }
+  #view .d3 main section { padding-block:1.6cqw }
+  #view .d3 figure { width:min(92%,74svh) }
+  #view .d7 figure { width:min(100%,83svh); justify-self:center }
+  #view .d9 figure { width:70% }
+  #view .d9 .chapter { padding-block:.46em }
+  #view .d10 figure { margin-block:.5cqw }
+  #view .d10 figure svg { height:clamp(210px,48svh,32cqw) }
+  #view .d10 figure { overflow:visible }
+}
+@container (max-width:850px) {
+  .page { font-size:15px }
+  .links { gap:1.6em }
+  .d1 figure,.d8 figure { width:92cqw; margin:5cqw -1.6cqw }
+  .studio { width:100% }
+  .studio aside { padding:1em }
+  .node { width:29%; padding:.7em }
+  .d9 .chapter { font-size:1.35em }
+  .d10 .between { flex-direction:column }
+}
+@container (max-width:680px) {
+  .page { padding-bottom:84px }
+  .mast { min-height:70px; font-size:13px }
+  .links { gap:1.1em }
+  .links a { display:none }
+  .links .start { padding:.45em .75em }
+  .split,.d3 main,.d4 .split,.d7 .split,.d9 .split { grid-template-columns:1fr; gap:6cqw }
+  main { padding-block:6cqw }
+  .lead { font-size:1.07em }
+  .eyebrow { margin-bottom:1.15em }
+  .actions { gap:1.25em }
+  .d1 h1,.d8 h1,.d10 h1 { font-size:15cqw }
+  .d1 .lead { font-size:1.2em; max-width:18em }
+  .d1 figure,.d8 figure { width:99cqw; margin:9cqw -5.1cqw }
+  .d2 main>section { width:100% }
+  .d2 h1,.d3 h1,.d4 h1,.d5 h1,.d7 h1,.d9 h1 { font-size:12.5cqw }
+  .d2 figure { position:static; overflow:hidden; margin-top:2em }
+  .d2 figure svg { width:186%; margin-left:-86% }
+  .d2 .actions { margin-bottom:0 }
+  .d3 main { gap:0 }
+  .d3 main section { padding-top:1.5em }
+  .d3 h1 { margin:.28em 0 }
+  .d3 .actions { margin-top:1em }
+  .d3 figure { width:68cqw; justify-self:end }
+  .d4 figure,.d7 figure { width:min(85cqw,390px); margin:auto }
+  .d5 main { padding-top:2em }
+  .d5 figure { margin:2em -40cqw 0 }
+  .d5 .lead { font-size:1.13em }
+  .d6 h1 { font-size:10cqw }
+  .studio { margin-top:8cqw; font-size:12px }
+  .workspace { display:block }
+  .canvas { padding:2.6em 0; min-height:0 }
+  .node { padding:.65em .42em; width:30%; font-size:11px }
+  .studio aside { border-left:0; border-top:1px solid #e6e6ee; display:grid; grid-template-columns:1fr 1fr; gap:6px 12px }
+  .studio aside b { grid-column:span 2 }
+  .studio small { margin:0 }
+  .studio header,.studio footer { padding:1em .8em }
+  .d8 .horizontal { display:none }
+  .d8 .vertical { display:block; width:min(88cqw,370px); margin:1.2em auto }
+  .d8 h1 { font-size:12.5cqw }
+  .d9 .contents { border:none; padding:0 }
+  .d9 figure { width:min(54cqw,235px) }
+  .d9 .chapter { padding-block:.48em }
+  .d10 figure { margin:5cqw -29cqw }
+  .d10 .lead { text-align:center; max-width:19em }
+  .reader h1 { font-size:2.6em }
+}
+@media(max-width:550px) {
+  #dock .rule,#dock .all span { display:none }
+  #dock output { min-width:0; width:calc(100vw - 218px); max-width:210px; line-height:1.2; white-space:normal; flex-direction:column; gap:2px; font-size:12px }
+  #dock button { padding:0 8px }
+  #dock small { font-size:10px }
+}
+@media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none!important; transition:none!important } }
+</style>
+</head>
+<body>
+<div id="view"></div>
+<nav id="dock" aria-label="Design viewer"></nav>
+<section id="gallery" hidden aria-label="All design directions"></section>
+<script>
+const view = document.querySelector('#view');
+const dock = document.querySelector('#dock');
+const gallery = document.querySelector('#gallery');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const number = n => String(n).padStart(2,'0');
+const repeat = (count, draw) => Array.from({length:count}, (_,i) => draw(i)).join('');
+const svg = (width,height,label,art) => `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${label}">${art}</svg>`;
+const action = (label, command, style='') => `<button class="${style}" data-do="${command}">${label}</button>`;
+const start = action('Get started &nbsp; →','read:0','solid');
+const mark = `<svg viewBox="0 0 32 32" aria-hidden="true" fill="currentColor"><path d="M1 15C1 7 7 2 15 2h16c-3 7-7 9-15 9H9c-4 0-6 2-8 4ZM1 23c0-7 4-10 10-10h16c-3 6-7 7-13 7H9c-4 0-6 1-8 3ZM3 24c2-2 5-2 9-2h6c6 0 9-1 12-3-1 7-7 11-15 11-6 0-10-2-12-6Z"/></svg>`;
+function mast(n) {
+  return `<header class="mast">
+    ${action(mark + (n===1 || n===3 ? 'Elsa' : 'Elsa 4'),'home','brand')}
+    <nav class="links" aria-label="Website">${action('Learn','read:1')}${action('Docs','read:2')}
+      <a href="https://github.com/elsa-workflows" target="_blank" rel="noopener">GitHub ↗</a>
+      ${action(n===9 ? 'Start reading' : 'Get started','read:0','start')}
+    </nav></header>`;
+}
+
+function stage(step) {
+  const high = 'M100 143H314C430 143 402 62 524 62H640C761 62 735 143 846 143H962';
+  const low = 'M100 143H314C430 143 402 224 524 224H640C761 224 735 143 846 143H962';
+  const route = step===1 ? high : low;
+  const art = svg(1062,286,'A trigger branches into a timed path and a message path, then rejoins.',`
+    <g fill="none" stroke="#c4c5cd" stroke-width="2.2">
+      <path d="${high}"/><path d="${low}"/>
+      <path d="${route}" stroke="#365fff" stroke-width="${step?3:6}" stroke-linecap="round" pathLength="100" class="${step?'':'signal'}"/>
+    </g>
+    <circle cx="100" cy="143" r="45" fill="#2c59ff"/>
+    <path fill="white" d="M105 116 80 147h17l-4 23 27-33h-18Z"/>
+    <g transform="translate(314 143)"><rect x="-39" y="-39" width="78" height="78" rx="16" fill="#ff593c" transform="rotate(45)"/>
+      <path d="M-20 0H-9Q2 0 2-10T14-20H19M-9 0Q2 0 2 10T14 20H19" stroke="white" stroke-width="5" stroke-linecap="round" fill="none"/></g>
+    <g opacity="${step===2?.22:1}"><circle cx="582" cy="62" r="43" fill="#ffcb37"/>
+      <path d="M582 37V62L599 73" fill="none" stroke="#372500" stroke-width="5" stroke-linecap="round"/></g>
+    <g opacity="${step===1?.22:1}"><rect x="535" y="190" width="94" height="68" rx="18" fill="#9871fb"/>
+      <path d="M552 210 582 232 612 210" fill="none" stroke="white" stroke-width="5" stroke-linejoin="round"/></g>
+    <circle cx="846" cy="143" r="6" fill="#242429"/><circle cx="962" cy="143" r="44" fill="#19191c"/>
+    <path d="m943 143 13 13 25-27" stroke="white" stroke-width="5" fill="none" stroke-linecap="round"/>
+  `);
+  return `<main class="center"><h1>Introducing Elsa 4.</h1>
+    <p class="lead">${['The open-source workflow engine for .NET.','Wait for a deadline. Then continue.','Send a message instead. Same destination.'][step]}</p>
+    <figure>${art}</figure><div class="actions">${start}${action(['Try a branch ↗','Take the other path ↗','Reset example ↺'][step],`step:${(step+1)%3}`,'textlink')}</div></main>`;
+}
+
+function line(step) {
+  const scenes = [
+    ['Trigger','Everything starts with a single event.','A customer places an order. An HTTP request starts a workflow.',664,365],
+    ['Decision','One question. Two paths.','Is the item in stock? Ship it now, or wait for the next delivery.',808,222],
+    ['Wait','Some things take time.','The warehouse is out of stock. Elsa saves the run until new stock arrives.',1000,346],
+    ['Resume','Pick up right here.','Stock arrives. The order resumes and the customer gets a shipping notice.',1090,150]
+  ];
+  const [tag,title,copy,x,y] = scenes[step];
+  return `<main><section><div class="eyebrow">${number(step+1)} / 04 &nbsp; · &nbsp; ${tag}</div>
+    <h1>${title}</h1><p class="lead">${copy}</p><div class="actions">${action(step===3?'Start again ↺':'Follow the line →',`step:${(step+1)%4}`,'solid')}</div></section>
+    <figure>${svg(1200,540,'Order flow: trigger, stock check, restock, shipment',`
+      <defs><linearGradient id="spectrum"><stop stop-color="#75d2ae"/><stop offset=".55" stop-color="#009e7b"/><stop offset=".74" stop-color="#3258f1"/><stop offset=".86" stop-color="#ae40dc"/><stop offset="1" stop-color="#ff5931"/></linearGradient></defs>
+      <path d="M-10 476H464C611 476 551 365 664 365C791 365 787 485 684 485S552 222 808 222C912 222 849 62 970 62S1010 150 1090 150H1210M808 222C915 222 870 346 1000 346S1052 150 1090 150" fill="none" stroke="url(#spectrum)" stroke-width="6"/>
+      ${scenes.map(([name,,,cx,cy],i)=>`<circle cx="${cx}" cy="${cy}" r="11" fill="var(--paper)" stroke="currentColor" stroke-width="3"/><text x="${cx}" y="${cy-29}" font-size="15" text-anchor="middle">${name}</text>`).join('')}
+      <circle cx="${x}" cy="${y}" r="28" fill="none" stroke="currentColor"/><circle cx="${x}" cy="${y}" r="16" fill="currentColor"/>
+    `)}</figure></main>`;
+}
+
+function modern(step) {
+  const plates = [
+    ['A workflow engine for .NET.',`<circle cx="457" cy="148" r="118" fill="#ff4718"/><path fill-rule="evenodd" d="M329 24H455V336H566V430H455V521H335V430H22V342ZM335 155 154 336H335Z"/><path fill="#214bff" d="M22 430H113V521H22Z"/>`],
+    ['One event. Many paths.',`<path d="M100 278H249M249 278V95H460M249 278V461H460" stroke="currentColor" stroke-width="83" fill="none"/><circle cx="100" cy="278" r="84" fill="#ff4718"/><rect x="394" y="29" width="132" height="132" fill="#214bff"/><circle cx="460" cy="461" r="66"/>`],
+    ['Pause. Save. Resume.',`<path d="M30 50H165V495H30ZM206 50H341V495H206Z"/><path fill="#214bff" d="M382 50V495L590 273Z"/><circle cx="382" cy="273" r="76" fill="#ff4718"/>`]
+  ];
+  return `<main><section><div class="eyebrow">Elsa 4 &nbsp; / &nbsp; Open source</div><h1>${plates[step][0]}</h1>
+    <div class="caption">Plate ${number(step+1)} — 03</div><div class="actions">${start}</div></section>
+    <figure>${svg(610,550,'Geometric poster for Elsa 4',`<g fill="currentColor">${plates[step][1]}</g>`)}</figure></main>
+    <div class="row indexrow">${['Engine','Branching','Persistence'].map((p,i)=>`<button aria-pressed="${i===step}" data-do="step:${i}">${number(i+1)} &nbsp; ${p}</button>`).join('')}</div>`;
+}
+
+function workshop(step) {
+  const card = (x,y,angle,color,icon,dim) => `<g transform="translate(${x} ${y}) rotate(${angle})" opacity="${dim?.28:1}">
+    <g class="fold" filter="url(#paperShadow)"><path d="M-66-64H34L66-32V64H-66Z" fill="${color}"/>
+    <path d="M34-64V-32H66Z" fill="#fff" opacity=".58"/><path d="M34-32H66V-6Z" opacity=".12"/>
+    <path d="${icon}" fill="none" stroke="#fffaf0" stroke-width="10" stroke-linecap="round"/></g></g>`;
+  return `<main class="split"><section><div class="eyebrow">The workflow workshop</div><h1>Build the way you <em>think.</em></h1>
+    <p class="lead">${['Start with a request. Fold in a decision. See where each answer leads.','Approved. Send the good news to the applicant.','Not quite. Return the request for a few changes.'][step]}</p>
+    <div class="actions">${action(['Approve request','Try declining','Start again ↺'][step],`step:${(step+1)%3}`,'solid')}${action('How it works','read:1','textlink')}</div></section>
+    <figure>${svg(650,530,'A folded blue envelope leads to a paper decision and two outcomes',`
+    <defs><filter id="paperShadow" x="-60%" y="-60%" width="220%" height="230%"><feDropShadow dx="2" dy="3" stdDeviation="2" flood-color="#583501" flood-opacity=".23"/><feDropShadow dx="6" dy="14" stdDeviation="11" flood-color="#493315" flood-opacity=".18"/></filter></defs>
+    <g stroke="#5c5448" stroke-width="2.5" stroke-dasharray="6 6" fill="none"><path d="M120 258C240 229 196 340 315 289"/>
+    <path opacity="${step===2?.2:1}" d="M315 289C407 271 346 85 511 110"/><path opacity="${step===1?.2:1}" d="M315 289C413 303 382 458 536 405"/></g>
+    <g transform="translate(118 236) rotate(-13)" filter="url(#paperShadow)">
+      <path fill="#779bea" d="M-88-56H88V56H-88Z"/><path fill="#4e73c0" d="M-88-56 0-118 88-56 0 17Z"/>
+      <path fill="#fffef3" d="M-64-85H64V30H-64Z"/><path d="M-43-63H40M-43-48H12" stroke="#bbc5d4" stroke-width="4"/>
+      <path fill="#6b8ede" d="M-88-56 0 10 88-56V56H-88Z"/><path fill="#8eaff6" d="M-88 56 0-12 88 56Z"/></g>
+    <g transform="translate(309 277) rotate(7)" filter="url(#paperShadow)">
+      <path fill="#f3bf46" d="M0-112 108 0 0 112-108 0Z"/><path fill="#ffde76" d="M0-112V112L-108 0Z"/>
+      <path fill="#ffe897" d="M0-112V0H-108Z"/><path fill="#e9ac31" d="M0 0H108L0 112Z"/>
+      <circle r="13" fill="#83602a"/><circle r="8" fill="#fff0cf"/></g>
+    ${card(518,112,11,'#729980','M-30 0-9 22 29-23',step===2)}
+    ${card(530,404,-9,'#d46e4b','M-22-22 22 22M-22 22 22-22',step===1)}
+    `)}</figure></main>`;
+}
+
+function quiet() {
+  const threads = repeat(56,i=>`<path stroke="${i<26?'#4a6578':'#76494c'}" d="M-10 ${63+i*3} C260 ${-46+i*6} 319 ${294-i*3.7} 580 ${162+i*.8} S845 ${-21+i*4.65} 1010 ${112+i} S1180 ${205-i*2.8} 1220 ${138-i*1.8}"/>`);
+  return `<main class="center"><div class="eyebrow">Elsa 4 &nbsp; / &nbsp; A workflow engine for .NET</div>
+    <h1>Software that knows<br>how to <em>wait.</em></h1>
+    <p class="lead">Some processes take milliseconds. Others take months. Elsa lets you build both.</p>
+    ${action('On time and persistence &nbsp; →','read:3','textlink')}
+    <figure>${svg(1200,270,'Fine ink lines undulate across a setting sun',`<circle cx="820" cy="120" r="74" fill="#dc6136"/><g fill="none" stroke-width=".93" opacity=".83">${threads}</g>`)}</figure></main>`;
+}
+function studio(step) {
+  const activities = [
+    ['New order','↳','#315ae5','HTTP request','POST /orders'],
+    ['Send receipt','✉','#8f40dc','Subject','Order received'],
+    ['Respond','✓','#08795f','Status code','200 OK']
+  ];
+  const selected = step===3 ? 2 : step;
+  const [name,,,label,value] = activities[selected];
+  return `<main class="center"><h1>Meet your new workflow designer.</h1>
+    <p class="lead">Select an activity. Inspect its settings. Try a test run.</p>
+    <div class="studio"><header class="between"><b>Elsa Studio &nbsp; / &nbsp; Order confirmation</b>${action(step===3?'Reset ↺':'▷ &nbsp; Test run',step===3?'step:0':'step:3','solid')}</header>
+    <div class="workspace"><div class="canvas">${activities.map(([title,icon,color],i)=>`<button class="node" style="--tint:${color}" data-do="step:${i}" aria-pressed="${selected===i}"><i>${step===3?'✓':icon}</i>${title}</button>`).join('')}</div>
+    <aside><b>${step===3?'Run details':'Properties'}</b><div><small>Activity</small><div class="field">${name}</div></div><div><small>${label}</small><div class="field">${value}</div></div></aside></div>
+    <footer role="status">${step===3?'✓ &nbsp; Test run completed &nbsp; · &nbsp; 3 of 3 activities completed':'Design &nbsp; / &nbsp; '+name+' selected'}</footer></div></main>`;
+}
+
+function sculpture(step,mini) {
+  const moving = !mini && !!step && !reduced.matches;
+  const rail = 'M92 159C148 226 375 95 488 163S300 349 206 299S218 200 327 225S468 314 489 399';
+  const glass = (id,light,mid,dark)=>`<radialGradient id="${id}" cx="31%" cy="22%" r="82%"><stop stop-color="${light}"/><stop offset=".47" stop-color="${mid}"/><stop offset="1" stop-color="${dark}"/></radialGradient>`;
+  return `<main class="split"><section><div class="eyebrow">Elsa 4 &nbsp; / &nbsp; .NET</div><h1>The art of orchestration.</h1>
+    <p class="lead">One event sets the whole system in motion.</p><div class="actions">${action(step?'Reset sculpture ↺':'▶ &nbsp; Set in motion',`step:${1-step}`,'outline')}</div></section>
+    <figure>${svg(640,548,'A kinetic mobile with a marble, suspended weights and a looping silver track',`
+    <defs>${glass('blue','#82a8ff','#2447ee','#07136e')}${glass('red','#ffb586','#ff4b18','#a71e04')}${glass('steel','white','#c4c8ce','#565860')}
+      <linearGradient id="metal"><stop stop-color="#bcbfc3"/><stop offset=".26" stop-color="#f5f6f9"/><stop offset=".75" stop-color="#dadce0"/><stop offset="1" stop-color="#a2a5af"/></linearGradient>
+      <filter id="blur" x="-50%" width="200%" y="-150%" height="400%"><feGaussianBlur stdDeviation="12"/></filter></defs>
+    <ellipse cx="344" cy="494" rx="221" ry="17" fill="#20233e" opacity=".14" filter="url(#blur)"/>
+    <path fill="url(#metal)" d="M164 462H493V481A164 27 0 0 1 164 481Z"/><ellipse cx="328" cy="462" rx="164.5" ry="26" fill="#f2f3f6"/>
+    <rect x="323" y="31" width="10" height="428" fill="url(#metal)"/><circle cx="328" cy="31" r="10" fill="url(#steel)"/>
+    <g class="${moving?'swing':''}">
+      <path d="M82 155V129L328 100 533 55V257M175 118V330M395 86V198" stroke="#45454d" stroke-width="2" fill="none"/>
+      <circle cx="328" cy="100" r="12" fill="url(#steel)"/>
+      <ellipse cx="533" cy="240" rx="46" ry="89" fill="#ffb500" opacity=".8" transform="rotate(31 533 240)"/>
+      <circle cx="175" cy="349" r="66" fill="url(#blue)"/>
+      <path d="M345 195 428 147 430 243Z" fill="#ff4a1e"/>
+    </g>
+    <ellipse cx="489" cy="406" rx="68" ry="21" fill="#232534"/>
+    <g fill="none" stroke-linecap="round"><path d="${rail}" stroke="#6d7079" stroke-width="6"/><path d="${rail}" stroke="#e6e9f0" stroke-width="3" transform="translate(0 -1)"/><path d="${rail}" stroke="#a8aab2" stroke-width="3" transform="translate(0 11)"/></g>
+    <circle r="32" fill="url(#red)" transform="translate(0 -26)" ${moving?'':step?'cx="489" cy="399"':'cx="92" cy="159"'}>${moving?`<animateMotion dur="6s" repeatCount="indefinite" path="${rail}"/>`:''}</circle>
+    <circle cx="391" cy="445" r="22" fill="url(#steel)"/>
+    `)}<figcaption class="caption">Fig. 01 &nbsp; — &nbsp; ${step?'In motion':'At rest'}</figcaption></figure></main>`;
+}
+
+function playground(step) {
+  const state = ['Ready · Expense request','Waiting · Do you approve this expense?','Completed · Reimbursement scheduled','Completed · Request returned to sender'][step];
+  const buttons = step===0 ? action('▶ &nbsp; Run workflow','step:1','solid') : step===1 ? action('Approve','step:2','solid')+action('Reject','step:3','outline') : action('Try again ↺','step:0','solid')+action('How it works →','read:1','textlink');
+  const path = (d,active,color) => `<path d="${d}" fill="none" stroke="${active?color:'#c8ceda'}" stroke-width="${active?5:2.5}"/>`;
+  const node = (x,y,text,icon,color,active) => `<g transform="translate(${x} ${y})">
+    <rect x="-111" y="-35" width="222" height="70" rx="16" fill="${active?color:'white'}" stroke="${active?color:'#d7dce6'}" stroke-width="2"/>
+    <g fill="${active?'white':'#141924'}" font-size="20" font-weight="500"><text x="-88" y="7" fill="${active?'white':color}" font-size="24">${icon}</text><text x="-49" y="7">${text}</text></g></g>`;
+  return `<main class="center"><h1>Go ahead. <span>Run it.</span></h1><p class="lead">A workflow that needs your permission to finish.</p>
+    <figure class="horizontal">${svg(930,252,'Expense request waits for approval, then pays or returns the request.',`
+      ${path('M130 126H450',step,'#124edb')}${path('M450 126H581C650 126 602 56 686 56H800',step===2,'#008566')}${path('M450 126H581C650 126 602 196 686 196H800',step===3,'#ce4629')}
+      ${node(130,126,'Submitted','↗','#124edb',step)}${node(450,126,'Approval','◷','#6540db',step===1)}${node(800,56,'Reimburse','✓','#008566',step===2)}${node(800,196,'Return','↩','#ce4629',step===3)}
+    `)}</figure>
+    <figure class="vertical">${svg(498,358,'Expense request waits for approval, then pays or returns the request.',`
+      ${path('M249 44V161',step,'#124edb')}${path('M249 161V231H127V311',step===2,'#008566')}${path('M249 161V231H371V311',step===3,'#ce4629')}
+      ${node(249,44,'Submitted','↗','#124edb',step)}${node(249,161,'Approval','◷','#6540db',step===1)}${node(127,311,'Reimburse','✓','#008566',step===2)}${node(371,311,'Return','↩','#ce4629',step===3)}
+    `)}</figure><div class="caption" role="status">${state}</div><div class="actions">${buttons}</div></main>`;
+}
+
+const chapters = [
+  ['Your first workflow','Start with an expense request. Draw three activities: receive the request, ask for approval, and schedule a payment. Connect them in that order.','Now add a second outcome to the approval. If the reviewer declines, return the request to its author instead. Try both paths with the same expense.'],
+  ['Activities and composition','A workflow is made of activities. Each one does a particular job, like sending a receipt or waiting for a reply. Connections tell the workflow what to do next.','Try reading a workflow out loud. When a whole group of steps has a simple name, like “check the address,” it may belong together as a reusable activity.'],
+  ['Events and triggers','An event is something that happened. A trigger is the part of a workflow that knows how to listen for it. An incoming order, for example, can start a new run.','A later event might belong to that same run. The order number helps match a shipment notice to the order already waiting for it.'],
+  ['Time and persistence','The hardest part of waiting for a reply isn’t the time it takes. It’s remembering the question.','When a workflow pauses for an approval, it can save its place and the information it needs. The process that started it need not stay alive. When the reply arrives, the workflow can pick up where it left off.'],
+  ['Expressions and data','A request carries more than a signal. It has an author, an amount, perhaps a receipt. Activities can use this data to decide what happens next.','A simple expression can compare the amount with a spending limit. The result selects a path: automatic payment or a second review.'],
+  ['Your own activities','Suppose every payment needs a reference from your accounting system. Give that operation a name: Reserve payment reference.','Define the inputs it needs and the output it promises. Other workflows can then use the activity without knowing how the accounting system works.'],
+  ['Running in production','Pick a single order. Can you tell when its run started, which decision it took, and what it’s waiting for now?','Before going live, test the awkward cases. Restart during a wait, deliver a reply twice, and check that retrying a payment never pays the same expense twice.']
+];
+function guide() {
+  function branch(length,depth) {
+    if (!depth) return '<circle r="3.5" fill="#c55630" stroke="none"/>';
+    return `<path d="M0 0V-${length}"/><g transform="translate(0 -${length})"><circle r="2.5" fill="var(--paper)"/>
+      <g transform="rotate(-34)">${branch(length*.73,depth-1)}</g><g transform="rotate(34)">${branch(length*.73,depth-1)}</g></g>`;
+  }
+  return `<main class="split"><section><div class="eyebrow">Field guide &nbsp; / &nbsp; Fourth edition</div><h1>A practical guide to building workflows.</h1>
+    <figure>${svg(440,246,'A branching tree of activities',`<g transform="translate(220 234)" fill="none" stroke="#176348" stroke-width="1.4">${branch(72,6)}</g>`)}</figure></section>
+    <div class="contents"><div class="eyebrow">Contents</div>${chapters.map(([title],i)=>action(`<span>${number(i+1)}</span>${title}`,`read:${i}`,'chapter')).join('')}</div></main>`;
+}
+function read(i) {
+  const [title,...paragraphs] = chapters[i];
+  return `<article class="reader"><div class="caption">Elsa 4 &nbsp; / &nbsp; Chapter ${number(i+1)}</div><h1>${title}</h1>${paragraphs.map(p=>`<p>${p}</p>`).join('')}
+    <div class="between">${action('← Overview','home')}${i<chapters.length-1?action('Next chapter →',`read:${i+1}`):action('Start again ↺','read:0')}</div></article>`;
+}
+
+function colorFlow(step,mini) {
+  const ribbons = [
+    ['#ffb400','#ffdf44','#ff811c',[275,189,30,265,387,92,40,160]],
+    ['#f32670','#ff81b0','#f41446',[162,328,392,193,16,257,325,95]],
+    ['#1236ed','#378aff','#3923fb',[140,25,55,189,381,304,162,132]],
+    ['#ff4516','#ff7334','#ff3219',[249,369,187,113,16,32,295,252]]
+  ];
+  // The same cubic segments draw both the loose ribbons and the routed connections.
+  function strand(ys,t,i,straight) {
+    const lane = 190+(i-1.5)*84;
+    const [a,b,c,d,e,f,g,h] = straight ? [190,190,190,lane,lane,190,190,190].map(y=>y+t*2) : ys.map((y,j)=>190+.79*(y-190+t*[32,59,-44,-21,63,8,-52,36][j]));
+    const bend = (e-g)*.42;
+    return `M-30 ${a} C160 ${b} 300 ${c} 470 ${d} S790 ${f+bend} 912 ${f} C1034 ${f-bend} 1110 ${h} 1230 ${h}`;
+  }
+  const art = ribbons.map(([dark,light,end,ys],i)=>{
+    const strands = repeat(45,j=>{
+      const t = j/22-1;
+      const d = strand(ys,t,i,step);
+      const from = strand(ys,t,i,!step);
+      return `<path d="${d}" opacity="${j%6===0?.78:1}">${mini||reduced.matches?'':`<animate attributeName="d" from="${from}" to="${d}" dur="1.1s" calcMode="spline" keySplines=".4 0 .2 1"/>`}</path>`;
+    });
+    return `<linearGradient id="band${i}"><stop stop-color="${dark}"/><stop offset=".53" stop-color="${light}"/><stop offset="1" stop-color="${end}"/></linearGradient><g stroke="url(#band${i})" stroke-width="3.15" fill="none">${strands}</g>`;
+  }).join('');
+  const nodes = step ? `<g class="reveal" style="animation-delay:.85s">${ribbons.map(([color],i)=>`<circle cx="470" cy="${190+(i-1.5)*84}" r="22" stroke="${color}" fill="white" stroke-width="7"/>`).join('')}<circle cx="912" cy="190" r="26"/></g>` : '';
+  return `<main><h1 class="center">Make complexity flow.</h1><figure class="wide"><svg viewBox="0 0 1200 380" preserveAspectRatio="none" role="img" aria-label="Four woven ribbons become parallel workflow paths">${art+nodes}</svg></figure>
+    <div class="between"><p class="lead">${step?'Four activities run in parallel, then join.':'Elsa 4. Open-source workflows for .NET.'}</p><div class="actions">${action(step?'Unfold the ribbons ↺':'Reveal the workflow →',`step:${1-step}`,'textlink')}${start}</div></div></main>`;
+}
+const directions = [
+  ['The White Stage',stage], ['The Living Line',line], ['The Modernist',modern],
+  ['The Paper Workshop',workshop], ['The Quiet Intelligence',quiet],
+  ['The Product Is the Hero',studio], ['The Kinetic Sculpture',sculpture],
+  ['The Developer’s Playground',playground], ['The Field Guide',guide], ['The Color of Flow',colorFlow]
+];
+const paths = {
+  all:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  prev:'m15 5-7 7 7 7', next:'m9 5 7 7-7 7',
+  heart:'M12 21 3.5 12.5C-2 6 7 0 12 6c5-6 14 0 8.5 6.5Z',
+  hide:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+  show:'M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6'
+};
+const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
+const favorites = new Set();
+let current = 0, chapter = null, step = 0, clean = false, filtered = false;
+const heart = i => `<button class="heart" title="Shortlist ${directions[i][0]}" aria-label="Shortlist ${directions[i][0]}" aria-pressed="${favorites.has(i)}" data-do="heart:${i}">${icon('heart')}</button>`;
+function controls() {
+  const control = (name,label) => `<button class="${name}" data-do="${name}" title="${label}" aria-label="${label}">${icon(name==='hide' && clean?'show':name)}${name==='all'?'<span>All ten</span>':''}</button>`;
+  dock.classList.toggle('clean',clean);
+  dock.innerHTML = `${control('all','All ten directions (G)')}<div class="rule"></div>${control('prev','Previous direction (←)')}
+    <output><small>${number(current+1)} / 10</small>${directions[current][0]}</output>
+    ${control('next','Next direction (→)')}<div class="rule"></div>${heart(current)}${control('hide',clean?'Show controls (Esc)':'Hide controls (Esc)')}`;
+}
+function sheet(i,mini=false) {
+  const body = !mini && chapter!==null ? read(chapter) : directions[i][1](mini?0:step,mini);
+  return `<div class="sheet d${i+1}"><div class="page">${mast(i+1)}${body}</div></div>`;
+}
+function present(resetScroll=true) {
+  gallery.hidden = true;
+  gallery.replaceChildren();
+  view.hidden = dock.hidden = false;
+  view.innerHTML = sheet(current);
+  document.title = `Elsa 4 — ${directions[current][0]}`;
+  controls();
+  if (resetScroll) window.scrollTo(0,0);
+}
+function navigate(i) {
+  current = (directions.length+i)%directions.length;
+  chapter = null;
+  step = 0;
+  history.replaceState(null,'','#'+number(current+1));
+  present();
+}
+const resizeTiles = new ResizeObserver(entries=>{
+  for (const {target,contentRect} of entries) target.firstElementChild.style.transform = `scale(${contentRect.width/1440})`;
+});
+function overview() {
+  resizeTiles.disconnect();
+  view.hidden = dock.hidden = true;
+  view.replaceChildren();
+  gallery.hidden = false;
+  document.title = 'Elsa 4 — Ten website directions';
+  const tiles = directions.map(([name],i)=>filtered && !favorites.has(i)?'':`
+    <div class="tile"><div class="mini" inert aria-hidden="true">${sheet(i,true)}</div>
+    <div class="between">${action(`<small>${number(i+1)}</small>${name}`,`open:${i}`,'pick')}${heart(i)}</div></div>`).join('');
+  gallery.innerHTML = `<header class="between"><h2>Elsa 4 &nbsp;/&nbsp; Website directions</h2><div class="row">
+    <button data-do="filter" aria-pressed="${filtered}">Shortlist (${favorites.size})</button>${action('Back to '+number(current+1)+' ↗','back')}</div></header>
+    <div id="tiles">${tiles || '<p>Use the heart on any direction to add it here.</p>'}</div>`;
+  gallery.querySelectorAll('.mini').forEach(tile=>resizeTiles.observe(tile));
+}
+function run(command) {
+  const [key,value] = command.split(':');
+  const i = Number(value);
+  if (!gallery.hidden && ['open','back','prev','next'].includes(key)) resizeTiles.disconnect();
+  switch (key) {
+    case 'prev': navigate(current-1); break;
+    case 'next': navigate(current+1); break;
+    case 'open': navigate(i); break;
+    case 'back': present(); break;
+    case 'step': step = i; present(false); break;
+    case 'read': chapter = i; present(); break;
+    case 'home': chapter = null; step = 0; present(); break;
+    case 'hide': clean = !clean; controls(); break;
+    case 'all': filtered = false; overview(); window.scrollTo(0,0); break;
+    case 'filter': filtered = !filtered; overview(); break;
+    case 'heart':
+      if (favorites.has(i)) favorites.delete(i); else favorites.add(i);
+      if (gallery.hidden) controls(); else overview();
+      break;
+  }
+}
+document.addEventListener('click',event=>{
+  const button = event.target.closest('[data-do]');
+  if (!button) return;
+  const command = button.dataset.do;
+  const fromDock = dock.contains(button);
+  run(command);
+  if (event.detail===0) {
+    const root = !gallery.hidden ? gallery : fromDock ? dock : view;
+    const focus = root.querySelector(`[data-do="${command}"]`) || root.querySelector('main button, article button') || root.querySelector('button');
+    focus?.focus({preventScroll:true});
+  }
+});
+document.addEventListener('keydown',event=>{
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const command = {ArrowLeft:'prev',ArrowRight:'next',g:gallery.hidden?'all':'back',Escape:!gallery.hidden?'back':chapter!==null?'home':'hide'}[event.key];
+  if (command) { event.preventDefault(); run(command); }
+});
+function openHash() {
+  const n = Number(location.hash.slice(1));
+  navigate(Number.isInteger(n) && n>=1 && n<=directions.length ? n-1 : 0);
+}
+window.addEventListener('hashchange',openHash);
+openHash();
+</script>
+</body>
+</html>

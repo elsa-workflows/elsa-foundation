@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elsa 4 — Saturation studies</title>
+<style>
+  html { background:white }
+  body { margin:0 auto; padding:clamp(24px,4vh,64px) 5vw; max-width:1536px; font:17px/1.5 'Helvetica Neue',Helvetica,Arial,sans-serif; letter-spacing:-.02em; color:#241c22 }
+  header,span,details a { display:flex; align-items:center; justify-content:space-between }
+  header { font-weight:600; font-size:22px; letter-spacing:-.05em }
+  svg { width:1.15em; margin-right:.35em }
+  small { font:13px/1.5 'SFMono-Regular',monospace; letter-spacing:0; color:#b72d60 }
+  h1 { margin:4vh 0 0; font-size:clamp(44px,min(7.2vw,10vh),116px); line-height:1.05; letter-spacing:-.065em }
+  h2 { font-size:clamp(28px,3vw,48px); letter-spacing:-.055em; margin:0 }
+  p { color:#685d63; margin:12px 0 0; text-wrap:pretty }
+  nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3vw; margin:5vh 0 8vh }
+  a { color:inherit; text-decoration:none }
+  nav a { border-top:1px solid #e7dde1; padding-top:16px }
+  .tones iframe { margin-top:16px }
+  iframe { display:block; width:100%; height:auto; aspect-ratio:1.55; border:none; pointer-events:none; transition:transform .6s }
+  nav span { font-size:clamp(21px,2.1vw,38px); font-weight:550; letter-spacing:-.045em; line-height:1.12; margin-top:.5em }
+  nav span::after,details a::after { content:'→'; color:#b72d60 }
+  .particles { row-gap:4vh }
+  .particles a { padding:0; border:0 }
+  .particles iframe { aspect-ratio:2; max-height:max(144px,22vh) }
+  .particles span { gap:.55em; font-size:clamp(21px,1.8vw,30px) }
+  .particles small { margin-left:auto }
+  a:hover,a:focus-visible,summary:hover { color:#b72d60 }
+  @media(prefers-reduced-motion:no-preference) { nav a:hover iframe { transform:translateY(-6px) } }
+  details { border-top:1px solid #e7dde1; padding:1em 0; color:#685d63 }
+  summary { cursor:pointer }
+  details a { padding:12px 0; border-bottom:1px solid #eee6e9 }
+  @media(max-width:800px) {
+    header small { font-size:11px }
+    nav { grid-template-columns:1fr; gap:44px }
+    iframe { aspect-ratio:2; max-height:320px }
+    nav span { font-size:26px }
+  }
+</style>
+<main>
+  <header><span><svg viewBox="0 0 204 204" aria-hidden="true">
+    <rect width="204" height="204" rx="35" fill="#15161a"/>
+    <path fill="#00aeef" d="M92 24H40Q16 24 16 49C16 77 31 91 56 100Q77 107 92 120ZM110 24H161Q187 24 187 49C187 77 171 91 147 100Q126 107 110 120Z"/>
+    <path fill="white" d="M16 96Q29 111 52 118C78 126 92 143 92 160V178H40Q16 178 16 153ZM187 96Q174 111 151 118C125 126 110 143 110 160V178H163Q187 178 187 153Z"/>
+  </svg>Elsa 4</span><a href="elsa-4-home.html"><small>Open homepage →</small></a></header>
+  <h1>Saturation</h1>
+  <p>One raspberry-to-coral gradient, six shapes. Open any study, then use the letters below to switch between them.</p>
+  <nav class="particles" aria-label="Saturation particle studies">
+    <a href="elsa-4-playground.html#bloom/saturation/blue/breeze+paint+spring">
+      <iframe src="elsa-4-playground.html?study=saturation" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Original dots <small>S</small></span>
+    </a>
+    <a href="elsa-4-playground.html#bloom/quadrants/blue/breeze+paint+spring">
+      <iframe src="elsa-4-playground.html?study=quadrants" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Quadrants <small>Q</small></span>
+    </a>
+    <a href="elsa-4-playground.html#bloom/halos/blue/breeze+paint+spring">
+      <iframe src="elsa-4-playground.html?study=halos" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Halos <small>H</small></span>
+    </a>
+    <a href="elsa-4-playground.html#bloom/flecks/blue/breeze+paint+spring">
+      <iframe src="elsa-4-playground.html?study=flecks" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Flecks <small>F</small></span>
+    </a>
+    <a href="elsa-4-playground.html#bloom/nova/blue/breeze+paint+spring">
+      <iframe src="elsa-4-playground.html?study=nova" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Nova <small>N</small></span>
+    </a>
+    <a href="elsa-4-playground.html#bloom/petal/blue/breeze+paint+spring">
+      <iframe src="elsa-4-playground.html?study=petal" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Petal tiles <small>P</small></span>
+    </a>
+  </nav>
+  <h2>Infinite Canvas</h2>
+  <p>One 16px grid, inside and outside Studio. Open a study and press I, M or A to compare the marks in place.</p>
+  <nav class="tones" aria-label="Infinite Canvas studies">
+    <a href="elsa-4-playground.html#bloom/infinite/blue/breeze+paint+spring">
+      <small>01 / I</small>
+      <iframe src="elsa-4-playground.html?study=infinite" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Infinite Canvas</span>
+      <p>Fine gray dots run from the logo to the last line.</p>
+    </a>
+    <a href="elsa-4-playground.html#bloom/measured/blue/breeze+paint+spring">
+      <small>02 / M</small>
+      <iframe src="elsa-4-playground.html?study=measured" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Measured Dots</span>
+      <p>A larger dot every seven steps in both directions.</p>
+    </a>
+    <a href="elsa-4-playground.html#bloom/architect/blue/breeze+paint+spring">
+      <small>03 / A</small>
+      <iframe src="elsa-4-playground.html?study=architect" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Architect Paper</span>
+      <p>Fine crosshairs mark one in four larger dots.</p>
+    </a>
+  </nav>
+  <h2>Canvas gradients</h2>
+  <nav class="tones" aria-label="Canvas gradients">
+    <a href="elsa-4-playground.html#bloom/blushing/blue/breeze+paint+spring">
+      <small>01 / U</small>
+      <iframe src="elsa-4-playground.html?study=blushing" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Blushing Canvas</span>
+      <p>Rose turns to pale gray, then warms to coral.</p>
+    </a>
+    <a href="elsa-4-playground.html#bloom/emerging/blue/breeze+paint+spring">
+      <small>02 / E</small>
+      <iframe src="elsa-4-playground.html?study=emerging" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Emerging Canvas</span>
+      <p>The grid fades behind the words and returns around each demo.</p>
+    </a>
+  </nav>
+  <h2>Gossamer</h2>
+  <p>One grid, three intensities. Open a study and switch with W, B or S. Press G for the original veil.</p>
+  <nav class="tones" aria-label="Grid intensities">
+    <a href="elsa-4-playground.html#bloom/whisper/blue/breeze+paint+spring">
+      <small>01 / W</small>
+      <iframe src="elsa-4-playground.html?study=whisper" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Whisper</span>
+      <p>A trace of rose, like the grain of fine paper.</p>
+    </a>
+    <a href="elsa-4-playground.html#bloom/bloom/blue/breeze+paint+spring">
+      <small>02 / B</small>
+      <iframe src="elsa-4-playground.html?study=bloom" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Bloom</span>
+      <p>Raspberry dots soften to a coral blush.</p>
+    </a>
+    <a href="elsa-4-playground.html#bloom/saturation/blue/breeze+paint+spring">
+      <small>03 / S</small>
+      <iframe src="elsa-4-playground.html?study=saturation" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Saturation</span>
+      <p>A dense halftone opens into white space.</p>
+    </a>
+  </nav>
+  <h2>Computational Garden</h2>
+  <p>Three veils in rose and coral. Open a study and switch with G, T or C. Press 9 for the original.</p>
+  <nav aria-label="Veil studies">
+    <a href="elsa-4-playground.html#bloom/gossamer/blue/breeze+paint+spring">
+      <small>G / Point grid</small>
+      <iframe src="elsa-4-playground.html?study=gossamer" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Gossamer</span>
+      <p>A veil of rose dots catches a few stray petals.</p>
+    </a>
+    <a href="elsa-4-playground.html#bloom/tulle/blue/breeze+paint+spring">
+      <small>T / Open weave</small>
+      <iframe src="elsa-4-playground.html?study=tulle" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Tulle</span>
+      <p>Two diagonal threads meet in tiny knots of pink.</p>
+    </a>
+    <a href="elsa-4-playground.html#bloom/chiffon/blue/breeze+paint+spring">
+      <small>C / Vertical threads</small>
+      <iframe src="elsa-4-playground.html?study=chiffon" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Chiffon</span>
+      <p>Sheer strands gather in soft bands of light.</p>
+    </a>
+  </nav>
+  <h2>Original raster studies</h2>
+  <nav aria-label="Original raster studies">
+    <a href="elsa-4-playground.html#bloom/grid/blue/breeze+paint+spring">
+      <small>7 / Grid</small>
+      <iframe src="elsa-4-playground.html?study=grid" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Invisible Grid</span>
+      <p>Petals drift over a still field of dots.</p>
+    </a>
+    <a href="elsa-4-playground.html#bloom/pixels/blue/breeze+paint+spring">
+      <small>8 / Pixels</small>
+      <iframe src="elsa-4-playground.html?study=pixels" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Digital Blossom</span>
+      <p>Watercolor breaks into pixels, then fades.</p>
+    </a>
+    <a href="elsa-4-playground.html#bloom/garden/blue/breeze+paint+spring">
+      <small>9 / Mesh</small>
+      <iframe src="elsa-4-playground.html?study=garden" tabindex="-1" aria-hidden="true" inert></iframe>
+      <span>Computational Garden</span>
+      <p>A wave of dots carries the petals with it.</p>
+    </a>
+  </nav>
+  <details>
+    <summary>Earlier Petal drift studies</summary>
+    <a href="elsa-4-playground.html">All three refinements</a>
+    <a href="elsa-4-playground.html#bloom/drift/blue/breeze">Gentle breeze</a>
+    <a href="elsa-4-playground.html#bloom/drift/blue/paint">Watercolor petals</a>
+    <a href="elsa-4-playground.html#bloom/drift/blue/spring">Continuous spring</a>
+    <a href="elsa-4-playground.html#bloom/drift/blue">Original Petal drift</a>
+    <a href="elsa-4-spring.png">Full-page image (PNG)</a>
+  </details>
+</main>
+</html>

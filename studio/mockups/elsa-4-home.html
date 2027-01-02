@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Elsa 4 — The Orchestration Engine for .NET</title>
+  <link rel="icon" href="../icon.png">
+  <link rel="stylesheet" href="elsa-4-home.css">
+  <script defer src="elsa-4-home.js"></script>
+</head>
+<body id="overview">
+<canvas class="blossoms" aria-hidden="true"></canvas>
+<header class="bar wrap">
+  <a class="brand" href="#overview"><img src="../icon.png" alt="">Elsa 4</a>
+  <nav id="navigation" aria-label="Main">
+    <a href="#studio">Studio</a><a href="#models">Learn</a>
+    <a href="https://github.com/elsa-workflows/elsa-foundation/tree/main/website/docs">Docs ↗</a>
+    <a href="#community">Community</a><a href="https://github.com/elsa-workflows/elsa-foundation">GitHub ↗</a>
+  </nav>
+  <a class="outline" href="#start">Get started</a>
+  <button id="menu" aria-expanded="false" aria-controls="navigation">Menu</button>
+</header>
+<main>
+  <section class="hero split wrap">
+    <div>
+      <a class="label" href="https://github.com/elsa-workflows/elsa-foundation/blob/main/docs/release-notes/4.0-preview.md">Elsa 4 preview ↗</a>
+      <h1>The Orchestration <br>Engine for <em>.NET</em></h1>
+      <p>Bring services, AI agents and people together in one open-source workflow engine.</p>
+      <div class="actions"><a class="primary" href="#start">Get started →</a><a class="text" href="#studio">Explore Elsa Studio ↓</a></div>
+    </div>
+    <div class="window" id="demo">
+      <div class="toolbar"><strong>Expense approval</strong><small>Interactive demo</small></div>
+      <div class="graph">
+        <div class="node"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z M14 3v6h5 M9 13h6m-6 4h4"/></svg>Expense submitted</div>
+        <div class="node policy"><svg viewBox="0 0 24 24"><path d="M12 2 22 12 12 22 2 12Z M8 12l3 3 5-6"/></svg>Check policy</div>
+        <div class="fork">
+          <div class="node" id="auto"><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>Auto-approve</div>
+          <div class="node" id="manual"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg><span id="reviewer">Manager review</span></div>
+        </div>
+      </div>
+      <div class="console">
+        <label>Amount<input type="range" id="amount" min="50" max="8000" step="50" value="1250"><output for="amount" data-amount></output></label>
+        <small id="summary" role="status"></small>
+        <div class="actions" id="hero-actions"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap center" id="studio">
+    <div class="label">The new Elsa Studio</div>
+    <h2>Think visually. Build precisely.</h2>
+    <p>Start with a blank canvas. Connect activities, set their inputs and follow a run from the first step to the last.</p>
+    <div class="switch" id="screens" role="group" aria-label="Studio screenshots">
+      <button data-view="04-designer">Design</button><button data-view="05-review-and-publish">Publish</button>
+      <button data-view="06-executables">Run</button><button data-view="07-run-timeline">Inspect</button>
+    </div>
+    <figure>
+      <a id="full" target="_blank" rel="noopener"><img id="capture" width="3200" height="2000" alt=""></a>
+      <figcaption id="caption" aria-live="polite"></figcaption>
+    </figure>
+    <a class="text" href="https://github.com/elsa-workflows/elsa-foundation/blob/main/website/docs/essentials/first-workflow.md">Follow the Write Line tutorial ↗</a>
+  </section>
+
+  <section class="wrap split" id="models">
+    <div>
+      <div class="label">Execution models</div>
+      <h2>One engine.<br>Many models.</h2>
+      <p>A business process follows rules. A pipeline moves data. An agent chooses its next tool. An execution model tells Elsa how to take the next step.</p>
+      <a class="text" href="https://github.com/elsa-workflows/elsa-foundation/blob/main/docs/architecture/foundation-contract.md">Explore the extension contract ↗</a>
+    </div>
+    <div class="center">
+      <div id="models-switch" class="switch" role="group" aria-label="Execution model">
+        <button>Native</button><button>BPMN</button><button>ETL</button><button>Agent</button><button>Yours</button>
+      </div>
+      <div id="model" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="wrap center" id="code">
+    <div class="label">Code-first workflows</div>
+    <h2>Draw it. Write it. Generate it.</h2>
+    <p>Follow the expense through the policy check. Select a step or a line to see how they fit together.</p>
+    <div class="window source">
+      <div class="graph" id="steps">
+        <button class="node" data-step="0">Read expense</button>
+        <button class="node" data-step="1">Check policy</button>
+        <button class="node" data-step="2">Return route</button>
+      </div>
+      <div class="listing">
+        <div class="toolbar">
+          <div class="switch" id="formats" role="group" aria-label="Code format"><button>C#</button><button>JSON</button><button>YAML</button><button>Custom DSL</button></div>
+          <button class="text" data-copy="snippet">Copy</button>
+        </div>
+        <pre id="snippet"></pre>
+        <small id="format-note"></small>
+      </div>
+    </div>
+    <a class="text" href="#start">Run the C# example ↓</a>
+  </section>
+
+  <section class="wrap split" id="time">
+    <div>
+      <div class="label">Durable execution</div>
+      <h2>Milliseconds.<br>Or months.</h2>
+      <p>A receipt arrives in an instant. Approval might take weeks. Elsa saves the wait so a timer, an event or a reply can resume the run after a restart.</p>
+      <a class="text" href="#tasks">Open the inbox ↓</a>
+    </div>
+    <div class="timepiece center">
+      <small>Simulated time · <span data-amount></span></small>
+      <div class="digits" id="elapsed"></div>
+      <div class="timeline"><span>Submitted</span><span>Review</span><span>Done</span></div>
+      <div class="actions" id="time-actions"></div><small id="time-status" role="status"></small>
+    </div>
+  </section>
+
+  <section class="wrap split reverse" id="tasks">
+    <div>
+      <div class="label">User Tasks</div>
+      <h2>Sometimes the next step is a person.</h2>
+      <p>Assign a task to a person or group. Give them a form, a receipt and a choice. Their answer determines where this run goes next.</p>
+      <label class="rule">Auto-approve up to <select id="limit"><option value="250">€250</option><option value="500" selected>€500</option><option value="1500">€1,500</option></select></label>
+      <small>Changing the policy starts a fresh demo run.</small>
+    </div>
+    <div class="window inbox">
+      <div class="toolbar"><strong>User tasks</strong><small id="assignee"></small></div>
+      <div class="pad">
+        <small>Travel · E-1042</small><h3>Conference travel</h3>
+        <div class="total" data-amount></div>
+        <div role="status" id="task-status"></div><div class="actions" id="task-actions"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap center" id="agents">
+    <div class="label">Agentic workflows</div>
+    <h2>Give AI a role.<br>Give it boundaries.</h2>
+    <p>An agent can read a receipt and check policy. A person still signs off. In Studio, an assistant can help you change the process itself.</p>
+    <div class="switch" id="ai" role="group" aria-label="AI example"><button>In the workflow</button><button>Studio Assistant</button></div>
+    <div class="conversation" aria-live="polite">
+      <small>Simulated conversation</small><h3 id="prompt"></h3>
+      <div id="reply"></div><div class="actions" id="ai-actions"></div>
+    </div>
+  </section>
+
+  <section class="wrap split" id="actors">
+    <div>
+      <div class="label">Actor Model foundation</div>
+      <h2>One inbox.<br>One turn at a time.</h2>
+      <p>Each workflow instance owns its state. Messages arrive in its inbox. It processes a turn and commits state and outgoing messages together. Other instances can work in parallel.</p>
+      <a class="text" href="https://github.com/elsa-workflows/elsa-foundation/blob/main/docs/architecture/README.md">Inside the runtime ↗</a>
+    </div>
+    <figure class="center">
+      <svg class="actors" viewBox="0 0 500 290" role="img" aria-label="Two expense actors independently process messages and send their results to accounting">
+        <path d="M0 72H224C295 72 264 145 350 145H500 M0 218H224C295 218 264 145 350 145"/>
+        <circle cx="18" cy="72" r="6"/><circle cx="46" cy="72" r="6"/><circle cx="36" cy="218" r="6"/>
+        <circle class="message" cx="70" cy="72" r="6"/><circle class="message late" cx="70" cy="218" r="6"/>
+        <circle class="actor" cx="165" cy="72" r="58"/><circle class="actor" cx="165" cy="218" r="58"/>
+        <circle class="actor" cx="390" cy="145" r="65"/>
+        <text x="165" y="77">E-1042</text><text x="165" y="223">E-1043</text><text x="390" y="150">Accounting</text>
+      </svg>
+      <figcaption>Two expenses. Separate state. A shared destination.</figcaption>
+    </figure>
+  </section>
+
+  <section class="wrap center" id="performance">
+    <div class="label">Performance &amp; persistence</div>
+    <h2>Lean by design.</h2>
+    <p>A short calculation can stay in memory. An approval needs to survive a restart. Choose when Elsa saves your work.</p>
+    <div class="switch" id="modes" role="group" aria-label="Persistence mode"><button>Balanced</button><button>Durable</button><button>Ephemeral</button></div>
+    <div id="commits" aria-live="polite"></div>
+    <a class="text" href="https://github.com/elsa-workflows/elsa-foundation/blob/main/website/docs/essentials/persistence-modes.md">Compare recovery guarantees ↗</a>
+    <p>On a shared PostgreSQL connection, Elsa can start an eligible workflow and commit its first turn in one transaction.</p>
+    <a class="text" href="https://github.com/elsa-workflows/elsa-foundation/blob/main/docs/postgresql-tuning.md">How the fast path works ↗</a>
+  </section>
+
+  <section class="wrap split reverse" id="extensions">
+    <div>
+      <div class="label">Custom activities</div>
+      <h2>Elsa speaks your domain.</h2>
+      <p>Make a policy check a reusable C# activity. Register it with the host, then use it in another workflow. Studio extensions can give it a custom editor.</p>
+      <div class="node policy">Check policy <small>Expenses</small></div>
+      <a class="text" href="https://github.com/elsa-workflows/elsa-foundation/blob/main/EXTENSION_POINTS.md">Explore extension points ↗</a>
+    </div>
+    <div class="listing window">
+      <div class="toolbar"><strong>Program.cs</strong><button class="text" data-copy="activity">Copy</button></div>
+      <pre id="activity"><em>[Activity("Expenses.CheckPolicy")]</em>
+public sealed class CheckPolicy : Activity&lt;string&gt;
+{
+    [ActivityInput] public int Amount { get; set; }
+    [ActivityInput] public int Limit { get; set; }
+
+    protected override ValueTask&lt;ActivityTransition&gt;
+        ExecuteAsync(ActivityExecutionContext context) =&gt;
+        ValueTask.FromResult(Complete(Amount &lt;= Limit
+            ? <em>"Auto-approved"</em> : <em>"Manager review"</em>));
+}</pre>
+    </div>
+  </section>
+
+  <section class="wrap split" id="history">
+    <div>
+      <div class="label">Run history &amp; incidents</div>
+      <h2>See what happened. Understand why.</h2>
+      <p>Follow your expense from submission to decision. Simulate a notification outage, inspect the incident and retry just the delivery.</p>
+      <a class="text" href="https://github.com/elsa-workflows/elsa-foundation/blob/main/studio/docs/workflow-run-incidents.md">Inspect incidents in Studio ↗</a>
+    </div>
+    <div class="window">
+      <div class="toolbar"><strong>Expense approval</strong><small id="version"></small></div>
+      <div class="pad">
+        <small>Simulated run · E-1042 · <span data-amount></span></small>
+        <ol id="events" aria-live="polite"></ol>
+        <div class="actions" id="history-actions"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap center" id="hosting">
+    <div class="label">Deployment</div>
+    <h2>At home in your stack.</h2>
+    <p>Start with a .NET application or give Elsa a server of its own.</p>
+    <div class="switch" id="hosts" role="group" aria-label="Hosting option"><button>Embedded</button><button>Server</button><button>Containers</button></div>
+    <div id="host" aria-live="polite"></div>
+  </section>
+
+  <section class="wrap split" id="community">
+    <div>
+      <div class="label">Open source · MIT</div>
+      <h2>Built in the open.</h2>
+      <p>Read the decisions behind Elsa 4, report a rough edge or contribute a module. The preview is for testing, not production.</p>
+    </div>
+    <div class="resources">
+      <a href="https://github.com/elsa-workflows/elsa-foundation/blob/main/docs/release-notes/4.0-preview.md">What’s new in the preview</a>
+      <a href="https://github.com/elsa-workflows/elsa-foundation/blob/main/website/docs/essentials/import-elsa-3.md">Coming from Elsa 3?</a>
+      <a href="https://github.com/elsa-workflows/elsa-foundation/issues">Explore open issues</a>
+      <a href="https://github.com/elsa-workflows/elsa-foundation/blob/main/CONTRIBUTING.md">Contribute to Elsa</a>
+    </div>
+  </section>
+
+  <section class="center" id="start">
+    <canvas class="blossoms" aria-hidden="true"></canvas>
+    <div class="wrap">
+      <div class="label">Get started</div>
+      <h2>What will you <em>orchestrate?</em></h2>
+      <div class="actions"><a class="primary" href="https://github.com/elsa-workflows/elsa-foundation/blob/main/docs/try-a-preview.md">Try Elsa 4 ↗</a><a class="text" href="https://github.com/elsa-workflows/elsa-foundation">View on GitHub ↗</a></div>
+      <h3>Take the policy check with you.</h3>
+      <p>Run the first decision with your amount and limit in .NET 10. The inbox, agent and recovery demos stay in the browser.</p>
+      <a class="text" href="ExpenseReview.zip" download>Download C# example ↓</a>
+      <small>Unzip into <code>studio/mockups/</code> in an Elsa Foundation checkout. From the repository root, run:</small>
+      <div class="command"><code id="command"></code><button class="text" data-copy="command">Copy</button></div>
+    </div>
+  </section>
+</main>
+<footer class="wrap bar"><a class="brand" href="#overview"><img src="../icon.png" alt="">Elsa 4</a><a href="https://github.com/elsa-workflows/elsa-foundation/blob/main/LICENSE">License ↗</a><a href="#overview">Back to top ↑</a></footer>
+</body>
+</html>

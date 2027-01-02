@@ -1,0 +1,1331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Elsa 4 — Five playgrounds</title>
+<style>
+* { box-sizing:border-box }
+html { scroll-behavior:smooth; scroll-padding-block:40px 84px }
+body { margin:0; background:white; color:#12171d; font:clamp(16px,1.28vw,21px)/1.5 'Helvetica Neue',Helvetica,Arial,sans-serif; letter-spacing:-.02em; -webkit-font-smoothing:antialiased; --line:#e1e5eb; --soft:color-mix(in srgb,var(--accent) 5%,white); --muted:#56606c }
+body.bloom { --accent:#b72d60; --soft:#fff6f6; color:#241c22 }
+body.run { --accent:#124edb }
+body.time { --accent:#c64216; color:#241d1c; --soft:#fff7f1 }
+body.parallel { --accent:#007c62; color:#0a2421 }
+body.draft { --accent:#6142db; color:#151528 }
+svg { display:block; overflow:visible; width:100% }
+button,a { color:inherit; font:inherit; letter-spacing:inherit; text-decoration:none; cursor:pointer; border:0; background:none; padding:0; touch-action:manipulation }
+button:hover,a:hover { color:var(--accent) }
+:focus-visible { outline:3px solid var(--accent); outline-offset:5px }
+::selection { background:#ffdf85; color:#171717 }
+h1,h2,h3,p,figure { margin:0; text-wrap:balance }
+h1,h2,h3 { font-weight:580; letter-spacing:-.058em; line-height:1.02 }
+h1 { font-size:clamp(48px,6.5vw,114px) }
+h2 { font-size:clamp(42px,4.8vw,86px); max-width:14em }
+h3 { font-size:1.48em; letter-spacing:-.038em }
+em { font-style:normal; color:var(--accent) }
+.row,.brand,.links,.actions,.bar,footer { display:flex; align-items:center }
+.bar,footer { justify-content:space-between }
+.wrap,.bar,footer { width:min(89%,1536px); margin:auto }
+body { --bar-height:clamp(76px,7vw,116px) }
+.bar { height:var(--bar-height); font-size:max(14px,.85em); position:relative; z-index:1 }
+.brand { font-size:1.85em; font-weight:640; letter-spacing:-.065em; gap:.28em; line-height:1 }
+.brand svg { width:1.14em; color:var(--accent) }
+.brand .blossom { width:1.06em }
+.links { gap:2.5em }
+.links .outline { padding:.57em 1.2em }
+.actions { gap:1em; flex-wrap:wrap; margin-top:1.5em; min-height:3.5em; font-size:.94em }
+.solid,.outline { display:inline-flex; align-items:center; justify-content:center; gap:.78em; border-radius:4em; padding:.83em 1.5em; border:1px solid; font-weight:500; transition:transform .2s }
+.solid,.solid:hover { background:var(--accent); color:white; border-color:transparent }
+.solid:hover,.outline:hover { transform:translateY(-3px) }
+.solid svg,.outline svg,.text svg { width:1.12em }
+.text { display:inline-flex; align-items:center; gap:.55em; border-bottom:1px solid; padding:.2em 0 }
+.mono,.tag,.status,.note { font:500 max(12px,.77em)/1.55 'SFMono-Regular',Consolas,monospace; letter-spacing:0 }
+.tag { color:var(--accent); margin-bottom:1.6em; display:flex; align-items:center; gap:.9em }
+.tag:before { content:''; width:2.4em; height:1px; background:currentColor }
+.status { font-size:max(13px,.85em); min-height:1.55em; margin-top:.6em; text-wrap:balance }
+.note { color:var(--muted); margin-top:1.3em }
+.lead { font-size:1.18em; max-width:31em; letter-spacing:-.024em; margin-top:1.05em }
+.center { text-align:center }
+.center :is(h2,.lead,p) { margin-inline:auto }
+.center :is(.actions,.tag) { justify-content:center }
+.hero { min-height:calc(100svh - var(--bar-height)); padding:3vw 0 max(86px,6vw); display:flex; flex-direction:column; justify-content:center; align-items:center; overflow:clip }
+.hero .actions { margin-top:1em }
+.hero>h1,.hero>.lead,.hero>.status { padding-inline:4vw }
+.split { display:grid; grid-template-columns:43% 51%; gap:6%; align-items:center }
+.split h1 { font-size:clamp(54px,6.25vw,108px) }
+.split .lead { max-width:23em; text-wrap:pretty; margin-bottom:1.6em }
+.split .status { margin-top:1.2em }
+.bloom .hero { position:relative }
+.wash { position:absolute; width:min(56vw,960px); pointer-events:none; left:-9vw; bottom:-3vw }
+.wash.echo { left:auto; bottom:auto; right:-19vw; top:3%; transform:scale(-1); opacity:.65; mask-image:linear-gradient(transparent,#000 10% 66%,transparent 100%) }
+.bloom:not([data-art="watercolor"]) .hero .wash:not(.echo) { mask-image:linear-gradient(transparent,#000 27%) }
+@media(min-width:901px) {
+  .bloom:not([data-art="watercolor"]) .wash.echo { right:-14vw; top:0; opacity:.76 }
+}
+.bloom .hero .wrap { position:relative; max-width:1400px; width:84% }
+.spring-art,.breeze { position:absolute; pointer-events:none }
+.spring-art { width:min(30vw,500px); opacity:.8 }
+.intro .spring-art { left:-5%; top:8% }
+.group .spring-art { right:-3%; bottom:14%; transform:scaleX(-1) }
+.assistant .spring-art { left:-2%; bottom:-2vw; width:min(31vw,500px) }
+.history .spring-art { right:-6%; top:0; transform:scale(-1) }
+.bloom .chapter { isolation:isolate }
+.spring-art,.chapter .breeze { z-index:-1 }
+.breeze { inset:0; overflow:clip }
+.breeze canvas { position:absolute; opacity:0; width:clamp(13px,1.8vw,32px); animation:float-petal var(--duration) linear var(--delay) infinite }
+[data-art="garden"][data-breeze] :is(.wash,.spring-art) { animation:swell 12s ease-in-out infinite alternate }
+[data-art="garden"] .echo,[data-art="garden"] .group .spring-art { animation-delay:-8s }
+@keyframes swell { to { translate:0 -3%; rotate:-1.5deg } }
+[data-veil][data-breeze] :is(.wash,.spring-art) { animation:billow 18s ease-in-out infinite alternate }
+[data-veil][data-breeze] :is(.echo,.group .spring-art) { animation-delay:-13s }
+@keyframes billow { to { translate:1.6% -2%; scale:1.025 1.045 } }
+[data-art="pixels"] .breeze canvas { animation-name:dissolve }
+[data-art="pixels"] .breeze .fragment { width:clamp(26px,3.6vw,64px); translate:-25% -25%; animation-name:fragment }
+@keyframes dissolve {
+  14% { opacity:.78 }
+  28% { opacity:.72; transform:translate(calc(var(--dx)*.34),2.6vw) rotate(68deg) }
+  43%,100% { opacity:0; transform:translate(calc(var(--dx)*.53),4vw) rotate(105deg) }
+}
+@keyframes fragment {
+  0%,28% { opacity:0; transform:translate(calc(var(--dx)*.34),2.6vw) scale(.36) }
+  43% { opacity:.76; transform:translate(calc(var(--dx)*.53),4vw) }
+  62% { opacity:.38; transform:translate(calc(var(--dx)*.75),4vw) scale(1.45) }
+  80%,100% { transform:translate(var(--dx),6vw) }
+}
+.study { overflow:hidden }
+.study canvas { position:absolute; width:158%; left:-21%; top:50%; transform:translateY(-61%); mask-image:linear-gradient(transparent,#000 23% 74%,transparent) }
+.study[data-veil] canvas { transform:translateY(-53%) }
+@keyframes float-petal {
+  0% { transform:translate(0,0) rotate(14deg) }
+  14% { opacity:.78 }
+  26% { transform:translate(calc(var(--dx)*.34),1.6vw) rotate(68deg) scaleY(.48) }
+  46% { transform:translate(calc(var(--dx)*.48),4.4vw) rotate(126deg) }
+  67% { opacity:.56; transform:translate(calc(var(--dx)*.82),3.9vw) rotate(172deg) scaleY(.7) }
+  83%,100% { opacity:0; transform:translate(var(--dx),7vw) rotate(215deg) }
+}
+@media(min-width:901px) {
+  .bloom:not([data-tone]) .hero:has(+.intro .spring-art) .wash:not(.echo) { mask-image:linear-gradient(transparent,#000 27% 70%,transparent 88%) }
+}
+@media(max-width:900px) {
+  .chapter .spring-art { width:clamp(175px,43vw,300px); height:90px; top:auto; bottom:0 }
+  .intro .spring-art,.history .spring-art { top:0; bottom:auto }
+  .breeze canvas:nth-child(n+4) { display:none }
+}
+.bloom .hero .lead { max-width:19em; margin-bottom:1.25em; color:#50454d }
+.bloom .hero .text { font-size:.94em }
+.preview { width:min(100%,34em); justify-self:center; font-size:clamp(14px,1.17vw,19px) }
+.preview .panel { font-size:inherit; border-color:#e8dfe3; box-shadow:0 22px 64px -20px #62213b23,0 2px 6px #40152707 }
+.preview header { padding:1em 1.35em; font-weight:550 }
+.preview .editor { min-height:0; padding:1.75em 0; background:radial-gradient(#e3dce0 .85px,transparent 1px) center / 16px 16px,#fdfbfc }
+.preview .block { width:12.5em; font-size:.94em; padding:.65em .85em; border-color:#e4dce0; transition:background .25s }
+.preview .block+.block { margin:1.65em 0 0 }
+.preview .block+.block:before { border-color:#bbb2b8; height:1.65em }
+.preview .on { border-color:var(--accent); background:#fff3f7 }
+.preview .block+.on:before { border-color:var(--accent) }
+.outcomes { display:flex; gap:2em; position:relative; padding-top:2.25em }
+.outcomes:before { content:''; position:absolute; top:0; left:50%; height:1.12em; border-left:1.5px solid #bbb2b8 }
+.outcomes .block { width:10.5em }
+.outcomes .block+.block { margin:0 }
+.preview .outcomes .block:before { content:''; position:absolute; bottom:100%; height:1.2em; width:calc(50% + 1.12em); border:solid #bbb2b8; border-width:1.5px 0 0 1.5px; border-radius:.65em 0 0; left:50% }
+.outcomes .block:last-child:before { left:auto; right:50%; transform:scaleX(-1) }
+.preview .outcomes .on:before { border-color:var(--accent) }
+.preview .editor>.block:last-child { margin-top:2.4em }
+.preview .editor>.block:last-child:before { height:2.4em }
+.preview .slider { font-size:.93em; padding:1.15em 1.5em; background:white; border-top:1px solid var(--line) }
+.preview .slider output { color:var(--accent); font-weight:550; min-width:2.5em }
+.preview .status { text-align:center; margin:0; padding:0 1em; color:var(--muted) }
+.preview .actions { justify-content:center; margin:.7em 0 1.15em }
+.flow { width:min(76%,1260px); margin:.55em auto .4em }
+.amount { width:min(24em,76vw); display:flex; gap:1em; align-items:center; margin-top:1.4em; color:var(--muted) }
+.amount input { flex:1; min-width:0; accent-color:var(--accent); cursor:pointer }
+.run h1 { font-variant-numeric:tabular-nums }
+.mobile { display:none }
+.lit { stroke-dasharray:1; animation:travel .65s ease-out both }
+@keyframes travel { from { stroke-dashoffset:1 } }
+.clock { position:relative; width:96%; max-width:76svh; margin:auto; font-variant-numeric:tabular-nums }
+.clock>div { position:absolute; inset:0; display:grid; place-content:center; text-align:center }
+.clock strong { font-size:clamp(48px,6.3vw,106px); letter-spacing:-.07em; font-weight:530; line-height:1.2 }
+.clock .mono { color:var(--accent); letter-spacing:.08em }
+.hand { transform-origin:300px 300px; transition:transform 1.3s cubic-bezier(.24,.68,.29,1) }
+#arc { transition:stroke-dashoffset 1.3s cubic-bezier(.24,.68,.29,1) }
+.lanes { width:min(86%,109svh,1410px); margin:.4em auto 0 }
+.parallel .hero h1 { font-size:clamp(46px,6.1vw,108px) }
+.lane { transition:stroke-dashoffset 1.4s ease-in-out; stroke-dasharray:1; stroke-dashoffset:1 }
+.lane.done { stroke-dashoffset:0 }
+.draft .hero h1 { font-size:clamp(46px,5.6vw,98px) }
+.panel { border:1px solid var(--line); border-radius:1.15em; background:white; overflow:hidden; box-shadow:0 20px 66px -20px #2530551c,0 2px 6px #15162106; text-align:left; font-size:max(14px,.92em) }
+.panel header,.panel footer { display:flex; align-items:center; justify-content:space-between; padding:1.2em 1.5em; gap:1em; width:auto; margin:0; border-bottom:1px solid var(--line) }
+.panel footer { border:0; border-top:1px solid var(--line); font-size:.93em }
+.panel header span { display:flex; align-items:center; gap:.7em }
+.panel header svg { width:1.3em; color:var(--accent) }
+.panel .mono { color:var(--muted); font-size:max(11px,.77em) }
+.editor { background:radial-gradient(#dcdde4 .9px,transparent 1px) center / 17px 17px,#fafaff; padding:2em 0; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:19em }
+.block { width:min(72%,16.5em); padding:.82em 1em; border-radius:.65em; display:flex; align-items:center; gap:.85em; background:white; box-shadow:0 2px 6px #22223608; border:1px solid #d9ddea; position:relative; font-weight:500 }
+.block+.block { margin-top:2em }
+.block+.block:before { content:''; height:2em; position:absolute; bottom:100%; left:50%; border-left:1.5px solid #a2a7c0 }
+.block svg { width:2.1em; background:color-mix(in srgb,currentColor 9%,white); border-radius:.52em; padding:.45em; flex-shrink:0 }
+.pending { outline:1.5px dashed var(--accent); outline-offset:3px }
+.proposal { display:flex; align-items:center; gap:.8em; padding:1.4em; color:var(--accent); background:var(--soft); font-size:.94em }
+.proposal svg { width:1.35em; flex-shrink:0 }
+.chapter { padding-block:clamp(94px,11.5vw,205px); position:relative; overflow:clip }
+.intro { background:var(--soft) }
+.intro h2 { max-width:16em; font-size:clamp(38px,4.5vw,80px) }
+.intro p,.copy p,.closing p { font-size:1.13em; line-height:1.55; margin-top:1.25em; color:var(--muted); max-width:34em; text-wrap:pretty }
+.intro .wrap { position:relative }
+.intro .text { margin-top:1.7em }
+.intro .split { grid-template-columns:48% 46% }
+.intro .split p { margin:0 }
+.chapter+.chapter:not(.intro):not(.soft) .wrap:before { content:''; position:absolute; inset:0 5.5% auto; border-top:1px solid var(--line) }
+.soft { background:var(--soft) }
+.copy p { max-width:25em }
+.flip { grid-template-columns:51% 43% }
+.flip .copy { order:2 }
+.feature .wrap.center>figure { max-width:47em; margin:3.5em auto 0 }
+.feature .wrap.center .copy p { max-width:32em }
+.feature .wrap.center .actions { margin-top:1.5em }
+.feature .tag { font-size:max(13px,.76em) }
+.feature .panel { max-width:40em; margin:auto; width:100% }
+.closing .wash { left:auto; right:-12vw; transform:scaleX(-1); opacity:.8 }
+.bloom .intro .wrap { max-width:58em }
+.bloom .intro p { max-width:26em }
+.bloom .intro { background:white }
+.bloom .intro:before { content:''; display:block; position:absolute; top:0; left:50%; height:6vw; width:1px; background:var(--accent) }
+.timeline { margin:0; padding:0; list-style:none; font-size:1em }
+.timeline li { display:grid; grid-template-columns:5em 1fr; gap:1em; position:relative; padding:1.2em 1.5em; align-items:center; border-bottom:1px solid var(--line) }
+.timeline li div { display:flex; gap:.8em; align-items:center }
+.timeline svg { width:1.35em; color:var(--accent); flex-shrink:0 }
+.timeline li:last-child { border:0; background:var(--soft) }
+.snippet { padding:2em 1.5em; font:normal 1.04em/1.8 'SFMono-Regular',Consolas,monospace; letter-spacing:-.04em; overflow-wrap:anywhere }
+.snippet span { color:#00825a }
+.snippet b { font-weight:500; color:#7644cd }
+.slider { padding:1.4em; display:flex; align-items:center; gap:1em; background:var(--soft); font-variant-numeric:tabular-nums }
+.slider input { accent-color:var(--accent); min-width:0; flex:1; cursor:pointer }
+.slider output { min-width:3.6em; text-align:right }
+.result { font-weight:550; color:var(--accent) }
+.closing { text-align:center; padding-block:clamp(96px,13vw,230px); position:relative; overflow:clip }
+.closing h2 { font-size:clamp(48px,6.35vw,112px) }
+.closing .wrap { position:relative }
+.closing .actions { margin-top:2em }
+body>footer { border-top:1px solid var(--line); padding:2em 0 6em; font-size:.85em; gap:1.6em; flex-wrap:wrap }
+body>footer .links { gap:1.65em; flex-wrap:wrap }
+#viewer { background:#202024; color:white; position:fixed; display:flex; align-items:center; gap:2px; padding:5px; border-radius:14px; bottom:max(14px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); font:13px/1.2 'Helvetica Neue',Arial,sans-serif; letter-spacing:0; box-shadow:0 6px 26px #15151c24; z-index:5 }
+#viewer button,#viewer a { display:flex; align-items:center; justify-content:center; min-width:36px; min-height:38px; border-radius:10px; padding:0 8px; gap:11px; white-space:nowrap }
+#viewer button:hover,#viewer a:hover,#viewer [aria-current=true] { background:#38383e; color:white }
+#viewer svg { width:16px }
+#viewer small { color:#c1c1cd; font-size:12px }
+#viewer .choose { min-width:164px }
+#viewer .menu { position:absolute; bottom:calc(100% + 6px); left:0; right:0; background:#202024; padding:6px; border-radius:14px; box-shadow:0 6px 30px #17171920 }
+#viewer .menu a { justify-content:start; padding:0 14px }
+#viewer .menu a:last-child { border-top:1px solid #414147; margin-top:6px }
+#viewer.collapsed { left:auto; right:12px; transform:none; opacity:.45 }
+#viewer.collapsed:hover,#viewer.collapsed:focus-within { opacity:1 }
+#viewer.collapsed>:not(.toggle) { display:none }
+#viewer .materials { display:flex; align-items:center; border-inline:1px solid #49494e; padding-inline:8px; margin-inline:4px; gap:2px }
+#viewer label { display:flex; position:relative; align-items:center }
+#viewer label svg { position:absolute; right:7px; pointer-events:none }
+#viewer select { appearance:none; color:inherit; font:inherit; border:0; background:#38383e; border-radius:9px; padding:0 28px 0 10px; height:36px; cursor:pointer; color-scheme:dark }
+#viewer .mark { padding:5px; min-height:36px }
+#viewer .mark svg { width:22px }
+#viewer .mark[aria-pressed=true] { background:white }
+#viewer .mark:first-of-type { margin-left:6px }
+#viewer .cycle { display:none; background:white }
+#viewer .petals { display:flex; gap:3px; margin-left:6px }
+#viewer .petals button { font-size:12px; gap:4px; background:#38383e; color:#dddde2 }
+#viewer .petals button[aria-pressed=true] { color:#ffe8ee; background:#71354e }
+#viewer .petals button[aria-pressed=false] svg { visibility:hidden }
+#viewer .petals button svg { width:13px }
+#viewer .tune { display:none }
+#viewer .petals[hidden],#viewer .tune[hidden],#viewer.collapsed .materials { display:none }
+@media(max-width:1070px) {
+  #viewer .tune { display:flex; color:#ffb6cc; gap:4px }
+  #viewer .petals { position:absolute; bottom:calc(100% + 6px); right:0; background:#202024; padding:6px; border-radius:14px; margin:0; flex-direction:column }
+  #viewer .petals button { justify-content:start; padding-inline:14px; gap:8px }
+  #viewer .tune[aria-expanded=false]+.petals { display:none }
+}
+@media(max-width:720px) {
+  .bloom #viewer .choose { min-width:0; gap:4px }
+  .bloom #viewer .choose small,#viewer .mark { display:none }
+  #viewer .cycle { display:flex }
+  #viewer .materials { border:0; margin:0; padding:0 }
+  #viewer .mark:first-of-type { margin-left:0 }
+  .bloom #viewer button { min-width:30px; padding-inline:5px }
+  #viewer select { padding-left:7px; padding-right:22px }
+}
+@media(max-width:480px) {
+  .bloom #viewer .choose small { display:inline; max-width:15px; overflow:hidden }
+  .bloom #viewer .choose span { display:none }
+  .bloom #viewer { gap:0; padding:4px; font-size:12px }
+}
+@media(max-width:385px) {
+  .bloom #viewer :is(.prev,.next) { display:none }
+}
+@media(min-width:901px) and (min-aspect-ratio: 3/2) {
+  body { --bar-height:clamp(68px,5.5vw,94px) }
+  .hero { padding-top:1.4vw }
+  .bloom .hero { padding-top:1vw }
+  .lanes { width:min(79%,96svh) }
+  .flow { width:min(76%,123svh) }
+  .hero .lead { margin-top:.8em }
+  .amount { margin-top:1em }
+  .clock { max-width:70svh }
+}
+@media(min-width:901px) and (min-aspect-ratio: 19/10) {
+  #viewer { right:14px; left:auto; transform:none }
+}
+@media(max-width:900px) {
+  .links { gap:1.4em }
+  .wrap,.bar,body>footer { width:90% }
+  .flow,.lanes { width:95% }
+  .split,.flip,.intro .split { grid-template-columns:1fr; gap:3em; max-width:620px }
+  .split .copy { order:0 }
+  .hero .split { text-align:center; gap:2.2em }
+  .hero .split .lead { margin-inline:auto; margin-bottom:1em; text-wrap:balance }
+  .hero .split .actions { justify-content:center }
+  .hero .split h1 { font-size:clamp(45px,8.5vw,72px) }
+  .hero .split br { display:none }
+  .clock { max-width:430px }
+  .clock strong { font-size:clamp(42px,10vw,70px) }
+  .hero .panel { width:min(100%,480px); margin:auto }
+  .hero { padding-top:6vw }
+  .editor { min-height:0 }
+  .bloom .hero .wrap { width:90%; gap:2em }
+  .bloom .hero .lead { max-width:26em }
+  .wash { width:80vw; left:-23vw }
+  .wash.echo { right:-46vw; top:18% }
+  .feature .wrap.center>figure { margin-top:2.4em }
+}
+@media(max-width:680px) {
+  .bar { font-size:13px }
+  .links { gap:1.2em }
+  .bar .links .extra { display:none }
+  .bar .links .outline { padding:.48em .85em }
+  .lead { font-size:1.06em }
+  .hero h1,.parallel .hero h1 { font-size:clamp(44px,11.8vw,68px); line-height:1.04 }
+  .hero { padding-top:2.4em; padding-bottom:96px }
+  .desktop { display:none }
+  .mobile { display:block }
+  .flow,.lanes { width:min(94%,385px); margin:1.55em auto .9em }
+  .lanes { width:min(92%,36svh,365px) }
+  .lanes text { paint-order:stroke; stroke:white; stroke-width:6px; stroke-linejoin:round }
+  .run .flow { width:min(94%,43svh,385px) }
+  .run h1 { font-size:clamp(40px,10.6vw,66px) }
+  .bloom .hero { padding-top:1.4em }
+  .bloom .hero .lead { margin-bottom:0; max-width:20em }
+  .bloom .hero .split>div>.text { display:none }
+  .bloom .hero .wrap { gap:1.6em }
+  .preview .editor { padding:1.3em 0 }
+  .preview .block { padding:.55em .7em; gap:.6em }
+  .outcomes { gap:1em }
+  .outcomes .block { width:9em }
+  .preview .outcomes .block:before { width:calc(50% + .6em) }
+  .preview .slider { padding:1em 1.2em }
+  .preview .actions { margin:.5em 0 1em }
+  .wash { width:120vw; left:-35vw; bottom:-1vw }
+  .wash.echo { right:-72vw; top:19% }
+  .status { font-size:12px }
+  .bar .brand { font-size:1.7em }
+  .tag { margin-bottom:1.2em }
+  .intro p,.copy p,.closing p { font-size:1.05em }
+  .actions { gap:.85em; font-size:14px }
+  .solid,.outline { padding:.85em 1.15em }
+  .panel header,.panel footer,.proposal,.slider,.snippet { padding:1.15em }
+  .closing .wash { width:85vw; right:-30vw }
+  .timeline li { padding:1.1em; grid-template-columns:4.4em 1fr; gap:.5em }
+  .block { width:78% }
+  .copy p { max-width:32em }
+  .hero .split .actions { margin-bottom:1em }
+  .feature .wrap.center .copy { text-align:left }
+  .feature .wrap.center .copy :is(h2,p) { margin-inline:0 }
+  .feature .wrap.center .copy :is(.tag,.actions) { justify-content:flex-start }
+}
+@media(max-width:680px) and (max-height:760px) {
+  .hero { padding-top:1em }
+  body.bloom { --bar-height:58px }
+  .bloom .hero { padding-top:.5em; padding-bottom:76px }
+  .bloom .hero .wrap { gap:1em }
+  .bloom .hero .split h1 { font-size:clamp(32px,9.4vw,48px) }
+  .bloom .hero .lead { font-size:.97em; line-height:1.35 }
+  .preview .panel header,.preview .slider { padding:.7em 1em }
+  .preview .editor { padding:.8em 0 }
+  .preview .block { padding:.35em .65em }
+  .preview .actions { margin:.25em 0 .6em }
+  .preview .status { font-size:11px }
+  .flow,.lanes { margin:.65em auto .25em }
+  .lead,.amount { margin-top:.75em }
+  .lanes { width:min(90%,33svh) }
+  .parallel .hero h1 { font-size:11vw }
+  .parallel .lead { font-size:1em }
+  .run .flow { width:min(94%,39svh) }
+}
+[data-tone] .hero { overflow:visible }
+[data-tone] .hero .echo { display:none }
+.bloom[data-tone] .hero .wash:not(.echo),.study[data-tone] .wash {
+  inset:0; width:100%; height:100%; mask-image:none; transform:none;
+}
+.bloom[data-tone] .hero .wash:not(.echo) { top:calc(-1 * var(--bar-height)); height:calc(100% + var(--bar-height)) }
+.study[data-tone] .brand { position:absolute; top:10%; left:7%; font-size:clamp(20px,6vw,28px) }
+[data-tone] .spring-art,[data-tone] .closing .wash { aspect-ratio:9/4; mask-image:linear-gradient(transparent,#000 46%,transparent); opacity:.62 }
+/* One dot lattice behind the whole page, visible through the Studio editors. */
+[data-canvas] { position:relative; isolation:isolate; min-height:100svh }
+[data-canvas]::before {
+  content:''; position:absolute; inset:0; z-index:-1; pointer-events:none;
+  mask:radial-gradient(circle,#000 .59px,transparent 1.12px) 0 0 / 16px 16px;
+  background:#d2d5db;
+}
+/* The crosshair sits on the first of four large dots in a 2×2 tile. */
+:is([data-art="measured"],[data-art="architect"])::after {
+  content:''; position:absolute; inset:0; z-index:-1; pointer-events:none;
+  background-image:radial-gradient(circle,#b6beca 1.25px,transparent 1.95px),var(--ticks,none);
+  background-size:112px 112px,224px 224px;
+  background-position:32px 16px;
+}
+[data-art="architect"] {
+  --ticks:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 224 224'%3E%3Cpath stroke='%23c9d0da' d='M49 56h14M56 49v14'/%3E%3C/svg%3E");
+}
+[data-art="blushing"]::before {
+  background:radial-gradient(ellipse 62% 68svh at top left,#ea8caf,transparent),
+    radial-gradient(ellipse 65% 74svh at right 96svh,#ffa892,transparent),
+    radial-gradient(ellipse 72% 90svh at bottom right,#ffb4a1,transparent),#d9d7dd;
+}
+[data-canvas] .wash { display:none }
+[data-canvas] :is(.intro,.soft,.editor),[data-canvas] .panel:has(.editor) { background:transparent }
+[data-canvas] .panel:has(.editor)>:is(header,footer,.review) { background:white }
+[data-canvas] .review { display:flow-root }
+/* Each fade reaches the same faint grid before the next section begins. */
+[data-art="emerging"] { --edge:#ffffffad }
+[data-art="emerging"]::before { background:linear-gradient(white var(--bar-height),#abb2bf 28svh,#abb2bf calc(100% - 25em),white 97%) }
+[data-art="emerging"] :is(.intro,.closing) {
+  background:radial-gradient(ellipse 54% 50%,#ffffffed 20%,var(--edge));
+}
+[data-art="emerging"] :is(.hero,.feature) {
+  background:radial-gradient(ellipse var(--focus,54% 50% at 72% 50%),transparent 22%,#ffffff38 52%,var(--edge) 100%);
+}
+[data-art="emerging"] .chapter { padding-block:clamp(74px,8vw,148px) }
+[data-canvas]:not([data-art="infinite"]) .chapter .wrap::before { display:none }
+[data-canvas]:not([data-art="infinite"])>footer { border-top:0 }
+@media(min-width:901px) {
+  [data-art="emerging"] .feature:has(.flip) { --focus:54% 50% at 28% 50% }
+  [data-art="emerging"] .feature:has(.center) { --focus:54% 33% at 50% 67% }
+}
+@media(max-width:900px) {
+  [data-art="emerging"] :is(.hero,.feature) { --focus:95% 35% at 50% 65% }
+}
+.study[data-canvas] .brand { position:absolute; top:12%; left:7%; font-size:clamp(18px,6vw,28px) }
+.study[data-canvas] .preview { position:absolute; left:42%; top:34%; width:66%; font-size:clamp(10px,3vw,15px) }
+.study[data-canvas] .panel header { padding:.85em 1em }
+.study[data-art="emerging"]::before { background:radial-gradient(ellipse 78% 90% at 78% 65%,#abb2bf 20%,#fdfdfd) }
+@media(prefers-reduced-motion:reduce) { html { scroll-behavior:auto } *,*::before,*::after { animation:none!important; transition:none!important } }
+</style>
+</head>
+<body>
+<header class="bar" id="top"></header>
+<main></main>
+<footer></footer>
+<nav id="viewer" aria-label="Compare five variations"></nav>
+<script>
+const $ = selector => document.querySelector(selector);
+const repeat = (n, draw) => Array.from({length:n},(_,i)=>draw(i)).join('');
+const paths = {
+  play:'M6 4 20 12 6 20Z', check:'m4 12 5 5 11-11', return:'M9 5 3 11l6 6M3 11h12q6 0 6 8',
+  send:'M4 20 20 4M5 4h15v15', clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
+  mail:'M3 5h18v14H3zM3 6l9 7 9-7', box:'M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10M8 4.5l9 5',
+  card:'M2 5h20v14H2zM2 10h20M6 15h4', spark:'M10 4q0 9 9 9-9 0-9 9 0-9-9-9 9 0 9-9ZM19 1v6m-3-3h6',
+  file:'M5 2h9l5 5v15H5ZM14 2v6h5M9 12h6m-6 4h4', bell:'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4ZM10 21h4',
+  bolt:'M14 2 4 14h7l-1 8 10-13h-7Z', arrows:'M3 7h18M3 17h18M16 2l5 5-5 5M8 12l-5 5 5 5',
+  prev:'m15 5-7 7 7 7',next:'m9 5 7 7-7 7',hide:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',show:'M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6',
+  code:'m7 6-6 6 6 6M17 6l6 6-6 6M14 3l-4 18', plus:'M4 12h16M12 4v16',down:'m5 9 7 7 7-7'
+};
+const glyph = name => `<path d="${paths[name]}" fill="${name==='play'?'currentColor':'none'}" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>`;
+const icon = (name,color='currentColor') => `<svg viewBox="0 0 24 24" aria-hidden="true" style="color:${color}">${glyph(name)}</svg>`;
+const svg = (w,h,art) => `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${art}</svg>`;
+const button = (label,cmd,style='solid') => `<button class="${style}" data-action="${cmd}">${label}</button>`;
+const jump = (label,id,style='') => `<a class="${style}" href="#${id}" data-scroll="${id}">${label}</a>`;
+const brand = jump(`<svg viewBox="0 0 32 32" aria-hidden="true" fill="currentColor"><path d="M1 15C1 7 7 2 15 2h16c-3 7-7 9-15 9H9c-4 0-6 2-8 4ZM1 23c0-7 4-10 10-10h16c-3 6-7 7-13 7H9c-4 0-6 1-8 3ZM3 24c2-2 5-2 9-2h6c6 0 9-1 12-3-1 7-7 11-15 11-6 0-10-2-12-6Z"/></svg>Elsa 4`,'top','brand');
+const github = '<a class="extra" href="https://github.com/elsa-workflows" target="_blank" rel="noopener">GitHub ↗</a>';
+const docs = '<a href="https://docs.elsaworkflows.io/" target="_blank" rel="noopener">Docs ↗</a>';
+$('.bar').innerHTML = `${brand}<nav class="links" aria-label="Website">${jump('What is Elsa?','about','extra')}${jump('What’s new','new')}${github}${jump('Get started','start','outline')}</nav>`;
+$('body>footer').innerHTML = `${brand}<nav class="links">${docs}${github}${jump('Back to top ↑','top')}</nav>`;
+
+// Trace the four shapes of icon.png so the same silhouette works with or without its frame.
+const marks={blossom:'Blossom',rose:'Framed pink',blue:'Original blue'};
+function elsaMark(name) {
+  const bare=name==='blossom';
+  return `<svg class="${name}" viewBox="${bare?'16 16 172 172':'0 0 204 204'}" aria-hidden="true">
+    ${bare?'':'<rect width="204" height="204" rx="35" fill="#15161a"/>'}
+    <path fill="${name==='blue'?'#00aeef':'#f47c99'}" d="M92 24H40Q16 24 16 49C16 77 31 91 56 100Q77 107 92 120ZM110 24H161Q187 24 187 49C187 77 171 91 147 100Q126 107 110 120Z"/>
+    <path fill="${bare?'#b72d60':'white'}" d="M16 96Q29 111 52 118C78 126 92 143 92 160V178H40Q16 178 16 153ZM187 96Q174 111 151 118C125 126 110 143 110 160V178H163Q187 178 187 153Z"/>
+  </svg>`;
+}
+const veils={gossamer:'Gossamer',tulle:'Tulle',chiffon:'Chiffon'};
+const tones={whisper:'Whisper',bloom:'Bloom',saturation:'Saturation',quadrants:'Quadrants',halos:'Halos',flecks:'Flecks',nova:'Nova',petal:'Petal tiles'};
+const canvases={infinite:'Infinite Canvas',measured:'Measured Dots',architect:'Architect Paper',blushing:'Blushing Canvas',emerging:'Emerging Canvas'};
+const lettered={...veils,...tones,...canvases};
+const shortcut=id=>id==='blushing'?'U':id[0].toUpperCase();
+const rasters={grid:'Invisible Grid',pixels:'Digital Blossom',garden:'Computational Garden',...lettered};
+const materials={silk:'Silk veil',paper:'Cut paper',print:'Risograph',glass:'Rose glass',drift:'Petal drift',watercolor:'Watercolor',...rasters};
+const isDrift=art=>art==='drift' || Object.hasOwn(rasters,art);
+const refinements={breeze:'Gentle breeze',paint:'Watercolor petals',spring:'Continuous spring'};
+let material='drift', mark='blue', effects=new Set(Object.keys(refinements));
+function drawBrand() {
+  const wordmark=page.id==='bloom'?jump(elsaMark(mark)+'Elsa 4','top','brand'):brand;
+  document.querySelectorAll('.brand').forEach(link=>link.outerHTML=wordmark);
+}
+function randomSource(seed) {
+  return () => (seed = seed*16807%2147483647)/2147483647;
+}
+function drawArt() {
+  gridObserver.disconnect();
+  document.body.dataset.art=material;
+  document.body.toggleAttribute('data-canvas',Object.hasOwn(canvases,material));
+  document.body.toggleAttribute('data-tone',Object.hasOwn(tones,material));
+  document.body.toggleAttribute('data-veil',Object.hasOwn(veils,material));
+  document.body.toggleAttribute('data-breeze',effects.has('breeze'));
+  document.querySelectorAll('.spring-art,.breeze').forEach(layer=>layer.remove());
+  const canvas=$('.wash'), c=canvas.getContext('2d');
+  const rnd = randomSource(427);
+  if (Object.hasOwn(canvases,material)) return drift(c,rnd);
+  canvas.width=1800; canvas.height=800;
+  c.scale(2,2);
+  const jitter = n => (rnd()-.5)*n;
+  const paint={silk,paper,print:risograph,glass,watercolor};
+  if (isDrift(material)) drift(c,rnd,jitter);
+  else paint[material](c,rnd,jitter);
+  if (Object.hasOwn(tones,material)) {
+    document.querySelectorAll('.wash:not(.echo),.spring-art').forEach(layer=>gridObserver.observe(layer));
+    return;
+  }
+  for (const copy of document.querySelectorAll('.echo,.closing .wash')) {
+    copy.width=canvas.width; copy.height=canvas.height;
+    copy.getContext('2d').drawImage(canvas,0,0);
+  }
+}
+
+function tint(gradient,...colors) {
+  colors.forEach((color,i)=>gradient.addColorStop(i/(colors.length-1),color));
+  return gradient;
+}
+
+// Two fans of fine threads cross and gather along a fold.
+function silk(c) {
+  c.lineWidth=.85;
+  for (let i=0;i<=240;i++) {
+    const t=i/240, bend=Math.sin(t*Math.PI);
+    c.strokeStyle=tint(c.createLinearGradient(90,0,790,0),'#ffb6a3','#dc4475','#ffa394','#e75886','#ffaaa000');
+    c.globalAlpha=.12+.23*bend;
+    c.beginPath(); c.moveTo(44,10+260*t);
+    c.bezierCurveTo(285+140*t,70+430*t,180+160*t,510-390*t,476+66*t,288-40*bend);
+    c.bezierCurveTo(604,235+110*t,654,116+184*t,807,153+73*t);
+    c.stroke();
+    c.strokeStyle=tint(c.createLinearGradient(80,0,650,0),'#ec467c','#f78499','#ffb894','#ff9a8300');
+    c.globalAlpha=.21;
+    c.beginPath(); c.moveTo(62,150+330*t);
+    c.bezierCurveTo(290,482-60*t,313+95*t,98+210*t,689,345+60*t); c.stroke();
+  }
+}
+
+function paper(c,rnd) {
+  const layers=[
+    ['#fff2e9','#ffb7ac','M0 45C198 21 167 295 365 261S579 168 666 236Q536 401 282 431H0Z'],
+    ['#ffcad4','#f4869b','M0 114C259 60 190 389 501 264Q430 418 0 433Z'],
+    ['#ffe2d3','#ffa290','M0 184C189 120 229 362 377 301S537 284 609 317Q527 411 0 440Z'],
+    ['#f68ea8','#d83a6b','M0 315C193 343 250 164 389 190Q366 351 0 434Z'],
+    ['#fff1ef','#ffb8c6','M0 399C189 267 324 280 450 357L454 430H0Z']
+  ];
+  for (const [highlight,shade,path] of layers) {
+    c.fillStyle=tint(c.createLinearGradient(202,165,315,363),highlight,shade);
+    c.shadowColor='#96274338'; c.shadowBlur=24; c.shadowOffsetY=10;
+    const piece=new Path2D(path); c.fill(piece);
+    c.shadowColor='transparent'; c.strokeStyle='#ffffffaa'; c.lineWidth=1.3; c.stroke(piece);
+  }
+  c.globalCompositeOperation='source-atop';
+  for (let i=0;i<66000;i++) {
+    c.fillStyle=i%2?'#ffffff32':'#a1395516';
+    c.fillRect(rnd()*680,rnd()*400,.85,.65);
+  }
+}
+
+function risograph(c) {
+  c.globalCompositeOperation='multiply';
+  function screen(x,y,w,h,angle,ink,pitch) {
+    c.save(); c.translate(x,y); c.rotate(angle); c.fillStyle=ink; c.beginPath();
+    for (let j=-h;j<h;j+=pitch) for (let i=-w;i<w;i+=pitch) {
+      if ((i/w)**2+(j/h)**2>1) continue;
+      const r=pitch*(.29+.21*j/h);
+      c.moveTo(i+r,j); c.arc(i,j,r,0,Math.PI*2);
+    }
+    c.fill(); c.restore();
+  }
+  screen(152,208,152,172,-.72,'#f3608f',6);
+  screen(267,309,232,96,-.58,'#ff9273',5);
+  screen(422,343,150,106,.26,'#ec6688',7);
+  screen(562,249,91,45,-.85,'#ffb080',4);
+  screen(661,165,28,28,0,'#de416a',4);
+}
+
+function glass(c) {
+  function lens(x,y,r,angle,ink) {
+    c.save(); c.translate(x,y); c.rotate(angle);
+    const body=c.createRadialGradient(-.21*r,-.15*r,.06*r,0,0,r);
+    body.addColorStop(0,'#ffffff22'); body.addColorStop(.71,ink+'27');
+    body.addColorStop(.89,ink+'63'); body.addColorStop(.97,'#fff6f5ae'); body.addColorStop(1,ink+'83');
+    c.beginPath(); c.arc(0,0,r,0,Math.PI*2);
+    c.fillStyle=body; c.fill();
+    c.fillStyle=tint(c.createLinearGradient(0,-r,0,r),'#ffffffaf',ink+'05',ink+'11',ink+'72'); c.fill();
+    c.clip();
+    c.strokeStyle=tint(c.createLinearGradient(-r,0,r,0),'#ffffff00','#ffffffed','#ffffff00');
+    c.lineWidth=r*.033; c.beginPath(); c.arc(0,0,r*.91,3.5,5.9); c.stroke();
+    c.lineWidth=r*.08; c.beginPath(); c.arc(0,0,r*.84,.5,2.2); c.stroke();
+    c.restore();
+  }
+  lens(143,219,172,-.68,'#f76683'); lens(405,362,128,1,'#ff9e78');
+  lens(297,308,92,.6,'#e73370'); lens(516,223,47,-.5,'#ff896a');
+  lens(393,157,20,.1,'#f57092'); lens(598,178,12,-.3,'#ed6095');
+}
+
+const pigments=['#f784a6','#fda894','#e14c72','#fbbeab','#d93262','#ffcdce'];
+// Reuse small painted studies. Each glaze follows a slightly different wet edge.
+function glaze(ink,rnd) {
+  const tile=document.createElement('canvas'), c=tile.getContext('2d');
+  tile.width=112; tile.height=80;
+  c.translate(56,40);
+  const curl=rnd()*12-6, height=16+rnd()*12;
+  const wash=c.createRadialGradient(-9,-4,3,0,0,48);
+  c.scale(1,height/48);
+  c.fillStyle=tint(wash,ink+'3a',ink+'96',ink+'ff');
+  for (let layer=0;layer<9;layer++) {
+    c.beginPath(); c.globalAlpha=.15;
+    for (let j=0;j<72;j++) {
+      const a=j*Math.PI/36, x=Math.cos(a), y=Math.sin(a);
+      const r=45+3*Math.sin(a*3+curl)+rnd()*5-layer*.55;
+      c.lineTo(x*r,y*r*(1+.32*x)+curl*(1-x*x));
+    }
+    c.closePath(); c.fill();
+  }
+  c.globalCompositeOperation='source-atop';
+  c.resetTransform();
+  for (let i=0;i<2200;i++) {
+    c.globalAlpha=rnd()*.34;
+    c.fillStyle=i%2?'white':'#b43254';
+    c.fillRect(5+rnd()*102,6+rnd()*68,1.4,1.4);
+  }
+  return tile;
+}
+// One stationary lattice from the top of the masthead to the foot of the demo.
+const gridObserver=new ResizeObserver(entries=>{
+  for (const {target,contentRect:{width,height}} of entries) {
+    const scale=Math.min(devicePixelRatio,2);
+    target.width=Math.round(width*scale); target.height=Math.round(height*scale);
+    const ctx=target.getContext('2d'); ctx.scale(scale,scale);
+    diagonalGrid(ctx,width,height);
+  }
+});
+// Unit shapes, centered on a grid point. Mirror paired cells to form a larger motif.
+const particles={
+  quadrants:new Path2D('M-.9-.6 Q-.9-.9-.6-.9 H.9 V.9 C-.2.58-.9.34-.9-.6Z'),
+  halos:new Path2D('M1 0 A1 1 0 1 1 -1 0 A1 1 0 1 1 1 0Z M.57 0 A.57 .57 0 1 1 -.57 0 A.57 .57 0 1 1 .57 0Z'),
+  flecks:new Path2D('M-.96 .5 L.35 -.95 A.39 .39 0 0 1 .96 -.5 L-.35 .95 A.39 .39 0 0 1 -.96 .5Z'),
+  nova:new Path2D('M0-1.15 Q.18-.18 1.15 0 Q.18.18 0 1.15 Q-.18.18-1.15 0 Q-.18-.18 0-1.15Z'),
+  petal:new Path2D('M-.94 .94 Q-1 -1 .94 -.94 Q1 1 -.94 .94Z')
+};
+function diagonalGrid(c,width,height) {
+  const shape=particles[material];
+  const mirror=material==='quadrants' || material==='petal';
+  const [size,ink]={whisper:[.18,.42],bloom:[.35,.86]}[material] || [.56,1];
+  const pitch=shape?(width<680?10:14):(width<680?6:8);
+  const bell=t=>Math.exp(-t*t);
+  const opening=c.canvas.matches('.hero .wash,.study .wash');
+  const brand=opening && $('.brand').getBoundingClientRect();
+  const copy=opening && !study && $('.hero .split>div').getBoundingClientRect();
+  const top=c.canvas.getBoundingClientRect().top;
+  // Project onto the same diagonal on both portrait and landscape paper.
+  const span=2/(1/width**2+1/height**2);
+  const gradient=tint(c.createLinearGradient(0,0,span/width,span/height),'#be1656','#ea4678','#f98994','#ff785e','#ffb18b');
+  if (!shape) c.fillStyle=gradient;
+  for (let y=pitch/2;y<height;y+=pitch) for (let x=pitch/2;x<width;x+=pitch) {
+    const u=x/width, v=y/height, t=(u+v)/2;
+    const density=bell(t/.275)+.24*bell((t-.79)/.13);
+    let opacity=ink*(.06+.94*density);
+    if (brand) {
+      const dx=(x-brand.left-brand.width*.6)/brand.width;
+      const dy=(y+top-brand.top-brand.height/2)/brand.height;
+      opacity*=1-.96*bell(dx*1.45)*bell(dy*.86);
+      if (copy) {
+        const cx=(x-copy.left)/copy.width-.5, cy=(y+top-copy.top)/copy.height-.5;
+        const clearance=bell((cx*1.4)**2)*bell((cy*1.32)**2);
+        opacity*=(1-.98*clearance)*Math.min(1,(1-v)*10);
+      }
+    } else opacity*=1-u;
+    const radius=pitch*(.07+(size-.07)*density);
+    c.globalAlpha=opacity;
+    if (!shape) {
+      c.beginPath(); c.arc(x,y,radius,0,2*Math.PI); c.fill();
+      continue;
+    }
+    c.save();
+    c.translate(x,y);
+    c.scale(mirror && x%(2*pitch)>pitch?-radius:radius,mirror && y%(2*pitch)>pitch?-radius:radius);
+    c.fill(shape,'evenodd');
+    c.restore();
+  }
+  if (shape) {
+    // Apply color in page coordinates, independent of each particle's transform.
+    c.globalAlpha=1;
+    c.globalCompositeOperation='source-in';
+    c.fillStyle=gradient;
+    c.fillRect(0,0,width,height);
+  }
+}
+// Shape the cloth with light rather than folds.
+function veilStudy(c,petal,rnd,chapter) {
+  const phase=chapter+1;
+  const gossamer=material==='gossamer';
+  const bell=t=>Math.exp(-t*t);
+  function light(x,y) {
+    const u=x/900, v=(y-224+42*u)/(gossamer?162:115);
+    const shade=.64+.21*Math.cos(13*u+1.7*v+phase)+.15*Math.sin(8*u-3*v);
+    return shade*bell(v)*bell((u-.32)/(gossamer?.56:.45))*Math.sin(Math.PI*u)**.45*Math.sin(Math.PI*y/400);
+  }
+  function stitch(x,y,w,h,opacity) {
+    c.globalAlpha=opacity;
+    c.beginPath(); c.ellipse(x,y,w,h,0,0,Math.PI*2); c.fill();
+  }
+  c.save();
+  const count=gossamer?24:245;
+  for (let i=0;i<count;i++) {
+    const t=rnd()**1.25, x=92+t*685, y=225-51*t+(rnd()+rnd()-1)*161;
+    const size=(gossamer?4+11*rnd()**2:1.2+22*rnd()**3)*(1-.47*t);
+    petal(c,i,x,y,(rnd()-.5)*2.9-.22,size,(.26+.69*rnd())*(1-.52*t));
+  }
+  if (gossamer) {
+    // A square point grid, just loose enough to catch the breeze.
+    c.fillStyle=tint(c.createLinearGradient(90,90,715,290),'#ff806f','#d72f69','#fa7796','#ffa58c');
+    for (let x=6;x<900;x+=6) for (let y=6;y<400;y+=6) {
+      const a=light(x,y), lift=Math.sin(x/130+y/92+phase);
+      const radius=1+.58*a;
+      stitch(x+5*lift,y+4*Math.sin(x/105-y/122),radius,radius,.88*a);
+    }
+  } else if (material==='tulle') {
+    // Two bias-cut threads cross at alternating rows of tiny knots.
+    c.fillStyle='#ce3866';
+    for (let row=0;row<40;row++) for (let x=8+8*(row%2);x<900;x+=16) {
+      const y=row*10, a=light(x,y), offset=6*Math.sin(y/110+x/205+phase);
+      stitch(x+offset,y,1.45,1.45,.74*a);
+      for (let k=1;k<4;k++) {
+        const dx=2*k, dy=2.5*k;
+        stitch(x+offset+dx,y+dy,.82,.82,.5*a);
+        stitch(x+offset-dx,y+dy,.82,.82,.36*a);
+      }
+    }
+  } else {
+    // Fine filaments gather in translucent bands, with a few brighter strands.
+    for (let x=5;x<900;x+=5) {
+      const gather=.62+.25*Math.sin(x/25+phase)+.13*Math.sin(x/9);
+      c.fillStyle=x%20?'#f15e75':'#b72760';
+      for (let y=5;y<400;y+=5) {
+        const a=light(x,y)*gather, drift=19*Math.sin(x/175+phase+y/210);
+        stitch(x+drift,y+2*Math.sin(x/4),.87,2.1,a*(x%20?.54:.92));
+      }
+    }
+  }
+  c.restore();
+}
+// Each study uses the same 900 × 400 paper as the hero, cropped closer in the gallery.
+function rasterStudy(c,petal,chapter=-1) {
+  const rnd=randomSource(6127+chapter*307), tau=2*Math.PI;
+  if (Object.hasOwn(veils,material)) return veilStudy(c,petal,rnd,chapter);
+  const fade=t=>Math.max(0,Math.min(1,t));
+  const arc=t=>258-395*(t-.41)**2;
+  const dot=(x,y,r)=>{ c.beginPath(); c.arc(x,y,r,0,tau); c.fill() };
+  c.save();
+  if (material==='grid') {
+    c.fillStyle='#9e556f';
+    for (let x=9;x<890;x+=18) for (let y=9;y<400;y+=18) {
+      const strength=fade((850-x)/340)*fade((205-Math.abs(y-arc(x/850)))/110);
+      if ((x-9)%108===0 && (y-9)%108===0) {
+        c.globalAlpha=.54*strength;
+        c.fillRect(x-4,y-.5,8,1); c.fillRect(x-.5,y-4,1,8);
+      } else {
+        c.globalAlpha=.32*strength; dot(x,y,1.15);
+      }
+    }
+  }
+  // Project rows at different depths onto the same wave, so the spacing tightens at folds.
+  const wave=(t,v)=>211+64*Math.sin(t*tau-1.42+v*1.35)+v*90+24*Math.cos(11*t+v*2);
+  if (material==='garden') {
+    for (let j=-21;j<=21;j++) {
+      const v=j/21;
+      c.fillStyle=v<-.38?'#f97d78':v>.36?'#e55289':'#c91f57';
+      for (let i=0;i<145;i++) {
+        const t=i/145, light=fade((1-t)*3)*(1-.72*v*v);
+        c.globalAlpha=(.38+.13*Math.cos(8*t+v*3))*light;
+        dot(45+810*t+v*37,wave(t,v),1.12+.45*Math.sin(v*3+5*t));
+      }
+    }
+  }
+  const reverse=chapter===1 || chapter===3;
+  const count=material==='garden'?225:550;
+  for (let i=0;i<count;i++) {
+    const t=rnd()**1.4, v=rnd()+rnd()-1, x=85+t*695;
+    let y=arc(t)+v*(155-64*t), angle=.53-1.62*t+(rnd()-.5)*2;
+    let alpha=(.24+.7*rnd())*(1-.52*t);
+    if (material==='garden') {
+      y=wave(t,v)+(rnd()-.5)*102;
+      angle=Math.atan2(wave(t+.01,v)-wave(t,v),8)+(rnd()-.5)*1.3;
+    }
+    if (material==='pixels') alpha*=fade((.57-(reverse?1-t:t)+.12*v)*3.6);
+    petal(c,i,x,y,angle,(1+rnd()**3*20)*(1-.57*t),alpha);
+  }
+  if (material==='pixels') {
+    // Keep pigment on a single lattice, subdividing cells as the trail disperses.
+    for (let x=84;x<840;x+=12) for (let y=12;y<384;y+=12) {
+      const t=(x-85)/695, u=reverse?1-t:t, v=(y-arc(t))/122;
+      const density=fade(1-Math.abs(v)*.84)*fade((u-.12-.12*v)*3.4)*fade((1.1-t)*2.5);
+      if (rnd()>density*.82) continue;
+      const step=u>.68?4:u>.48?6:12;
+      c.fillStyle=pigments[Math.floor(rnd()*pigments.length)];
+      for (let dx=0;dx<12;dx+=step) for (let dy=0;dy<12;dy+=step) {
+        if (step<12 && rnd()>.37) continue;
+        const size=step*(.38+.59*rnd());
+        c.globalAlpha=(.19+.56*rnd())*(.36+density*.64);
+        c.fillRect(x+dx,y+dy,size,size);
+      }
+    }
+  }
+  c.restore();
+}
+function drift(c,rnd,jitter) {
+  const brush=randomSource(339);
+  const tone=Object.hasOwn(tones,material);
+  const designer=Object.hasOwn(canvases,material);
+  const studies=effects.has('paint')?Array.from({length:tone || designer?3:24},(_,i)=>glaze(pigments[i%pigments.length],brush)):null;
+  function petal(ctx,i,x,y,angle,size,alpha) {
+    ctx.save(); ctx.translate(x,y); ctx.rotate(angle); ctx.scale(size,size); ctx.globalAlpha=alpha;
+    if (studies) {
+      ctx.drawImage(studies[i%studies.length],-1.9,-1.36,3.8,2.72);
+    } else {
+      ctx.fillStyle=pigments[i%pigments.length];
+      ctx.beginPath(); ctx.moveTo(-1,0); ctx.bezierCurveTo(-.1,-.65,.76,-.45,1,-.17);
+      ctx.bezierCurveTo(1.04,.42,.25,.66,-1,0); ctx.fill();
+    }
+    ctx.restore();
+  }
+  const raster=Object.hasOwn(rasters,material);
+  if (raster) {
+    if (!tone && !designer) rasterStudy(c,petal);
+  }
+  else for (let i=0;i<620;i++) {
+    const t=Math.pow(rnd(),1.5), x=95+655*t, y=305-490*(t-.42)**2;
+    const size=(.8+Math.pow(rnd(),3)*18)*(1-.65*t);
+    petal(c,i,x,y+(jitter(190)+jitter(150))*(1-.53*t),.65-1.65*t+jitter(1.9),size,(.16+.68*rnd())*(1-.5*t));
+  }
+  if (effects.has('spring') && !designer) {
+    // Alternate a falling trail with a rising one, leaving the center to the story.
+    document.querySelectorAll('.chapter').forEach((section,index)=>{
+      const art=document.createElement('canvas');
+      art.className='spring-art'; art.setAttribute('aria-hidden','true');
+      if (tone) { section.prepend(art); return }
+      art.width=1000; art.height=420;
+      const ctx=art.getContext('2d'); ctx.scale(2,2);
+      if (raster) {
+        ctx.scale(500/900,210/400);
+        if (index%2) { ctx.translate(0,400); ctx.scale(1,-1) }
+        rasterStudy(ctx,petal,index);
+        section.prepend(art);
+        return;
+      }
+      const count=[86,155,110,60][index];
+      for (let i=0;i<count;i++) {
+        const t=rnd()**1.45, bend=(index%2?1:-1)*Math.sin(t*Math.PI);
+        const y=106+44*bend+(t-.5)*55+jitter(95)*(1-.6*t);
+        petal(ctx,i,470*t,y,bend*.8+jitter(2),(.8+rnd()**3*15)*(1-.56*t),(.2+rnd()*.63)*(1-.65*t));
+      }
+      section.prepend(art);
+    });
+  }
+  if (effects.has('breeze')) {
+    const gust=(section,paths)=>{
+      const air=document.createElement('div');
+      air.className='breeze'; air.setAttribute('aria-hidden','true');
+      if (material==='gossamer' || tone || designer) paths=paths.slice(0,section.matches('.hero')?2:1);
+      paths.forEach(([x,y,dx,duration,delay],i)=>{
+        const leaf=document.createElement('canvas'); leaf.width=96; leaf.height=96;
+        petal(leaf.getContext('2d'),i+1,48,48,0,(studies?25:40)*(1-.17*(i%3)),.85);
+        leaf.style.cssText=`left:${x}%;top:${y}%;--dx:${dx}vw;--duration:${duration}s;--delay:-${delay}s`;
+        air.append(leaf);
+        if (material==='pixels') {
+          const bits=leaf.cloneNode(); bits.className='fragment';
+          const ink=bits.getContext('2d'); ink.fillStyle=pigments[(i+1)%pigments.length];
+          for (let j=0;j<22;j++) {
+            ink.globalAlpha=.24+rnd()*.66;
+            ink.fillRect(8*Math.floor(11*rnd()),8*Math.floor(7*rnd()+2),6,6);
+          }
+          air.append(bits);
+        }
+      });
+      section.querySelector('.wrap').before(air);
+    };
+    gust($('.hero'),[[72,2,-32,24,8],[2,85,33,21,14],[96,30,-8,19,5],[63,8,-41,31,22],[32,74,17,23,3],[83,4,-30,28,2]]);
+    gust($('.closing'),[[94,64,-26,23,10],[78,78,-19,19,4]]);
+    if (effects.has('spring')) {
+      document.querySelectorAll('.chapter').forEach((section,i)=>gust(section,i%2?[[98,3,-23,21,6]]:[[1,82,21,25,12]]));
+    }
+  }
+}
+
+// Build up pigment in thin layers, letting each edge bleed a little differently.
+function watercolor(c,rnd,jitter) {
+  function bleed(points,spread) {
+    return points.flatMap(([x,y],i)=>{
+      const [u,v]=points[(i+1)%points.length];
+      return [[x,y],[(x+u)/2+jitter(spread),(y+v)/2+jitter(spread)]];
+    });
+  }
+  function stain(x,y,w,h,angle,color,density) {
+    c.save(); c.translate(x,y); c.rotate(angle); c.scale(w,h);
+    c.fillStyle=color; c.globalAlpha=density/18;
+    const shape=bleed(Array.from({length:12},(_,i)=>{
+      const a=i*Math.PI/6, r=1+jitter(.28);
+      return [Math.cos(a)*r,Math.sin(a)*r];
+    }),.32);
+    for (let i=0;i<18;i++) {
+      let edge=shape;
+      for (let s=.26;s>.015;s*=.53) edge=bleed(edge,s);
+      c.beginPath();
+      for (const [u,v] of edge) c.lineTo(u,v);
+      c.fill();
+    }
+    c.restore();
+  }
+  stain(178,257,257,122,.37,'#ffb2a5',.32);
+  stain(96,141,167,72,.77,'#ed7693',.23);
+  stain(315,333,293,66,.13,'#f99b9d',.42);
+  stain(215,302,165,72,-.42,'#e15c7f',.38);
+  stain(151,258,112,29,.97,'#ce3e5e',.48);
+  stain(320,277,81,33,-.69,'#ed7693',.35);
+  stain(419,320,92,35,-.22,'#ffb2a5',.4);
+  stain(527,307,48,14,-.51,'#e94e75',.25);
+  stain(634,264,19,7,-.75,'#ce3e5e',.38);
+  stain(684,221,10,5,.37,'#ffb2a5',.46);
+  for (let i=0;i<240;i++) {
+    const x=100+rnd()*680, y=305-Math.pow((x-415)/29,2)+jitter(170);
+    const size=.4+Math.pow(rnd(),6)*4;
+    c.fillStyle=i%5?'#ce3e5e':'#cf8b46'; c.globalAlpha=.12+rnd()*.4;
+    c.beginPath(); c.ellipse(x,y,size,size*.6,jitter(3),0,2*Math.PI); c.fill();
+  }
+}
+
+function approval(step,labels=['Submitted','Approval','Reimburse','Return']) {
+  const colors=['#124edb','#7549dc','#008566','#ce4629'];
+  const active=[step>0,step===1,step===2,step===3];
+  const node=(x,y,i)=>`<g transform="translate(${x} ${y})">
+    <rect x="-111" y="-35" width="222" height="70" rx="16" fill="${active[i]?colors[i]:'white'}" stroke="${active[i]?colors[i]:'#d7dce6'}" stroke-width="2"/>
+    <g color="${active[i]?'white':colors[i]}" transform="translate(-88 -12)">${glyph(['send','clock','check','return'][i])}</g>
+    <text x="-48" y="7" fill="${active[i]?'white':'#141924'}" font-size="20" font-weight="500">${labels[i]}</text></g>`;
+  const line=(d,i)=>`<path d="${d}" stroke="#c8ceda" fill="none" stroke-width="2.5"/>${active[i]?`<path d="${d}" class="lit" pathLength="1" stroke="${colors[i]}" fill="none" stroke-width="4"/>`:''}`;
+  return `<div role="img" aria-label="${labels[0]} leads to ${labels[1]} and either ${labels[2]} or ${labels[3]}">
+    <div class="desktop">${svg(930,252,line('M130 126H450',0)+line('M450 126H581C650 126 602 56 686 56H800',2)+line('M450 126H581C650 126 602 196 686 196H800',3)+node(130,126,0)+node(450,126,1)+node(800,56,2)+node(800,196,3))}</div>
+    <div class="mobile">${svg(498,358,line('M249 44V161',0)+line('M249 161V193Q249 227 215 227H161Q127 227 127 261V311',2)+line('M249 161V193Q249 227 283 227H337Q371 227 371 261V311',3)+node(249,44,0)+node(249,161,1)+node(127,311,2)+node(371,311,3))}</div></div>`;
+}
+function clock() {
+  const ticks=repeat(180,i=>`<path d="M300 32v${i%15===0?44:i%3===0?26:13}" stroke="${i%15===0?'#242023':'#cfc9c6'}" stroke-width="${i%15===0?3:2}" transform="rotate(${i*2} 300 300)"/>`);
+  return `<figure class="clock">${svg(600,600,`${ticks}<circle cx="300" cy="300" r="200" stroke="#ece6e2" fill="#fffcfa"/>
+    <circle id="arc" cx="300" cy="300" r="200" pathLength="360" stroke="var(--accent)" stroke-width="5" fill="none" stroke-dasharray="360" stroke-dashoffset="360" transform="rotate(-90 300 300)"/>
+    <g class="hand"><path d="M300 23V100" stroke="var(--accent)" stroke-width="3"/><circle cx="300" cy="100" r="12" fill="var(--accent)"/></g>`)}
+    <div><span class="mono">TRIAL / DAY 01</span><strong>Apr 01</strong></div></figure>`;
+}
+const tasks = [['card','Payment','#285cf2'],['box','Stock','#ed5b28'],['file','Invoice','#8150dc']];
+function lanes(vertical) {
+  const point=(x,y)=>vertical?[y,x]:[x,y];
+  const pin=(x,y,name,color,label)=>`<g transform="translate(${point(x,y)})"><circle r="${vertical?30:35}" fill="${color}"/><g transform="scale(1.35) translate(-12 -12)" color="white">${glyph(name)}</g><text y="${vertical?54:61}" text-anchor="middle" font-size="${vertical?17:19}" fill="currentColor">${label}</text></g>`;
+  const end=vertical?396:1090,mid=vertical?216:590,center=vertical?220:185;
+  const rows=tasks.map(([name,label,color],i)=>{
+    const y=center+(i-1)*(vertical?148:119);
+    const d=vertical?`M220 48C220 160 ${y} 108 ${y} 216S220 292 220 396`:`M90 185H263C405 185 374 ${y} 502 ${y}H678C806 ${y} 775 185 917 185H1090`;
+    return `<path d="${d}" stroke="${color}" opacity=".28"/><path d="${d}" class="lane" stroke="${color}" pathLength="1" stroke-width="6" style="transition-duration:${1.1+i*.65}s"/>`;
+  }).join('');
+  const nodes=tasks.map(([name,label,color],i)=>pin(mid,center+(i-1)*(vertical?148:119),name,color,label)).join('');
+  return svg(vertical?440:1180,vertical?466:390,`<g fill="none" stroke-width="3">${rows}</g>${nodes}${pin(vertical?48:90,center,'bolt','#0a2421','Order')}${pin(end,center,'check','var(--accent)','Ship')}`);
+}
+
+const variations = [
+  {
+    id:'bloom', name:'In Bloom', heading:'Workflows <br>in <em>bloom.</em>',
+    lead:'An open-source workflow engine for .NET. Try it with a story awaiting your review.',
+    intro:'A little structure. <em>Room to grow.</em>',
+    about:'A workflow connects small steps called activities. Here, notes of up to 250 words go straight to publication. Longer stories wait for an editor. Elsa saves the draft and its place in the workflow, even if the reply takes days.',
+    chapters:['group','assistant','history'], layouts:['center','split','split flip'],
+    subject:'Editorial review', steps:['Check sources','Review copy','Clear image rights'],
+    prompt:'Remind the editor one day before publication.', addition:'Remind editor',
+    log:[['09:02','file','Story submitted'],['09:04','clock','Waiting for the editor'],['14:20','check','Approved for publication'],['14:21','send','Story published']],
+    closing:'What will you <em>grow?</em>', first:'Start with a draft and a reviewer. Give the reviewer two outcomes, then test each one before you publish.'
+  },{
+    id:'run', name:'Ask First', heading:'Who approves <em>€<span id="total">125</span>?</em>',
+    lead:'Change the expense. Run it. See who needs to say yes.',
+    intro:'What just <em>happened?</em>',
+    about:'Elsa is an open-source workflow engine for .NET. Each box is an activity. The lines connect them into a workflow. When you press Run, Elsa starts one instance of that process for a single expense.',
+    chapters:['rule','history','assistant','group'], layouts:['split','split flip','split','center'],
+    subject:'Expense review', steps:['Read receipt','Check policy','Ask manager'],
+    prompt:'Send a receipt after reimbursement.', addition:'Email receipt',
+    log:[['10:42','file','Expense submitted'],['10:43','clock','Waiting for approval'],['11:15','check','Manager approved'],['11:16','card','Payment scheduled']],
+    closing:'Your turn. <em>Build it.</em>', first:'Connect a request to an approval. Add a payment on one branch and a return message on the other.'
+  },{
+    id:'time', name:'In Good Time', heading:'Wait a day. <br><em>Or thirty.</em>',
+    lead:'A trial starts today. The reminder goes out in 29 days. What happens in between?',
+    intro:'The server can restart. <em>The trial won’t.</em>',
+    about:'Elsa is an open-source workflow engine for .NET. With durable storage, Elsa saves a waiting run and its data. When the timer fires, the run picks up where it stopped, even if the original process is gone.',
+    chapters:['history','assistant','group'], layouts:['center','split flip','split'],
+    subject:'Trial onboarding', steps:['Create workspace','Invite owner','Start trial'],
+    prompt:'Add a welcome email when the trial starts.', addition:'Send welcome email',
+    log:[['Apr 01','bolt','Trial started'],['Apr 01','clock','Reminder scheduled'],['Apr 30','bell','Reminder sent'],['May 01','check','Trial ended']],
+    closing:'Make <em>time</em> for your first run.', first:'Try a ten-second delay between two messages. Once you’ve seen it resume, change seconds to days.'
+  },{
+    id:'parallel', name:'All at Once', heading:'Three paths. <em>One delivery.</em>',
+    lead:'Take payment, reserve stock and prepare the invoice in parallel. Ship when all three are ready.',
+    intro:'One order is <em>one run.</em>',
+    about:'Elsa is an open-source workflow engine for .NET. A workflow describes the steps behind an order. A fork starts independent branches. A join waits for their results before the warehouse gets the go-ahead.',
+    chapters:['group','rule','history','assistant'], layouts:['split flip','center','split','split flip'],
+    subject:'Reserve stock', steps:['Read order lines','Check inventory','Hold items'],
+    prompt:'Tell the customer when the order ships.', addition:'Send tracking link',
+    log:[['+0.0 s','bolt','Order received'],['+1.1 s','card','Payment taken'],['+1.8 s','box','Stock reserved'],['+2.4 s','file','Invoice ready'],['+2.4 s','check','Ready to ship']],
+    closing:'Bring it <em>all together.</em>', first:'Start with two independent activities. Join their paths and add a shipping notice after the join.'
+  },{
+    id:'draft', name:'Co-author', heading:'From a sentence <br>to a <em>workflow.</em>',
+    lead:'Ask the Elsa Studio Assistant to change a draft. Review the proposal before anything moves.',
+    intro:'You’re still <em>the author.</em>',
+    about:'Elsa is an open-source workflow engine for .NET. Studio is where you can draw the workflow, refine it with the Assistant and test it. Applying a proposal changes your local draft. You decide when to save or publish.',
+    chapters:['rule','group','history'], layouts:['split','split flip','center'],
+    subject:'New account', steps:['Create profile','Assign workspace','Invite member'],
+    prompt:'Send a welcome email after creating the account.', addition:'Send welcome email',
+    log:[['09:00','bolt','Signup received'],['09:00','check','Account created'],['09:01','mail','Welcome email sent']],
+    closing:'What would you <em>ask for?</em>', first:'Sketch your signup flow in Studio. Add a welcome email, run a test and inspect the message before going live.'
+  }
+];
+let page, timers=[];
+const block = (label,name,color,pending=false) => `<div class="block${pending?' pending':''}">${icon(name,color)}${label}</div>`;
+const panel = (name,title,caption,content) => `<div class="panel"><header><span>${icon(name)}${title}</span><span class="mono">${caption}</span></header>${content}</div>`;
+function proposal(step) {
+  const first = {bloom:'Story submitted',run:'Expense approved',time:'Signup received',parallel:'Order packed',draft:'Signup received'}[page.id];
+  const second = {bloom:'Set publish date',run:'Reimburse',time:'Start trial',parallel:'Ship order',draft:'Create account'}[page.id];
+  return panel('spark','Elsa Studio', ['Draft','Proposed · +1','Unsaved draft'][step],`
+    <div class="editor">${block(first,'bolt','#2555db')}${block(second,'check','#008667')}${step?block(page.addition,page.id==='bloom'?'bell':'mail','#6945dc',step===1):''}</div>
+    <div class="proposal">${icon('spark')}<span>${page.prompt}</span></div>`);
+}
+const wash='<canvas class="wash" aria-hidden="true"></canvas>';
+function heroArt() {
+  switch(page.id) {
+    case 'run': return '<label class="amount mono">€1<input type="range" aria-label="Expense in euros" min="1" max="200" value="125">€200</label><figure class="flow"></figure>';
+    case 'time': return clock();
+    case 'parallel': return `<figure class="lanes" role="img" aria-label="An order splits into payment, stock and invoice, then rejoins for shipping"><div class="desktop">${lanes(false)}</div><div class="mobile">${lanes(true)}</div></figure>`;
+    case 'draft': return '<figure class="assistant"></figure>';
+  }
+}
+const actions = '<div class="actions"></div>';
+function hero() {
+  const title=`<h1>${page.heading}</h1><p class="lead">${page.lead}</p>`;
+  const ui=`<div class="status" role="status"></div>${actions}`;
+  if (page.id==='bloom') {
+    const demo=panel('file','Elsa Studio','Story review',`<div class="editor"></div>
+      <label class="slider">Word count<input id="words" type="range" min="50" max="1000" step="50" value="600"><output for="words">600</output></label><div class="review">${ui}</div>`);
+    return `<section class="hero">${wash}<canvas class="wash echo" aria-hidden="true"></canvas><div class="wrap split">
+      <div>${title}${jump('How it works ↓','about','text')}</div><figure class="preview">${demo}</figure></div></section>`;
+  }
+  return ['time','draft'].includes(page.id)?`<section class="hero"><div class="wrap split"><div>${title}${ui}</div>${heroArt()}</div></section>`:
+    `<section class="hero center">${title}${heroArt()}${ui}</section>`;
+}
+function intro() {
+  const split=['time','parallel','draft'].includes(page.id);
+  return `<section id="about" class="chapter intro"><div class="wrap ${split?'split':'center'}">
+    <div><div class="tag">What is Elsa?</div><h2>${page.intro}</h2></div>
+    <div><p>${page.about}</p>${jump('Explore Elsa 4 ↓','new','text')}</div></div></section>`;
+}
+const rules = {
+  run:['Amount','amount','€',100,125,'Ask a manager','Pay directly','What if lunch didn’t need approval? Set a spending limit in an expression. Move the amount across the limit and watch the outcome change.'],
+  parallel:['Quantity','quantity','',20,15,'Split shipment','Ship together','A parcel holds twenty items. Change the order quantity to see when the warehouse needs a second box.'],
+  draft:['Team size','teamSize','',10,8,'Book a walkthrough','Send a guide','Tailor the welcome to the team. Give larger teams a personal walkthrough and smaller ones a guide. Try different team sizes.']
+};
+function chapter(key,index) {
+  let tag,title,description,figure,control=actions;
+  switch(key) {
+    case 'rule': {
+      const [label,variable,unit,limit,value,yes,no,copy]=rules[page.id];
+      tag='Expressions'; title='A small rule. <em>A different path.</em>'; description=copy;
+      figure=panel('code','JavaScript','Expression',`<div class="snippet">${variable} &gt; <b>${limit}</b><br>&nbsp; ? <span>"${yes}"</span><br>&nbsp; : <span>"${no}"</span></div>
+        <label class="slider">${label}<input id="value" type="range" min="1" max="${limit*2}" value="${value}"><output for="value">${unit}${value}</output></label>
+        <footer>Next activity <span class="result" role="status"></span></footer>`);
+      control=''; break;
+    }
+    case 'group':
+      tag='Reusable activities'; title=page.id==='bloom'?'One review. <em>Many stories.</em>':'Build it once. <em>Use it again.</em>';
+      description=`${page.steps.join('. ')}. Give those steps one name: “${page.subject}”. In Elsa 4, you can design a reusable activity as a graph and give other workflows a single step to call.`;
+      figure=''; break;
+    case 'history':
+      tag='Run history'; title=page.id==='time'?'Thirty days. <em>Four moments.</em>':'See <em>what happened.</em>';
+      description={bloom:'Follow one story from submission to the editor’s reply. Compare both endings and see exactly where the runs diverged.',run:'Did the payment go through, or is someone still reviewing it? Follow an expense through its activities and compare two test runs.',time:'The gap between the second and third entries is the wait. Compare the full trial with a customer who upgraded early.',parallel:'These activities start together but finish at different times. Compare the happy path with an order that’s still waiting for stock.',draft:'A test run lets you check the path before you publish. Compare the original signup with a version that sends a welcome email.'}[page.id];
+      figure=''; break;
+    case 'assistant':
+      tag='Studio Assistant'; title='Ask for a change. <em>Review it first.</em>';
+      description=`“${page.prompt}” The Assistant can propose an edit to your workflow. Review the new activity, apply it to your draft or leave things as they are. Nothing is published.`;
+      figure=''; break;
+  }
+  return `<section ${index===0?'id="new"':key==='history'?'id="runs"':''} class="chapter feature ${key}${index===1?' soft':''}"><div class="wrap ${page.layouts[index]}">
+    <div class="copy"><div class="tag">${index===0?'Explore Elsa 4 &nbsp; / &nbsp; ':''}${tag}</div><h2>${title}</h2><p>${description}</p>${control}</div>
+    <figure>${figure}</figure></div></section>`;
+}
+function closing() {
+  return `<section id="start" class="closing center ${page.id==='bloom'?'':'soft'}">${page.id==='bloom'?wash:''}
+    <div class="wrap"><div class="tag">Get started</div><h2>${page.closing}</h2><p>${page.first}</p>
+    <div class="actions"><a class="solid" href="https://docs.elsaworkflows.io/" target="_blank" rel="noopener">Read the docs ↗</a>${jump('Replay the demo ↑','top','text')}</div></div></section>`;
+}
+function drawChapter(key,step) {
+  const section=$('.feature.'+key);
+  if (key==='rule') {
+    const [, ,unit,limit,,yes,no]=rules[page.id];
+    const input=$('#value');
+    const updateRule=()=>{
+      $('.slider output').value=unit+input.value;
+      $('.result').textContent=input.valueAsNumber>limit?yes:no;
+      if (page.id==='run') {
+        $('.amount input').value=input.value;
+        $('#total').textContent=input.value;
+        drawHero(0);
+      }
+    };
+    input.oninput=updateRule;
+    if (page.id==='run') $('.amount input').oninput=e=>{ input.value=e.target.value; updateRule(); };
+    updateRule(); return;
+  }
+  let art,buttons;
+  if (key==='group') {
+    const steps=page.steps.map((s,i)=>block(s,['file','clock','check'][i],['#2858de','#8252db','#008568'][i])).join('');
+    art=panel('box',page.subject,step?'Activity':'Sequence',`<div class="editor">${step?block(page.subject,'box','var(--accent)'):steps}</div><footer>${step?'One reusable activity':'Three activities'} <span class="mono">${step?'Workflow':'Inside the graph'}</span></footer>`);
+    buttons=button(step?'Look inside ↗':'Group activities →','group:'+Number(!step),'outline');
+  } else if (key==='assistant') {
+    art=proposal(step); buttons=assistantButtons(step);
+  } else {
+    const alt={
+      bloom:[...page.log.slice(0,2),['14:20','return','Changes requested'],['14:21','mail','Author notified']],
+      run:[...page.log.slice(0,2),['11:15','return','Expense declined'],['11:16','mail','Employee notified']],
+      time:[...page.log.slice(0,2),['Apr 12','card','Plan upgraded'],['Apr 12','check','Reminder cancelled']],
+      parallel:[page.log[0],page.log[1],page.log[3],['+2.4 s','clock','Waiting for stock']],
+      draft:page.log.slice(0,2)
+    };
+    const labels={bloom:'revision',run:'rejection',time:'early upgrade',parallel:'stock delay',draft:'original signup'};
+    const automatic=page.id==='bloom' ? [page.log[0],['09:02','check','Within the 250-word limit'],['09:02','send','Story published']] : [page.log[0],['10:42','check','Auto-approved within limit'],['10:42','card','Payment scheduled']];
+    const log=[page.log,alt[page.id],automatic][step];
+    art=panel('clock','Test run #0'+(42+step),step && page.id==='parallel'?'Waiting':'Completed',`<ol class="timeline">${log.map(([time,name,label])=>`<li><time class="mono">${time}</time><div>${icon(name)}${label}</div></li>`).join('')}</ol>`);
+    buttons=button(step?'Back to #042 ↺':`Compare: ${labels[page.id]} →`,'history:'+Number(!step),'outline');
+  }
+  section.querySelector('figure').innerHTML=art;
+  section.querySelector('.actions').innerHTML=buttons;
+}
+function assistantButtons(step) {
+  return [button(icon('spark')+'Preview change','assistant:1'),button('Apply to draft','assistant:2')+button('Discard','assistant:0','outline'),button('Undo change ↺','assistant:0','outline')][step];
+}
+function drawHero(step) {
+  const status=$('.hero .status');
+  const again=button('Try again ↺','hero:0','outline')+(page.id==='bloom'?jump('View run ↓','runs','text'):jump('How it works ↓','about','text'));
+  let buttons,message;
+  switch(page.id) {
+    case 'run': case 'bloom': {
+      const editorial=page.id==='bloom';
+      const auto=editorial ? $('#words').valueAsNumber<=250 : $('.amount input').valueAsNumber<=rules.run[3];
+      if (auto && step===1) step=2;
+      if (editorial) {
+        $('.preview output').value=$('#words').value;
+        const publish=block('Publish','check','#008667');
+        $('.preview .editor').innerHTML=block('Story submitted','file','#b72d60')+
+          block(auto?'Short note':'Editor review',auto?'bolt':'clock','#925394')+
+          (auto?publish:`<div class="outcomes">${publish}${block('Revise','return','#c65b3d')}</div>`);
+        document.querySelectorAll('.preview .block').forEach((node,i)=>node.classList.toggle('on',step>0 && (i<2 || i===step)));
+        message=[auto?'Up to 250 words · Publish directly':'Over 250 words · Editor review','Waiting · Ready to publish?',auto?'Published · No review needed':'Published · The story is live','Revision · Sent back to the author'][step];
+      } else {
+        $('.flow').innerHTML=approval(step,['Submitted',auto?'Auto-approve':'Manager','Reimburse','Return']);
+        message=[auto?'Ready · Within the €100 limit':'Ready · Above the €100 limit','Waiting · Approve this expense?',auto?'Auto-approved · Payment scheduled':'Approved · Payment scheduled','Declined · Returned to sender'][step];
+      }
+      if (step>=2) drawChapter('history',auto?2:Number(step===3));
+      buttons=step===0?button(icon('play')+'Run workflow','hero:1'):step===1?button(editorial?'Publish':'Approve','hero:2')+button(editorial?'Request edits':'Reject','hero:3','outline'):again;
+      break;
+    }
+    case 'time': {
+      const angle=[0,348,360][step];
+      $('.hand').style.transform=`rotate(${angle}deg)`;
+      $('#arc').style.strokeDashoffset=360-angle;
+      $('.clock strong').textContent=['Apr 01','Apr 30','May 01'][step];
+      $('.clock .mono').textContent=['TRIAL / DAY 01','TRIAL / DAY 30','TRIAL ENDED'][step];
+      message=['Waiting · Trial started','Resumed · Reminder sent','Completed · Trial ended'][step];
+      buttons=step===2?again:button(step?'Advance one day →':'Skip ahead 29 days →','hero:'+(step+1)); break;
+    }
+    case 'parallel': {
+      document.querySelectorAll('.lane').forEach(line=>line.classList.toggle('done',step>0));
+      message=['Ready · Order #1042','Running · 0 of 3 complete','Joined · Ready to ship'][step];
+      buttons=step?again:button(icon('play')+'Run in parallel','hero:1');
+      if (step===1) {
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return drawHero(2);
+        timers=[1100,1750,2400].map((ms,i)=>setTimeout(()=>{
+          if (i===2) drawHero(2);
+          else status.textContent=`Running · ${i+1} of 3 complete`;
+        },ms));
+        buttons=button('Reset ↺','hero:0','outline');
+      }
+      break;
+    }
+    case 'draft':
+      $('.hero figure').innerHTML=proposal(step);
+      message=['Draft · Two activities','Review · One proposed addition','Applied · Local draft only'][step];
+      buttons=assistantButtons(step); break;
+  }
+  status.textContent=message;
+  $('.hero .actions').innerHTML=buttons;
+}
+const viewer=$('#viewer');
+function viewButton(cmd,label) {
+  return `<button class="${cmd}" aria-label="${label}" title="${label}">${icon(cmd==='toggle'?(viewer.classList.contains('collapsed')?'show':'hide'):cmd)}</button>`;
+}
+function artControls() {
+  const options=Object.entries(materials).map(([id,name],i)=>`<option value="${id}" ${id===material?'selected':''}>${Object.hasOwn(lettered,id)?shortcut(id):i+1} · ${name}</option>`);
+  const logos=Object.entries(marks).map(([id,name])=>`<button class="mark" data-mark="${id}" title="${name}" aria-label="${name} logo" aria-pressed="${id===mark}">${elsaMark(id)}</button>`);
+  const switches=Object.entries(refinements).map(([id,name])=>`<button data-effect="${id}" aria-pressed="${effects.has(id)}">${icon('check')}${name}</button>`);
+  return `<div class="materials"><label><select aria-label="Background art">${options.join('')}</select>${icon('down')}</label>
+    ${logos.join('')}<button class="mark cycle" aria-label="${marks[mark]} logo. Next logo" title="Next logo">${elsaMark(mark)}</button>
+    <button class="tune" aria-label="Petal effects" aria-expanded="false" ${isDrift(material)?'':'hidden'}>${icon('spark')}</button>
+    <div class="petals" role="group" aria-label="Petal effects" ${isDrift(material)?'':'hidden'}>${switches.join('')}</div></div>`;
+}
+function styleHash() {
+  const selected=Object.keys(refinements).filter(id=>effects.has(id));
+  return `#bloom/${material}/${mark}`+(isDrift(material) && selected.length?'/'+selected.join('+'):'');
+}
+function chooseStyle(art,logo) {
+  if (art!==material) {
+    material=art; drawArt();
+    $('.materials select').value=material;
+    $('.tune').hidden=$('.petals').hidden=!isDrift(material);
+  }
+  if (logo!==mark) {
+    mark=logo; drawBrand();
+    document.querySelectorAll('[data-mark]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.mark===mark)));
+    $('.cycle').innerHTML=elsaMark(mark);
+    $('.cycle').setAttribute('aria-label',`${marks[mark]} logo. Next logo`);
+  }
+  history.replaceState(null,'',styleHash());
+}
+function nextMark() {
+  const ids=Object.keys(marks);
+  return ids[(ids.indexOf(mark)+1)%ids.length];
+}
+function controls() {
+  const n=variations.indexOf(page)+1;
+  viewer.innerHTML=`${viewButton('prev','Previous variation (←)')}<button class="choose" aria-expanded="false"><small>0${n} / 05</small><span>${page.name}</span>${icon('down')}</button>
+    <div class="menu" hidden>${variations.map((v,i)=>`<a href="#${v.id}" aria-current="${v===page}"><small>0${i+1}</small>${v.name}</a>`).join('')}<a href="index.html">Compare raster studies ↗</a><a href="elsa-4.html#08">Original 08 ↗</a></div>
+    ${viewButton('next','Next variation (→)')}${page.id==='bloom'?artControls():''}${viewButton('toggle','Toggle viewer (Esc)')}`;
+  if (page.id==='bloom') $('.materials select').onchange=e=>chooseStyle(e.target.value,mark);
+}
+function present() {
+  gridObserver.disconnect();
+  document.body.removeAttribute('data-tone');
+  document.body.removeAttribute('data-canvas');
+  document.body.removeAttribute('data-art');
+  timers.forEach(clearTimeout);
+  const [id,art,logo,selected='']=location.hash.slice(1).split('/');
+  page=variations.find(v=>v.id===id) || variations[0];
+  if (page.id==='bloom') {
+    if (Object.hasOwn(materials,art)) material=art;
+    if (Object.hasOwn(marks,logo)) mark=logo;
+    if (isDrift(art)) effects=new Set(selected.split('+').filter(key=>Object.hasOwn(refinements,key)));
+  }
+  document.body.className=page.id;
+  document.title=`Elsa 4 — ${page.name}`;
+  drawBrand();
+  $('main').innerHTML=hero()+intro()+page.chapters.map(chapter).join('')+closing();
+  drawHero(0);
+  if (page.id==='bloom') {
+    $('#words').oninput=()=>drawHero(0);
+    drawArt();
+  }
+  page.chapters.forEach(key=>drawChapter(key,0));
+  controls();
+  window.scrollTo({top:0,behavior:'instant'});
+}
+function move(offset) {
+  const index=(variations.indexOf(page)+offset+variations.length)%variations.length;
+  history.replaceState(null,'',variations[index].id==='bloom'?styleHash():'#'+variations[index].id);
+  present();
+}
+function menu(open) {
+  $('.menu').hidden=!open;
+  $('.choose').setAttribute('aria-expanded',String(open));
+}
+document.addEventListener('click',e=>{
+  const link=e.target.closest('a,button');
+  if (!e.target.closest('.choose')) menu(false);
+  if (!e.target.closest('.tune,.petals')) $('.tune')?.setAttribute('aria-expanded','false');
+  if (!link) return;
+  if (link.dataset.scroll) {
+    e.preventDefault();
+    if (link.dataset.scroll==='top' && link.closest('.closing')) {
+      timers.forEach(clearTimeout); drawHero(0);
+    }
+    $('#'+link.dataset.scroll).scrollIntoView();
+  } else if (link.dataset.action) {
+    const [key,value]=link.dataset.action.split(':');
+    const section=link.closest('section');
+    if (section.classList.contains('hero')) {
+      timers.forEach(clearTimeout); drawHero(Number(value));
+    } else drawChapter(key,Number(value));
+    if (e.detail===0) section.querySelector('button').focus({preventScroll:true});
+  } else if (link.matches('.prev,.next')) move(link.matches('.prev')?-1:1);
+  else if (link.matches('.tune')) link.setAttribute('aria-expanded',String(link.getAttribute('aria-expanded')!=='true'));
+  else if (link.dataset.effect) {
+    const key=link.dataset.effect;
+    if (!effects.delete(key)) effects.add(key);
+    link.setAttribute('aria-pressed',String(effects.has(key)));
+    drawArt();
+    history.replaceState(null,'',styleHash());
+  }
+  else if (link.matches('.mark')) chooseStyle(material,link.dataset.mark || nextMark());
+  else if (link.matches('.choose')) menu($('.menu').hidden);
+  else if (link.matches('.toggle')) {
+    viewer.classList.toggle('collapsed'); controls();
+  }
+});
+document.addEventListener('keydown',e=>{
+  if (e.altKey || e.metaKey || e.ctrlKey || e.target.matches('input')) return;
+  if (page.id==='bloom') {
+    const art=Object.keys(lettered).find(id=>shortcut(id)===e.key.toUpperCase());
+    if (art) {
+      e.preventDefault();
+      chooseStyle(art,mark);
+    }
+    if (/^[1-9]$/.test(e.key)) {
+      e.preventDefault();
+      chooseStyle(Object.keys(materials)[Number(e.key)-1],mark);
+    }
+    if (e.key==='l') chooseStyle(material,nextMark());
+  }
+  if (!e.target.matches('select') && (e.key==='ArrowLeft' || e.key==='ArrowRight')) move(e.key==='ArrowLeft'?-1:1);
+  if (e.key==='Escape') {
+    if ($('.tune[aria-expanded=true]')) $('.tune').click();
+    else if ($('.menu').hidden) $('.toggle').click(); else menu(false);
+  }
+});
+const study=new URLSearchParams(location.search).get('study');
+if (Object.hasOwn(canvases,study)) {
+  document.body.className='study bloom';
+  document.body.dataset.art=study;
+  document.body.setAttribute('data-canvas','');
+  document.body.innerHTML=`<div class="brand">${elsaMark('blue')}Elsa 4</div>
+    <figure class="preview">${panel('file','Elsa Studio','',`<div class="editor">${block('Story submitted','file','#b72d60')}${block('Editor review','clock','#925394')}</div>`)}</figure>`;
+} else if (Object.hasOwn(rasters,study)) {
+  material=study;
+  effects=new Set(['paint']);
+  document.body.className='study';
+  document.body.innerHTML='<canvas class="wash" aria-hidden="true"></canvas>';
+  if (Object.hasOwn(tones,study)) document.body.insertAdjacentHTML('beforeend',`<div class="brand">${elsaMark('blue')}Elsa 4</div>`);
+  drawArt();
+} else {
+  window.addEventListener('hashchange',present);
+  present();
+}
+</script>
+</body>
+</html>
