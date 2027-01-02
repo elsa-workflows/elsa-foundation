@@ -31,6 +31,26 @@ internal sealed class MySqlCommitDialect : CommitDialect
         return bytes;
     }
 
+    /// <summary>Keep input order and send an oversized row alone, using the same budget for playback and ordinary writes.</summary>
+    internal static IEnumerable<List<T>> Batches<T>(IEnumerable<T> rows, Func<T, object?[]> values)
+    {
+        List<T> batch = [];
+        long used = 0;
+        foreach (var row in rows)
+        {
+            var size = EstimateRowBytes(values(row));
+            if (used != 0 && used + size > PacketBudget)
+            {
+                yield return batch;
+                batch = [];
+                used = 0;
+            }
+            batch.Add(row);
+            used += size;
+        }
+        if (batch.Count > 0) yield return batch;
+    }
+
     public override int ValuesRows => 8;
 
     public override string Now => "CAST(UNIX_TIMESTAMP(SYSDATE(3)) * 1000 AS SIGNED)";

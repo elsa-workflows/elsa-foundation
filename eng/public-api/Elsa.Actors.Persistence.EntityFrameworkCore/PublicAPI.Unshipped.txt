@@ -191,6 +191,7 @@
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalEntity.Revision.get -> long
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalEntity.Revision.set -> void
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalMapping
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalMapping.WithBatchedWrite(System.Func<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.IJournalSql!, string!, string!, string!>! writeBatch, System.Func<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.IJournalSql!, string!, string!>! finishAppend) -> Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalMapping!
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalProjection
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalProjection.JournalProjection(Elsa.Actors.Core.IActorJournalProjector! projector, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalMapping! first, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.JournalMapping! second) -> void
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.LocalReplyNodes

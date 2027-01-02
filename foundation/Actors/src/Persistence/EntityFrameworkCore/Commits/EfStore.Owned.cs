@@ -78,7 +78,7 @@ internal sealed partial class EfStore
         string MarkEpoch() => c.Shared("epoch", () => epochs.Count == 1 ? c.P<MessageEntity>("Seen", batch.Epoch)
             : dialect.EpochOfPartition(c, [.. epochs]));
 
-        var rows = new RowGroups(dialect, db.Model, (command, sql, appends) => projection?.Write(command, sql, appends));
+        var rows = new RowGroups(dialect, db.Model, projection);
 
         // Gather the batch by kind before writing the groups in their fixed order.
         // A key with an event match is in a set of its own.
@@ -130,13 +130,14 @@ internal sealed partial class EfStore
         foreach (var key in batch.Trial) Keyed(RowGroups.Kind.MessageTrial, key);
 
         // Only the first command takes the fence. All packets share its transaction and timestamp.
-        var packets = dialect is MySqlCommitDialect ? rows.SplitMySqlPackets() : null;
-        (packets?[0] ?? rows).Flush(c, Bound, MarkEpoch);
+        var packets = dialect is MySqlCommitDialect ? rows.SplitMySqlPackets(Bound, MarkEpoch) : null;
+        if (packets is null) rows.Flush(c, Bound, MarkEpoch);
+        else packets[0](c);
         var (landed, fenceHeld, now, seqs) = await RunAsync(db, dialect, c, FenceIgnoresCount, cancellationToken);
         for (var index = 1; landed && packets is not null && index < packets.Count; index++)
         {
             c = new(dialect, db.Model);
-            packets[index].Flush(c, Bound, MarkEpoch);
+            packets[index](c);
             var part = await RunAsync(db, dialect, c, FenceIgnoresCount, cancellationToken);
             landed = part.Landed;
             seqs.AddRange(part.Seqs);
