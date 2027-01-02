@@ -25,7 +25,11 @@ public sealed class CompositionCatalog
     /// <summary>Discover owner facts on a registered implementation without constructing the activity.</summary>
     public CompositionCatalog Register(ActivityVersionKey activity, Type implementation)
     {
-        var declarations = new Declarations();
+        return Register(activity, implementation, new Declarations());
+    }
+
+    internal CompositionCatalog Register(ActivityVersionKey activity, Type implementation, Declarations declarations)
+    {
         foreach (var attribute in implementation.GetCustomAttributes<CharacteristicDeclarationAttribute>(false))
         {
             AddDefinition(attribute.Definition, allowIdentical: true);

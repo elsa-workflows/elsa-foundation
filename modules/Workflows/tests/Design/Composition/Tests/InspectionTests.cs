@@ -76,7 +76,7 @@ public sealed class InspectionTests(ITestOutputHelper output)
         reports.Add("Selected", catalog.Select<MaySuspend>(Review, "Acme").Build(Participating).Inspect(review));
         Assert.True(reports["Disagreement"].Results[MaySuspend.Id].HasConflict);
         Assert.False(reports["Selected"].Results[MaySuspend.Id].HasConflict);
-        Assert.Equal(3, analysis.Definitions.Count);
+        Assert.Equal(5, analysis.Definitions.Count);
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
         var json = JsonSerializer.Serialize(new { analysis.Definitions, reports }, options);
         Assert.DoesNotContain("PRIVATE_INPUT", json);

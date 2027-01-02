@@ -62,7 +62,14 @@ public sealed class ExecutionAnalysis
     {
         if (node.Contract is null)
             return new(new(Answer.Unknown, "Unresolved activity version."), []);
-        if (node.Node.ExecutionPlacement != ActivityExecutionPlacement.Inline)
+        if (node.Node.ExecutionPlacement == ActivityExecutionPlacement.Background)
+        {
+            if (key == new MayRunInBackground().Key)
+                return new(new(Answer.Yes, "This step requests background execution."), []);
+            if (key == new ReplaySafe().Key)
+                return new(new(Answer.No, "Background work requires a separate committed attempt."), []);
+        }
+        if (node.Node.ExecutionPlacement != ActivityExecutionPlacement.Inline && key == MaySuspend.Id)
             return new(new(Answer.Unknown, "Background execution has no inline guarantee."), []);
         return _policies.TryGetValue((node.Contract, key), out var inspect)
             ? inspect(node)

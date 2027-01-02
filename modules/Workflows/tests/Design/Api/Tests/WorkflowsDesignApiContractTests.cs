@@ -115,10 +115,10 @@ public sealed class WorkflowsDesignApiContractTests
         Elsa.Workflows.Design.Api.WorkflowsDesignApi.MapWorkflowsDesignApi(routes);
 
         var endpoints = routes.DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().ToArray();
-        Assert.Equal(62, endpoints.Length);
-        Assert.Equal(60, endpoints.Count(endpoint => !endpoint.RoutePattern.RawText!.EndsWith("/candidate-validation", StringComparison.Ordinal)));
+        Assert.Equal(63, endpoints.Length);
+        Assert.Equal(61, endpoints.Count(endpoint => !endpoint.RoutePattern.RawText!.EndsWith("/candidate-validation", StringComparison.Ordinal)));
         Assert.Equal(2, endpoints.Count(endpoint => endpoint.RoutePattern.RawText!.EndsWith("/candidate-validation", StringComparison.Ordinal)));
-        Assert.Equal(62, endpoints.Select(endpoint => endpoint.Metadata.GetMetadata<EndpointOwnershipMetadata>()?.OwnerId).Distinct().Count() == 1 ? endpoints.Length : 0);
+        Assert.Equal(63, endpoints.Select(endpoint => endpoint.Metadata.GetMetadata<EndpointOwnershipMetadata>()?.OwnerId).Distinct().Count() == 1 ? endpoints.Length : 0);
 
         foreach (var endpoint in endpoints)
         {
@@ -191,7 +191,7 @@ public sealed class WorkflowsDesignApiContractTests
             ["PUT design/workflows/tags/{tagId}"] = WorkflowDesignPermissions.ManageTags
         };
         var endpoints = routes.DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().ToArray();
-        Assert.Equal(62, endpoints.Length);
+        Assert.Equal(63, endpoints.Length);
         foreach (var endpoint in endpoints)
         {
             var method = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Single();
@@ -632,6 +632,28 @@ public sealed class WorkflowsDesignApiContractTests
         var step = Assert.Single(characteristic.GetProperty("steps").EnumerateArray());
         Assert.Equal("timer", step.GetProperty("nodeId").GetString());
         Assert.Equal("Example", step.GetProperty("claims")[0].GetProperty("provider").GetString());
+    }
+
+    [Theory]
+    [InlineData(false, false, HttpStatusCode.NotImplemented)]
+    [InlineData(true, false, HttpStatusCode.OK)]
+    [InlineData(true, true, HttpStatusCode.BadRequest)]
+    public async Task Placement_is_optional_and_refuses_duplicate_candidates(bool enabled, bool duplicate, HttpStatusCode expected)
+    {
+        await using var host = await AuthorizationHost.StartAsync(services =>
+        {
+            if (enabled) services.AddScoped<Composition.IActivityPlacement, InspectionFixture>();
+        });
+        var node = new { nodeId = "candidate", activityVersionId = "v1", inputs = Array.Empty<object>(), outputs = Array.Empty<object>() };
+        var body = JsonSerializer.Serialize(new { path = Array.Empty<object>(), candidates = duplicate ? new[] { node, node } : new[] { node } });
+        using var request = LifecycleRequest(HttpMethod.Post, "/design/workflows/activities/placement", body);
+        using var response = await host.Client.SendAsync(request);
+        Assert.Equal(expected, response.StatusCode);
+        if (expected == HttpStatusCode.OK)
+        {
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            Assert.Contains("candidate", await response.Content.ReadAsStringAsync());
+        }
     }
 
     [Fact]

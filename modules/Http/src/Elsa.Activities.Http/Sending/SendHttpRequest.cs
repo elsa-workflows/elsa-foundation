@@ -8,6 +8,8 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 
+using Elsa.Activities.Composition;
+
 namespace Elsa.Activities.Http.Sending;
 
 /// <summary>Sends an outbound HTTP request in a background job and returns the response.</summary>
@@ -38,6 +40,8 @@ namespace Elsa.Activities.Http.Sending;
 /// </para>
 /// </remarks>
 [Activity("Elsa.SendHttpRequest", Icon = "Send")]
+[Characteristic<MayHaveExternalEffects>(true, "Sends a request to an external service.")]
+[Characteristic<MayStartWorkflow>(false, "Does not directly request a child workflow.")]
 [Background(TimeoutInput = nameof(Timeout), DefaultTimeoutMilliseconds = DefaultTimeoutMilliseconds, TimeoutOutcome = HttpActivityOutcomes.Timeout,
     TimeoutFaultInput = nameof(FailWhenRequestFails))]
 [ActivityPalette(Description = "Sends an outbound HTTP request and captures the response.")]

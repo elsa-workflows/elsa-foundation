@@ -12,7 +12,9 @@ namespace Elsa.Activities.Primitives.Activities;
 [RefusesSecretBinding("text", SecretBindingRefusalReason.EchoedToOutput)]
 [Activity(TypeKey, Icon = "Terminal")]
 [ActivityOutcome("Done")]
-[Characteristic<MaySuspend>(false, "Writes a line and completes inline.")]
+[Characteristic<MayHaveExternalEffects>(true, "Console output can be repeated after replay.")]
+[Characteristic<MayStartWorkflow>(false, "Does not directly start a workflow.")]
+[CharacteristicAttribute<MaySuspend>(false, "Writes a line and completes inline.")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class WriteLine : Activity<ActivityUnit>
 {

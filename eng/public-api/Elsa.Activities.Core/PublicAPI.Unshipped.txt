@@ -672,6 +672,8 @@ Elsa.Activities.Composition.CharacteristicDeclarationAttribute
 Elsa.Activities.Composition.CharacteristicDeclarationAttribute.CharacteristicDeclarationAttribute() -> void
 Elsa.Activities.Composition.Fact
 Elsa.Activities.Composition.Fact.<Clone>$() -> Elsa.Activities.Composition.Fact!
+Elsa.Activities.Composition.Fact.Condition.get -> string?
+Elsa.Activities.Composition.Fact.Condition.init -> void
 Elsa.Activities.Composition.Fact.Deconstruct(out Elsa.Activities.Composition.Answer Value, out string! Reason) -> void
 Elsa.Activities.Composition.Fact.Equals(Elsa.Activities.Composition.Fact? other) -> bool
 Elsa.Activities.Composition.Fact.Fact(Elsa.Activities.Composition.Answer Value, string! Reason) -> void
@@ -680,9 +682,21 @@ Elsa.Activities.Composition.Fact.Reason.init -> void
 Elsa.Activities.Composition.Fact.Value.get -> Elsa.Activities.Composition.Answer
 Elsa.Activities.Composition.ICharacteristicInputs
 Elsa.Activities.Composition.ICharacteristicInputs.Boolean(string! key, bool? whenMissing = null) -> bool?
+Elsa.Activities.Composition.MayHaveExternalEffects
+Elsa.Activities.Composition.MayHaveExternalEffects.Equals(Elsa.Activities.Composition.MayHaveExternalEffects? other) -> bool
+Elsa.Activities.Composition.MayHaveExternalEffects.MayHaveExternalEffects() -> void
+Elsa.Activities.Composition.MayRunInBackground
+Elsa.Activities.Composition.MayRunInBackground.Equals(Elsa.Activities.Composition.MayRunInBackground? other) -> bool
+Elsa.Activities.Composition.MayRunInBackground.MayRunInBackground() -> void
+Elsa.Activities.Composition.MayStartWorkflow
+Elsa.Activities.Composition.MayStartWorkflow.Equals(Elsa.Activities.Composition.MayStartWorkflow? other) -> bool
+Elsa.Activities.Composition.MayStartWorkflow.MayStartWorkflow() -> void
 Elsa.Activities.Composition.MaySuspend
 Elsa.Activities.Composition.MaySuspend.Equals(Elsa.Activities.Composition.MaySuspend? other) -> bool
 Elsa.Activities.Composition.MaySuspend.MaySuspend() -> void
+Elsa.Activities.Composition.ReplaySafe
+Elsa.Activities.Composition.ReplaySafe.Equals(Elsa.Activities.Composition.ReplaySafe? other) -> bool
+Elsa.Activities.Composition.ReplaySafe.ReplaySafe() -> void
 Elsa.Activities.ConnectionReference
 Elsa.Activities.ConnectionReference.<Clone>$() -> Elsa.Activities.ConnectionReference!
 Elsa.Activities.ConnectionReference.ConnectionReference() -> void
@@ -1225,10 +1239,26 @@ override Elsa.Activities.Composition.CharacteristicAttribute<T>.Inspect(Elsa.Act
 override Elsa.Activities.Composition.Fact.Equals(object? obj) -> bool
 override Elsa.Activities.Composition.Fact.GetHashCode() -> int
 override Elsa.Activities.Composition.Fact.ToString() -> string!
+override Elsa.Activities.Composition.MayHaveExternalEffects.<Clone>$() -> Elsa.Activities.Composition.MayHaveExternalEffects!
+override Elsa.Activities.Composition.MayHaveExternalEffects.Equals(object? obj) -> bool
+override Elsa.Activities.Composition.MayHaveExternalEffects.GetHashCode() -> int
+override Elsa.Activities.Composition.MayHaveExternalEffects.ToString() -> string!
+override Elsa.Activities.Composition.MayRunInBackground.<Clone>$() -> Elsa.Activities.Composition.MayRunInBackground!
+override Elsa.Activities.Composition.MayRunInBackground.Equals(object? obj) -> bool
+override Elsa.Activities.Composition.MayRunInBackground.GetHashCode() -> int
+override Elsa.Activities.Composition.MayRunInBackground.ToString() -> string!
+override Elsa.Activities.Composition.MayStartWorkflow.<Clone>$() -> Elsa.Activities.Composition.MayStartWorkflow!
+override Elsa.Activities.Composition.MayStartWorkflow.Equals(object? obj) -> bool
+override Elsa.Activities.Composition.MayStartWorkflow.GetHashCode() -> int
+override Elsa.Activities.Composition.MayStartWorkflow.ToString() -> string!
 override Elsa.Activities.Composition.MaySuspend.<Clone>$() -> Elsa.Activities.Composition.MaySuspend!
 override Elsa.Activities.Composition.MaySuspend.Equals(object? obj) -> bool
 override Elsa.Activities.Composition.MaySuspend.GetHashCode() -> int
 override Elsa.Activities.Composition.MaySuspend.ToString() -> string!
+override Elsa.Activities.Composition.ReplaySafe.<Clone>$() -> Elsa.Activities.Composition.ReplaySafe!
+override Elsa.Activities.Composition.ReplaySafe.Equals(object? obj) -> bool
+override Elsa.Activities.Composition.ReplaySafe.GetHashCode() -> int
+override Elsa.Activities.Composition.ReplaySafe.ToString() -> string!
 override Elsa.Activities.ConnectionReference.Equals(object? obj) -> bool
 override Elsa.Activities.ConnectionReference.GetHashCode() -> int
 override Elsa.Activities.ConnectionReference.ToString() -> string!
@@ -1330,7 +1360,11 @@ override Elsa.Activities.WaitStatus.GetHashCode() -> int
 override Elsa.Activities.WaitStatus.ToString() -> string!
 override abstract Elsa.Activities.Composition.BooleanCharacteristic.<Clone>$() -> Elsa.Activities.Composition.BooleanCharacteristic!
 override sealed Elsa.Activities.Composition.BooleanCharacteristic.Equals(Elsa.Activities.Composition.Characteristic<bool>? other) -> bool
+override sealed Elsa.Activities.Composition.MayHaveExternalEffects.Equals(Elsa.Activities.Composition.BooleanCharacteristic? other) -> bool
+override sealed Elsa.Activities.Composition.MayRunInBackground.Equals(Elsa.Activities.Composition.BooleanCharacteristic? other) -> bool
+override sealed Elsa.Activities.Composition.MayStartWorkflow.Equals(Elsa.Activities.Composition.BooleanCharacteristic? other) -> bool
 override sealed Elsa.Activities.Composition.MaySuspend.Equals(Elsa.Activities.Composition.BooleanCharacteristic? other) -> bool
+override sealed Elsa.Activities.Composition.ReplaySafe.Equals(Elsa.Activities.Composition.BooleanCharacteristic? other) -> bool
 override sealed Elsa.Activities.Effect.BodyExit.Equals(Elsa.Activities.Effect? other) -> bool
 override sealed Elsa.Activities.Effect.DetachedRun.Equals(Elsa.Activities.Effect? other) -> bool
 override sealed Elsa.Activities.Effect.Job.Equals(Elsa.Activities.Effect? other) -> bool
@@ -1412,8 +1446,16 @@ static Elsa.Activities.Composition.Characteristic<TValue>.operator !=(Elsa.Activ
 static Elsa.Activities.Composition.Characteristic<TValue>.operator ==(Elsa.Activities.Composition.Characteristic<TValue>? left, Elsa.Activities.Composition.Characteristic<TValue>? right) -> bool
 static Elsa.Activities.Composition.Fact.operator !=(Elsa.Activities.Composition.Fact? left, Elsa.Activities.Composition.Fact? right) -> bool
 static Elsa.Activities.Composition.Fact.operator ==(Elsa.Activities.Composition.Fact? left, Elsa.Activities.Composition.Fact? right) -> bool
+static Elsa.Activities.Composition.MayHaveExternalEffects.operator !=(Elsa.Activities.Composition.MayHaveExternalEffects? left, Elsa.Activities.Composition.MayHaveExternalEffects? right) -> bool
+static Elsa.Activities.Composition.MayHaveExternalEffects.operator ==(Elsa.Activities.Composition.MayHaveExternalEffects? left, Elsa.Activities.Composition.MayHaveExternalEffects? right) -> bool
+static Elsa.Activities.Composition.MayRunInBackground.operator !=(Elsa.Activities.Composition.MayRunInBackground? left, Elsa.Activities.Composition.MayRunInBackground? right) -> bool
+static Elsa.Activities.Composition.MayRunInBackground.operator ==(Elsa.Activities.Composition.MayRunInBackground? left, Elsa.Activities.Composition.MayRunInBackground? right) -> bool
+static Elsa.Activities.Composition.MayStartWorkflow.operator !=(Elsa.Activities.Composition.MayStartWorkflow? left, Elsa.Activities.Composition.MayStartWorkflow? right) -> bool
+static Elsa.Activities.Composition.MayStartWorkflow.operator ==(Elsa.Activities.Composition.MayStartWorkflow? left, Elsa.Activities.Composition.MayStartWorkflow? right) -> bool
 static Elsa.Activities.Composition.MaySuspend.operator !=(Elsa.Activities.Composition.MaySuspend? left, Elsa.Activities.Composition.MaySuspend? right) -> bool
 static Elsa.Activities.Composition.MaySuspend.operator ==(Elsa.Activities.Composition.MaySuspend? left, Elsa.Activities.Composition.MaySuspend? right) -> bool
+static Elsa.Activities.Composition.ReplaySafe.operator !=(Elsa.Activities.Composition.ReplaySafe? left, Elsa.Activities.Composition.ReplaySafe? right) -> bool
+static Elsa.Activities.Composition.ReplaySafe.operator ==(Elsa.Activities.Composition.ReplaySafe? left, Elsa.Activities.Composition.ReplaySafe? right) -> bool
 static Elsa.Activities.ConnectionReference.operator !=(Elsa.Activities.ConnectionReference? left, Elsa.Activities.ConnectionReference? right) -> bool
 static Elsa.Activities.ConnectionReference.operator ==(Elsa.Activities.ConnectionReference? left, Elsa.Activities.ConnectionReference? right) -> bool
 static Elsa.Activities.Effect.BodyExit.operator !=(Elsa.Activities.Effect.BodyExit? left, Elsa.Activities.Effect.BodyExit? right) -> bool

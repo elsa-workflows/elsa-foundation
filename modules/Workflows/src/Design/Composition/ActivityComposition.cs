@@ -44,7 +44,23 @@ public sealed class ActivityCompositionOptions
     }
 }
 
-internal sealed record SlotRequirement(Type Container, string Slot, BooleanCharacteristic Definition, Answer Expected);
+internal sealed record SlotRequirement(Type Container, string Slot, BooleanCharacteristic Definition, Answer Expected)
+{
+    internal string Description => Definition is MaySuspend && Expected == Answer.No
+        ? "Activities here must complete without suspending."
+        : $"This slot requires ‘{Definition.DisplayName}’ to be {Expected}.";
+
+    internal (string Status, string Reason, string? Path)? Refusal(Assessment assessment)
+    {
+        if (assessment.Effective == Expected) return null;
+        var disputed = assessment.Effective == Answer.Unknown && assessment.HasConflict;
+        var status = assessment.Effective != Answer.Unknown ? "Violation" : disputed ? "Conflict" : "Unknown";
+        var evidence = assessment.Evidence.FirstOrDefault(e =>
+            disputed ? e.Conflict : e.Fact.Value == assessment.Effective);
+        var reason = evidence?.Fact.Reason ?? assessment.Intrinsic.Reason;
+        return (status, reason, evidence?.Path);
+    }
+}
 
 public static class ActivityCompositionExtensions
 {
@@ -57,6 +73,7 @@ public static class ActivityCompositionExtensions
         services.TryAddScoped<ActivityProjection>();
         services.TryAddScoped<RegisteredContracts>();
         services.TryAddScoped<ActivityInspector>();
+        services.TryAddScoped<IActivityPlacement, ActivityPlacement>();
         services.TryAddScoped<IActivityComposition>(sp => sp.GetRequiredService<ActivityInspector>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IDraftValidator, CompositionDraftValidator>());
         return services;

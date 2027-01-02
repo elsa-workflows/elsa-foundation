@@ -30,8 +30,23 @@ public sealed record MaySuspend() : BooleanCharacteristic(
     public const string Id = "elsa.may-suspend";
 }
 
+/// <summary>Whether the engine permits replay of every participating activity from the same commit.</summary>
+public sealed record ReplaySafe() : BooleanCharacteristic(
+    "elsa.replay-safe", "Replay safe", "Does the engine permit replay from the same commit?", Aggregation.All);
+
+public sealed record MayHaveExternalEffects() : BooleanCharacteristic(
+    "elsa.may-have-external-effects", "May have external effects", "Can this work affect a system outside the workflow engine?", Aggregation.Any);
+
+public sealed record MayRunInBackground() : BooleanCharacteristic(
+    "elsa.may-run-in-background", "May run in background", "Can any step run on a background worker?", Aggregation.Any);
+
+public sealed record MayStartWorkflow() : BooleanCharacteristic(
+    "elsa.may-start-workflow", "May start a workflow", "Can this work request another workflow run?", Aggregation.Any);
+
 public sealed record Fact(Answer Value, string Reason)
 {
+    /// <summary>Optional author guidance for preserving this answer when changing inputs.</summary>
+    public string? Condition { get; init; }
     public Answer Value { get; } = Enum.IsDefined(Value) ? Value : throw new ArgumentOutOfRangeException(nameof(Value));
 }
 

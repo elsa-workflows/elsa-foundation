@@ -21,7 +21,9 @@ namespace Elsa.Activities.DispatchWorkflow.Runtime.Activities;
 [RefusesSecretBinding(nameof(WorkflowDefinitionId), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(Inputs), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(CorrelationId), SecretBindingRefusalReason.PersistedByActivity)]
-[DispatchSuspension]
+[Characteristic<MayHaveExternalEffects>(false, "No direct external effect.")]
+[Characteristic<MayStartWorkflow>(true, "Requests a separate workflow run.")]
+[DispatchSuspensionAttribute]
 [Activity(DispatchWorkflowConstants.ActivityType, Icon = "SendToBack")]
 public sealed class DispatchWorkflow : StatefulActivity<DispatchWorkflowActivityResult, ActivityUnit, RunEnded>
 {
@@ -82,7 +84,8 @@ internal sealed class DispatchSuspensionAttribute : CharacteristicDeclarationAtt
     public override Fact Inspect(ICharacteristicInputs inputs) =>
         inputs.Boolean(nameof(DispatchWorkflow.WaitForCompletion), whenMissing: false) switch
         {
-            false => new(Answer.No, "Dispatch returns without waiting for the child run."),
+            false => new(Answer.No, "Dispatch returns without waiting for the child run.")
+                { Condition = "Keep Wait for Completion off." },
             true => new(Answer.Yes, "WaitForCompletion is true. Dispatch waits for the child run."),
             null => new(Answer.Yes, "WaitForCompletion could be true at runtime.")
         };

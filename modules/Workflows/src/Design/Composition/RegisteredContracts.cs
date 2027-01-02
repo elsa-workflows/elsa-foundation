@@ -47,6 +47,10 @@ internal sealed class RegisteredContracts(
                hasher.Hash(version.Definition, version) == version.Hash ? contract : null;
     }
 
+    public string? Slot(Occurrence owner, string property) => owner.Contract is { } contract
+        ? registry.Find(contract.TypeKey, contract.Version)?.Descriptor.Slots.FirstOrDefault(s => s.Property == property)?.Key
+        : null;
+
     public IReadOnlyList<Occurrence>? Children(Occurrence parent)
     {
         if (parent.Contract is not { } contract) return null;

@@ -606,6 +606,11 @@
       "medianMinutes": 0.27
     },
     {
+      "project": "modules/Workflows/tests/Design/Composition/Tests/Elsa.Workflows.Design.Composition.Tests.csproj",
+      "tier": "pr",
+      "medianMinutes": null
+    },
+    {
       "project": "modules/Workflows/tests/Design/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
@@ -889,6 +894,7 @@
           "engine/tests/Hosting/Tests/Elsa.Workflows.Engine.Hosting.Tests.csproj",
           "engine/tests/Runtime/Tests/Elsa.Workflows.Runtime.Tests.csproj",
           "tests/Versioning/Calculator/Tests/Elsa.Versioning.Calculator.Tests.csproj",
+          "modules/Workflows/tests/Design/Composition/Tests/Elsa.Workflows.Design.Composition.Tests.csproj",
           "modules/Workflows/tests/Design/Api/Tests/Elsa.Workflows.Design.Api.Tests.csproj",
           "foundation/Tasks/tests/Tests/Elsa.Tasks.Tests.csproj",
           "foundation/Tasks/tests/Execution/Tests/Elsa.Tasks.Execution.Tests.csproj",

@@ -47,6 +47,8 @@ internal sealed class WorkflowDesignOperationalCapabilitySource(
         var links = new List<ApiCapabilityLink>();
         if (services?.IsService(typeof(IActivityComposition)) == true)
             links.Add(new("activity-inspection", "design/workflows/activities/inspect"));
+        if (services?.IsService(typeof(IActivityPlacement)) == true)
+            links.Add(new("activity-placement", "design/workflows/activities/placement"));
         if (scopedVariables is not null)
             links.Add(new("scoped-variable-analysis", "design/workflows/scoped-variables/analyze"));
         // Spec 1222 FR-022: Studio plans a variable rename through this link and hides the rename follow-up without it.

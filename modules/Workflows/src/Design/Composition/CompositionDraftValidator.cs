@@ -28,8 +28,7 @@ internal sealed class CompositionDraftValidator(ActivityInspector inspector) : I
             foreach (var requirement in inspector.Requirements[node.DefinitionId])
             {
                 var rule = requirement.Rule;
-                if (requirement.Contract != node.Contract || node.Node.Structure is not { } structure ||
-                    structure.Kind != requirement.Structure.Kind || structure.SchemaVersion != requirement.Structure.SchemaVersion)
+                if (!requirement.Matches(node))
                 {
                     errors.Add(new(node.Node.NodeId, "Composition/Incomplete",
                         $"Cannot verify slot '{rule.Slot}' against the installed activity contract."));
@@ -39,23 +38,12 @@ internal sealed class CompositionDraftValidator(ActivityInspector inspector) : I
                 foreach (var child in node.Children.Where(child => child.Slot == rule.Slot))
                 {
                     var assessment = inspector.Analysis.Inspect(child, inspected).Results[rule.Definition.Key];
-                    if (assessment.Effective == rule.Expected) continue;
-                    errors.Add(Diagnostic(child, rule, assessment));
+                    if (rule.Refusal(assessment) is not { } refusal) continue;
+                    errors.Add(new(child.Node.NodeId, $"Composition/{refusal.Status}/{assessment.Key}",
+                        $"Slot '{rule.Slot}' requires '{rule.Definition.DisplayName}' to be {rule.Expected}. {refusal.Path ?? child.Path} — {refusal.Reason}"));
                 }
             }
         }
         return errors;
-    }
-
-    private static ValidationError Diagnostic(Occurrence child, SlotRequirement rule, Assessment assessment)
-    {
-        var disputed = assessment.Effective == Answer.Unknown && assessment.HasConflict;
-        var status = assessment.Effective != Answer.Unknown ? "Violation" : disputed ? "Conflict" : "Unknown";
-        var evidence = assessment.Evidence.FirstOrDefault(e =>
-            disputed ? e.Conflict : e.Fact.Value == assessment.Effective);
-        var path = evidence?.Path ?? child.Path;
-        var reason = evidence?.Fact.Reason ?? assessment.Intrinsic.Reason;
-        return new(child.Node.NodeId, $"Composition/{status}/{assessment.Key}",
-            $"Slot '{rule.Slot}' requires '{rule.Definition.DisplayName}' to be {rule.Expected}. {path} — {reason}");
     }
 }

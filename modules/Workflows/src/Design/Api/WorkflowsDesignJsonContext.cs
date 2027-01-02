@@ -110,6 +110,8 @@ internal static class WorkflowsDesignJsonOptions
 [JsonSerializable(typeof(GetVersion))]
 [JsonSerializable(typeof(DeleteVersion))]
 [JsonSerializable(typeof(RestoreVersion))]
+[JsonSerializable(typeof(Elsa.Workflows.Design.Api.Endpoints.Authoring.EvaluatePlacement.Request))]
+[JsonSerializable(typeof(Elsa.Workflows.Design.Composition.PlacementReport))]
 [JsonSerializable(typeof(InspectActivityRequest))]
 [JsonSerializable(typeof(InspectActivityResponse))]
 [JsonSerializable(typeof(AnalyzeScopedVariablesRequest))]

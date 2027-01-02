@@ -6,7 +6,11 @@ using Elsa.Workflows.Design.Core.Models;
 
 namespace Elsa.Workflows.Design.Composition;
 
-internal sealed record BoundRequirement(ActivityVersionKey Contract, string DefinitionId, ActivityStructureDescriptor Structure, SlotRequirement Rule);
+internal sealed record BoundRequirement(ActivityVersionKey Contract, string DefinitionId, ActivityStructureDescriptor Structure, SlotRequirement Rule)
+{
+    public bool Matches(Occurrence node) => Contract == node.Contract && node.Node.Structure is { } structure &&
+        structure.Kind == Structure.Kind && structure.SchemaVersion == Structure.SchemaVersion;
+}
 
 internal sealed class ActivityInspector : IActivityComposition
 {
@@ -22,8 +26,21 @@ internal sealed class ActivityInspector : IActivityComposition
         var installed = contracts.Installed.ToArray();
         foreach (var configure in configurations)
             configure(options);
+        options.Define<ReplaySafe>().Define<MayRunInBackground>();
         foreach (var registration in installed)
-            options.Catalog.Register(RegisteredContracts.Contract(registration), registration.ImplementationType!);
+        {
+            var key = RegisteredContracts.Contract(registration);
+            var replay = registration.Descriptor.SideEffects == SideEffectProfile.ReplaySafe;
+            var background = registration.Descriptor.Background != null;
+            var facts = new Declarations()
+                .For<ReplaySafe>(key, replay, replay
+                    ? "The engine permits replay from the same commit."
+                    : "The engine requires a commit before execution. This alone does not prove an external effect.")
+                .For<MayRunInBackground>(key, background, background
+                    ? "Registered for background execution."
+                    : "No background worker is registered for this activity.");
+            options.Catalog.Register(key, registration.ImplementationType!, facts);
+        }
 
         options.Catalog.ValidateRegisteredSelections();
         Analysis = options.Catalog.Build(contracts.Children);

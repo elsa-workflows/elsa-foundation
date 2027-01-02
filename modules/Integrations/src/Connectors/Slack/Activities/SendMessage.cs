@@ -3,10 +3,14 @@ using Elsa.Activities.Http.Connections;
 using Elsa.Integrations.Sdk.Delivery;
 using Microsoft.Extensions.Logging;
 
+using Elsa.Activities.Composition;
+
 namespace Elsa.Integrations.Connectors.Slack.Activities;
 
 [Activity("Slack.SendMessage", Icon = "message-square")]
 [Version("2.1.1")]
+[Characteristic<MayHaveExternalEffects>(true, "Sends a request to an external service.")]
+[Characteristic<MayStartWorkflow>(false, "Does not directly request a child workflow.")]
 [Background]
 [ActivityOutcome(DeliveryOutcomes.Done)]
 [ActivityOutcome(DeliveryOutcomes.Unknown)]

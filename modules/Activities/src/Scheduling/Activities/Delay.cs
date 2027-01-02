@@ -10,7 +10,9 @@ namespace Elsa.Activities.Scheduling.Activities;
 [RefusesSecretBinding(nameof(Duration), SecretBindingRefusalReason.PersistedByActivity)]
 [Activity("Elsa.Delay", Icon = "Hourglass")]
 [ActivityOutcome("Done")]
-[Characteristic<MaySuspend>(true, "Delay establishes a durable timer.")]
+[Characteristic<MayHaveExternalEffects>(false, "No direct external effect.")]
+[Characteristic<MayStartWorkflow>(false, "Does not directly start a workflow.")]
+[CharacteristicAttribute<MaySuspend>(true, "Delay establishes a durable timer.")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class Delay : StatefulActivity<ActivityUnit, bool, JsonElement?>
 {
