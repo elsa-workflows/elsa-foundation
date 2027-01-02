@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Elsa.Actors.Admissions;
 using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Simulation;
@@ -79,7 +80,7 @@ public static class InlineMemoryChecks
         Check(owner.QueuedInlineRootCount == options.MaxBatch &&
             TryQueue(owner, Creator(pure), capture(pure)) is null,
             "the pending inline batch caps all queued captures");
-        await owner.LoseAsync([1], token);
+        await owner.LoseAsync([1], rebalancing: true, token);
         Check(!owner.Holds(1) && store.Partitions[1].Owner is null && await lost.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.OwnershipLost) &&
             !retained.IsCompleted && owner.QueuedInlineRootCount == 1,
             "partial handoff drops that partition's queued capture and receipt");
@@ -176,8 +177,107 @@ public static class InlineMemoryChecks
         GC.Collect();
         Check(!dormant.Input.TryGetTarget(out _), "the dormant actor does not retain its original creator body after promotion");
         await bounded.ReleaseAsync(token);
+        await CheckDurableHandoffAsync();
         await CheckRemoteTimerAsync();
         return 0;
+
+        async Task CheckDurableHandoffAsync()
+        {
+            var issuer = new object();
+            var gate = new TrialGate();
+            using var interrupted = CancellationTokenSource.CreateLinkedTokenSource(token);
+            var headers = new InlineHeaders(matchesMaterial, issuer);
+            var host = DurableHost.ForNode("handoff", store, new ActorAdapter(headers, actor, self, supported: supported),
+                options.Partitions, options with { Gate = gate, AfterAnswerConsumed = interrupted.Cancel });
+            var run = ((IScopeHost)host).AttachRuntime()!;
+            var worker = host.NodeWorker!;
+            var kept = await ActivateAsync(0);
+            var departing = await ActivateAsync(1);
+
+            var trial = new Delivery(Creator(pure), 1);
+            if (!gate.TryBegin(ordinary, [trial])) throw new InvalidOperationException("The other worker could not begin its trial.");
+            var taken = QueueDurable(1);
+            await host.RunNodeAsync(token);
+            Check(worker.QueuedInlineRootCount == 0 && !taken.IsCompleted,
+                "a peer's trial leaves the start pending after dequeue");
+            await departing.DisposeAsync();
+            gate.Finished(ordinary, trial);
+            Check(await taken.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.OwnershipLost),
+                "handoff cannot offer a dequeued start to durable admission");
+
+            departing = await ActivateAsync(1);
+            var retained = QueueDurable(0);
+            var unstarted = QueueDurable(1);
+            ReportOnly(1);
+            await departing.DisposeAsync();
+            Check(await unstarted.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.Refused) &&
+                !retained.IsCompleted && worker.QueuedInlineRootCount == 1,
+                "partial handoff refuses only the departing durable start even when a heartbeat omits its sibling");
+
+            departing = await ActivateAsync(1);
+            var lost = QueueDurable(1);
+            ReportOnly(0);
+            await departing.DisposeAsync();
+            Check(worker.WaitingAnswerSentAt is not null && worker.Holds(0) && !worker.Holds(1) &&
+                await lost.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.OwnershipLost),
+                "a pending heartbeat loss takes precedence over planned handoff without consuming the answer");
+
+            departing = await ActivateAsync(1);
+            var canceled = QueueDurable(1);
+            ReportOnly(0);
+            try
+            {
+                await host.RunNodeAsync(interrupted.Token);
+                throw new InvalidOperationException("The heartbeat loss was not interrupted.");
+            }
+            catch (OperationCanceledException) when (interrupted.IsCancellationRequested && !token.IsCancellationRequested) { }
+            Check(!worker.AnswerWaiting && worker.Holds(1) && !canceled.IsCompleted,
+                "canceling the pass leaves the loss consumed and the start queued");
+            await departing.DisposeAsync();
+            Check(await canceled.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.OwnershipLost),
+                "a heartbeat loss survives an interrupted pass before handoff");
+
+            departing = await ActivateAsync(1);
+            var request = new Request("held", now + 1000) { Tenant = "ephemeral-fixture" };
+            var held = QueueDurable(1, new(request.Tenant, "handoff", request, false, null));
+            await departing.DisposeAsync();
+            Check(await held.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.OwnershipLost),
+                "a request waiting for a reply cannot fall back to one-way admission");
+
+            await ActivateAsync(1);
+            var draining = QueueDurable(1);
+            ReportOnly(0);
+            await worker.DrainEnteredTurnsAsync(token);
+            Check(worker.Holds(0) && !worker.Holds(1) && !retained.IsCompleted &&
+                await draining.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.OwnershipLost),
+                "a heartbeat during shutdown reports ownership loss without opening durable admission");
+
+            departing = await ActivateAsync(1);
+            var stopping = QueueDurable(1);
+            await run.PrepareToStopAsync(token);
+            await departing.DisposeAsync();
+            Check(await stopping.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.OwnershipLost) &&
+                !retained.IsCompleted, "a partial release during shutdown cannot open durable admission");
+            await kept.DisposeAsync();
+            run.Stopped();
+            Check(await retained.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.OwnershipLost),
+                "the last release settles the retained durable start as lost");
+
+            async Task<IScopeActivation> ActivateAsync(int partition) =>
+                await host.ActivateAsync(partition, token) ?? throw new InvalidOperationException("The host could not activate the partition.");
+
+            void ReportOnly(int partition) => worker.HeartbeatAnswered(worker.BeforeHeartbeat(),
+                new([new(partition, worker.EpochOf(partition))], now, new(1, [], now)));
+
+            Task<InlineRootResult> QueueDurable(int partition, HeldRootRequest? caller = null)
+            {
+                var creator = Creator(pure, partition);
+                var operation = caller is null ? InlineStartRules.OneWayOperationDigest(creator.Id) : FoundationRootCreator.OperationDigest(creator.Id);
+                var message = creator with { ReplyTo = caller?.Address, Start = creator.Start! with { InlineCommitOperation = operation } };
+                return TryQueue(worker, message, capture(pure), issuer, caller)
+                    ?? throw new InvalidOperationException("The host could not queue the durable creator.");
+            }
+        }
 
         async Task CheckRemoteTimerAsync()
         {
@@ -272,13 +372,13 @@ public static class InlineMemoryChecks
             TryQueue(owner, creator, capture(material))
             ?? throw new InvalidOperationException("The test owner could not queue its qualified creator.");
         // The name chooses among the partitions the owner holds, so the creator must already be addressed to that one.
-        Task<InlineRootResult>? TryQueue(Worker owner, Message creator, object material) =>
-            owner.TryPlaceQualifiedInlineStart(0, NameOf(creator.Target), creator.Start! with { Creation = null }, material, null, null, target =>
-                target == creator.Target ? creator : throw new InvalidOperationException($"The owner placed the start at {target.Id}, not at {creator.Target.Id}."))?.Receipt;
+        Task<InlineRootResult>? TryQueue(Worker owner, Message creator, object material, object? issuer = null, HeldRootRequest? held = null) =>
+            owner.TryPlaceQualifiedInlineStart(0, NameOf(creator.Target), creator.Start! with { Creation = null }, material, issuer, null, target =>
+                target == creator.Target ? creator : throw new InvalidOperationException($"The owner placed the start at {target.Id}, not at {creator.Target.Id}."), held)?.Receipt;
         static string NameOf(InstanceRef target) => target.Id[(target.Id.IndexOf('/') + 1)..];
     }
 
-    private sealed record InlineHeaders(Func<StartSpec, object, bool>? ValidateInlineMaterial = null) : IRootDispatchHeaders
+    private sealed record InlineHeaders(Func<StartSpec, object, bool>? ValidateInlineMaterial = null, object? InlineIssuer = null) : IRootDispatchHeaders
     {
         public (string Tenant, string Reference) Creator(Message creator) => creator.FoundationRootBinding is { } binding
             ? (binding.Tenant, binding.Reference) : throw new InvalidOperationException("Missing qualified creator.");

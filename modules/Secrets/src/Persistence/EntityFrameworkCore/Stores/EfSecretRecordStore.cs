@@ -92,22 +92,23 @@ internal sealed class EfSecretRecordStore(SecretsDbContext context) : ISecretRec
         if (exists)
             return false;
 
-        context.Secrets.Add(record);
+        var added = context.Secrets.Add(record);
         try
         {
             await context.SaveChangesAsync(cancellationToken);
-            context.ChangeTracker.Clear();
             return true;
         }
         catch (Exception exception) when (EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.UniqueKey))
         {
-            context.ChangeTracker.Clear();
             return false;
         }
         catch (Exception exception) when (EfRelationalExceptionClassifier.IsProviderFailure(exception))
         {
-            context.ChangeTracker.Clear();
             throw new InvalidOperationException($"Could not add secret '{secret.Name}'.", exception);
+        }
+        finally
+        {
+            added.State = EntityState.Detached;
         }
     }
 
@@ -127,60 +128,62 @@ internal sealed class EfSecretRecordStore(SecretsDbContext context) : ISecretRec
         // A revision guards the row holding the name: a deleted secret's row is history, and no revision saves over it.
         // A create, which has no revision, targets the row its secret maps to.
         var existing = await context.Secrets.FindAsync([secret.TenantId, normalizedName, expectedToken is null ? tombstone : ""], cancellationToken);
-        // Settled before the stored revision is compared, and before a row this build cannot read is replaced.
-        if (existing is not null)
-            EfSchemaVersion.EnsureReadable(SecretsEfModule.Chain, existing.SchemaVersion);
-
-        SecretRecord saved;
-        if (expectedToken is null)
-        {
-            if (existing is not null)
-                return new SecretRevisionSaveResult(SecretRevisionSaveStatus.Conflict);
-            saved = NewRecord(secret);
-            context.Secrets.Add(saved);
-        }
-        else if (existing is null)
-        {
-            return new SecretRevisionSaveResult(SecretRevisionSaveStatus.NotFound);
-        }
-        else if (!SecretRevisionMapper.SameToken(existing.ConcurrencyToken, expectedToken) ||
-                 !HasSameIdentity(Map(existing, secret.TenantId), secret))
-        {
-            return new SecretRevisionSaveResult(SecretRevisionSaveStatus.Conflict);
-        }
-        else if (tombstone.Length == 0)
-        {
-            SecretRecordMapper.CopyTo(secret, existing);
-            saved = existing;
-        }
-        else
-        {
-            // Deleting frees the name. The row that held it goes in the same save that adds the secret's tombstoned row,
-            // so the delete is one atomic change, and the delete of the old row still carries the revision compared above.
-            context.Secrets.Remove(existing);
-            saved = NewRecord(secret);
-            context.Secrets.Add(saved);
-        }
-
+        SecretRecord? saved = null;
         try
         {
+            if (existing is not null)
+                EfSchemaVersion.EnsureReadable(SecretsEfModule.Chain, existing.SchemaVersion);
+
+            if (expectedToken is null)
+            {
+                if (existing is not null)
+                    return new SecretRevisionSaveResult(SecretRevisionSaveStatus.Conflict);
+                saved = NewRecord(secret);
+                context.Secrets.Add(saved);
+            }
+            else if (existing is null)
+            {
+                return new SecretRevisionSaveResult(SecretRevisionSaveStatus.NotFound);
+            }
+            else if (!SecretRevisionMapper.SameToken(existing.ConcurrencyToken, expectedToken) ||
+                     !HasSameIdentity(Map(existing, secret.TenantId), secret))
+            {
+                return new SecretRevisionSaveResult(SecretRevisionSaveStatus.Conflict);
+            }
+            else if (tombstone.Length == 0)
+            {
+                SecretRecordMapper.CopyTo(secret, existing);
+                saved = existing;
+            }
+            else
+            {
+                // Deleting frees the name. The row that held it goes in the same save that adds the secret's tombstoned row,
+                // so the delete is one atomic change, and the delete of the old row still carries the revision compared above.
+                context.Secrets.Remove(existing);
+                saved = NewRecord(secret);
+                context.Secrets.Add(saved);
+            }
+
             await context.SaveChangesAsync(cancellationToken);
+            return new SecretRevisionSaveResult(SecretRevisionSaveStatus.Saved, SecretRevisionMapper.Revision(saved.ConcurrencyToken));
         }
         catch (Exception exception) when (EfRelationalExceptionClassifier.IsSaveConflict(
             exception, EfWriteConflict.Concurrency | EfWriteConflict.UniqueKey))
         {
-            context.ChangeTracker.Clear();
             return new SecretRevisionSaveResult(SecretRevisionSaveStatus.Conflict);
         }
         catch (Exception exception) when (EfRelationalExceptionClassifier.IsProviderFailure(exception))
         {
-            context.ChangeTracker.Clear();
             throw new InvalidOperationException($"Could not save secret '{secret.Name}'.", exception);
         }
-
-        return new SecretRevisionSaveResult(
-            SecretRevisionSaveStatus.Saved,
-            SecretRevisionMapper.Revision(saved.ConcurrencyToken));
+        finally
+        {
+            // FindAsync can reuse a stale revision. A cancelled delete can leave both the live row and its tombstone pending.
+            if (existing is not null)
+                context.Entry(existing).State = EntityState.Detached;
+            if (saved is not null && saved != existing)
+                context.Entry(saved).State = EntityState.Detached;
+        }
     }
 
     /// <summary>

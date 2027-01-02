@@ -71,6 +71,7 @@ internal sealed class InMemoryConnectionStore : IConnectionStore
     public ValueTask<bool> TryAddAsync(ConnectionDocument document, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
+        cancellationToken.ThrowIfCancellationRequested();
         var snapshot = document.Copy();
         Validate(snapshot.Definition.TenantId, snapshot.Definition.Name);
         return new(_documents.TryAdd(Key(snapshot.Definition.TenantId, snapshot.Definition.Name), snapshot));
@@ -79,6 +80,7 @@ internal sealed class InMemoryConnectionStore : IConnectionStore
     public ValueTask SaveAsync(ConnectionDocument document, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
+        cancellationToken.ThrowIfCancellationRequested();
         var next = document.Copy();
         Validate(next.Definition.TenantId, next.Definition.Name);
         var key = Key(next.Definition.TenantId, next.Definition.Name);
@@ -101,12 +103,14 @@ internal sealed class InMemoryConnectionStore : IConnectionStore
     public Task<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default)
     {
         Validate(tenantId, name);
+        cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(_documents.TryRemove(Key(tenantId, name), out _));
     }
 
     public Task<bool> TryDeleteAsync(string tenantId, string name, ConnectionRevision expected, CancellationToken cancellationToken = default)
     {
         Validate(tenantId, name);
+        cancellationToken.ThrowIfCancellationRequested();
         var key = Key(tenantId, name);
         while (_documents.TryGetValue(key, out var current))
         {

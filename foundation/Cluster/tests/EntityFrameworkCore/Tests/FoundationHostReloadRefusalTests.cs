@@ -201,6 +201,8 @@ public sealed class FoundationHostReloadRefusalTests(FoundationHostFeed feed, Mi
             // nothing the host loads on its own account: the host carries EF Core and Elsa.Persistence.EntityFrameworkCore itself.
             ["Nuplane:Setup:Feeds:1:Name"] = "closure",
             ["Nuplane:Setup:Feeds:1:DirectoryPath"] = feed.ClosureDirectory,
+            // The package can arrive before the watcher starts. Give the scheduled scan time to reload within the refusal deadline.
+            ["Nuplane:Setup:PollInterval"] = "00:00:05",
             ["Nuplane:Capabilities:ef-provider"] = "Sqlite",
             [$"{EfMigrateOptions.SectionName}:{nameof(EfMigrateOptions.Policy)}"] = policy.ToString()
         };

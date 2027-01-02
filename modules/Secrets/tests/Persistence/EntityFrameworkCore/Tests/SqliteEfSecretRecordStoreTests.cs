@@ -413,6 +413,73 @@ public sealed class SqliteEfSecretRecordStoreTests
         Assert.Equal((SecretStatus.Active, "winner"), (stored.Status, stored.Description));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(SecretStatus.Active)]
+    [InlineData(SecretStatus.Deleted)]
+    public async Task A_later_write_does_not_commit_a_cancelled_secret_change(SecretStatus? updateStatus)
+    {
+        var interceptor = new BeforeSaveInterceptor();
+        await using var fixture = await SqliteFixture.CreateAsync(interceptor);
+        var store = fixture.RecordStore;
+        var secret = Secret("tenant-a", "payments.api", "alpha", displayName: "Original");
+        string? revision = null;
+        if (updateStatus is { } status)
+        {
+            Assert.True(await store.TryAddAsync(secret));
+            revision = (await store.FindWithRevisionAsync(secret.TenantId, secret.Name))!.Revision;
+            secret.Status = status;
+        }
+
+        Assert.True(await store.TryAddAsync(Secret("tenant-b", "tracked.api", "gamma")));
+        var unrelated = await fixture.Context.Secrets.SingleAsync(row => row.TenantId == "tenant-b");
+
+        // Cancel after EF has staged the change, before it sends the write.
+        using var cancellation = new CancellationTokenSource();
+        interceptor.BeforeSave = cancellation.CancelAsync;
+        secret.DisplayName = "Cancelled";
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => revision is not null
+            ? store.SaveAsync(secret, revision, cancellation.Token).AsTask()
+            : store.TryAddAsync(secret, cancellation.Token).AsTask());
+
+        Assert.Equal(EntityState.Unchanged, fixture.Context.Entry(unrelated).State);
+        interceptor.BeforeSave = () => Task.CompletedTask;
+        Assert.True(await store.TryAddAsync(Secret("tenant-a", "other.api", "beta")));
+        await using var reader = await fixture.CreateSiblingAsync();
+        Assert.NotNull(await reader.RecordStore.FindAsync(secret.TenantId, "other.api"));
+        var stored = await reader.RecordStore.FindWithRevisionAsync(secret.TenantId, secret.Name);
+        Assert.Equal(updateStatus.HasValue ? "Original" : null, stored?.Secret.DisplayName);
+        Assert.Equal(revision, stored?.Revision);
+        var deleted = await reader.RecordStore.ListPageAsync(secret.TenantId, new SecretRecordStoreListRequest(status: SecretStatus.Deleted));
+        Assert.Empty(deleted.Items);
+        Assert.Equal(EntityState.Unchanged, fixture.Context.Entry(unrelated).State);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_fresh_revision_is_accepted_after_another_writer_updates_the_secret(bool createConflict)
+    {
+        await using var fixture = await SqliteFixture.CreateAsync();
+        await using var other = await fixture.CreateSiblingAsync();
+        var secret = Secret("tenant-a", "payments.api", "alpha");
+        var store = fixture.RecordStore;
+        if (createConflict)
+            Assert.True(await other.RecordStore.TryAddAsync(secret));
+        var created = await store.SaveAsync(secret, null);
+        Assert.Equal(createConflict ? SecretRevisionSaveStatus.Conflict : SecretRevisionSaveStatus.Saved, created.Status);
+
+        var current = (await other.RecordStore.FindWithRevisionAsync(secret.TenantId, secret.Name))!;
+        current.Secret.DisplayName = "Changed elsewhere";
+        Assert.Equal(SecretRevisionSaveStatus.Saved, (await other.RecordStore.SaveAsync(current.Secret, current.Revision)).Status);
+
+        var fresh = (await store.FindWithRevisionAsync(secret.TenantId, secret.Name))!;
+        Assert.Equal("Changed elsewhere", fresh.Secret.DisplayName);
+        fresh.Secret.DisplayName = "Latest";
+        Assert.Equal(SecretRevisionSaveStatus.Saved, (await store.SaveAsync(fresh.Secret, fresh.Revision)).Status);
+        Assert.Equal("Latest", (await other.RecordStore.FindAsync(secret.TenantId, secret.Name))!.DisplayName);
+    }
+
     [Fact]
     public async Task Active_only_normalizes_offset_expiries_to_utc()
     {
