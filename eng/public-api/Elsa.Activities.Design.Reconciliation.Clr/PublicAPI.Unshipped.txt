@@ -12,4 +12,5 @@ Elsa.Activities.Design.Reconciliation.Clr.Services.ClrActivityReconciliationSour
 Elsa.Activities.Design.Reconciliation.Clr.Services.ClrActivityReconciliationSource.Read(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel!>!>
 Elsa.Activities.Design.Reconciliation.Clr.Services.ClrActivityReconciliationSource.SourceId.get -> string!
 Elsa.Activities.Design.Reconciliation.Clr.Services.ClrActivityReconciliationSource.SourceKind.get -> string!
+static Elsa.Activities.Design.Reconciliation.Clr.Services.ClrActivityReconciliationSource.Describe(Elsa.Activities.ActivityRegistration! registration) -> Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel!
 virtual Elsa.Activities.Design.Reconciliation.Clr.ClrActivityReconciliationFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

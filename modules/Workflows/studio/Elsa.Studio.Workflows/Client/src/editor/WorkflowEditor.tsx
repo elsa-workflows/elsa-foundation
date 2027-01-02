@@ -21,6 +21,8 @@ import { getWorkflowDefinitionVersion } from "../workflow-model/workflowDesignAp
 import { canonicalJsonValue, lazyComponent, preloadWhenIdle, qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
 import { copyText, DisclosureFold, StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, StudioEditorPage, StudioEditorWorkspace, StudioShellBreadcrumbs, type OverflowMenuItem, type StudioEditorPageHandle, type StudioEditorSaveState, type StudioEditorTabbedPanel, type StudioEditorWorkspaceHandle } from "@elsa-workflows/studio-ui";
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
+import { accepts, useActivityPlacement } from "../canvas/activityPlacement";
+import { matchesSearch } from "../canvas/placementGroups";
 import { activityPaletteNotice, getActivityPaletteContext, isActivityOfferedInContext } from "../canvas/activityPaletteContext";
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Boxes, Copy, Download, Flag, PackageOpen, Play, Plus, Send, Sparkles, Upload } from "lucide-react";
@@ -161,6 +163,7 @@ import {
 import { GraphAuthoringCanvas } from "../canvas/GraphAuthoringCanvas";
 import { filterGraphAuthoringContributions } from "../canvas/graphAuthoringContributions";
 import { ActivityInspectorNotice, ActivityInspectorSections, activityInspectorTabs, type ActivityInspectorTabId } from "../activity-properties/activityInspectorTabs";
+import { executionTabs, useActivityInspection } from "../activity-properties/ActivityExecution";
 import { BpmnElementConfiguration, BpmnElementNameField } from "../bpmn/BpmnElementInspector";
 import { bpmnPaletteElements } from "../bpmn/bpmnPaletteElements";
 import { BpmnNotRunnableNotice } from "../bpmn/BpmnNotRunnableNotice";
@@ -390,6 +393,7 @@ export function WorkflowEditor({
     canAddActivitiesToCanvas: scopeAllowsAuthoring
   } = useWorkflowScope({ context, draft, frames, selectedNodeId, catalog, activityDescriptors, availabilityDiagnostics });
   const canAddActivitiesToCanvas = scopeAllowsAuthoring && !editorDoc.readOnly;
+  const inspectionAvailable = useActivityInspection(context);
   const promotionCapabilities = useActivityAuthoringCapabilities(context);
   const promotionExpressionSupport = useMemo(() => composePromotionExpressionSupport(expressionEditors), [expressionEditors]);
   const elements = isBpmnDesigner ? bpmnPaletteElements : emptyGraphElements;
@@ -433,21 +437,17 @@ export function WorkflowEditor({
   const paletteContext = useMemo(() => getActivityPaletteContext(
     "workflow-definition", draft?.state.rootActivity, scope?.owner.nodeId, scope?.slot, catalogByVersion
   ), [draft?.state.rootActivity, scope, catalogByVersion]);
-  const isOfferedActivity = useCallback((activity: ActivityCatalogItem) => isActivityOfferedInContext(activity, paletteContext), [paletteContext]);
-  const paletteCatalog = useMemo(() => availablePaletteCatalog.filter(isOfferedActivity), [availablePaletteCatalog, isOfferedActivity]);
+  const offered = useMemo(() => availablePaletteCatalog.filter(item => isActivityOfferedInContext(item, paletteContext)), [availablePaletteCatalog, paletteContext]);
+  const placement = useActivityPlacement(context, draft?.state.rootActivity, scope?.owner.nodeId, scope?.slot, catalogByVersion, offered);
+  const isOfferedActivity = useCallback((activity: ActivityCatalogItem) =>
+    isActivityOfferedInContext(activity, paletteContext) && accepts(placement.decisions.get(activity.activityVersionId)),
+    [paletteContext, placement.decisions]);
+  const paletteCatalog = useMemo(() => offered.filter(isOfferedActivity), [offered, isOfferedActivity]);
   const choicesForSlot = (owner: ActivityNode, slot: ChildSlot) => availablePaletteCatalog.filter(activity => isActivityOfferedInContext(activity,
     getActivityPaletteContext("workflow-definition", draft?.state.rootActivity, owner.nodeId, slot, catalogByVersion)));
   const paletteGroups = useMemo(() => groupActivityPalette(paletteCatalog), [paletteCatalog]);
-  const filteredPaletteGroups = useMemo(() => {
-    const term = paletteSearch.trim().toLowerCase();
-    if (!term) return paletteGroups;
-    const matches = paletteCatalog.filter(activity =>
-      getActivityDisplay(activity).toLowerCase().includes(term) ||
-      activity.activityTypeKey.toLowerCase().includes(term) ||
-      (activity.category ?? "").toLowerCase().includes(term) ||
-      (activity.description ?? "").toLowerCase().includes(term));
-    return groupActivityPalette(matches);
-  }, [paletteCatalog, paletteSearch, paletteGroups]);
+  const filteredPaletteGroups = useMemo(() => groupActivityPalette(offered.filter(item => matchesSearch(item, paletteSearch))),
+    [offered, paletteSearch]);
   const busy = operation !== "idle" || editorDoc.pinned;
 
   // Draft validation surface (#453): fetch server-derived validations after the draft settles (when the
@@ -1248,11 +1248,8 @@ export function WorkflowEditor({
     setAutosavePaused, setError, recommendation: inspectedRecommendation
   });
 
-  // Navigates the designer to the activity that owns an invalid scoped variable reference so the
-  // author can deliberately re-pick a variable in its scope. We never auto-retarget (ADR-0027). The
-  // path follows planSlotNavigation's breadcrumb conventions, so landing here reads exactly like
-  // having navigated through slot entry.
-  const repairVariableReference = useCallback((nodeId: string | null) => {
+  // Use the owning scope and visible canvas ID, including activities bound to BPMN elements.
+  const navigateToActivity = useCallback((nodeId: string | null) => {
     if (!nodeId) return;
     const currentRoot = draft?.state.rootActivity;
     if (!currentRoot) return;
@@ -1277,10 +1274,10 @@ export function WorkflowEditor({
     if (!compensationTarget && targetPath.bag === "inputs" && targetPath.referenceKey) {
       setValidationFocus({ nodeId: targetNodeId, inputKey: targetPath.referenceKey, request: ++validationFocusRequest.current });
     }
-    const canvasNodeId = repairVariableReference(targetNodeId);
+    const canvasNodeId = navigateToActivity(targetNodeId);
     // The user can have moved the canvas away from the activity.
     if (canvasNodeId) showNode(canvasNodeId);
-  }, [draft?.state.rootActivity, catalogByVersion, showNode, repairVariableReference]);
+  }, [draft?.state.rootActivity, catalogByVersion, showNode, navigateToActivity]);
 
   // Spec 1222 FR-021/FR-022: a committed variable rename updates the scripts that read the variable and lists the
   // references to repair by hand. Container variables are renamed in the inspector (scope = the inspected node); the
@@ -1300,7 +1297,7 @@ export function WorkflowEditor({
   // Selects the activity and moves focus into the flagged input's editor once the inspector shows it. An input the
   // inspector does not list (a structure-owned one, such as a Switch case condition) leaves focus on the activity.
   const goToRenamedReference = useCallback((nodeId: string, inputKey: string) => {
-    repairVariableReference(nodeId);
+    navigateToActivity(nodeId);
     setActiveInspectorTabId("inputs");
     const label = variableRenameLabel(nodeId, inputKey).input;
     let attempts = 0;
@@ -1313,7 +1310,7 @@ export function WorkflowEditor({
       else if (++attempts < 30) requestAnimationFrame(focusInput);
     };
     requestAnimationFrame(focusInput);
-  }, [repairVariableReference, variableRenameLabel]);
+  }, [navigateToActivity, variableRenameLabel]);
   // Dismissing removes the focused button; focus returns to the editor view tabs rather than the page.
   const dismissVariableRename = useCallback(() => {
     variableRename.dismiss();
@@ -1353,7 +1350,7 @@ export function WorkflowEditor({
     saving,
     catalogByVersion,
     validationErrors: combinedValidationErrors,
-    revealActivity: repairVariableReference
+    revealActivity: navigateToActivity
   });
 
   const togglePaletteCategory = (category: string) => {
@@ -1415,6 +1412,7 @@ export function WorkflowEditor({
       paletteSearch={paletteSearch}
       onSearchChange={setPaletteSearch}
       groups={filteredPaletteGroups}
+      placement={placement}
       elements={elements}
       disabled={!canAddActivitiesToCanvas}
       onElementClick={element => { onElementClick(element); workspaceRef.current?.showCanvas(); }}
@@ -1575,6 +1573,17 @@ export function WorkflowEditor({
     </>}</div>
   };
   const testRunPanels = documentAdapter || !mayManagePublications ? [] : [testRunPanel];
+  const revealContribution = (nodeId: string) => {
+    const canvasNodeId = navigateToActivity(nodeId);
+    if (!canvasNodeId) return;
+    setActiveInspectorTabId("inputs");
+    showNode(canvasNodeId);
+    queueCanvasNodeFocus(canvasNodeId);
+  };
+  const execution = inspectedNode ? executionTabs(inspectionAvailable,
+    selectedNode ? activeInspectorTabId === "execution" : activeRightPanelId === "execution",
+    { context, activity: inspectedNode, label: inspectedLabel, placementPath: selectedNode ? placement.path : undefined, names: draft.activityPresentation, reveal: revealContribution }) : [];
+  const selectedTabs = [...activityTabs, ...execution];
   const inspector: StudioEditorTabbedPanel = selectedNode || bpmnElement ? {
     title: "Inspector",
     subject: bpmnElement ? bpmnElement.name?.trim() || bpmnElementTypeLabel(bpmnElement) : inspectedLabel,
@@ -1588,12 +1597,12 @@ export function WorkflowEditor({
     ],
     notice: selectedNode && (inspectedNodeAvailability || placementNotice) ? <ActivityInspectorNotice availability={inspectedNodeAvailability} placement={placementNotice} /> : undefined,
     tabs: [
-      ...(bpmnInspectorProps && bpmnElement ? [{ id: "settings", label: "Settings", content: <BpmnElementConfiguration key={bpmnElement.elementId} {...bpmnInspectorProps} /> }] : activityTabs),
+      ...(bpmnInspectorProps && bpmnElement ? [{ id: "settings", label: "Settings", content: <BpmnElementConfiguration key={bpmnElement.elementId} {...bpmnInspectorProps} /> }] : selectedTabs),
       // The run belongs to the workflow, but its values belong to the selected activity.
       ...(testRun || activeRightPanelId === "test-run" ? testRunPanels : [])
     ],
     activeTab: activeRightPanelId === "test-run" && !documentAdapter ? "test-run"
-      : !bpmnElement && activityTabs.some(tab => tab.id === activeInspectorTabId) ? activeInspectorTabId : bpmnElement ? "settings" : "inputs",
+      : !bpmnElement && selectedTabs.some(tab => tab.id === activeInspectorTabId) ? activeInspectorTabId : bpmnElement ? "settings" : "inputs",
     onSelectTab: id => {
       if (id !== "test-run") setActiveInspectorTabId(id as ActivityInspectorTabId);
       setActiveRightPanelId(id === "test-run" ? id : "inspector");
@@ -1606,12 +1615,13 @@ export function WorkflowEditor({
         <p className="wf-muted">Select an activity to see its settings.</p>
         <ActivityInspectorSections tabs={activityTabs} />
       </> },
+      ...execution,
       ...testRunPanels,
       ...availableDesignerPanels.sort((left, right) => (left.order ?? 500) - (right.order ?? 500)).map(({ id, title, component: ContributedPanel }) => ({
         id, label: title, content: panelContext && whileOpen(id, <ContributedPanel context={panelContext} />)
       }))
     ],
-    activeTab: activeRightPanelId === "test-run" && !documentAdapter || availableDesignerPanels.some(panel => panel.id === activeRightPanelId) ? activeRightPanelId : "inspector",
+    activeTab: activeRightPanelId === "test-run" && !documentAdapter || execution.some(tab => tab.id === activeRightPanelId) || availableDesignerPanels.some(panel => panel.id === activeRightPanelId) ? activeRightPanelId : "inspector",
     onSelectTab: setActiveRightPanelId
   };
 
@@ -1753,7 +1763,7 @@ export function WorkflowEditor({
                 <ConnectMenu
                   clientX={compensationPick.clientX}
                   clientY={compensationPick.clientY}
-                  activities={paletteCatalog}
+                  activities={offered} placement={placement}
                   onPick={pickCompensationActivity}
                   onClose={() => setCompensationPick(null)}
                 />
@@ -1781,7 +1791,7 @@ export function WorkflowEditor({
               onAddCollectionItem={addCollectionSlotItem}
               onOpenSlot={(ownerId, label, slot) => enterSlotScope(ownerId, slot, slotCrumbLabel(label, slot))}
             >
-              {connectMenu ? <ConnectMenu clientX={connectMenu.clientX} clientY={connectMenu.clientY} activities={paletteCatalog} onPick={onConnectMenuPick} onClose={() => setConnectMenu(null)} /> : null}
+              {connectMenu ? <ConnectMenu clientX={connectMenu.clientX} clientY={connectMenu.clientY} activities={offered} placement={placement} onPick={onConnectMenuPick} onClose={() => setConnectMenu(null)} /> : null}
             </SequenceDesigner>
           ) : <GraphAuthoringCanvas
             canvasRef={canvasRef}
@@ -1857,7 +1867,7 @@ export function WorkflowEditor({
               <ConnectMenu
                 clientX={connectMenu.clientX}
                 clientY={connectMenu.clientY}
-                activities={paletteCatalog}
+                activities={offered} placement={placement}
                 elements={connectMenu.kind === "fromEmpty" ? elements : emptyGraphElements}
                 onPick={onConnectMenuPick}
                 onPickElement={onConnectMenuPickElement}

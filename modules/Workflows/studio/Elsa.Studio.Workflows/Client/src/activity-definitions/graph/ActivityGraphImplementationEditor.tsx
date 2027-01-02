@@ -12,6 +12,8 @@ import { activityGraphPromotionPayload } from "../../blocks/blockPromotionHostDo
 import type { BlockPromotionHost } from "../../blocks/BlockPromotionDialog";
 import type { NativeBlockDocument } from "../../blocks/nativeBlocks";
 import { indexActivityPresentation, resolveActivityLabel, updateActivityPresentation } from "../../activities/activityPresentation";
+import { accepts, useActivityPlacement } from "../../canvas/activityPlacement";
+import { matchesSearch } from "../../canvas/placementGroups";
 import { activityPaletteNotice, getActivityPaletteContext, isActivityOfferedInContext } from "../../canvas/activityPaletteContext";
 import { useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { Edge, Node, XYPosition } from "@xyflow/react";
@@ -103,6 +105,8 @@ import { getDialogs } from "../../shared/dialogs";
 import { getNotifications } from "../../shared/notifications";
 import { useMayEditActivities } from "../../shared/useMayManageActivities";
 import { ActivityInspectorNotice, ActivityInspectorSections, activityInspectorTabs, type ActivityInspectorTabId } from "../../activity-properties/activityInspectorTabs";
+import { resolveWorkflowActivityCanvasTarget } from "../../editor/workflowActivityCanvasTarget";
+import { executionTabs, useActivityInspection } from "../../activity-properties/ActivityExecution";
 import { supportsScopedVariables, WORKFLOW_SCOPE_ID } from "../../variables/scopedVariables";
 import { getActivityGraphOutcomeMappingOptions, type ActivityGraphOutcomeChoice } from "./activityGraphOutcomeMappingOptions";
 import { SequenceDesigner } from "../../canvas/SequenceDesigner";
@@ -309,6 +313,7 @@ export function ActivityGraphImplementationEditor({
 }: StudioActivityDefinitionImplementationEditorProps) {
   const mayEdit = useMayEditActivities();
   const blockAuthority = useNativeBlockAuthority();
+  const inspectionAvailable = useActivityInspection(context);
   const promotionCapabilities = useActivityAuthoringCapabilities(context);
   const promotionExpressionSupport = useMemo(() => composePromotionExpressionSupport(expressionEditors), [expressionEditors]);
   const catalogQuery = useWorkflowActivities(context);
@@ -483,10 +488,14 @@ export function ActivityGraphImplementationEditor({
   const selectedIndex = selected ? activities.findIndex(activity => activity.nodeId === selected.nodeId) : -1;
   const selectedSupported = selected ? supportsActivityNode(selected, selectedCatalogItem) : true;
   // An activity can't contain itself.
-  const supportedActivities = catalog.filter(item => item.available !== false && item.activityTypeKey !== ownTypeKey && supportsActivityGraphAuthoring(item));
-  const paletteContext = getActivityPaletteContext("activity-definition-graph", root, owner.nodeId, slot, catalogByVersion);
-  const isOfferedActivity = (activity: ActivityCatalogItem) => isActivityOfferedInContext(activity, paletteContext);
-  const availableActivities = supportedActivities.filter(isOfferedActivity);
+  const supportedActivities = useMemo(() => catalog.filter(item => item.available !== false && item.activityTypeKey !== ownTypeKey && supportsActivityGraphAuthoring(item)), [catalog, ownTypeKey]);
+  const paletteContext = useMemo(() => getActivityPaletteContext("activity-definition-graph", root, owner.nodeId, slot, catalogByVersion), [root, owner.nodeId, slot, catalogByVersion]);
+  const offered = useMemo(() => supportedActivities.filter(item => isActivityOfferedInContext(item, paletteContext)), [supportedActivities, paletteContext]);
+  const placement = useActivityPlacement(context, root, owner.nodeId, slot, catalogByVersion, offered);
+  const isOfferedActivity = useCallback((activity: ActivityCatalogItem) =>
+    isActivityOfferedInContext(activity, paletteContext) && accepts(placement.decisions.get(activity.activityVersionId)),
+    [paletteContext, placement.decisions]);
+  const availableActivities = useMemo(() => offered.filter(isOfferedActivity), [offered, isOfferedActivity]);
   const choicesForSlot = (owner: ActivityNode, slot: ChildSlot) => supportedActivities.filter(activity => isActivityOfferedInContext(activity,
     getActivityPaletteContext("activity-definition-graph", root, owner.nodeId, slot, catalogByVersion)));
   const paletteGroups = useMemo(() => groupActivityPalette(availableActivities), [availableActivities]);
@@ -495,14 +504,8 @@ export function ActivityGraphImplementationEditor({
     ...elements.map(element => element.category)
   ])], [elements, paletteGroups]);
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(() => new Set(paletteCategoryNames));
-  const filteredPaletteGroups = useMemo(() => {
-    const search = paletteSearch.trim().toLocaleLowerCase();
-    if (!search) return paletteGroups;
-    return groupActivityPalette(availableActivities.filter(activity =>
-      getActivityDisplay(activity).toLocaleLowerCase().includes(search) ||
-      activity.activityTypeKey.toLocaleLowerCase().includes(search) ||
-      activity.category.toLocaleLowerCase().includes(search)));
-  }, [availableActivities, paletteGroups, paletteSearch]);
+  const filteredPaletteGroups = useMemo(() => groupActivityPalette(offered.filter(item => matchesSearch(item, paletteSearch))),
+    [offered, paletteSearch]);
   useEffect(() => {
     setExpandedCategories(current => {
       let changed = false;
@@ -940,6 +943,7 @@ export function ActivityGraphImplementationEditor({
         paletteSearch={paletteSearch}
         onSearchChange={setPaletteSearch}
         groups={filteredPaletteGroups}
+        placement={placement}
         elements={elements}
         onElementClick={element => { interactions.onElementClick(element); workspaceRef.current?.showCanvas(); }}
         onElementDragStart={interactions.onElementDragStart}
@@ -1007,6 +1011,19 @@ export function ActivityGraphImplementationEditor({
     } },
     ...(mayEdit ? [{ id: "delete", label: "Delete", icon: <Trash2 size={15} />, destructive: true, disabled: readOnly, onSelect: deleteSelected }] : [])
   ];
+  const revealContribution = (nodeId: string) => {
+    const target = resolveWorkflowActivityCanvasTarget(root, nodeId, activity => nodeLabel(activity, catalogByVersion), catalogByVersion);
+    if (!target) return;
+    setScopePath(target.frames);
+    setSelectedNodeId(target.canvasNodeId);
+    setActiveInspectorTabId("inputs");
+    setActiveRightPanelId("inspector");
+    interactions.queueCanvasNodeFocus(target.canvasNodeId);
+  };
+  const execution = inspectedNode ? executionTabs(inspectionAvailable,
+    selected ? activeInspectorTabId === "execution" : activeRightPanelId === "execution",
+    { context, activity: inspectedNode, label: inspectedLabel, placementPath: selected ? placement.path : undefined, names: value.activityPresentation, reveal: revealContribution }) : [];
+  const selectedTabs = [...activityTabs, ...execution];
   const inspector: StudioEditorTabbedPanel = selected || bpmnElement ? {
     title: "Inspector",
     subject: bpmnElement ? bpmnElement.name?.trim() || bpmnElementTypeLabel(bpmnElement) : inspectedLabel,
@@ -1017,8 +1034,8 @@ export function ActivityGraphImplementationEditor({
     </> : undefined,
     tabs: bpmnInspectorProps && bpmnElement
       ? [{ id: "settings", label: "Settings", content: <BpmnElementConfiguration key={bpmnElement.elementId} {...bpmnInspectorProps} /> }]
-      : activityTabs,
-    activeTab: bpmnElement ? "settings" : activityTabs.some(tab => tab.id === activeInspectorTabId) ? activeInspectorTabId : "inputs",
+      : selectedTabs,
+    activeTab: bpmnElement ? "settings" : selectedTabs.some(tab => tab.id === activeInspectorTabId) ? activeInspectorTabId : "inputs",
     onSelectTab: id => setActiveInspectorTabId(id as ActivityInspectorTabId)
   } : {
     title: "Inspector",
@@ -1029,11 +1046,12 @@ export function ActivityGraphImplementationEditor({
           : <p role="note">You can't change what is inside this activity here. It stays as it is.</p>}
         <ActivityInspectorSections tabs={activityTabs} />
       </> },
+      ...execution,
       ...supportedPanels.sort((left, right) => (left.order ?? 500) - (right.order ?? 500)).map(({ id, title, component: ContributedPanel }) => ({
         id, label: title, content: <ContributedPanel context={panelContext} />
       }))
     ],
-    activeTab: supportedPanels.some(panel => panel.id === activeRightPanelId) ? activeRightPanelId : "inspector",
+    activeTab: execution.some(tab => tab.id === activeRightPanelId) || supportedPanels.some(panel => panel.id === activeRightPanelId) ? activeRightPanelId : "inspector",
     onSelectTab: setActiveRightPanelId
   };
   const select = (nodeId: string | null) => {
@@ -1045,7 +1063,7 @@ export function ActivityGraphImplementationEditor({
     <ConnectMenu
       clientX={interactions.connectMenu.clientX}
       clientY={interactions.connectMenu.clientY}
-      activities={availableActivities}
+      activities={offered} placement={placement}
       elements={interactions.connectMenu.kind === "fromEmpty" ? elements : emptyGraphElements}
       onPick={interactions.onConnectMenuPick}
       onPickElement={interactions.onConnectMenuPickElement}

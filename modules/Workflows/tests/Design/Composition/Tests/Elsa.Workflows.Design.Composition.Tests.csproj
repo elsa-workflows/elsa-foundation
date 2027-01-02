@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../../../engine/src/Activities/Core/Elsa.Activities.Core.csproj" />
+    <ProjectReference Include="../../../../../Workflows/src/Design/Core/Elsa.Workflows.Design.Core.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <ProjectReference Include="../../../../../Workflows/src/Design/Composition/Elsa.Workflows.Design.Composition.csproj" />
+    <ProjectReference Include="../../../../../Workflows/src/Design/Validations/Elsa.Workflows.Design.Validations/Elsa.Workflows.Design.Validations.csproj" />
+    <ProjectReference Include="../../../../../Activities/src/Design/Persistence/Core/Elsa.Activities.Design.Persistence.Core.csproj" />
+    <ProjectReference Include="../../../../../../foundation/Serialization/src/SystemText/Elsa.Serialization.SystemText.csproj" />
+    <ProjectReference Include="../Partner/Elsa.Workflows.Design.Composition.Partner.csproj" />
+    <ProjectReference Include="../../../../../Activities/src/ControlFlow/Elsa.Activities.ControlFlow.csproj" />
+    <ProjectReference Include="../../../../../Activities/src/Sequence/Elsa.Activities.Sequence.csproj" />
+    <ProjectReference Include="../../../../../Activities/src/DispatchWorkflow/Runtime/Elsa.Activities.DispatchWorkflow.Runtime.csproj" />
+    <ProjectReference Include="../../../../../Activities/src/Scheduling/Elsa.Activities.Scheduling.csproj" />
+    <ProjectReference Include="../../../../../Activities/src/Primitives/Elsa.Activities.Primitives.csproj" />
+    <ProjectReference Include="../../../../../Activities/src/Graph/Design/Elsa.Activities.Graph.Design.csproj" />
+    <ProjectReference Include="../../../../../Activities/src/Graph/Runtime/Elsa.Activities.Graph.Runtime.csproj" />
+    <Compile Include="../../../../../Activities/tests/Graph/Tests/TypeKeyActivityCatalog.cs" Link="TypeKeyActivityCatalog.cs" />
+  </ItemGroup>
+</Project>

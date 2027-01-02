@@ -1,7 +1,9 @@
 using Elsa.Api.Capabilities.Contracts;
 using Elsa.Api.Capabilities.Models;
 using Elsa.Expressions.Core.Contracts;
+using Elsa.Workflows.Design.Core.Composition;
 using Elsa.Workflows.Design.Core.Contracts;
+using Microsoft.Extensions.DependencyInjection;
 using Elsa.Workflows.Design.Core.Services;
 
 namespace Elsa.Workflows.Design.Api.Capabilities;
@@ -36,12 +38,17 @@ internal sealed class WorkflowDesignOperationalCapabilitySource(
     IExpressionAuthoringContextService? expressionTooling = null,
     IEnumerable<IExpressionToolingProvider>? expressionToolingProviders = null,
     IExpressionToolingProviderResolver? expressionToolingResolver = null,
-    IScriptVariableRenamePlanner? renamePlanner = null) : IApiCapabilitySource
+    IScriptVariableRenamePlanner? renamePlanner = null,
+    IServiceProviderIsService? services = null) : IApiCapabilitySource
 {
     public ValueTask<IReadOnlyCollection<ApiCapabilityDeclaration>> GetCapabilitiesAsync(
         CancellationToken cancellationToken = default)
     {
         var links = new List<ApiCapabilityLink>();
+        if (services?.IsService(typeof(IActivityComposition)) == true)
+            links.Add(new("activity-inspection", "design/workflows/activities/inspect"));
+        if (services?.IsService(typeof(IActivityPlacement)) == true)
+            links.Add(new("activity-placement", "design/workflows/activities/placement"));
         if (scopedVariables is not null)
             links.Add(new("scoped-variable-analysis", "design/workflows/scoped-variables/analyze"));
         // Spec 1222 FR-022: Studio plans a variable rename through this link and hides the rename follow-up without it.

@@ -214,6 +214,7 @@
 		<ProjectReference Include="../../../foundation/Tasks/src/Schedules/Elsa.Tasks.Schedules.csproj" />
 		<ProjectReference Include="../../../foundation/Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj" />
 		<ProjectReference Include="../../../modules/Workflows/src/Design/Api/Elsa.Workflows.Design.Api.csproj" />
+		<ProjectReference Include="../../../modules/Workflows/src/Design/Composition/Elsa.Workflows.Design.Composition.csproj" />
 		<ProjectReference Include="../../../modules/Workflows/src/Runtime/Api/JavaScript/Elsa.Workflows.Runtime.Api.JavaScript.csproj" />
 		<ProjectReference Include="../../../modules/Http/src/Elsa.Workflows.Runtime.Http/Elsa.Workflows.Runtime.Http.csproj" />
 	</ItemGroup>

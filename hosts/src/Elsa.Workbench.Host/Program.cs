@@ -265,6 +265,7 @@ builder.AddFoundationShellHosting(shells =>
             // The persistence modules the shells select are discovered from this host's project
             // references by WithHostAssemblies(); only assemblies with no reference edge are listed here.
             typeof(WorkflowsDesignApiFeature).Assembly,
+            typeof(Elsa.Workflows.Design.Composition.ActivityCompositionFeature).Assembly,
             typeof(ActivitiesDesignApiFeature).Assembly,
 
             // Construction seam (Runtime side): the dispatch factory and stable CLR/graph consumers.

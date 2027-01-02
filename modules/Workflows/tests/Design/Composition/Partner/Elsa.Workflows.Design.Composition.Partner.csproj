@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../../../engine/src/Activities/Core/Elsa.Activities.Core.csproj" />
+    <ProjectReference Include="../../../../../Workflows/src/Design/Core/Elsa.Workflows.Design.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -175,6 +175,7 @@
       "modules/Workflows.Dashboard/src/Persistence/EntityFrameworkCore/Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.csproj",
       "modules/Workflows.Dashboard/src/Retained/Elsa.Workflows.Dashboard.Retained.csproj",
       "modules/Workflows/src/Design/Api/Elsa.Workflows.Design.Api.csproj",
+      "modules/Workflows/src/Design/Composition/Elsa.Workflows.Design.Composition.csproj",
       "modules/Workflows/src/Design/Core/Elsa.Workflows.Design.Core.csproj",
       "modules/Workflows/src/Design/JavaScript/Elsa.Workflows.Design.JavaScript.csproj",
       "modules/Workflows/src/Design/Persistence/Core/Elsa.Workflows.Design.Persistence.Core.csproj",

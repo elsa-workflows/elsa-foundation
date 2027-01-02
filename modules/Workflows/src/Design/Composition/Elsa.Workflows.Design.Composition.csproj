@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Opt-in analysis of activity characteristics and workflow draft requirements.</Description>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CShells.Abstractions" />
+    <ProjectReference Include="../Core/Elsa.Workflows.Design.Core.csproj" />
+    <ProjectReference Include="../Validations/Core/Elsa.Workflows.Design.Validations.Core.csproj" />
+    <ProjectReference Include="../../../../Activities/src/Design/Reconciliation/Clr/Elsa.Activities.Design.Reconciliation.Clr.csproj" />
+    <ProjectReference Include="../../../../../engine/src/Activities/Core/Elsa.Activities.Core.csproj" />
+  </ItemGroup>
+</Project>

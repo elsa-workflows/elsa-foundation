@@ -1,3 +1,4 @@
+using Elsa.Activities.Composition;
 using System.Text.Json;
 using Elsa.Activities.Sequence.Exceptions;
 using Elsa.Workflows.Runtime.Core.Constants;
@@ -9,8 +10,11 @@ namespace Elsa.Activities.Sequence.Activities;
 [ActivityChildSlot("Sequence.Activities", "activities", "Activities", ActivityChildSlotCardinalities.Many)]
 [ActivityOutcome(ActivityOutcomes.Done)]
 [ActivityOutcome(ActivityOutcomes.Break)]
+[Characteristic<MayHaveExternalEffects>(false, "No direct external effect.")]
+[Characteristic<MayStartWorkflow>(false, "Does not directly start a workflow.")]
+[CharacteristicAttribute<MaySuspend>(false, "The sequence only schedules child work.")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class Sequence : CompositeActivity, ICompositePublicationValidation
+public class Sequence : CompositeActivity, ICompositePublicationValidation
 {
     public const string ActivitiesSlotName = "Sequence.Activities";
     public const string StructureKind = "elsa.sequence.structure";

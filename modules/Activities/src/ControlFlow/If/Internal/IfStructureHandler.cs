@@ -1,3 +1,4 @@
+using Elsa.Workflows.Design.Core.Composition;
 using System.Text.Json;
 using Elsa.Activities.If.Models;
 using Elsa.Workflows.Design.Core.Contracts;
@@ -11,8 +12,16 @@ namespace Elsa.Activities.If.Internal;
 /// named branch slots. Lives in the activity module (which references <c>Elsa.Workflows.Design.Core</c>);
 /// the runtime <c>If</c> activity class references no Design types, preserving the runtime/design split.
 /// </summary>
-internal sealed class IfStructureHandler : IActivityStructureHandler
+internal sealed class IfStructureHandler : IActivityStructureHandler, IActivityExecutionProjection
 {
+    public IReadOnlyList<Occurrence> ParticipatingChildren(Occurrence parent)
+    {
+        if (parent.Boolean(nameof(IfActivity.Condition), whenMissing: false) is not { } condition)
+            return parent.Children;
+        var slot = condition ? IfActivity.ThenSlotName : IfActivity.ElseSlotName;
+        return parent.Children.Where(child => child.Slot == slot).ToArray();
+    }
+
     private static readonly JsonSerializerOptions SerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options)
     {
         // Authored ArgumentState.Conversion enums (AuthoredValueConversionMode) arrive as camelCase

@@ -14,11 +14,15 @@ public sealed class ClrActivityReconciliationSource(
 
     public string SourceKind => "CLR";
 
+    /// <summary>Project one installed registration using exactly the contract contributed to the catalog.</summary>
+    public static ActivityVersionReconciliationModel Describe(ActivityRegistration registration) =>
+        RegisteredActivityCatalogModel.From(registration);
+
     public ValueTask<IEnumerable<ActivityVersionReconciliationModel>> Read(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return ValueTask.FromResult<IEnumerable<ActivityVersionReconciliationModel>>(activityRegistry.All
             .Where(registration => registration.Descriptor.Presentation.IsDiscoverable)
-            .Select(RegisteredActivityCatalogModel.From).ToArray());
+            .Select(Describe).ToArray());
     }
 }

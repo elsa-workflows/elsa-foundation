@@ -1,5 +1,8 @@
 import React, { useId, useRef, useState } from "react";
 import "./workbenchPanelStyles.css";
+import { PlacementControls, usePlacementFilter } from "./PlacementControls";
+import { accepts, placementReason, type ActivityPlacement } from "./activityPlacement";
+import { configurableGroup, placementGroups, unavailableGroup } from "./placementGroups";
 import { ChevronDown, ChevronRight, GripVertical, Search } from "lucide-react";
 import type { ActivityCatalogItem } from "../workflow-model/workflowTypes";
 import { resolveActivityIcon, resolveActivityIconFallback, resolveActivityIconTone } from "../activities/activityIcons";
@@ -13,6 +16,7 @@ interface ActivityPalettePanelProps {
   paletteSearch: string;
   onSearchChange(value: string): void;
   groups: ActivityPaletteGroup[];
+  placement?: ActivityPlacement;
   elements?: readonly GraphPaletteElement[];
   onElementClick?(element: GraphPaletteElement): void;
   onElementDragStart?(event: React.DragEvent<HTMLButtonElement>, element: GraphPaletteElement): void;
@@ -33,6 +37,7 @@ export function ActivityPalettePanel({
   paletteSearch,
   onSearchChange,
   groups: activityGroups,
+  placement,
   elements = emptyGraphElements,
   onElementClick,
   onElementDragStart,
@@ -46,7 +51,22 @@ export function ActivityPalettePanel({
   onActivityDragEnd,
   onActivityPointerDown
 }: ActivityPalettePanelProps) {
-  const groups = mergeGraphPaletteGroups(activityGroups, elements, paletteSearch);
+  const [activeFilter, setFilter] = usePlacementFilter(placement);
+  const [collapsed, setCollapsed] = useState(new Set([unavailableGroup]));
+  const report = placement?.report;
+  const restricted = !!report?.requirements.length;
+  const visible = placement?.report ? placementGroups(activityGroups, placement.decisions, activeFilter, restricted) : activityGroups;
+  const groups = mergeGraphPaletteGroups(visible, elements, paletteSearch);
+  const isSection = (category: string) => restricted && ["Available", configurableGroup, unavailableGroup].includes(category);
+  const expandedGroup = (category: string) => isSection(category) ? !collapsed.has(category) : expandedCategories.has(category);
+  const toggle = (category: string) => {
+    if (!isSection(category)) return onToggleCategory(category);
+    setCollapsed(previous => {
+      const next = new Set(previous);
+      if (!next.delete(category)) next.add(category);
+      return next;
+    });
+  };
   const elementPalette = elements.length > 0;
   const searching = paletteSearch.trim().length > 0;
   const treeId = useId();
@@ -64,7 +84,7 @@ export function ActivityPalettePanel({
   }
   const visibleItemKeys = groups.flatMap(group => {
     const categoryKey = `category:${group.category}`;
-    const expanded = searching || expandedCategories.has(group.category);
+    const expanded = searching || expandedGroup(group.category);
     return expanded
       ? [categoryKey, ...group.elements.map(element => `element:${element.id}`), ...group.activities.map(activity => `activity:${activity.activityVersionId}`)]
       : [categoryKey];
@@ -98,10 +118,10 @@ export function ActivityPalettePanel({
     } else if (current.classList.contains("wf-palette-category-toggle") && event.key === "ArrowLeft") {
       if (current.getAttribute("aria-expanded") !== "true") return;
       event.preventDefault();
-      onToggleCategory(current.dataset.category ?? "");
+      toggle(current.dataset.category ?? "");
     } else if (current.classList.contains("wf-palette-category-toggle") && event.key === "ArrowRight") {
       event.preventDefault();
-      if (current.getAttribute("aria-expanded") === "false") onToggleCategory(current.dataset.category ?? "");
+      if (current.getAttribute("aria-expanded") === "false") toggle(current.dataset.category ?? "");
       else focusTreeItem(currentIndex + 1);
     } else if (current.classList.contains("wf-palette-activity") && event.key === "ArrowLeft") {
       event.preventDefault();
@@ -109,7 +129,7 @@ export function ActivityPalettePanel({
     }
   };
   return (
-    <div className="wf-palette-body">
+    <div className="wf-palette-body" data-restricted={restricted || undefined}>
       <label className="wf-palette-search">
         <Search size={14} aria-hidden="true" />
         <input
@@ -126,11 +146,12 @@ export function ActivityPalettePanel({
           }}
         />
       </label>
+      <PlacementControls placement={placement} activeFilter={activeFilter} onChange={setFilter} />
       <div ref={treeRef} id={treeId} className="wf-palette-list" role="tree" aria-label={elementPalette ? "Available elements" : "Available activities"} onKeyDown={onTreeKeyDown}>
         {groups.length === 0 ? (
           <p className="wf-muted wf-palette-empty">{elementPalette ? "No matching elements." : "No matching activities."}</p>
         ) : groups.map(group => {
-        const expanded = searching || expandedCategories.has(group.category);
+        const expanded = searching || expandedGroup(group.category);
         const categoryKey = `category:${group.category}`;
         return (
           <div className="wf-palette-category" key={group.category}>
@@ -143,7 +164,7 @@ export function ActivityPalettePanel({
               data-category={group.category}
               tabIndex={activeItemKey === categoryKey ? 0 : -1}
               onFocus={() => setFocusedItemKey(categoryKey)}
-              onClick={() => onToggleCategory(group.category)}>
+              onClick={() => toggle(group.category)}>
               {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
               <span>{group.category}</span>
               <small>{group.activities.length + group.elements.length}</small>
@@ -185,7 +206,9 @@ export function ActivityPalettePanel({
                   </button>;
                 })}
                 {group.activities.map(activity => {
-                  const description = activity.description?.trim();
+                  const decision = placement?.decisions.get(activity.activityVersionId);
+                  const blocked = placement?.loading || !accepts(decision);
+                  const description = placementReason(decision) || activity.description?.trim();
                   const descriptionId = description ? `wf-palette-description-${activity.activityVersionId}` : undefined;
                   const displayName = getActivityDisplay(activity);
                   const icon = resolveActivityIcon(activity);
@@ -219,19 +242,20 @@ export function ActivityPalettePanel({
                       tabIndex={activeItemKey === activityKey ? 0 : -1}
                       key={activity.activityVersionId}
                       disabled={disabled}
-                      draggable={!disabled}
+                      aria-disabled={blocked || undefined}
+                      draggable={!disabled && !blocked}
                       title={[description || getActivityDisplay(activity), versionLabel].filter(Boolean).join(" — ")}
                       aria-label={`${displayName}, ${exactVersionLabel}`}
                       aria-describedby={descriptionId}
-                      onClick={() => onActivityClick(activity)}
-                      onDragStart={event => onActivityDragStart(event, activity)}
+                      onClick={() => { if (!blocked) onActivityClick(activity); }}
+                      onDragStart={event => blocked ? event.preventDefault() : onActivityDragStart(event, activity)}
                       onDragEnd={event => onActivityDragEnd(event, activity)}
-                      onPointerDown={event => onActivityPointerDown(event, activity)}
+                      onPointerDown={event => { if (!blocked) onActivityPointerDown(event, activity); }}
                       onFocus={() => setFocusedItemKey(activityKey)}
                       onKeyDown={event => {
                         if (event.key !== "Enter" && event.key !== " ") return;
                         event.preventDefault();
-                        onActivityClick(activity);
+                        if (!blocked) onActivityClick(activity);
                       }}
                     >
                       <span className="wf-activity-icon" data-icon={icon} data-tone={tone} aria-hidden="true">
@@ -246,7 +270,7 @@ export function ActivityPalettePanel({
                           v{chipVersion}
                         </span>
                       ) : null}
-                      <GripVertical className="wf-palette-activity-grip" size={14} aria-hidden="true" />
+                      {!blocked && <GripVertical className="wf-palette-activity-grip" size={14} aria-hidden="true" />}
                     </button>
                   );
                 })}

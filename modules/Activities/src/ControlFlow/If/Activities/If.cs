@@ -1,3 +1,4 @@
+using Elsa.Activities.Composition;
 using System.Text.Json;
 using Elsa.Activities.ControlFlow;
 using Elsa.Activities.If.Models;
@@ -27,6 +28,9 @@ namespace Elsa.Activities.If.Activities;
 [ActivityOutcome(ActivityOutcomes.Break)]
 [ActivityChildSlot("If.Then", "then", "Then", ActivityChildSlotCardinalities.Single)]
 [ActivityChildSlot("If.Else", "else", "Else", ActivityChildSlotCardinalities.Single)]
+[Characteristic<MayHaveExternalEffects>(false, "No direct external effect.")]
+[Characteristic<MayStartWorkflow>(false, "Does not directly start a workflow.")]
+[CharacteristicAttribute<MaySuspend>(false, "The condition only selects a branch.")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class If : CompositeActivity, ICompositePublicationValidation
 {

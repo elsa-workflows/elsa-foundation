@@ -159,3 +159,7 @@ describe("intrinsic node serialization round-trip", () => {
     expect(reloadedNode.inputs).toEqual([]);
   });
 });
+
+it.each(["Finish", "Control"])("omits a value type for the outcome-only %s intrinsic", kind => {
+  expect(buildIntrinsicWireBlock({ kind, valueInputKey: "outcome" })).toEqual({ kind });
+});
