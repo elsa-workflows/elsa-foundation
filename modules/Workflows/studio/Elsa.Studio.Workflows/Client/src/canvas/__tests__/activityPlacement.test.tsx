@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest";
 import { ifActivity, ifNode, leafNode, sequenceActivity, sequenceNode, writeLine } from "../../__tests__/fixtures";
 import { getChildSlots } from "../../workflow-model/workflowAdapter";
 import { ActivityPalettePanel } from "../ActivityPalettePanel";
+import { ConnectMenu } from "../graph";
 import { placementPath, type ActivityPlacement, type PlacementDecision } from "../activityPlacement";
 import { placementGroups } from "../placementGroups";
 
@@ -53,4 +54,31 @@ it("keeps unavailable search results explainable but prevents mouse, keyboard an
     container.querySelector<HTMLButtonElement>('[aria-label^="Dispatch,"]')!.click();
     expect(add).toHaveBeenCalledWith(dispatch);
   } finally { flushSync(() => root.unmount()); }
+});
+
+it("keeps keyboard focus on the Add step filter for native typeahead and restores the opener on Escape", () => {
+  const opener = document.body.appendChild(document.createElement("button"));
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const close = vi.fn();
+  const placement = { decisions, report: { requirements: [], filters: [{ key: "partner.test", name: "Preview" }],
+    decisions: [...decisions.values()] }, path: [], loading: false, retry: vi.fn() } satisfies ActivityPlacement;
+  try {
+    opener.focus();
+    flushSync(() => root.render(<ConnectMenu activities={[timer, dispatch]} placement={placement}
+      clientX={0} clientY={0} onPick={vi.fn()} onClose={close} />));
+    const filter = container.querySelector("select")!;
+    filter.focus();
+    filter.value = "No:partner.test";
+    flushSync(() => filter.dispatchEvent(new Event("change", { bubbles: true })));
+    expect(document.activeElement).toBe(filter);
+    expect(container.querySelector('[role="listbox"]')?.textContent).toContain("Dispatch");
+    filter.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(close).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(opener);
+  } finally {
+    flushSync(() => root.unmount());
+    container.remove();
+    opener.remove();
+  }
 });

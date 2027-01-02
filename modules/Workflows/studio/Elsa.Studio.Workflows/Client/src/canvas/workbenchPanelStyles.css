@@ -259,6 +259,10 @@
   max-width: calc(100vw - 16px);
 }
 
+.wf-connect-menu > :is(input, .wf-placement-note) {
+  flex-shrink: 0;
+}
+
 .wf-connect-menu .wf-connect-menu-list {
   min-height: 0;
 }

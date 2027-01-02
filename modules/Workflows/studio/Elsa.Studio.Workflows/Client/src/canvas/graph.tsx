@@ -363,7 +363,6 @@ export function ConnectMenu({ clientX, clientY, activities, placement, elements 
       <PlacementControls placement={placement} activeFilter={filter} onChange={value => {
         setFilter(value);
         setActiveIndex(0);
-        inputRef.current?.focus();
       }} />
       <div id={listboxId} className="wf-connect-menu-list" role="listbox" aria-label={hasElements ? "Activity and element picker" : "Activity picker"}>
         {groups.length === 0 ? <p>{hasElements ? "No matching activities or elements." : "No matching activities."}</p> : itemsByGroup.map(group => (
