@@ -80,6 +80,8 @@ export function readNodeIntrinsicDescriptor(node: ActivityNode, item?: ActivityC
 // AuthoredWorkflowIntrinsic constructor to accept the draft on save, so an unset target is seeded as an
 // empty workflow-scoped reference the inspector then fills in.
 export function buildIntrinsicWireBlock(descriptor: ActivityAuthoringIntrinsic): AuthoredWorkflowIntrinsic {
+  // Outcome-only intrinsics reject a value type, including in an unsaved placement candidate.
+  if (["finish", "control"].includes(descriptor.kind.toLowerCase())) return { kind: descriptor.kind };
   const block: AuthoredWorkflowIntrinsic = {
     kind: descriptor.kind,
     valueType: { ...INTRINSIC_ANY_VALUE_TYPE }

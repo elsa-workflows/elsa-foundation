@@ -21,6 +21,8 @@ import { getWorkflowDefinitionVersion } from "../workflow-model/workflowDesignAp
 import { canonicalJsonValue, lazyComponent, preloadWhenIdle, qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
 import { copyText, DisclosureFold, StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, StudioEditorPage, StudioEditorWorkspace, StudioShellBreadcrumbs, type OverflowMenuItem, type StudioEditorPageHandle, type StudioEditorSaveState, type StudioEditorTabbedPanel, type StudioEditorWorkspaceHandle } from "@elsa-workflows/studio-ui";
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
+import { accepts, useActivityPlacement } from "../canvas/activityPlacement";
+import { matchesSearch } from "../canvas/placementGroups";
 import { activityPaletteNotice, getActivityPaletteContext, isActivityOfferedInContext } from "../canvas/activityPaletteContext";
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Boxes, Copy, Download, Flag, PackageOpen, Play, Plus, Send, Sparkles, Upload } from "lucide-react";
@@ -435,21 +437,17 @@ export function WorkflowEditor({
   const paletteContext = useMemo(() => getActivityPaletteContext(
     "workflow-definition", draft?.state.rootActivity, scope?.owner.nodeId, scope?.slot, catalogByVersion
   ), [draft?.state.rootActivity, scope, catalogByVersion]);
-  const isOfferedActivity = useCallback((activity: ActivityCatalogItem) => isActivityOfferedInContext(activity, paletteContext), [paletteContext]);
-  const paletteCatalog = useMemo(() => availablePaletteCatalog.filter(isOfferedActivity), [availablePaletteCatalog, isOfferedActivity]);
+  const offered = useMemo(() => availablePaletteCatalog.filter(item => isActivityOfferedInContext(item, paletteContext)), [availablePaletteCatalog, paletteContext]);
+  const placement = useActivityPlacement(context, draft?.state.rootActivity, scope?.owner.nodeId, scope?.slot, catalogByVersion, offered);
+  const isOfferedActivity = useCallback((activity: ActivityCatalogItem) =>
+    isActivityOfferedInContext(activity, paletteContext) && accepts(placement.decisions.get(activity.activityVersionId)),
+    [paletteContext, placement.decisions]);
+  const paletteCatalog = useMemo(() => offered.filter(isOfferedActivity), [offered, isOfferedActivity]);
   const choicesForSlot = (owner: ActivityNode, slot: ChildSlot) => availablePaletteCatalog.filter(activity => isActivityOfferedInContext(activity,
     getActivityPaletteContext("workflow-definition", draft?.state.rootActivity, owner.nodeId, slot, catalogByVersion)));
   const paletteGroups = useMemo(() => groupActivityPalette(paletteCatalog), [paletteCatalog]);
-  const filteredPaletteGroups = useMemo(() => {
-    const term = paletteSearch.trim().toLowerCase();
-    if (!term) return paletteGroups;
-    const matches = paletteCatalog.filter(activity =>
-      getActivityDisplay(activity).toLowerCase().includes(term) ||
-      activity.activityTypeKey.toLowerCase().includes(term) ||
-      (activity.category ?? "").toLowerCase().includes(term) ||
-      (activity.description ?? "").toLowerCase().includes(term));
-    return groupActivityPalette(matches);
-  }, [paletteCatalog, paletteSearch, paletteGroups]);
+  const filteredPaletteGroups = useMemo(() => groupActivityPalette(offered.filter(item => matchesSearch(item, paletteSearch))),
+    [offered, paletteSearch]);
   const busy = operation !== "idle" || editorDoc.pinned;
 
   // Draft validation surface (#453): fetch server-derived validations after the draft settles (when the
@@ -1414,6 +1412,7 @@ export function WorkflowEditor({
       paletteSearch={paletteSearch}
       onSearchChange={setPaletteSearch}
       groups={filteredPaletteGroups}
+      placement={placement}
       elements={elements}
       disabled={!canAddActivitiesToCanvas}
       onElementClick={element => { onElementClick(element); workspaceRef.current?.showCanvas(); }}
@@ -1583,7 +1582,7 @@ export function WorkflowEditor({
   };
   const execution = inspectedNode ? executionTabs(inspectionAvailable,
     selectedNode ? activeInspectorTabId === "execution" : activeRightPanelId === "execution",
-    { context, activity: inspectedNode, label: inspectedLabel, names: draft.activityPresentation, reveal: revealContribution }) : [];
+    { context, activity: inspectedNode, label: inspectedLabel, placementPath: selectedNode ? placement.path : undefined, names: draft.activityPresentation, reveal: revealContribution }) : [];
   const selectedTabs = [...activityTabs, ...execution];
   const inspector: StudioEditorTabbedPanel = selectedNode || bpmnElement ? {
     title: "Inspector",
@@ -1764,7 +1763,7 @@ export function WorkflowEditor({
                 <ConnectMenu
                   clientX={compensationPick.clientX}
                   clientY={compensationPick.clientY}
-                  activities={paletteCatalog}
+                  activities={offered} placement={placement}
                   onPick={pickCompensationActivity}
                   onClose={() => setCompensationPick(null)}
                 />
@@ -1792,7 +1791,7 @@ export function WorkflowEditor({
               onAddCollectionItem={addCollectionSlotItem}
               onOpenSlot={(ownerId, label, slot) => enterSlotScope(ownerId, slot, slotCrumbLabel(label, slot))}
             >
-              {connectMenu ? <ConnectMenu clientX={connectMenu.clientX} clientY={connectMenu.clientY} activities={paletteCatalog} onPick={onConnectMenuPick} onClose={() => setConnectMenu(null)} /> : null}
+              {connectMenu ? <ConnectMenu clientX={connectMenu.clientX} clientY={connectMenu.clientY} activities={offered} placement={placement} onPick={onConnectMenuPick} onClose={() => setConnectMenu(null)} /> : null}
             </SequenceDesigner>
           ) : <GraphAuthoringCanvas
             canvasRef={canvasRef}
@@ -1868,7 +1867,7 @@ export function WorkflowEditor({
               <ConnectMenu
                 clientX={connectMenu.clientX}
                 clientY={connectMenu.clientY}
-                activities={paletteCatalog}
+                activities={offered} placement={placement}
                 elements={connectMenu.kind === "fromEmpty" ? elements : emptyGraphElements}
                 onPick={onConnectMenuPick}
                 onPickElement={onConnectMenuPickElement}

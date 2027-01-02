@@ -1,3 +1,6 @@
+import { accepts, placementReason, type ActivityPlacement } from "./activityPlacement";
+import { PlacementControls, usePlacementFilter } from "./PlacementControls";
+import { matchesSearch, placementGroups } from "./placementGroups";
 import { graphBoundaryCompleteTypeKey } from "../workflow-model/workflowAdapter";
 import "@xyflow/react/dist/style.css";
 import "./graphCanvas.css";
@@ -251,9 +254,10 @@ export function WorkflowFlowEdge(props: EdgeProps<WorkflowEdge>) {
 
 type ConnectMenuItem = { kind: "activity"; activity: ActivityCatalogItem } | { kind: "element"; element: GraphPaletteElement };
 
-export function ConnectMenu({ clientX, clientY, activities, elements = emptyGraphElements, onPick, onPickElement, onClose }: {
+export function ConnectMenu({ clientX, clientY, activities, placement, elements = emptyGraphElements, onPick, onPickElement, onClose }: {
   clientX: number;
   clientY: number;
+  placement?: ActivityPlacement;
   activities: ActivityCatalogItem[];
   elements?: readonly GraphPaletteElement[];
   onPick(activity: ActivityCatalogItem): void;
@@ -268,21 +272,15 @@ export function ConnectMenu({ clientX, clientY, activities, elements = emptyGrap
   const listboxId = React.useId();
   const hasElements = elements.length > 0 && !!onPickElement;
 
-  const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    const browsable = activities.filter(isActivityBrowsable);
-    if (!term) return browsable;
-    return browsable.filter(activity =>
-      getActivityDisplay(activity).toLowerCase().includes(term) ||
-      activity.activityTypeKey.toLowerCase().includes(term) ||
-      (activity.category ?? "").toLowerCase().includes(term) ||
-      (activity.description ?? "").toLowerCase().includes(term));
-  }, [activities, search]);
-
-  const groups = useMemo(
-    () => mergeGraphPaletteGroups(groupActivityPalette(filtered), hasElements ? elements : emptyGraphElements, search),
-    [elements, filtered, hasElements, search]
-  );
+  const [filter, setFilter] = usePlacementFilter(placement);
+  const groups = useMemo(() => {
+    const matches = activities.filter(activity => isActivityBrowsable(activity) && matchesSearch(activity, search));
+    const grouped = groupActivityPalette(matches);
+    const shown = placement?.report
+      ? placementGroups(grouped, placement.decisions, filter, !!placement.report.requirements.length)
+      : grouped;
+    return mergeGraphPaletteGroups(shown, hasElements ? elements : emptyGraphElements, search);
+  }, [activities, elements, hasElements, search, placement, filter]);
   const itemsByGroup = useMemo(() => groups.map(group => ({
     category: group.category,
     items: [
@@ -330,8 +328,15 @@ export function ConnectMenu({ clientX, clientY, activities, elements = emptyGrap
     }
   };
 
+  useEffect(() => {
+    const option = containerRef.current?.querySelector(".wf-connect-menu-list .active");
+    option?.scrollIntoView?.({ block: "nearest" });
+  }, [activeIndex, filter, search]);
+
   const pick = (item: ConnectMenuItem) => {
-    if (item.kind === "activity") onPick(item.activity);
+    if (item.kind === "activity") {
+      if (!placement?.loading && accepts(placement?.decisions.get(item.activity.activityVersionId))) onPick(item.activity);
+    }
     else onPickElement?.(item.element);
   };
 
@@ -355,6 +360,11 @@ export function ConnectMenu({ clientX, clientY, activities, elements = emptyGrap
         }}
         onKeyDown={onInputKeyDown}
       />
+      <PlacementControls placement={placement} activeFilter={filter} onChange={value => {
+        setFilter(value);
+        setActiveIndex(0);
+        inputRef.current?.focus();
+      }} />
       <div id={listboxId} className="wf-connect-menu-list" role="listbox" aria-label={hasElements ? "Activity and element picker" : "Activity picker"}>
         {groups.length === 0 ? <p>{hasElements ? "No matching activities or elements." : "No matching activities."}</p> : itemsByGroup.map(group => (
           <section key={group.category}>
@@ -363,19 +373,22 @@ export function ConnectMenu({ clientX, clientY, activities, elements = emptyGrap
               itemIndex += 1;
               const currentIndex = itemIndex;
               const active = currentIndex === activeIndex;
+              const decision = item.kind === "activity" ? placement?.decisions.get(item.activity.activityVersionId) : undefined;
+              const blocked = item.kind === "activity" && (placement?.loading || !accepts(decision));
               return (
                 <button
                   type="button"
                   role="option"
                   id={optionId(item)}
-                  aria-selected={active}
+                  aria-selected={active && !blocked}
+                  aria-disabled={blocked || undefined}
                   className={active ? "active" : ""}
                   key={optionId(item)}
                   onMouseEnter={() => setActiveIndex(currentIndex)}
                   onClick={() => pick(item)}
                 >
                   <strong>{item.kind === "activity" ? getActivityDisplay(item.activity) : item.element.label}</strong>
-                  <small>{item.kind === "activity" ? item.activity.category || item.activity.activityTypeKey : item.element.category}</small>
+                  <small>{item.kind === "activity" ? placementReason(decision) || item.activity.category || item.activity.activityTypeKey : item.element.category}</small>
                 </button>
               );
             })}

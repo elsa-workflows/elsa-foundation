@@ -1,10 +1,10 @@
 import { Locate } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useMay, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StatusChip, StudioButton, StudioIconButton } from "@elsa-workflows/studio-ui";
-import { capabilityIds, hasCapabilityLink, resolveCapabilityLink } from "../shared/capabilities";
+import { capabilityIds, resolveCapabilityLink } from "../shared/capabilities";
 import { shortTypeName } from "../shared/workflowFormatting";
-import { workflowPermissions } from "../shared/workflowPermissions";
+import { accepts, placementReason, usePlacementReport, type PlacementScope } from "../canvas/activityPlacement";
 import { canonicalizeStateForWire } from "../workflow-model/activityInputWire";
 import type { ActivityNode, ActivityPresentationRecord } from "../workflow-model/workflowTypes";
 import "./activityExecution.css";
@@ -30,22 +30,11 @@ type Characteristic = {
   steps: Step[];
 };
 type Report = { characteristics: Characteristic[] };
-type Props = { context: StudioEndpointContext; activity: ActivityNode; label: string; names?: ActivityPresentationRecord[]; reveal(nodeId: string): void };
+type Props = { context: StudioEndpointContext; activity: ActivityNode; label: string; placementPath?: PlacementScope[]; names?: ActivityPresentationRecord[]; reveal(nodeId: string): void };
 
 const relation = "activity-inspection";
 
-export function useActivityInspection(context: StudioEndpointContext) {
-  const allowed = useMay()(workflowPermissions.read);
-  const [available, setAvailable] = useState<StudioEndpointContext>();
-  useEffect(() => {
-    let current = true;
-    setAvailable(undefined);
-    if (allowed) void hasCapabilityLink(context, capabilityIds.workflowDesign, relation)
-      .then(supported => { if (current && supported) setAvailable(context); }, () => {});
-    return () => { current = false; };
-  }, [context, allowed]);
-  return allowed && available === context;
-}
+export { useActivityInspection } from "./useActivityInspection";
 
 export function executionTabs(available: boolean, active: boolean, props: Props) {
   return available ? [{
@@ -54,7 +43,10 @@ export function executionTabs(available: boolean, active: boolean, props: Props)
   }] : [];
 }
 
-export function ActivityExecution({ context, activity, label, names, reveal }: Props) {
+export function ActivityExecution({ context, activity, label, names, reveal, placementPath }: Props) {
+  const placement = usePlacementReport(context, placementPath ?? [], placementPath?.length
+    ? [canonicalizeStateForWire({ rootActivity: activity }).rootActivity!] : []);
+  const decision = placement.report?.decisions[0];
   const [attempt, retry] = useState(0);
   const request = useMemo(() => ({ context, activity, attempt }), [context, activity, attempt]);
   const [result, setResult] = useState<{ request: typeof request; report?: Report }>();
@@ -85,11 +77,19 @@ export function ActivityExecution({ context, activity, label, names, reveal }: P
 
   const labels = new Map(names?.map(record => [record.nodeId, record.displayName?.trim()]));
   return <div className="wf-inspector-section wf-execution">
-    {result.report.characteristics.map(item => <section key={item.key} aria-label={item.name}>
-      <div className="wf-execution-heading">
-        <h4>{item.name}</h4>
-        <AnswerChip answer={item.answer} conflict={item.hasConflict && item.answer === "Unknown"} />
-      </div>
+    {placement.failed && <StudioButton size="sm" onClick={placement.retry}>Retry placement check</StudioButton>}
+    {placement.report?.requirements.length && decision ? <section aria-label="Placement">
+      <h4>{accepts(decision) ? "Fits this slot" : "Cannot use here"}</h4>
+      <p>{placement.report.requirements.join(" ")} {placementReason(decision)}</p>
+    </section> : null}
+    {result.report.characteristics.slice().sort((a, b) => Number(b.key === "elsa.may-suspend") - Number(a.key === "elsa.may-suspend"))
+      .map((item, index) => <details className="wf-execution-fact" key={item.key} open={index === 0}>
+      <summary>
+        <span className="wf-execution-heading">
+          <strong>{item.name}</strong>
+          <AnswerChip answer={item.answer} conflict={item.hasConflict && item.answer === "Unknown"} />
+        </span>
+      </summary>
       <p>{item.key === "elsa.may-suspend" ? suspensionSummary(item) : item.description}</p>
       {item.hasConflict && <p role="note">Providers disagree. A host administrator can review the sources below.</p>}
       {item.steps.length > 1 && <h5>Each activity on its own</h5>}
@@ -118,7 +118,7 @@ export function ActivityExecution({ context, activity, label, names, reveal }: P
           </li>;
         })}
       </ol>
-    </section>)}
+    </details>)}
   </div>;
 }
 

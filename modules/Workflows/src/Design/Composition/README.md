@@ -18,7 +18,33 @@ Run Workbench in Development on this branch and open a workflow definition or a 
 
 The first answer includes participating children. The list underneath explains each activity’s own contribution. Expand **Source** to see who supplied a fact. Use the crosshair beside a child to open it on the canvas. Try changing the If condition in **Inputs**, then return to **Execution**. A read-only test snapshot is inspected using its captured values.
 
-Studio posts only the selected activity subtree in the same format as a draft. The endpoint requires `workflows/design:read` and returns a non-cacheable explanation. Inspection performs no save, publication or execution. Normal editor autosave still applies to edits. Missing contracts or unsupported structures can give Unknown. A Conflict means trusted declarations disagree. The inspector cannot change the host's provider selection.
+For the execution report Studio posts the selected activity subtree in the same format as a draft. The endpoint requires `workflows/design:read` and returns a non-cacheable explanation. Inspection performs no save, publication or execution. Normal editor autosave still applies to edits. Missing contracts or unsupported structures can give Unknown. A Conflict means trusted declarations disagree. The inspector cannot change the host's provider selection.
+
+## Try contextual placement (0.2)
+
+In Workbench Development, open **Uninterrupted Sequence** and use either the Activities panel or **Add step**. Try this in a workflow and a reusable graph.
+
+1. Find **Write Line**. It can run here even though output is an external effect.
+2. Search for **Delay**. Its durable timer explains why insertion is unavailable. Clear the search and select **May start a workflow · Yes** to find **Dispatch Workflow**. The default fits if **Wait for Completion** stays off.
+3. Put an **If** in the sequence with a literal false condition, a **Delay** in Then and a **Write Line** in Else. Select the If and open **Execution**. Switch the condition to true and inspect it again. The nested timer now accounts for the refusal. Restore false and verify that the problem clears.
+
+The example uses normal sequence execution and a strict design-time requirement on its activities slot. It supplies no runtime transaction or persistence guarantee. Ordinary sequences are unaffected. The demonstration is registered only in the Development profile.
+
+### What the filters mean
+
+| Characteristic | Evidence |
+| --- | --- |
+| May suspend | A participating step may pause the caller, including a dispatch that waits for completion. |
+| May have external effects | An owner declares a visible effect such as writing output. Missing evidence stays unknown. |
+| May start a workflow | A participating step may start another workflow. The analysis does not visit that separate run. |
+| May run in background | The registration permits background work or the authored placement requests it. |
+| Replay safe | Every participating step needs positive replay evidence. The registered replay policy alone does not establish that output is free of side effects. |
+
+Filters apply to the offered template. **Execution** examines the configured instance. Unknown never matches a No filter. Under a strict requirement, unverified, conflicting and incompatible choices stay searchable with an explanation. An unconstrained slot keeps the normal categories.
+
+Studio discovers the optional `activity-placement` link alongside inspection. The read-only `POST /design/workflows/activities/placement` accepts up to 256 candidates per batch and 64 enclosing slots, outermost first. Studio sends owner inputs and slot names, omitting sibling subtrees. Search and filtering use the response locally. When the check fails, the author can retry. Hosts without the link retain the existing picker. Existing structural restrictions still apply.
+
+The picker is advisory. Draft validation evaluates the actual graph using the same requirement checks. The [placement tests](../../../tests/Design/Composition/Tests/ActivityPlacementTests.cs) compare both paths and register a partner-defined preview characteristic and rule without changing Studio.
 
 ## Enable inspection
 

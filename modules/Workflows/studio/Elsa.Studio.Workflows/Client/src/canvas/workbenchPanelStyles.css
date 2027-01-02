@@ -222,3 +222,53 @@
 @container run-inspector (max-width: 480px) {
   .wf-instance-inspector .studio-tab-icon { display: none; }
 }
+
+.wf-placement-filter,
+.wf-placement-note {
+  margin: 8px 8px 0;
+  color: var(--wf-muted-text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.wf-placement-filter {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid var(--wf-border);
+  border-radius: var(--wf-radius);
+  background: var(--wf-panel-muted);
+  color: var(--wf-text);
+}
+
+.wf-palette-activity[aria-disabled="true"] {
+  cursor: not-allowed;
+  color: var(--wf-muted-text);
+}
+
+.wf-palette-body[data-restricted] .wf-palette-activity-text :is(strong, small) {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.wf-connect-menu:has(.wf-placement-filter) {
+  display: flex;
+  flex-direction: column;
+  max-height: min(348px, calc(100dvh - 16px));
+  max-width: calc(100vw - 16px);
+}
+
+.wf-connect-menu .wf-connect-menu-list {
+  min-height: 0;
+}
+
+.wf-connect-menu [aria-disabled="true"] {
+  cursor: not-allowed;
+  color: var(--wf-muted-text);
+}
+
+.wf-connect-menu [role="option"] small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

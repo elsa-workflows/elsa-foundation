@@ -63,3 +63,30 @@
   flex: 1;
   min-width: 0;
 }
+
+.wf-execution .wf-execution-fact {
+  color: inherit;
+  font-size: inherit;
+  border-top: 1px solid var(--studio-border);
+  padding-block: 6px;
+}
+
+.wf-execution-fact > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+
+.wf-execution-fact > summary::before {
+  content: "›";
+  font-size: 1.25em;
+}
+
+.wf-execution-fact[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.wf-execution-fact > summary > .wf-execution-heading {
+  flex: 1;
+}
