@@ -1250,11 +1250,8 @@ export function WorkflowEditor({
     setAutosavePaused, setError, recommendation: inspectedRecommendation
   });
 
-  // Navigates the designer to the activity that owns an invalid scoped variable reference so the
-  // author can deliberately re-pick a variable in its scope. We never auto-retarget (ADR-0027). The
-  // path follows planSlotNavigation's breadcrumb conventions, so landing here reads exactly like
-  // having navigated through slot entry.
-  const repairVariableReference = useCallback((nodeId: string | null) => {
+  // Use the owning scope and visible canvas ID, including activities bound to BPMN elements.
+  const navigateToActivity = useCallback((nodeId: string | null) => {
     if (!nodeId) return;
     const currentRoot = draft?.state.rootActivity;
     if (!currentRoot) return;
@@ -1279,10 +1276,10 @@ export function WorkflowEditor({
     if (!compensationTarget && targetPath.bag === "inputs" && targetPath.referenceKey) {
       setValidationFocus({ nodeId: targetNodeId, inputKey: targetPath.referenceKey, request: ++validationFocusRequest.current });
     }
-    const canvasNodeId = repairVariableReference(targetNodeId);
+    const canvasNodeId = navigateToActivity(targetNodeId);
     // The user can have moved the canvas away from the activity.
     if (canvasNodeId) showNode(canvasNodeId);
-  }, [draft?.state.rootActivity, catalogByVersion, showNode, repairVariableReference]);
+  }, [draft?.state.rootActivity, catalogByVersion, showNode, navigateToActivity]);
 
   // Spec 1222 FR-021/FR-022: a committed variable rename updates the scripts that read the variable and lists the
   // references to repair by hand. Container variables are renamed in the inspector (scope = the inspected node); the
@@ -1302,7 +1299,7 @@ export function WorkflowEditor({
   // Selects the activity and moves focus into the flagged input's editor once the inspector shows it. An input the
   // inspector does not list (a structure-owned one, such as a Switch case condition) leaves focus on the activity.
   const goToRenamedReference = useCallback((nodeId: string, inputKey: string) => {
-    repairVariableReference(nodeId);
+    navigateToActivity(nodeId);
     setActiveInspectorTabId("inputs");
     const label = variableRenameLabel(nodeId, inputKey).input;
     let attempts = 0;
@@ -1315,7 +1312,7 @@ export function WorkflowEditor({
       else if (++attempts < 30) requestAnimationFrame(focusInput);
     };
     requestAnimationFrame(focusInput);
-  }, [repairVariableReference, variableRenameLabel]);
+  }, [navigateToActivity, variableRenameLabel]);
   // Dismissing removes the focused button; focus returns to the editor view tabs rather than the page.
   const dismissVariableRename = useCallback(() => {
     variableRename.dismiss();
@@ -1355,7 +1352,7 @@ export function WorkflowEditor({
     saving,
     catalogByVersion,
     validationErrors: combinedValidationErrors,
-    revealActivity: repairVariableReference
+    revealActivity: navigateToActivity
   });
 
   const togglePaletteCategory = (category: string) => {
@@ -1577,9 +1574,16 @@ export function WorkflowEditor({
     </>}</div>
   };
   const testRunPanels = documentAdapter || !mayManagePublications ? [] : [testRunPanel];
+  const revealContribution = (nodeId: string) => {
+    const canvasNodeId = navigateToActivity(nodeId);
+    if (!canvasNodeId) return;
+    setActiveInspectorTabId("inputs");
+    showNode(canvasNodeId);
+    queueCanvasNodeFocus(canvasNodeId);
+  };
   const execution = inspectedNode ? executionTabs(inspectionAvailable,
     selectedNode ? activeInspectorTabId === "execution" : activeRightPanelId === "execution",
-    { context, activity: inspectedNode, label: inspectedLabel, names: draft.activityPresentation, reveal: goToValidationNode }) : [];
+    { context, activity: inspectedNode, label: inspectedLabel, names: draft.activityPresentation, reveal: revealContribution }) : [];
   const selectedTabs = [...activityTabs, ...execution];
   const inspector: StudioEditorTabbedPanel = selectedNode || bpmnElement ? {
     title: "Inspector",
