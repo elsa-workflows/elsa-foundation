@@ -433,14 +433,7 @@ public sealed class SqliteEfSecretRecordStoreTests
     public async Task Active_only_normalizes_offset_expiries_to_utc()
     {
         await using var fixture = await SqliteFixture.CreateAsync();
-        // 14:00+02:00 == 12:00Z; 10:30-01:00 == 11:30Z, so the version is still active.
-        var plusTwo = new DateTimeOffset(2026, 8, 16, 14, 0, 0, TimeSpan.FromHours(2));
-        await fixture.RecordStore.TryAddAsync(Secret("tenant-a", "offset.future", "v", expiresAt: plusTwo));
-        var now = new DateTimeOffset(2026, 8, 16, 10, 30, 0, TimeSpan.FromHours(-1));
-        var page = await fixture.RecordStore.ListPageAsync(
-            "tenant-a",
-            new SecretRecordStoreListRequest(activeOnly: true, now: now, take: 20));
-        Assert.Equal("offset.future", Assert.Single(page.Items).Name);
+        await SecretRecordScenarios.CheckExpiryAcrossOffsetsAsync(fixture.RecordStore);
     }
 
     [Fact]
