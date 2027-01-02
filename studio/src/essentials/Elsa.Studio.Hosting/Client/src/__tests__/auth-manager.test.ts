@@ -250,14 +250,19 @@ describe("auth provider manager", () => {
       id: "external:company", kind: "oidc", enabled: true, isDefault: true,
       challenge: { url: "https://foundation.example/tenant/_elsa/identity/external/signin/company", method: "POST" }
     };
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse({ providers: [provider] }));
     const manager = createBackendAuthProviderManager({
       baseUrl: "https://foundation.example/tenant",
       shellRelative: true,
-      fetch: async () => jsonResponse({ providers: [provider] })
+      fetch: fetchMock
     });
 
     await manager.login();
 
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const discovery = new Request(...fetchMock.mock.calls[0]);
+    expect(discovery.method).toBe("GET");
+    expect(discovery.url).toBe("https://foundation.example/tenant/_elsa/identity/bootstrap");
     expect(assign).toHaveBeenCalledOnce();
     const chooser = new URL(assign.mock.calls[0][0]);
     expect(chooser.origin + chooser.pathname).toBe("https://foundation.example/tenant/_elsa/identity/challenge/external%3Acompany");
