@@ -737,17 +737,9 @@ public sealed class SqliteEfSecretRecordStoreTests
     public async Task A_secret_is_accepted_only_when_the_row_its_delete_writes_fits_the_key()
     {
         await using var fixture = await SqliteFixture.CreateAsync();
-        var tenantId = SecretKeyLimit.TenantId;
-        var atLimit = Secret(tenantId, new string('a', SecretKeyLimit.NameLength), "value");
-        SecretKeyLimit.AssertFillsKey(atLimit.Name, atLimit.Id);
+        await SecretKeyLimitScenario.CreateAndDeleteAtLimitAsync(fixture.Context);
 
-        Assert.True(await fixture.RecordStore.TryAddAsync(atLimit));
-        var loaded = (await fixture.RecordStore.FindWithRevisionAsync(tenantId, atLimit.Name))!;
-        loaded.Secret.Status = SecretStatus.Deleted;
-        Assert.Equal(SecretRevisionSaveStatus.Saved, (await fixture.RecordStore.SaveAsync(loaded.Secret, loaded.Revision)).Status);
-        Assert.Equal(atLimit.Id, (await fixture.Context.Secrets.AsNoTracking().SingleAsync()).Tombstone);
-
-        var pastLimit = Secret(tenantId, atLimit.Name + "a", "value");
+        var pastLimit = SecretKeyLimitScenario.OneCharacterOverLimit();
         Func<Task>[] writes =
         [
             () => fixture.RecordStore.TryAddAsync(pastLimit).AsTask(),
@@ -756,7 +748,7 @@ public sealed class SqliteEfSecretRecordStoreTests
         foreach (var write in writes)
         {
             var refused = await Assert.ThrowsAsync<InvalidSecretException>(write);
-            Assert.Contains($"cannot exceed {atLimit.Name.Length} characters", refused.Message, StringComparison.Ordinal);
+            Assert.Contains($"cannot exceed {SecretKeyLimit.NameLength} characters", refused.Message, StringComparison.Ordinal);
         }
 
         Assert.Equal(1, await fixture.Context.Secrets.CountAsync());

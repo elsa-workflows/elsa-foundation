@@ -1,15 +1,12 @@
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Core;
-using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support;
-using Elsa.Secrets.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Xunit;
-using static Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support.StoredSecrets;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.SqlServer.Tests;
 
@@ -85,18 +82,9 @@ public sealed class SqlServerEfSecretRecordStoreTests(SqlServerContainerFixture 
         var connectionString = await fixture.CreateIsolatedDatabaseAsync();
         await using var context = CreateContext(connectionString);
         await EfDatabaseMigrator.ApplyAsync(context, SecretsSqlServerDbContext.ExpectedProviderName);
-        var recordStore = new EfSecretRecordStore(context);
-        var tenantId = SecretKeyLimit.TenantId;
-        var atLimit = Secret(tenantId, new string('a', SecretKeyLimit.NameLength), "value");
-        SecretKeyLimit.AssertFillsKey(atLimit.Name, atLimit.Id);
+        await SecretKeyLimitScenario.CreateAndDeleteAtLimitAsync(context);
 
-        Assert.True(await recordStore.TryAddAsync(atLimit));
-        var loaded = (await recordStore.FindWithRevisionAsync(tenantId, atLimit.Name))!;
-        loaded.Secret.Status = SecretStatus.Deleted;
-        Assert.Equal(SecretRevisionSaveStatus.Saved, (await recordStore.SaveAsync(loaded.Secret, loaded.Revision)).Status);
-        Assert.Equal(atLimit.Id, (await context.Secrets.AsNoTracking().SingleAsync()).Tombstone);
-
-        var pastLimit = Secret(tenantId, atLimit.Name + "a", "value");
+        var pastLimit = SecretKeyLimitScenario.OneCharacterOverLimit();
         pastLimit.Status = SecretStatus.Deleted;
         await using var bypass = CreateContext(connectionString);
         bypass.Secrets.Add(SecretRecordMapper.ToRecord(pastLimit));
