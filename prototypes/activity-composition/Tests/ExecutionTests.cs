@@ -10,7 +10,10 @@ namespace Innovation.ActivityComposition.Tests;
 public sealed class ExecutionTests
 {
     private readonly ActivityProjection _projection = new(Structures(), Catalog());
-    private readonly ExecutionAnalysis _analysis = new(ExecutionRules.Children, new MaySuspend(), new MayWriteConsole());
+    private readonly ExecutionAnalysis _analysis = new CompositionCatalog()
+        .WithSuspension().Define<MayWriteConsole>()
+        .Add("Partner", ConsoleFacts.Create()).Trust("Partner")
+        .Build(ExecutionRules.Children);
 
     private async Task<Assessment> Suspend(ActivityNode node) =>
         _analysis.Analyze(await _projection.ReadAsync(node))[MaySuspend.Id];
@@ -128,5 +131,5 @@ public sealed class ExecutionTests
 
     [Fact]
     public void Duplicate_characteristic_identity_is_rejected() =>
-        Assert.Throws<ArgumentException>(() => new ExecutionAnalysis(ExecutionRules.Children, new MaySuspend(), new MaySuspend()));
+        Assert.Throws<ArgumentException>(() => new CompositionCatalog().Define<MaySuspend>().Define<MaySuspend>());
 }

@@ -6,8 +6,11 @@ namespace Innovation.ActivityComposition;
 
 /// <summary>One placement. Two calls to the same activity version may have different inputs and ancestors.</summary>
 public sealed record Occurrence(
-    ActivityNode Node, string? TypeKey, string? DefinitionId, string Path, string? Slot,
-    IReadOnlyList<Occurrence> Children, string? IncompleteReason);
+    ActivityNode Node, ActivityContract? Contract, string? DefinitionId, string Path, string? Slot,
+    IReadOnlyList<Occurrence> Children, string? IncompleteReason)
+{
+    public string? TypeKey => Contract?.TypeKey;
+}
 
 /// <summary>Read the authored tree once. Placement rules need even the branches that never execute.</summary>
 public sealed class ActivityProjection(IActivityStructureService structures, IActivityDefinitionLookup catalog)
@@ -39,7 +42,8 @@ public sealed class ActivityProjection(IActivityStructureService structures, IAc
                         children.Add(await Visit(child, $"{path}/{group.Name}/{child.NodeId}", group.Name, depth + 1));
             }
 
-            return new(node, version?.Definition.ActivityTypeKey, version?.DefinitionId, path, slot,
+            var contract = version is null ? null : new ActivityContract(version.Definition.ActivityTypeKey, version.Version);
+            return new(node, contract, version?.DefinitionId, path, slot,
                 children.AsReadOnly(), incomplete);
         }
     }

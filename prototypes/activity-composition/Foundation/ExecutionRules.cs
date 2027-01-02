@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
 
 namespace Innovation.ActivityComposition.Foundation;
@@ -8,12 +7,12 @@ namespace Innovation.ActivityComposition.Foundation;
 public static class ExecutionRules
 {
     public static IReadOnlyList<Occurrence>? Children(Occurrence parent) =>
-        (parent.TypeKey, parent.Node.Structure?.Kind) switch
+        (parent.Contract?.Version, parent.TypeKey, parent.Node.Structure?.Kind) switch
         {
-            ("Elsa.Sequence", "elsa.sequence.structure") => parent.Children,
-            ("Elsa.If", "elsa.if.structure") => Branches(parent),
-            ("Elsa.Sequence" or "Elsa.If", _) => null,
-            (_, null) => [],
+            ("1.0.0", "Elsa.Sequence", "elsa.sequence.structure") => parent.Children,
+            ("1.0.0", "Elsa.If", "elsa.if.structure") => Branches(parent),
+            (_, "Elsa.Sequence" or "Elsa.If", _) => null,
+            (_, _, null) => [],
             _ => null
         };
 
@@ -41,33 +40,6 @@ public static class ExecutionRules
             JsonValueKind.True => true,
             JsonValueKind.False => false,
             _ => null
-        };
-    }
-}
-
-/// <summary>Can this invocation establish a durable wait in the caller's run?</summary>
-public sealed class MaySuspend : AnyCharacteristic
-{
-    public const string Id = "elsa.may-suspend";
-    public override string Key => Id;
-
-    public override Fact Inspect(Occurrence occurrence)
-    {
-        if (occurrence.Node.ExecutionPlacement != ActivityExecutionPlacement.Inline)
-            return new(Answer.Unknown, "Background placement has no adapter in this prototype.");
-
-        return occurrence.TypeKey switch
-        {
-            "Elsa.Sequence" or "Elsa.If" => new(Answer.No, "The container only schedules child work."),
-            "Elsa.WriteLine" => new(Answer.No, "Writes a line and completes inline."),
-            "Elsa.Delay" => new(Answer.Yes, "Delay establishes a durable timer."),
-            "Elsa.DispatchWorkflow" => ExecutionRules.ReadBoolean(occurrence.Node, "WaitForCompletion") switch
-            {
-                false => new(Answer.No, "Dispatch returns without waiting for the child run."),
-                true => new(Answer.Yes, "WaitForCompletion is true. Dispatch waits for the child run."),
-                null => new(Answer.Yes, "WaitForCompletion could be true at runtime.")
-            },
-            _ => new(Answer.Unknown, "Missing suspension contract.")
         };
     }
 }

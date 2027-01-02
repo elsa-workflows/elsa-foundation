@@ -1,56 +1,72 @@
+using System.Collections.ObjectModel;
+using Elsa.Primitives.Models;
+
 namespace Innovation.ActivityComposition;
 
-public enum Answer { Unknown, No, Yes }
-
-public sealed record Fact(Answer Value, string Reason);
-public sealed record Evidence(string Path, Fact Fact);
-public sealed record Assessment(string Key, Fact Intrinsic, Answer Effective, IReadOnlyList<Evidence> Evidence);
-
-/// <summary>For existential questions a single possible occurrence suffices. Missing evidence cannot prove absence.</summary>
-public abstract class AnyCharacteristic
+public sealed record Evidence(string Path, Fact Fact, bool Conflict = false);
+public sealed record Assessment(
+    string Key, Fact Intrinsic, Answer Effective, IReadOnlyList<Evidence> Evidence,
+    IReadOnlyList<Claim> Claims)
 {
-    public abstract string Key { get; }
-    public abstract Fact Inspect(Occurrence occurrence);
-
-    public Answer Combine(IEnumerable<Answer> answers)
-    {
-        var result = Answer.No;
-        foreach (var answer in answers)
-        {
-            if (answer == Answer.Yes) return Answer.Yes;
-            if (answer == Answer.Unknown) result = Answer.Unknown;
-        }
-        return result;
-    }
+    public bool HasConflict => Evidence.Any(item => item.Conflict);
 }
+
+/// <summary>Portable results for the participating subtree. Never serialize the authored inputs or delegates.</summary>
+public sealed record Inspection(
+    string Path, ActivityContract? Activity, IReadOnlyDictionary<string, Assessment> Results,
+    IReadOnlyList<Inspection> Children);
 
 /// <summary>Null means the execution relationship is unknown. An empty list means no child participates.</summary>
 public delegate IReadOnlyList<Occurrence>? ParticipatingChildren(Occurrence parent);
 
-/// <summary>Analysis follows execution, while the shared projection preserves the complete authored tree.</summary>
-public sealed class ExecutionAnalysis(ParticipatingChildren children, params AnyCharacteristic[] characteristics)
+public sealed class ExecutionAnalysis
 {
-    private readonly Dictionary<string, AnyCharacteristic> _rules =
-        characteristics.ToDictionary(rule => rule.Key, StringComparer.Ordinal);
+    private readonly ParticipatingChildren _children;
+    private readonly IReadOnlyDictionary<(ActivityContract, string), Func<Occurrence, Resolution>> _policies;
 
-    public IReadOnlyDictionary<string, Assessment> Analyze(Occurrence root)
+    internal ExecutionAnalysis(ParticipatingChildren children, BooleanCharacteristic[] definitions,
+        IReadOnlyDictionary<(ActivityContract, string), Func<Occurrence, Resolution>> policies,
+        IReadOnlyList<RejectedDeclaration> rejected)
     {
-        var participants = root.IncompleteReason is null ? children(root) : null;
-        var nested = participants?.Select(Analyze).ToArray();
-        return _rules.ToDictionary(pair => pair.Key, pair => Combine(root, pair.Value, nested), StringComparer.Ordinal);
+        _children = children;
+        _policies = policies;
+        Definitions = Array.AsReadOnly(definitions);
+        Rejected = rejected;
     }
 
-    private static Assessment Combine(Occurrence node, AnyCharacteristic rule,
-        IReadOnlyDictionary<string, Assessment>[]? nested)
-    {
-        var intrinsic = node.TypeKey is null
-            ? new Fact(Answer.Unknown, "Unresolved activity version.")
-            : rule.Inspect(node);
-        var evidence = new List<Evidence>();
-        if (intrinsic.Value != Answer.No)
-            evidence.Add(new(node.Path, intrinsic));
+    public IReadOnlyList<BooleanCharacteristic> Definitions { get; }
+    public IReadOnlyList<RejectedDeclaration> Rejected { get; }
 
-        var contributions = new List<Answer> { intrinsic.Value };
+    public IReadOnlyDictionary<string, Assessment> Analyze(Occurrence root) => Inspect(root).Results;
+
+    public Inspection Inspect(Occurrence root)
+    {
+        var participants = root.IncompleteReason is null ? _children(root) : null;
+        var nested = participants?.Select(Inspect).ToArray();
+        var results = Definitions.ToDictionary(rule => rule.Key, rule => Combine(root, rule, nested), StringComparer.Ordinal);
+        return new(root.Path, root.Contract, new ReadOnlyDictionary<string, Assessment>(results),
+            Array.AsReadOnly(nested ?? []));
+    }
+
+    private Resolution Resolve(Occurrence node, string key)
+    {
+        if (node.Contract is null)
+            return new(new(Answer.Unknown, "Unresolved activity version."), []);
+        if (node.Node.ExecutionPlacement != ActivityExecutionPlacement.Inline)
+            return new(new(Answer.Unknown, "Background placement has no adapter in this prototype."), []);
+        return _policies.TryGetValue((node.Contract, key), out var inspect)
+            ? inspect(node)
+            : new(new(Answer.Unknown, "No authoritative declaration for this version."), []);
+    }
+
+    private Assessment Combine(Occurrence node, BooleanCharacteristic rule, Inspection[]? nested)
+    {
+        var intrinsic = Resolve(node, rule.Key);
+        var evidence = new List<Evidence>();
+        if (intrinsic.Fact.Value == Answer.Unknown || intrinsic.Fact.Value == rule.Decisive)
+            evidence.Add(new(node.Path, intrinsic.Fact, intrinsic.Conflict));
+
+        var contributions = new List<Answer> { intrinsic.Fact.Value };
         if (nested is null)
         {
             contributions.Add(Answer.Unknown);
@@ -61,12 +77,12 @@ public sealed class ExecutionAnalysis(ParticipatingChildren children, params Any
         {
             foreach (var child in nested)
             {
-                var result = child[rule.Key];
+                var result = child.Results[rule.Key];
                 contributions.Add(result.Effective);
                 evidence.AddRange(result.Evidence);
             }
         }
 
-        return new(rule.Key, intrinsic, rule.Combine(contributions), evidence.AsReadOnly());
+        return new(rule.Key, intrinsic.Fact, rule.Combine(contributions), evidence.AsReadOnly(), intrinsic.Claims);
     }
 }

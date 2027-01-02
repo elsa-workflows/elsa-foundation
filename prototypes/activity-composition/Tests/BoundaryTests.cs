@@ -7,7 +7,7 @@ namespace Innovation.ActivityComposition.Tests;
 public sealed class BoundaryTests
 {
     private readonly ActivityProjection _projection = new(Structures(), Catalog());
-    private readonly ExecutionAnalysis _analysis = new(ExecutionRules.Children, new MaySuspend());
+    private readonly ExecutionAnalysis _analysis = new CompositionCatalog().WithSuspension().Build(ExecutionRules.Children);
 
     [Theory]
     [InlineData("delay-v1", "Composition/MaySuspend")]
