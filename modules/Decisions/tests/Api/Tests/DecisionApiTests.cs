@@ -1,8 +1,3 @@
-using System.Net;
-using System.Net.Http.Json;
-using System.Security.Claims;
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using Elsa.Decisions.Api;
 using Elsa.Decisions.Core;
 using Elsa.Decisions.Design;
@@ -19,6 +14,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 
 namespace Elsa.Decisions.Api.Tests;
 
@@ -37,7 +37,11 @@ public sealed class DecisionApiTests
         Assert.Equal(HttpStatusCode.OK, publish.StatusCode);
         var version = (await publish.Content.ReadFromJsonAsync<DecisionVersionView>())!; Assert.Equal(expectedHash, version.SourceHash);
         using var export = await fixture.Send(HttpMethod.Get, $"/decisions/{asset.Id}/export?versionId={version.Id}");
-        Assert.Equal(HttpStatusCode.OK, export.StatusCode); Assert.Equal(System.Text.Encoding.UTF8.GetBytes(xml), await export.Content.ReadAsByteArrayAsync());
+        Assert.Equal(HttpStatusCode.OK, export.StatusCode);
+        Assert.Equal("application/xml", export.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("attachment", export.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal("decision.dmn", export.Content.Headers.ContentDisposition?.FileName);
+        Assert.Equal(System.Text.Encoding.UTF8.GetBytes(xml), await export.Content.ReadAsByteArrayAsync());
         using var evaluate = await fixture.Send(HttpMethod.Post, $"/decisions/{asset.Id}/evaluate", new EvaluateDecisionRequest(version.Id, ApiFixture.Input("950")));
         Assert.Equal(HttpStatusCode.OK, evaluate.StatusCode);
         using var body = JsonDocument.Parse(await evaluate.Content.ReadAsStringAsync());
