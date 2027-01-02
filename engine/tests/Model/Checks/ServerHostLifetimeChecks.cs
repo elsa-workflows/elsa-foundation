@@ -275,12 +275,21 @@ internal static class ServerHostLifetimeChecks
             {
                 await job.Entered.Task.WaitAsync(token);
                 using var application = new CancellationTokenSource(TimeSpan.FromMilliseconds(800));     // lands while the job drain waits
-                try { await service.StopAsync(application.Token); }
-                catch (OperationCanceledException) when (application.IsCancellationRequested) { }
+                // Once the deadline kills the job drain, the original turn fault can reach the caller before cancellation.
+                try
+                {
+                    await service.StopAsync(application.Token);
+                    throw new InvalidOperationException("The faulted drain returned successfully.");
+                }
+                catch (OperationCanceledException exception) when (application.IsCancellationRequested && exception.CancellationToken == application.Token) { }
+                catch (InvalidOperationException exception) when (application.IsCancellationRequested && ReferenceEquals(exception, fault)) { }
             }
-            finally { job.Finish.TrySetResult(); }
-            await Task.Delay(300, token);
-            await service.DisposeAsync();
+            finally
+            {
+                job.Finish.TrySetResult();
+                await service.DisposeAsync();
+            }
+            Require(ReferenceEquals(service.LastError, fault), "the shutdown retains the original turn drain fault after the kill");
             Require(log.Errors.Count == 1 && ReferenceEquals(log.Errors[0], fault) && log.Warnings.Count == 1 && log.Warnings[0].Contains("lease expiry", StringComparison.Ordinal),
                 $"a turn drain fault before the kill is logged once at Error and the kill once at Warning ({log.Errors.Count} Error, {log.Warnings.Count} Warning: {string.Join(" | ", log.Warnings)})");
         }

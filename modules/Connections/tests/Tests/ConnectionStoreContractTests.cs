@@ -134,20 +134,23 @@ public abstract class ConnectionStoreContractTests(IConnectionStore store)
         Assert.False(await store.TryDeleteAsync(Tenant, _name, new ConnectionRevision("", 0)));
     }
 
-    [Theory]
-    [InlineData("", 0)]
-    [InlineData("current", int.MaxValue)]
-    public async Task A_matching_delete_works_at_the_initial_and_last_version(string identity, int version)
+    [Fact]
+    public async Task A_matching_delete_works_at_the_initial_version()
     {
-        var document = NewDocument();
-        document.Definition.IncarnationId = identity;
-        document.State.Version = version;
-        Assert.True(await store.TryAddAsync(document));
-        var stored = (await store.FindAsync(Tenant, _name))!;
-        Assert.Equal(version, stored.State.Version);
-        Assert.True(await store.TryDeleteAsync(Tenant, _name, document.GetRevision()));
+        var stored = await AddAndLoadAsync();
+        Assert.Equal(0, stored.State.Version);
+
+        Assert.True(await store.TryDeleteAsync(Tenant, _name, new ConnectionRevision("", 0)));
         Assert.Null(await store.FindAsync(Tenant, _name));
     }
+
+    [Fact]
+    public Task A_delete_at_the_version_limit_checks_identity_and_removes_the_secret_reference() =>
+        ConnectionStoreScenarios.VerifyDeleteAtVersionLimitAsync(store, store, Tenant);
+
+    [Fact]
+    public Task Excluding_a_connection_counts_only_other_references_in_the_same_tenant() =>
+        ConnectionStoreScenarios.VerifyReferenceExclusionAsync(store, store);
 
     private async Task<ConnectionDocument> AddAndLoadAsync()
     {
