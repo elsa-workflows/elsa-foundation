@@ -85,7 +85,7 @@ internal sealed class PostgreSqlDialect : EngineDialect
     internal override Task<StoreHead> HoldFormatAsync(ActorDb db, CancellationToken token) => PostgresFormatHold.HoldAsync(db, token);
 
     // Marks are written all the time, so this read shares the round trip that holds the format.
-    internal override Task<IReadOnlyList<EfStore.WorkerRoot>> HoldFormatAndFindAsync(ActorDb db, string[] actors, string[] references,
+    internal override Task<IReadOnlyList<WorkerRoot>> HoldFormatAndFindAsync(ActorDb db, string[] actors, string[] references,
         CancellationToken token) => PostgresFormatHold.HoldAndFindAsync(db, actors, references, token);
 
     // Every transaction takes its locks in the order of their numbers, also when two names share one.

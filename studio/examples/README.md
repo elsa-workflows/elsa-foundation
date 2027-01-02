@@ -35,4 +35,8 @@ pnpm --filter @elsa-workflows/example-react-host dev
 pnpm --filter @elsa-workflows/example-vanilla-host dev
 ```
 
-`pnpm -r build` and `pnpm -r test` include both apps (their `test` scripts pass with no tests).
+Run `pnpm -r build` from `studio/` to build both apps. The React example has browser navigation
+tests. Run them with `pnpm --filter @elsa-workflows/example-react-host test`.
+
+To check the vanilla example, open the URL printed by Vite. Verify that you can edit the
+JavaScript snippet and that the service grid shows two running services and one stopped service.

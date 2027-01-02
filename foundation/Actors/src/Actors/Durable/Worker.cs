@@ -51,7 +51,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private readonly BacklogSampling? _backlog;
     // Up to when OnWorked has been told of the running pass's time; null outside a pass. Under _turnSync.
     private long? _toldUntil;
-    private long _generation, _anchor = long.MinValue, _local, _observed;
+    private long _generation, _local, _observed;
+    private long _latestStoreTime = long.MinValue, _clockOffset = long.MinValue;
     private bool _taking;
     private volatile bool _woken;
     private readonly object _turnSync = new(); // serialize asynchronous turn completion with stand-down fencing
@@ -203,7 +204,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     public bool CommitClockAvailable => _store.CommitClockAvailable;
     bool ITurnServices.SupportsCascadePages => _store.SupportsCascadePages;
     /// <summary>The shared foundation reading when available, or the worker's elapsed-time estimate for a remote store.</summary>
-    public long Now => Has(Flaw.WallClockTimers) ? _options.WallClock!() : _foundationClock?.Invoke() ?? _anchor + _options.Monotonic();
+    public long Now => Has(Flaw.WallClockTimers) ? _options.WallClock!() :
+        _foundationClock?.Invoke() ?? Math.Max(_latestStoreTime, _clockOffset + _options.Monotonic());
 
     public bool Taking => _taking;
     public bool Polling => _memory.Poll.InFlight;
@@ -1228,7 +1230,14 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         }
     }
 
-    private void Observe(long now) => _anchor = Math.Max(_anchor, now - _options.Monotonic());
+    private void Observe(long now)
+    {
+        // The two clocks can cross millisecond boundaries at different instants. The first local
+        // tick after a reply can be a fraction of a millisecond away. Discount it only when
+        // extrapolating, so a store reading at the deadline still admits the timer immediately.
+        _latestStoreTime = Math.Max(_latestStoreTime, now);
+        _clockOffset = Math.Max(_clockOffset, now - _options.Monotonic() - 1);
+    }
 
     // ---- messages into memory ------------------------------------------------------------------------------------
 
@@ -1268,7 +1277,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         }
         if (generation != _generation) return null;
         _memory.Poll.End();
-        Observe(polled.Now);    // anchored when the answer arrives, so the estimate never runs ahead of the database
+        Observe(polled.Now);
         if (!LeaseUsable()) return null;
         var read = 0;
         foreach (var row in polled.Messages)

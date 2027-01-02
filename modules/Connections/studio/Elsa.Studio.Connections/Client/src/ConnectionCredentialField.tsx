@@ -1,16 +1,12 @@
 import { StudioButton, StudioField, StudioRadioGroup } from "@elsa-workflows/studio-ui";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { pickConnectionSecrets } from "./connectionsApi";
+import { type ConnectionSecretPickerResult, pickConnectionSecrets } from "./connectionsApi";
 import type { AuthSchemeField, ConnectionCredentialInput, ConnectionSecretPickerMetadata } from "./connectionTypes";
 
-type PickerState = {
-  requestKey: object;
-  status: "loading" | "ready" | "error";
-  items: ConnectionSecretPickerMetadata[];
-  capped: boolean;
-  denied: boolean;
-};
+type PickerState =
+  | { requestKey: object; status: "ready"; result: ConnectionSecretPickerResult }
+  | { requestKey: object; status: "error"; denied: boolean };
 
 export function ConnectionCredentialField({
   context,
@@ -37,9 +33,10 @@ export function ConnectionCredentialField({
   currentRequestKeyRef.current = requestKey;
   const previousSearchRef = useRef(search);
   const [pickerState, setPickerState] = useState<PickerState | null>(null);
-  const visibleState: PickerState = pickerState?.requestKey === requestKey
+  const visibleState = pickerState?.requestKey === requestKey
     ? pickerState
-    : { requestKey, status: "loading", items: [], capped: false, denied: false };
+    : { status: "loading" as const };
+  const items = visibleState.status === "ready" ? visibleState.result.items : [];
   const labelId = useId();
   const searchId = useId();
   const selectId = useId();
@@ -48,7 +45,7 @@ export function ConnectionCredentialField({
   const source = value.source;
   const selectedName = value.source === "secret" ? value.existingSecretName : "";
   const selectedSecret = value.source === "secret" ? value.selectedSecret : undefined;
-  const currentResult = visibleState.items.find(item => item.name === selectedName);
+  const currentResult = items.find(item => item.name === selectedName);
   const hasSelectedOption = !currentResult && !!selectedName;
   const selectionUnresolved = !!selectedName && (!selectedSecret || selectedSecret.name !== selectedName);
   const selectionExpired = !!selectedSecret && !isEligibleSecret(selectedSecret);
@@ -62,14 +59,13 @@ export function ConnectionCredentialField({
   useEffect(() => {
     let active = true;
     let timeout: ReturnType<typeof setTimeout> | undefined;
-    setPickerState({ requestKey, status: "loading", items: [], capped: false, denied: false });
     const load = () => {
       void pickConnectionSecrets(context, search).then(result => {
         if (!active || currentRequestKeyRef.current !== requestKey) return;
-        setPickerState({ requestKey, status: "ready", items: result.items, capped: result.capped, denied: false });
+        setPickerState({ requestKey, status: "ready", result });
       }).catch(error => {
         if (!active || currentRequestKeyRef.current !== requestKey) return;
-        setPickerState({ requestKey, status: "error", items: [], capped: false, denied: isForbidden(error) });
+        setPickerState({ requestKey, status: "error", denied: isForbidden(error) });
       });
     };
     const shouldDebounce = previousSearchRef.current !== search;
@@ -132,7 +128,7 @@ export function ConnectionCredentialField({
                 onChange({ source: "secret", existingSecretName: "" });
                 return;
               }
-              const nextSecret = visibleState.items.find(item => item.name === nextName);
+              const nextSecret = items.find(item => item.name === nextName);
               if (nextSecret) onChange({ source: "secret", existingSecretName: nextSecret.name, selectedSecret: nextSecret });
             }}
           >
@@ -140,7 +136,7 @@ export function ConnectionCredentialField({
             {hasSelectedOption ? (
               <option value={selectedName}>{formatSecret(selectedSecret, selectedName, "Selected")}</option>
             ) : null}
-            {visibleState.items.map(secret => (
+            {items.map(secret => (
               <option key={secret.name} value={secret.name}>{formatSecret(secret)}</option>
             ))}
           </select></StudioField>
@@ -153,8 +149,8 @@ export function ConnectionCredentialField({
             {visibleState.status === "loading" ? "Loading eligible text secrets…" : null}
             {visibleState.status === "error" && visibleState.denied ? "Access to existing secrets is denied. You need secrets read permission; you can enter a new value instead." : null}
             {visibleState.status === "error" && !visibleState.denied ? "Existing secrets could not be loaded. Retry or enter a new value." : null}
-            {visibleState.status === "ready" && visibleState.items.length === 0 ? "No active text secrets match this search." : null}
-            {visibleState.status === "ready" && visibleState.capped ? "Showing up to 50 matches. Refine your search to find another secret." : null}
+            {visibleState.status === "ready" && !visibleState.result.hasMore && items.length === 0 ? "No active text secrets match this search." : null}
+            {visibleState.status === "ready" && visibleState.result.hasMore ? "Refine your search to see more matches." : null}
           </p>
           {!validationMessage && selectedSecret ? (
             <p className="connection-secret-selection">Selected: {formatSecret(selectedSecret)}</p>

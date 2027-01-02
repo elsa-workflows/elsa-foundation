@@ -406,20 +406,15 @@ describe("connection credential creation", () => {
     ]);
   });
 
-  it("keeps a selected reference while server search changes and the result cap omits it", async () => {
+  it("keeps the selected secret and clears the hint when a refined search fits", async () => {
     const calls: Array<{ url: string; body: unknown }> = [];
     const postJson = vi.fn(async (url: string, body: unknown) => {
       calls.push({ url, body });
       if (url !== "/secrets/picker") return createdConnection();
       const search = (body as { search: string }).search;
-      if (search === "no-match") return {
-        items: Array.from({ length: 50 }, (_, index) => ({
-          name: `other.secret.${index}`,
-          displayName: `Other Secret ${index}`,
-          typeName: "text",
-          status: "active",
-          scope: "tenant-a"
-        }))
+      if (search === "other") return {
+        items: [{ name: "other.secret", displayName: "Other Secret", typeName: "text", status: "active" }],
+        hasMore: true
       };
       return search === ""
         ? pickerResponse()
@@ -431,11 +426,15 @@ describe("connection credential creation", () => {
     changeText(container, "Name", "provider.connection");
     chooseSecret(container, "Access token", "payments.api");
     chooseSecret(container, "Signing key", "signing.key");
-    changeText(container, "Search secrets for Access token", "no-match");
-    await waitFor(() => container.textContent?.includes("Showing up to 50 matches") === true);
+    changeText(container, "Search secrets for Access token", "other");
+    await waitFor(() => container.textContent?.includes("Refine your search to see more matches.") === true);
     const selected = control<HTMLSelectElement>(container, "Existing secret for Access token");
     expect(selected.value).toBe("payments.api");
     expect(selected.textContent).toContain("Payments API · payments.api");
+    changeText(container, "Search secrets for Access token", "signing.key");
+    await waitFor(() => selected.textContent?.includes("signing.key") === true);
+    expect(container.textContent).not.toContain("Refine your search to see more matches.");
+    expect(selected.value).toBe("payments.api");
     expect(button(container, "Create").disabled).toBe(false);
 
     clickButton(container, "Create");

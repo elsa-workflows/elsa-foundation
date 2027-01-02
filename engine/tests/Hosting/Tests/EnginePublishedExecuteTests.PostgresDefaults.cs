@@ -121,9 +121,15 @@ public sealed partial class EnginePublishedExecuteTests
             var storage = await RunDefaultsAsync(app, token, migrateRuntime: false);
 
             Assert.Equal(oneDatabase, storage.AtomicFirstTurn);
-            var denied = await Assert.ThrowsAsync<Npgsql.PostgresException>(() =>
-                ServerTestDatabase.ExecuteAsync(As(engineOwner), "CREATE TABLE not_allowed (id integer)", token));
-            Assert.Equal(Npgsql.PostgresErrorCodes.InsufficientPrivilege, denied.SqlState);
+            await AssertCreationDeniedAsync("CREATE TABLE not_allowed (id integer)");
+            await AssertCreationDeniedAsync("CREATE TEMPORARY TABLE not_allowed (id integer)");
+
+            async Task AssertCreationDeniedAsync(string statement)
+            {
+                var denied = await Assert.ThrowsAsync<Npgsql.PostgresException>(() =>
+                    ServerTestDatabase.ExecuteAsync(As(engineOwner), statement, token));
+                Assert.Equal(Npgsql.PostgresErrorCodes.InsufficientPrivilege, denied.SqlState);
+            }
         }
         finally { await ServerTestDatabase.ExecuteAsync(ServerTestDatabase.Server, $"DROP ROLE {user}", CancellationToken.None); }
     }

@@ -110,14 +110,15 @@ export async function publishedActivityTestRunJourney(page: Page, info: TestInfo
   // start again. Then deliver it but lose the acknowledgement, so that Studio must look up that same key.
   let admittedRerun: Receipt | undefined;
   const exactStart = new RegExp(`/publishing/activity-versions/${encodeURIComponent(first.definitionVersionId)}/test-runs$`);
+  // Removing the last route during the second abort can hide the immediate receipt lookup from Playwright.
   await page.route(exactStart, async route => {
-    if (route.request().method() !== "POST") return route.fallback();
+    if (route.request().method() !== "POST" || admittedRerun) return route.fallback();
     if (starts.length === 2) return route.abort("failed");
     const response = await route.fetch({ maxRedirects: 0 });
     expect(response.ok()).toBe(true);
     admittedRerun = await response.json() as Receipt;
     await route.abort("failed");
-  }, { times: 2 });
+  });
   const replay = page.waitForResponse(response => response.request().method() === "GET" && lookupRoute.test(pathOf(response.url())) && response.ok());
   await dialog.getByRole("button", { name: "Run again", exact: true }).press("Enter");
   const replayResponse = await replay;
@@ -133,6 +134,7 @@ export async function publishedActivityTestRunJourney(page: Page, info: TestInfo
   expect(starts[1].data.idempotencyKey).not.toBe(starts[0].data.idempotencyKey);
   expect(pathOf(replayResponse.url())).toBe(`/publishing/activity-versions/${encodeURIComponent(first.definitionVersionId)}/test-runs/idempotency/${encodeURIComponent(starts[1].data.idempotencyKey)}`);
   const rerunCommitted = await observeCommittedResult(replayed, "A harmless test note");
+  await page.unroute(exactStart);
   expect(rerunCommitted.workflowExecutionId).not.toBe(firstCommitted.workflowExecutionId);
   if (admittedRerun?.workflowExecutionId) expect(rerunCommitted.workflowExecutionId).toBe(admittedRerun.workflowExecutionId);
 

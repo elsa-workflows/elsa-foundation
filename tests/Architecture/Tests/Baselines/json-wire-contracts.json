@@ -1499,7 +1499,7 @@
   "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Management.Descriptors.SecretDescriptorsResponse": "2602d780deaf31b33c2c1be3e1bf04aa4d0d1551a321e155fc268dfa826f1cfd",
   "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Management.List.ListSecretsResponse": "d3ced3a226c8bd8ff0acc98320a5d23e7a100b28c27d040e1c9c309eacb2ed0d",
   "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Management.List.SecretPickerRequest": "ea4e66d93bf3f27791e417baa89bfab6c6512e97a734a7ded0396fc2f5c4c7a3",
-  "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Management.List.SecretPickerResponse": "8a4264c0fbf936448b2d17182d75dbe12055373a9366ed846a4bc64c35556661",
+  "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Management.List.SecretPickerResponse": "855c3b6724b2ccfd5aa1615ace73802b0bc3e085e324772f06926c65059018e8",
   "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Management.Rotate.RotateSecretApiRequest": "6e08db0745e388bfccc01f0f1a61c3b922421d502467ee671ae853bc993df93d",
   "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Management.Update.UpdateSecretApiRequest": "eac35b22145441518776a38f84e13d0e5378ec660a8bfd6c31519dc7621ffe0a",
   "shape|Elsa.Secrets.SecretsJsonContext|System.Boolean": "0502888012eb3326422d846eb4fed922f6f098de5d716e19d7b65ca0dc37f4ab",

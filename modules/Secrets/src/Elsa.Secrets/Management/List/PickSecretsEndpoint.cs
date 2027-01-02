@@ -23,10 +23,14 @@ internal sealed class PickSecretsEndpoint(ISecretAdministration secrets) : ApiEn
             TypeNames = request.TypeNames,
             StoreNames = request.StoreNames,
             Scope = request.Scope,
-            ActiveOnly = request.ActiveOnly,
-            PageSize = 50
+            ActiveOnly = request.ActiveOnly
         };
         var page = await secrets.ListAsync(HttpContext.User.RequireTenantId(), query, cancellationToken);
-        return new SecretPickerResponse { Items = page.Items, CanCreateInline = true };
+        return new SecretPickerResponse
+        {
+            Items = page.Items,
+            HasMore = page.TotalCount > page.Items.Count,
+            CanCreateInline = true
+        };
     }
 }

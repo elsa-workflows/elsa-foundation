@@ -175,7 +175,55 @@ public static class InlineMemoryChecks
             "the promoted actor is dormant with its committed wait still active");
         GC.Collect();
         Check(!dormant.Input.TryGetTarget(out _), "the dormant actor does not retain its original creator body after promotion");
+        await bounded.ReleaseAsync(token);
+        await CheckRemoteTimerAsync();
         return 0;
+
+        async Task CheckRemoteTimerAsync()
+        {
+            long ticks = 0;
+            var timer = Creator(shortWait);
+            var prepared = Creator(waiting);
+            var queued = Creator(waiting);
+            var remote = new CountingStore(store, () => { }) { FoundationClock = null };
+            await using var worker = Worker.ForNode("remote", remote, new ActorAdapter(new InlineHeaders(matchesMaterial),
+                actor, self, supported: supported), options with { Monotonic = () => ticks, ShortWait = TimeSpan.Zero });
+            await worker.GainSetAsync([0], token);
+            var running = new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running);
+            Check(await SettleAsync(worker, Queue(worker, timer, shortWait)) == running,
+                "the timer commits before the other starts arrive");
+            var due = store.Messages.Values.Single(row => row.Message.Target == timer.Target).Message.Due!.Value;
+            var firstRevision = store.Instances[timer.Target.Id].Revision;
+
+            // The worker crosses one more millisecond boundary than the store before the next poll.
+            ticks += due - now;
+            now = due - 1;
+            Check(worker.Now == now, "the owner counts only whole elapsed milliseconds between store readings");
+            await worker.WokenAsync(null, token);
+            Task<InlineRootResult>? queuedReceipt = null;
+            store.Locking = _ =>
+            {
+                store.Locking = null;
+                queuedReceipt = Queue(worker, queued, waiting);
+            };
+            var result = await SettleAsync(worker, Queue(worker, prepared, waiting));
+            Check(result == running && queuedReceipt is not null && await SettleAsync(worker, queuedReceipt) == running &&
+                store.Instances[prepared.Target.Id].Status == InstanceStatus.Running &&
+                store.Instances[queued.Target.Id].Status == InstanceStatus.Running,
+                "both the prepared start and the start queued during its commit are durable");
+            Check(store.Instances[timer.Target.Id].Revision == firstRevision,
+                "the prefetched timer stays pending one millisecond before its deadline");
+
+            now = due;
+            await worker.WokenAsync(null, token);
+            await worker.RunAsync(token);
+            Check(worker.Now == due && store.Instances[timer.Target.Id].Status == InstanceStatus.Finished,
+                "a fresh store reading admits the due timer without another worker tick");
+            ticks++;
+            await worker.RunAsync(token);
+            Check(store.Instances[timer.Target.Id].Revision == firstRevision + 1,
+                "the timer commits exactly once across the clock boundary");
+        }
 
         static string ForPartition(string name, int partition) => InstanceRef.Spread(name, 2) == partition ? name : name + "1";
 

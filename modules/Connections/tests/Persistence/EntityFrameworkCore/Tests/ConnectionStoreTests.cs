@@ -1,6 +1,6 @@
-using Elsa.Connections.Core;
 using Elsa.Connections.Core.Management;
 using Elsa.Connections.Persistence.EntityFrameworkCore.Stores;
+using Elsa.Connections.Tests;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -12,7 +12,7 @@ public sealed class ConnectionStoreTests
     public async Task A_new_context_reads_committed_metadata_and_keeps_settings_case_insensitive()
     {
         await using var database = await Database.CreateAsync();
-        var document = Document("Tenant-A", "Mail");
+        var document = ConnectionStoreScenarios.NewDocument("Tenant-A", "Mail");
         document.Definition.IncarnationId = Guid.NewGuid().ToString("N");
         var incarnation = document.Definition.IncarnationId;
         document.Definition.Settings["Endpoint"] = "https://example.test";
@@ -38,12 +38,13 @@ public sealed class ConnectionStoreTests
     public async Task Exactly_one_independent_writer_advances_a_version_and_its_references()
     {
         await using var database = await Database.CreateAsync();
-        await using (var context = database.Context()) Assert.True(await new EfConnectionStore(context).TryAddAsync(Document("tenant", "mail")));
+        await using (var context = database.Context())
+            Assert.True(await new EfConnectionStore(context).TryAddAsync(ConnectionStoreScenarios.NewDocument("tenant", "mail")));
         using var writers = new Barrier(2);
         Task<bool> Write(string secret) => Task.Run(async () =>
         {
             await using var context = database.Context();
-            var document = Document("tenant", "mail");
+            var document = ConnectionStoreScenarios.NewDocument("tenant", "mail");
             document.Definition.SecretFields["token"] = new() { SecretName = secret };
             Assert.True(writers.SignalAndWait(TimeSpan.FromSeconds(30)));
             try { await new EfConnectionStore(context).SaveAsync(document); return true; }
@@ -53,33 +54,15 @@ public sealed class ConnectionStoreTests
         Assert.Single(results, x => x);
         await using var verify = database.Context();
         var store = new EfConnectionStore(verify);
-        var document = (await store.FindAsync("tenant", "mail"))!;
+        var (winner, loser) = results[0] ? ("first", "second") : ("second", "first");
+        var document = await store.FindAsync("tenant", "mail");
+        Assert.NotNull(document);
         Assert.Equal(1, document.State.Version);
-        var winner = document.Definition.SecretFields["token"].SecretName!;
+        Assert.Equal(winner, document.Definition.SecretFields["token"].SecretName);
         Assert.True(await store.IsSecretReferencedAsync("tenant", winner));
-        Assert.False(await store.IsSecretReferencedAsync("tenant", winner == "first" ? "second" : "first"));
-        Assert.False(await store.TryDeleteAsync("tenant", "mail", new ConnectionRevision("", 0)));
-        Assert.True(await store.TryDeleteAsync("tenant", "mail", new ConnectionRevision("", 1)));
-        Assert.False(await store.IsSecretReferencedAsync("tenant", winner));
-        await Assert.ThrowsAsync<ConnectionConflictException>(async () => await store.SaveAsync(document));
-    }
+        Assert.False(await store.IsSecretReferencedAsync("tenant", loser));
 
-    [Fact]
-    public async Task Reference_exclusion_and_foreign_tenant_checks_do_not_hide_another_binding()
-    {
-        await using var database = await Database.CreateAsync();
-        await using var context = database.Context();
-        var store = new EfConnectionStore(context);
-        foreach (var (tenant, name) in new[] { ("tenant", "one"), ("tenant", "two"), ("foreign", "one") })
-        {
-            var document = Document(tenant, name);
-            document.Definition.SecretFields["token"] = new() { SecretName = "shared" };
-            Assert.True(await store.TryAddAsync(document));
-        }
-        Assert.True(await store.IsSecretReferencedAsync("tenant", "shared", "ONE"));
-        Assert.True(await store.DeleteAsync("tenant", "two"));
-        Assert.False(await store.IsSecretReferencedAsync("tenant", "shared", "ONE"));
-        Assert.True(await store.IsSecretReferencedAsync("foreign", "shared"));
+        await ConnectionStoreScenarios.VerifyVersionedDeleteAsync(store, store, "tenant", "mail", winner, expectedDisplayName: "mail");
     }
 
     [Theory]
@@ -109,12 +92,6 @@ public sealed class ConnectionStoreTests
         Assert.Equal("Microsoft.EntityFrameworkCore.Sqlite", capabilities.Provider);
         Assert.True(capabilities.IsDurable);
     }
-
-    private static ConnectionDocument Document(string tenant, string name) => new()
-    {
-        Definition = new() { TenantId = tenant, Name = name, DisplayName = name, TypeName = "http", AuthScheme = "bearer" },
-        State = new() { CreatedAt = DateTimeOffset.UtcNow, Version = 0 }
-    };
 
     private sealed class Database(string directory) : IAsyncDisposable
     {

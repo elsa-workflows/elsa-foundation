@@ -97,25 +97,18 @@ internal static class ConnectionsProviderContract
         Assert.Single(await second.ListAsync(tenant, new() { TypeName = "HTTP", AuthScheme = "BEARER", Search = "MAIL" }));
         Assert.Empty(await second.ListAsync(tenant, new() { TypeName = "HTTP " }));
         Assert.Empty(await second.ListAsync(tenant, new() { AuthScheme = "BEARER " }));
-        Assert.False(await first.TryDeleteAsync(tenant, "mail", new ConnectionRevision("", 0)));
-        Assert.True(await first.TryDeleteAsync(tenant, "mail", new ConnectionRevision("", 1)));
-        Assert.False(await second.IsSecretReferencedAsync(tenant, "winner"));
+        await ConnectionStoreScenarios.VerifyVersionedDeleteAsync(
+            first, second, tenant, "mail", expectedSecret: "winner", expectedDisplayName: "Mail");
         Assert.True(await second.IsSecretReferencedAsync(tenant.ToLowerInvariant(), "foreign"));
-        await Assert.ThrowsAsync<ConnectionConflictException>(async () => await second.SaveAsync(restored));
         Assert.True(await second.DeleteAsync(tenant.ToLowerInvariant(), "mail"));
         Assert.True(await second.DeleteAsync(tenant + " ", "mail"));
 
         foreach (var (oldIdentity, newIdentity) in ConnectionStoreScenarios.IdentityChanges)
             await ConnectionStoreScenarios.VerifyReplacementAsync(first, second, tenant, oldIdentity, newIdentity);
 
-        var final = Document(tenant, "last-version", "final-reference");
-        final.State.Version = int.MaxValue;
-        final.Definition.IncarnationId = "at-limit";
-        Assert.True(await first.TryAddAsync(final));
-        Assert.False(await second.TryDeleteAsync(tenant, "last-version", new ConnectionRevision("AT-LIMIT", int.MaxValue)));
-        Assert.True(await first.IsSecretReferencedAsync(tenant, "final-reference"));
-        Assert.True(await second.TryDeleteAsync(tenant, "last-version", final.GetRevision()));
-        Assert.False(await first.IsSecretReferencedAsync(tenant, "final-reference"));
+        await ConnectionStoreScenarios.VerifyDeleteAtVersionLimitAsync(first, second, tenant);
+        await ConnectionStoreScenarios.VerifyReferenceExclusionAsync(first, second);
+
         // Exercise the complete declared key sizes, including the reference PK on SQL Server.
         var longestTenant = new string('T', 256);
         var longestName = new string('n', 128);

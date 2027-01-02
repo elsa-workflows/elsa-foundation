@@ -37,27 +37,29 @@ describe("Connections Secret picker API", () => {
         status: "Active",
         expiresAt: null
       }],
-      capped: false
+      hasMore: false
     });
     expect(JSON.stringify(result)).not.toContain(secretValue);
     expect(JSON.stringify(result)).not.toContain("configurationKey");
   });
 
-  it("reports the picker cap without inventing a count or pagination state", async () => {
+  it.each([
+    { length: 50, hasMore: false },
+    { length: 2, hasMore: true }
+  ])("uses the server's hasMore=$hasMore for $length items", async ({ length, hasMore }) => {
     const context = endpointContext(async () => ({
-      items: Array.from({ length: 50 }, (_, index) => ({
+      items: Array.from({ length }, (_, index) => ({
         name: `secret.${index}`,
-        displayName: `Secret ${index}`,
         typeName: "text",
         status: "active"
       })),
-      canCreateInline: true
+      hasMore
     }));
 
     const result = await pickConnectionSecrets(context, "secret");
 
-    expect(result.items).toHaveLength(50);
-    expect(result.capped).toBe(true);
+    expect(result.items).toHaveLength(length);
+    expect(result.hasMore).toBe(hasMore);
     expect(result).not.toHaveProperty("totalCount");
     expect(result).not.toHaveProperty("nextPage");
   });

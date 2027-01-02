@@ -7,8 +7,5 @@ import react from "@vitejs/plugin-react";
 // other library dependency — the point of the example is that React is an implementation
 // detail of the widgets, not a requirement of the host.
 export default defineConfig({
-  plugins: [react()],
-  test: {
-    environment: "jsdom"
-  }
+  plugins: [react()]
 });
